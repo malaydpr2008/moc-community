@@ -1,0 +1,187 @@
+{
+  "brand": {
+    "name": "Panch Bhattmewara Samaj",
+    "subtitle": "Sports & Cultural Portal"
+  },
+  "nav": {
+    "home": "Home",
+    "events": "Events",
+    "casual": "Casual",
+    "directory": "Directory",
+    "profile": "Profile",
+    "workspace": "Workspace",
+    "signIn": "Sign In"
+  },
+  "theme": {
+    "toggleLabel": "Toggle light and dark theme",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "language": {
+    "toggleLabel": "Switch language",
+    "switchTo": "हिं"
+  },
+  "sync": {
+    "synced": "Synced",
+    "offline": "Offline",
+    "offlineBanner": "Offline mode — viewing cached shell; offline scoring & sync arrive in Slice 02.",
+    "drawerTitle": "Connection & Offline Status",
+    "drawerDescription": "Live network status and local app shell readiness.",
+    "connectionLabel": "Connection",
+    "onlineValue": "Online • Ready",
+    "offlineValue": "Offline Mode",
+    "shellCacheLabel": "Offline App Shell",
+    "shellCached": "Cached locally (Active)",
+    "shellPending": "Initializing cache...",
+    "pendingQueueLabel": "Pending Local Edits",
+    "pendingZero": "0 pending (Offline writes activate in Slice 02)",
+    "refreshButton": "Refresh Status",
+    "lastChecked": "Last checked"
+  },
+  "install": {
+    "title": "Install Panch Bhattmewara Samaj on your device",
+    "description": "Works as a standalone mobile & desktop app with offline shell support — no App Store required.",
+    "button": "Install App",
+    "iosTip": "On iPhone/iPad Safari, tap Share and choose \"Add to Home Screen\".",
+    "dismiss": "Dismiss"
+  },
+  "home": {
+    "heroTag": "PANCH BHATTMEWARA SAMAJ",
+    "heroTitle": "Annual Sports & Cultural Meet 2026",
+    "heroSubtitle": "Track Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, and Speech — online or offline.",
+    "viewEvents": "Explore Events",
+    "logCasual": "Casual Play",
+    "previewSectionTitle": "Upcoming Sports & Cultural Formats",
+    "previewBadge": "Preview",
+    "sportsTag": "Sports & Games",
+    "culturalTag": "Cultural & Stage",
+    "cards": {
+      "badmintonTitle": "Badminton • Men's Singles",
+      "badmintonMeta": "Knockout Bracket • Best of 3 Sets",
+      "badmintonScore": "2–1 (21–18, 19–21, 21–15)",
+      "singingTitle": "Singing • Under-16 Solo",
+      "singingMeta": "Judge Rubric • Sur, Taal & Expression",
+      "singingScore": "27.5 / 30",
+      "cricketTitle": "Cricket • 10-Over League",
+      "cricketMeta": "Round-Robin • Innings Summary",
+      "cricketScore": "112/6 vs 98/8"
+    }
+  },
+  "auth": {
+    "title": "Sign in to Panch Bhattmewara Samaj",
+    "subtitle": "Use Google or a passwordless 6-digit email code.",
+    "continueGoogle": "Continue with Google",
+    "orDivider": "or sign in with email",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "you@example.com",
+    "sendCode": "Send 6-Digit Code",
+    "sending": "Sending...",
+    "codeSentInfo": "We sent a 6-digit verification code to your email. It expires in 10 minutes.",
+    "codeLabel": "6-Digit Code",
+    "codePlaceholder": "123456",
+    "verifyAndSignIn": "Verify & Sign In",
+    "verifying": "Verifying...",
+    "useDifferentEmail": "Use a different email",
+    "signOut": "Sign Out"
+  },
+  "profile": {
+    "title": "My Profile & Privacy",
+    "subtitle": "Manage your details for community sports & cultural events.",
+    "privacyBannerTitle": "Privacy by Default",
+    "privacyBannerBody": "Your profile is hidden from the Community Directory unless you opt in below. Address, Date of Birth, and Email are never shown in the Directory.",
+    "fullName": "Full Name",
+    "email": "Email (Private)",
+    "phone": "Phone Number (E.164, e.g., +919876543210)",
+    "dateOfBirth": "Date of Birth (Private — auto-derives Age Group)",
+    "ageGroup": "Age Group",
+    "gender": "Gender (Private)",
+    "address": "Address (Private — Admins/Organizers & Self only)",
+    "workOccupation": "Work / Occupation",
+    "skillsInterests": "Skills & Interests (comma-separated, e.g., Carrom, Cricket, Singing)",
+    "preferredLanguage": "Preferred Language",
+    "directoryOptInLabel": "Show me in Community Directory",
+    "directoryOptInHint": "When enabled, signed-in members can see your Name, Photo, Age Group, Skills, Work, and Phone.",
+    "avatarLabel": "Profile Photo (JPEG/PNG/WebP, max 2 MB)",
+    "uploadAvatar": "Upload Photo",
+    "saveProfile": "Save Profile",
+    "saving": "Saving...",
+    "savedSuccess": "Profile saved successfully.",
+    "claimGuestCta": "Have a Guest Claim Code?",
+    "claimGuestButton": "Claim Guest Profile",
+    "rolesHeading": "Assigned Roles",
+    "memberRoleDefault": "Member",
+    "ageGroups": {
+      "empty": "Auto / Not set",
+      "UNDER_12": "Under 12",
+      "UNDER_16": "Under 16",
+      "UNDER_19": "Under 19",
+      "OPEN": "Open",
+      "SENIOR_45_PLUS": "Senior 45+"
+    },
+    "genders": {
+      "empty": "Not specified",
+      "MALE": "Male",
+      "FEMALE": "Female",
+      "OTHER": "Other",
+      "PREFER_NOT_TO_SAY": "Prefer not to say"
+    }
+  },
+  "claim": {
+    "title": "Claim Guest Profile",
+    "subtitle": "Enter the Claim Code given by an Organizer or Scorer (e.g., MOC-4829) to link your walk-in history to your account.",
+    "codeLabel": "Guest Claim Code",
+    "codePlaceholder": "MOC-4829",
+    "submit": "Claim & Link Profile",
+    "claiming": "Linking...",
+    "success": "Guest profile linked! Your missing details and history have been merged.",
+    "backToProfile": "Back to My Profile"
+  },
+  "directory": {
+    "title": "Community Directory",
+    "subtitle": "Connect with community members who opted in to share their details.",
+    "searchPlaceholder": "Search by name, work, or skills (e.g., Carrom, Engineer)...",
+    "emptyState": "No opted-in members match your search yet.",
+    "optInCallout": "Want to appear here? Enable Directory Opt-In on your Profile.",
+    "loading": "Loading directory..."
+  },
+  "work": {
+    "title": "Organizer, Scorer & Judge Workspace",
+    "subtitle": "Manage walk-in guests, members, roles, and upcoming event operations.",
+    "accessDeniedTitle": "Workspace Access Restricted",
+    "accessDeniedBody": "You need an Admin, Organizer, Scorer, or Judge role to access Workspace tools.",
+    "membersCardTitle": "Members, Roles & Walk-In Guests",
+    "membersCardDesc": "Create Guest profiles with Claim Codes, assign scoped roles, and merge walk-in records.",
+    "openMembers": "Open Member Manager",
+    "createGuestTitle": "Add Walk-In Guest Participant",
+    "createGuestButton": "Create Guest & Generate Claim Code",
+    "guestCreated": "Guest created! Share Claim Code:",
+    "searchMembers": "Search members or guests by name, email, phone, or claim code...",
+    "filterAll": "All",
+    "filterMembers": "Members",
+    "filterGuests": "Guests",
+    "guestBadge": "Guest",
+    "claimCodeLabel": "Claim Code",
+    "assignRole": "Assign Role",
+    "revokeRole": "Revoke",
+    "mergeIntoMember": "Merge into Member",
+    "selectTargetMember": "Select target signed-up member...",
+    "mergeConfirm": "Merge Guest"
+  },
+  "placeholders": {
+    "comingSoonBadge": "Coming in Next Slice",
+    "eventsTitle": "Festivals & Tournaments",
+    "eventsDescription": "Published festivals, game brackets, round-robin standings, and cultural performance lineups will appear here in Slices 03–04.",
+    "casualTitle": "Casual Games & Open Club",
+    "casualDescription": "Log friendly Carrom, Chess, Badminton, Table Tennis, or Cricket matches and browse community leaderboards in Slice 03.",
+    "directoryTitle": "Opt-In Community Directory",
+    "directoryDescription": "Privacy-first member directory (opt-in only, with phone and address strictly protected by default) launches in Slice 01.",
+    "profileTitle": "My Profile & Participation",
+    "profileDescription": "Google Sign-In, Email 6-digit OTP, profile privacy controls, and Guest Claim Code linking launch in Slice 01."
+  },
+  "offlinePage": {
+    "badge": "Offline",
+    "title": "You are currently offline",
+    "description": "This page has not been cached on your device yet. Return to the cached Home screen or reconnect to load new pages.",
+    "backHome": "Go to Home"
+  }
+}

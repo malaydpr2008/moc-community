@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  title: Community Hub API — Accounts, Profiles, Guests & Privacy (Slice 01)
+  version: 0.2.0
+  description: >
+    OpenAPI 3.1 contract for Slice 01 authentication, member profiles,
+    opt-in directory, scoped role assignments, and guest profile claim/merge.
+paths:
+  /api/v1/auth/session/:
+    get:
+      operationId: getAuthSession
+      summary: Get current authenticated session, profile, and roles
+      tags: [Auth]
+      responses:
+        "200":
+          description: Session state (authenticated true or false)
+  /api/v1/auth/otp/request/:
+    post:
+      operationId: requestEmailOtp
+      summary: Send a 6-digit single-use verification code to an email address
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Verification code sent }
+        "429": { description: Resend rate limit exceeded }
+  /api/v1/auth/otp/verify/:
+    post:
+      operationId: verifyEmailOtp
+      summary: Verify 6-digit email code and establish authenticated session
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, minLength: 6, maxLength: 6 }
+      responses:
+        "200": { description: Authenticated session established }
+        "400": { description: Invalid, expired, or already-used code }
+  /api/v1/auth/logout/:
+    post:
+      operationId: logoutSession
+      summary: End current authenticated session
+      tags: [Auth]
+      responses:
+        "204": { description: Logged out }
+  /api/v1/me/:
+    get:
+      operationId: getMyProfile
+      summary: Retrieve current signed-in member's full profile
+      tags: [Profile]
+      responses:
+        "200": { description: Own MemberProfile + roles }
+        "403": { description: Authentication required }
+    patch:
+      operationId: updateMyProfile
+      summary: Update current signed-in member's profile and privacy opt-in
+      tags: [Profile]
+      responses:
+        "200": { description: Updated MemberProfile }
+        "400": { description: Validation error }
+        "403": { description: Authentication required }
+  /api/v1/me/avatar/:
+    post:
+      operationId: uploadMyAvatar
+      summary: Upload profile avatar image (JPEG/PNG/WebP, max 2MB)
+      tags: [Profile]
+      responses:
+        "200": { description: Updated MemberProfile with avatar_url }
+        "400": { description: Unsupported format or file > 2MB }
+  /api/v1/me/claim-profile/:
+    post:
+      operationId: claimGuestProfile
+      summary: Redeem an unclaimed Guest Claim Code into the current user's profile
+      tags: [Profile]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [claim_code]
+              properties:
+                claim_code: { type: string }
+      responses:
+        "200": { description: Guest profile atomically merged and retired }
+        "400": { description: Invalid or already-claimed code }
+  /api/v1/directory/:
+    get:
+      operationId: listCommunityDirectory
+      summary: Search opt-in Community Directory (strictly excludes email, address, DOB, and non-opted-in members)
+      tags: [Directory]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200": { description: List of DirectoryMember entries }
+        "403": { description: Authentication required }
+  /api/v1/guests/:
+    get:
+      operationId: listWalkInGuests
+      summary: List unclaimed Guest profiles (Admin, Organizer, or Scorer — zero private PII for Scorers)
+      tags: [Guests]
+      responses:
+        "200": { description: List of Guest profiles with claim codes }
+        "403": { description: Scorer, Organizer, or Admin role required }
+    post:
+      operationId: createGuestProfile
+      summary: Create a Guest/Offline walk-in profile with auto-generated claim_code
+      tags: [Guests]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name]
+              properties:
+                full_name: { type: string }
+                phone: { type: string }
+                age_group: { type: string }
+                gender: { type: string }
+      responses:
+        "201": { description: Created Guest profile with unique claim_code }
+        "403": { description: Scorer, Organizer, or Admin role required }
+  /api/v1/admin/members/:
+    get:
+      operationId: listAdminMembers
+      summary: List & search all Member and Guest profiles with private fields (Admin/Organizer only)
+      tags: [Admin]
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [all, member, guest] }
+      responses:
+        "200": { description: Full member/guest list with roles }
+        "403": { description: Admin or Organizer role required }
+  /api/v1/admin/guests/{id}/merge/:
+    post:
+      operationId: mergeGuestProfile
+      summary: Atomically merge an unclaimed Guest profile into an existing Member account (Admin only)
+      tags: [Admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_member_id]
+              properties:
+                target_member_id: { type: string, format: uuid }
+      responses:
+        "200": { description: Merged target MemberProfile }
+        "400": { description: Invalid guest or target member }
+        "403": { description: Global Admin role required }
+  /api/v1/admin/roles/:
+    post:
+      operationId: assignMemberRole
+      summary: Assign a scoped or global RoleAssignment (Global Admin only)
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [member_id, role]
+              properties:
+                member_id: { type: string, format: uuid }
+                role: { type: string, enum: [ADMIN, ORGANIZER, SCORER, JUDGE, MEMBER] }
+                scope_festival_id: { type: string, format: uuid, nullable: true }
+                scope_module_id: { type: string, format: uuid, nullable: true }
+      responses:
+        "201": { description: RoleAssignment created }
+        "403": { description: Global Admin role required }
+  /api/v1/admin/roles/{id}/:
+    delete:
+      operationId: revokeMemberRole
+      summary: Revoke a RoleAssignment (protects last global Admin)
+      tags: [Admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: RoleAssignment revoked }
+        "400": { description: Cannot revoke final global Admin }
+        "403": { description: Global Admin role required }

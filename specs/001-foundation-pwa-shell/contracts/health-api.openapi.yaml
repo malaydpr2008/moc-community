@@ -1,0 +1,91 @@
+openapi: 3.1.0
+info:
+  title: Community Hub API (Slice 00)
+  version: 0.1.0
+  description: >
+    Baseline OpenAPI contract for moc-community Slice 00. Generated at runtime
+    by Django + DRF + drf-spectacular and consumed by packages/api-client.
+servers:
+  - url: http://localhost:8090
+    description: Local dev via Caddy reverse proxy
+  - url: https://community.malayonlineclasses.in
+    description: Production home server
+paths:
+  /api/v1/health/:
+    get:
+      operationId: getHealthStatus
+      summary: Service and dependency health check
+      description: >
+        Verifies API liveness and reachability of the isolated PostgreSQL
+        database (community_db) and dedicated Redis cache DB. Publicly
+        accessible with zero credentials or sensitive metadata exposed.
+      tags:
+        - System
+      responses:
+        "200":
+          description: Service and all dependencies are healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatusResponse"
+              example:
+                status: healthy
+                service: moc-community-api
+                version: 0.1.0
+                timestamp: "2026-12-18T00:00:00Z"
+                checks:
+                  database: ok
+                  cache: ok
+        "503":
+          description: One or more required dependencies are unreachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatusResponse"
+              example:
+                status: unhealthy
+                service: moc-community-api
+                version: 0.1.0
+                timestamp: "2026-12-18T00:00:00Z"
+                checks:
+                  database: error
+                  cache: ok
+components:
+  schemas:
+    HealthStatusResponse:
+      type: object
+      required:
+        - status
+        - service
+        - version
+        - timestamp
+        - checks
+      properties:
+        status:
+          type: string
+          enum:
+            - healthy
+            - unhealthy
+        service:
+          type: string
+        version:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          required:
+            - database
+            - cache
+          properties:
+            database:
+              type: string
+              enum:
+                - ok
+                - error
+            cache:
+              type: string
+              enum:
+                - ok
+                - error

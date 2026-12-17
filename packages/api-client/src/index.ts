@@ -1,0 +1,69 @@
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type HealthStatusResponse = components["schemas"]["HealthStatus"];
+export type AuthSession = components["schemas"]["AuthSession"];
+export type SelfMemberProfile = components["schemas"]["SelfMemberProfile"];
+export type DirectoryMember = components["schemas"]["DirectoryMember"];
+export type AdminMemberProfile = components["schemas"]["AdminMemberProfile"];
+export type ScorerGuest = components["schemas"]["ScorerGuest"];
+export type RoleAssignment = components["schemas"]["RoleAssignment"];
+export type { paths, components };
+
+export function getCsrfToken(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("csrftoken="));
+  return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
+}
+
+export function createApiClient(baseUrl = "") {
+  return createClient<paths>({ baseUrl });
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<{ ok: boolean; status: number; data: T | null; error: string | null }> {
+  const headers = new Headers(options.headers);
+  const method = (options.method ?? "GET").toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const csrf = getCsrfToken();
+    if (csrf) headers.set("X-CSRFToken", csrf);
+    if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+  }
+
+  const res = await fetch(path, {
+    ...options,
+    credentials: "include",
+    headers,
+  });
+
+  if (res.status === 204) {
+    return { ok: true, status: 204, data: null, error: null };
+  }
+
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const detail =
+      body && typeof body === "object" && "detail" in body
+        ? String((body as { detail: unknown }).detail)
+        : body && typeof body === "object"
+          ? Object.values(body as Record<string, unknown>)
+              .flat()
+              .join(" ")
+          : `Request failed (${res.status})`;
+    return { ok: false, status: res.status, data: null, error: detail };
+  }
+
+  return { ok: true, status: res.status, data: body as T, error: null };
+}

@@ -1,0 +1,937 @@
+openapi: 3.0.3
+info:
+  title: Panch Bhattmewara Samaj API
+  version: 0.2.0
+  description: Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)
+paths:
+  /api/v1/admin/guests/{guest_id}/merge/:
+    post:
+      operationId: mergeGuestProfile
+      summary: Atomically merge an unclaimed Guest profile into an existing Member
+        account
+      parameters:
+      - in: path
+        name: guest_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuestMerge'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GuestMerge'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GuestMerge'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMemberProfile'
+          description: ''
+  /api/v1/admin/members/:
+    get:
+      operationId: listAdminMembers
+      summary: List and search all Member and Guest profiles (Admin/Organizer only)
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - all
+          - guest
+          - member
+      - in: query
+        name: q
+        schema:
+          type: string
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminMemberProfile'
+          description: ''
+  /api/v1/admin/roles/:
+    post:
+      operationId: assignMemberRole
+      summary: Assign a scoped or global RoleAssignment (Global Admin only)
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RoleAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RoleAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignment'
+          description: ''
+  /api/v1/admin/roles/{role_id}/:
+    delete:
+      operationId: revokeMemberRole
+      summary: Revoke a RoleAssignment (protects final global Admin)
+      parameters:
+      - in: path
+        name: role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/logout/:
+    post:
+      operationId: logoutSession
+      summary: End current authenticated session
+      tags:
+      - Auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/otp/request/:
+    post:
+      operationId: requestEmailOtp
+      summary: Send a 6-digit verification code to an email address
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OTPRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OTPRequestResponse'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OTPRequestResponse'
+          description: ''
+  /api/v1/auth/otp/verify/:
+    post:
+      operationId: verifyEmailOtp
+      summary: Verify 6-digit email code and establish session
+      tags:
+      - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OTPVerify'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+          description: ''
+  /api/v1/auth/session/:
+    get:
+      operationId: getAuthSession
+      summary: Get current authenticated session, profile, and roles
+      tags:
+      - Auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+          description: ''
+  /api/v1/directory/:
+    get:
+      operationId: listCommunityDirectory
+      summary: Search opt-in Community Directory (excludes email, address, and DOB)
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      tags:
+      - Directory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DirectoryMember'
+          description: ''
+  /api/v1/guests/:
+    get:
+      operationId: listWalkInGuests
+      summary: List unclaimed Guest profiles (Admin, Organizer, or Scorer)
+      tags:
+      - Guests
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScorerGuest'
+          description: ''
+    post:
+      operationId: createGuestProfile
+      summary: Create a Guest/Offline walk-in profile with auto-generated claim_code
+      tags:
+      - Guests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuestCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GuestCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GuestCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScorerGuest'
+          description: ''
+  /api/v1/health/:
+    get:
+      operationId: getHealthStatus
+      description: Public service health endpoint verifying isolated DB and cache
+        reachability.
+      summary: Service and dependency health check
+      tags:
+      - System
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+          description: ''
+  /api/v1/me/:
+    get:
+      operationId: getMyProfile
+      summary: Retrieve current signed-in member's profile
+      tags:
+      - Profile
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+    patch:
+      operationId: updateMyProfile
+      summary: Update current signed-in member's profile and privacy opt-in
+      tags:
+      - Profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSelfMemberProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSelfMemberProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSelfMemberProfile'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+  /api/v1/me/avatar/:
+    post:
+      operationId: uploadMyAvatar
+      summary: Upload profile avatar image (JPEG/PNG/WebP, max 2 MB)
+      tags:
+      - Profile
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AvatarUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AvatarUpload'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+  /api/v1/me/claim-profile/:
+    post:
+      operationId: claimGuestProfile
+      summary: Redeem an unclaimed Guest Claim Code into the current user's profile
+      tags:
+      - Profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimCode'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClaimCode'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClaimCode'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+components:
+  schemas:
+    AdminMemberProfile:
+      type: object
+      description: Full member & guest view restricted strictly to ADMIN and ORGANIZER
+        roles.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        age_group:
+          allOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          readOnly: true
+        gender:
+          allOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          readOnly: true
+        address:
+          type: string
+          readOnly: true
+        work_occupation:
+          type: string
+          readOnly: true
+        skills_interests:
+          readOnly: true
+        preferred_language:
+          allOf:
+          - $ref: '#/components/schemas/PreferredLanguageEnum'
+          readOnly: true
+        directory_opt_in:
+          type: boolean
+          readOnly: true
+        is_guest_profile:
+          type: boolean
+          readOnly: true
+        claim_code:
+          type: string
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - address
+      - age_group
+      - avatar_url
+      - claim_code
+      - created_at
+      - date_of_birth
+      - directory_opt_in
+      - email
+      - full_name
+      - gender
+      - id
+      - is_guest_profile
+      - phone
+      - preferred_language
+      - roles
+      - skills_interests
+      - updated_at
+      - version
+      - work_occupation
+    AgeGroupEnum:
+      enum:
+      - UNDER_12
+      - UNDER_16
+      - UNDER_19
+      - OPEN
+      - SENIOR_45_PLUS
+      type: string
+      description: |-
+        * `UNDER_12` - Under 12
+        * `UNDER_16` - Under 16
+        * `UNDER_19` - Under 19
+        * `OPEN` - Open
+        * `SENIOR_45_PLUS` - Senior 45+
+    AuthSession:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        has_workspace_access:
+          type: boolean
+        is_global_admin:
+          type: boolean
+        profile:
+          allOf:
+          - $ref: '#/components/schemas/SelfMemberProfile'
+          nullable: true
+      required:
+      - authenticated
+      - has_workspace_access
+      - is_global_admin
+      - profile
+    AvatarUpload:
+      type: object
+      properties:
+        avatar:
+          type: string
+          format: uri
+      required:
+      - avatar
+    BlankEnum:
+      enum:
+      - ''
+    ClaimCode:
+      type: object
+      properties:
+        claim_code:
+          type: string
+          maxLength: 16
+      required:
+      - claim_code
+    DependencyStatusEnum:
+      enum:
+      - ok
+      - error
+      type: string
+      description: |-
+        * `ok` - ok
+        * `error` - error
+    DirectoryMember:
+      type: object
+      description: 'STRICT privacy Directory serializer: omits email, address, DOB,
+        and claim_code.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        age_group:
+          allOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          readOnly: true
+        skills_interests:
+          readOnly: true
+        work_occupation:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+      required:
+      - age_group
+      - avatar_url
+      - full_name
+      - id
+      - phone
+      - skills_interests
+      - work_occupation
+    GenderEnum:
+      enum:
+      - MALE
+      - FEMALE
+      - OTHER
+      - PREFER_NOT_TO_SAY
+      type: string
+      description: |-
+        * `MALE` - Male
+        * `FEMALE` - Female
+        * `OTHER` - Other
+        * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GuestCreate:
+      type: object
+      properties:
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          default: ''
+          maxLength: 20
+        age_group:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        gender:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+      required:
+      - full_name
+    GuestMerge:
+      type: object
+      properties:
+        target_member_id:
+          type: string
+          format: uuid
+      required:
+      - target_member_id
+    HealthChecks:
+      type: object
+      properties:
+        database:
+          $ref: '#/components/schemas/DependencyStatusEnum'
+        cache:
+          $ref: '#/components/schemas/DependencyStatusEnum'
+      required:
+      - cache
+      - database
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        service:
+          type: string
+        version:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          $ref: '#/components/schemas/HealthChecks'
+      required:
+      - checks
+      - service
+      - status
+      - timestamp
+      - version
+    OTPRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+      - email
+    OTPRequestResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    OTPVerify:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          maxLength: 6
+          minLength: 6
+          pattern: ^\d{6}$
+      required:
+      - code
+      - email
+    PatchedSelfMemberProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        age_group:
+          oneOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        address:
+          type: string
+        work_occupation:
+          type: string
+          maxLength: 120
+        skills_interests:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+          maxItems: 20
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        directory_opt_in:
+          type: boolean
+        is_guest_profile:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PreferredLanguageEnum:
+      enum:
+      - en
+      - hi
+      type: string
+      description: |-
+        * `en` - English
+        * `hi` - Hindi
+    RoleAssignRequest:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        scope_festival_id:
+          type: string
+          format: uuid
+          nullable: true
+        scope_module_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - member_id
+      - role
+    RoleAssignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        scope_festival_id:
+          type: string
+          format: uuid
+          nullable: true
+        scope_module_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - role
+    RoleEnum:
+      enum:
+      - ADMIN
+      - ORGANIZER
+      - SCORER
+      - JUDGE
+      - MEMBER
+      type: string
+      description: |-
+        * `ADMIN` - Admin
+        * `ORGANIZER` - Organizer
+        * `SCORER` - Scorer
+        * `JUDGE` - Judge
+        * `MEMBER` - Member
+    ScorerGuest:
+      type: object
+      description: Walk-in Guest serializer for Scorers — never exposes address or
+        date_of_birth.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        age_group:
+          allOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          readOnly: true
+        gender:
+          allOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          readOnly: true
+        is_guest_profile:
+          type: boolean
+          readOnly: true
+        claim_code:
+          type: string
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - age_group
+      - claim_code
+      - created_at
+      - full_name
+      - gender
+      - id
+      - is_guest_profile
+    SelfMemberProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        age_group:
+          oneOf:
+          - $ref: '#/components/schemas/AgeGroupEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        address:
+          type: string
+        work_occupation:
+          type: string
+          maxLength: 120
+        skills_interests:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+          maxItems: 20
+        preferred_language:
+          $ref: '#/components/schemas/PreferredLanguageEnum'
+        directory_opt_in:
+          type: boolean
+        is_guest_profile:
+          type: boolean
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - avatar_url
+      - created_at
+      - email
+      - full_name
+      - id
+      - is_guest_profile
+      - roles
+      - updated_at
+      - version
+    StatusEnum:
+      enum:
+      - healthy
+      - unhealthy
+      type: string
+      description: |-
+        * `healthy` - healthy
+        * `unhealthy` - unhealthy
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

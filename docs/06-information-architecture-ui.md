@@ -1,0 +1,59 @@
+# 06 — Information Architecture & Web + Mobile PWA UI
+
+A single responsive Next.js application at `community.malayonlineclasses.in` serves **both** full desktop/laptop web views and an installable mobile-first PWA.
+
+---
+
+## 1. Responsive Web vs. Mobile PWA Experience
+
+| Aspect | Desktop / Laptop Web View (`≥ 1024px`) | Mobile Web & Installed PWA (`< 768px`) |
+|---|---|---|
+| **Navigation** | Top horizontal header bar + persistent left sidebar in Admin/Organizer workspace | Compact top bar (Title + Sync Pill + Language Toggle) + sticky bottom tab bar (Home, Events, Score/Judge, Directory, Profile) |
+| **Brackets & Standings** | Full horizontal visual Knockout bracket tree + wide multi-column Round-Robin & Cricket tables | Swipeable round-by-round tabs (Round 1 → QF → SF → Final) + stacked match cards |
+| **Scoring & Judging** | Side-by-side match list + score editor panel; full matrix grid for Judge Rubrics | Focused full-screen touch-friendly scorecard (large `+` / `-` buttons for sets/points, slider/tap buttons for judge criteria) |
+| **Admin & Conflict Review** | Wide data tables, side-by-side JSON/field diff viewer for `SyncConflict` resolution, bulk bracket generator | Quick status cards, walk-in registration, and basic conflict approval |
+| **Installability** | Standard web app (also installable as desktop PWA if desired) | Web App Manifest (`display: standalone`), home-screen icon, subtle "Install App" banner |
+
+---
+
+## 2. Bilingual Routing (`en` / `hi`)
+
+Follows the exact locale pattern of `malay-online-classes`:
+- Default English routes: `/`, `/events`, `/events/[slug]`, `/casual`, `/directory`, `/me`, `/work`
+- Hindi routes: `/hi`, `/hi/events`, `/hi/events/[slug]`, etc.
+- All UI labels, navigation, templates, and buttons are translated in `messages/en.json` and `messages/hi.json`. User-entered content (member names, festival titles, remarks) renders as typed.
+
+---
+
+## 3. Sitemap & Route Structure
+
+### Public Showcase (No Login Required)
+- `/` — **Community Home:** Active/upcoming festivals, latest winners highlight, quick link to Casual Club Leaderboard, "Install App" / "Sign In" CTAs.
+- `/events` — **Festivals & Seasons List:** Filter by Live, Upcoming, Completed.
+- `/events/[slug]` — **Festival Hub:** Overview, schedule, module cards (Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, Speech, etc.).
+- `/events/[slug]/[moduleSlug]` — **Module View:** Category tabs → Brackets / Round-Robin Table / Match Results (for Games) OR Performance Lineup & Final Winners (for Cultural Events).
+- `/casual` — **Casual Games & Open Club:** Public view of casual matches and all-time friendly leaderboards.
+
+### Authenticated Member Area
+- `/auth/login` — **Sign In / Sign Up:** "Continue with Google" + Email 6-digit OTP.
+- `/me` — **My Profile & Participation:** Edit profile (Name, Phone, Photo, DOB/Age Group, Gender, Address, Work/Occupation, Skills, Directory Opt-In), claim Guest profile code, view my registrations & past results.
+- `/directory` — **Community Directory:** Searchable list of members who opted into the directory (Name, Photo, Skills, Work, Phone).
+- `/casual/new` — **Log Casual Match:** Quick offline-capable form for members to record a friendly Carrom, Chess, Badminton, TT, or Cricket match.
+
+### Organizer, Scorer & Judge Workspace (`/work`)
+- `/work` — **My Assignments & Sync Center:** Assigned games/events, offline cache toggle ("Download for Offline"), Sync Outbox status & manual "Sync Now" button.
+- `/work/score/[matchId]` — **Offline-Capable Game Scorer:** Adapts automatically to `SETS_POINTS`, `WIN_DRAW_LOSS`, `CRICKET_INNINGS`, or `GENERIC_SCORE`.
+- `/work/judge/[categoryId]` — **Offline-Capable Judge Sheet:** Rubric scoring interface for Singing, Poetry, Speech, etc., with auto-calculated totals and submit toggle.
+- `/work/festivals` — **Admin Festival & Module Builder:** Create festivals, add/configure game or cultural modules (including custom new games), manage categories, generate Knockout/Round-Robin brackets, assign Scorers & Judges.
+- `/work/members` — **Admin Member & Guest Manager:** View all members (including private fields), create Guest/Offline profiles, generate/merge claim codes.
+- `/work/conflicts` — **Admin Sync Conflict Review Log:** Side-by-side comparison and resolution of offline edit conflicts.
+
+---
+
+## 4. Offline Status UX (Persistent Across Web & Mobile)
+
+A compact status indicator in the top bar communicates sync state at all times:
+- **Green dot — Synced:** Online, 0 pending mutations.
+- **Amber dot — Pending (N):** Online or Offline, `N` local edits waiting in `sync_outbox`; tapping opens the Sync Drawer with a **"Sync Now"** button and list of queued items.
+- **Gray dot — Offline Mode:** Device has no internet; reassures the user that viewing cached events and saving scores/judging still works normally.
+- **Red badge (Admins only):** Unresolved `SyncConflict` count awaiting Admin review.

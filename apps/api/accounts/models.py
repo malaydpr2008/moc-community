@@ -1,0 +1,193 @@
+"""Accounts, MemberProfile, RoleAssignment, and EmailOTPCode models."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import date
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils import timezone
+
+E164_REGEX = re.compile(r"^\+[1-9]\d{6,14}$")
+
+
+def validate_e164_phone(value: str) -> None:
+    if value and not E164_REGEX.match(value):
+        raise ValidationError("Phone number must be in E.164 format (e.g., +919876543210).")
+
+
+def derive_age_group(dob: date | str | None) -> str:
+    if dob is None or dob == "":
+        return ""
+    if isinstance(dob, str):
+        dob = date.fromisoformat(dob)
+    today = date.today()
+    age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    if age < 12:
+        return MemberProfile.AgeGroup.UNDER_12
+    if age < 16:
+        return MemberProfile.AgeGroup.UNDER_16
+    if age < 19:
+        return MemberProfile.AgeGroup.UNDER_19
+    if age >= 45:
+        return MemberProfile.AgeGroup.SENIOR_45_PLUS
+    return MemberProfile.AgeGroup.OPEN
+
+
+class UserManager(BaseUserManager["User"]):
+    def create_user(self, email: str, password: str | None = None, **extra_fields: object) -> User:
+        if not email:
+            raise ValueError("Email address is required.")
+        normalized = self.normalize_email(email).strip().lower()
+        user = self.model(email=normalized, **extra_fields)
+        if password:
+            user.set_password(password)
+        else:
+            user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(
+        self, email: str, password: str | None = None, **extra_fields: object
+    ) -> User:
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        return self.create_user(email=email, password=password, **extra_fields)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    is_active = models.BooleanField(default=True)
+    is_staff = models.BooleanField(default=False)
+    date_joined = models.DateTimeField(default=timezone.now)
+
+    objects = UserManager()
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS: list[str] = []
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return self.email
+
+
+class MemberProfile(models.Model):
+    class AgeGroup(models.TextChoices):
+        UNDER_12 = "UNDER_12", "Under 12"
+        UNDER_16 = "UNDER_16", "Under 16"
+        UNDER_19 = "UNDER_19", "Under 19"
+        OPEN = "OPEN", "Open"
+        SENIOR_45_PLUS = "SENIOR_45_PLUS", "Senior 45+"
+
+    class Gender(models.TextChoices):
+        MALE = "MALE", "Male"
+        FEMALE = "FEMALE", "Female"
+        OTHER = "OTHER", "Other"
+        PREFER_NOT_TO_SAY = "PREFER_NOT_TO_SAY", "Prefer not to say"
+
+    class Language(models.TextChoices):
+        EN = "en", "English"
+        HI = "hi", "Hindi"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=True)
+    user = models.OneToOneField(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="member_profile",
+    )
+    full_name = models.CharField(max_length=150)
+    phone = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        validators=[validate_e164_phone],
+    )
+    email = models.EmailField(blank=True, default="")
+    avatar = models.ImageField(upload_to="avatars/", null=True, blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    age_group = models.CharField(max_length=32, blank=True, default="", choices=AgeGroup.choices)
+    gender = models.CharField(max_length=24, blank=True, default="", choices=Gender.choices)
+    address = models.TextField(blank=True, default="")
+    work_occupation = models.CharField(max_length=120, blank=True, default="")
+    skills_interests = models.JSONField(default=list, blank=True)
+    preferred_language = models.CharField(
+        max_length=5, choices=Language.choices, default=Language.EN
+    )
+    directory_opt_in = models.BooleanField(default=False)
+    is_guest_profile = models.BooleanField(default=False)
+    claim_code = models.CharField(max_length=16, null=True, blank=True, unique=True)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["full_name", "created_at"]
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.date_of_birth and not self.age_group:
+            self.age_group = derive_age_group(self.date_of_birth)
+        if self.user_id and self.user and not self.email:
+            self.email = self.user.email
+        if self.is_guest_profile:
+            self.directory_opt_in = False
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        suffix = " (Guest)" if self.is_guest_profile else ""
+        return f"{self.full_name}{suffix}"
+
+
+class RoleAssignment(models.Model):
+    class Role(models.TextChoices):
+        ADMIN = "ADMIN", "Admin"
+        ORGANIZER = "ORGANIZER", "Organizer"
+        SCORER = "SCORER", "Scorer"
+        JUDGE = "JUDGE", "Judge"
+        MEMBER = "MEMBER", "Member"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    member = models.ForeignKey(
+        MemberProfile,
+        on_delete=models.CASCADE,
+        related_name="role_assignments",
+    )
+    role = models.CharField(max_length=16, choices=Role.choices)
+    scope_festival_id = models.UUIDField(null=True, blank=True)
+    scope_module_id = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["role", "created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.member.full_name} — {self.role}"
+
+
+class EmailOTPCode(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(db_index=True)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)

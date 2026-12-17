@@ -1,0 +1,240 @@
+"""Strict per-audience DRF serializers for Auth, Profile, Directory, Guests, and Roles."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from PIL import Image, UnidentifiedImageError
+from rest_framework import serializers
+
+from accounts.models import MemberProfile, RoleAssignment, derive_age_group, validate_e164_phone
+
+MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MB
+ALLOWED_AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+class RoleAssignmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RoleAssignment
+        fields = ["id", "role", "scope_festival_id", "scope_module_id", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+
+class SelfMemberProfileSerializer(serializers.ModelSerializer):
+    avatar_url = serializers.SerializerMethodField()
+    roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
+    phone = serializers.CharField(
+        required=False, allow_blank=True, max_length=20, validators=[validate_e164_phone]
+    )
+    skills_interests = serializers.ListField(
+        child=serializers.CharField(max_length=40),
+        required=False,
+        max_length=20,
+    )
+
+    class Meta:
+        model = MemberProfile
+        fields = [
+            "id",
+            "full_name",
+            "phone",
+            "email",
+            "avatar_url",
+            "date_of_birth",
+            "age_group",
+            "gender",
+            "address",
+            "work_occupation",
+            "skills_interests",
+            "preferred_language",
+            "directory_opt_in",
+            "is_guest_profile",
+            "version",
+            "roles",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "email",
+            "avatar_url",
+            "is_guest_profile",
+            "version",
+            "roles",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_avatar_url(self, obj: MemberProfile) -> str | None:
+        if not obj.avatar:
+            return None
+        return obj.avatar.url
+
+    def update(self, instance: MemberProfile, validated_data: dict[str, Any]) -> MemberProfile:
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        timestamps = dict(instance.field_updated_at or {})
+
+        dob_provided = "date_of_birth" in validated_data
+        age_group_provided = "age_group" in validated_data and bool(validated_data["age_group"])
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+            timestamps[attr] = now_iso
+
+        if dob_provided and not age_group_provided and instance.date_of_birth:
+            instance.age_group = derive_age_group(instance.date_of_birth)
+            timestamps["age_group"] = now_iso
+
+        instance.version += 1
+        instance.field_updated_at = timestamps
+        instance.save()
+        return instance
+
+
+class DirectoryMemberSerializer(serializers.ModelSerializer):
+    """STRICT privacy Directory serializer: omits email, address, DOB, and claim_code."""
+
+    avatar_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MemberProfile
+        fields = [
+            "id",
+            "full_name",
+            "avatar_url",
+            "age_group",
+            "skills_interests",
+            "work_occupation",
+            "phone",
+        ]
+        read_only_fields = fields
+
+    def get_avatar_url(self, obj: MemberProfile) -> str | None:
+        if not obj.avatar:
+            return None
+        return obj.avatar.url
+
+
+class AdminMemberProfileSerializer(serializers.ModelSerializer):
+    """Full member & guest view restricted strictly to ADMIN and ORGANIZER roles."""
+
+    avatar_url = serializers.SerializerMethodField()
+    roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
+
+    class Meta:
+        model = MemberProfile
+        fields = [
+            "id",
+            "full_name",
+            "phone",
+            "email",
+            "avatar_url",
+            "date_of_birth",
+            "age_group",
+            "gender",
+            "address",
+            "work_occupation",
+            "skills_interests",
+            "preferred_language",
+            "directory_opt_in",
+            "is_guest_profile",
+            "claim_code",
+            "version",
+            "roles",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_avatar_url(self, obj: MemberProfile) -> str | None:
+        if not obj.avatar:
+            return None
+        return obj.avatar.url
+
+
+class ScorerGuestSerializer(serializers.ModelSerializer):
+    """Walk-in Guest serializer for Scorers — never exposes address or date_of_birth."""
+
+    class Meta:
+        model = MemberProfile
+        fields = [
+            "id",
+            "full_name",
+            "age_group",
+            "gender",
+            "is_guest_profile",
+            "claim_code",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class GuestCreateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=20,
+        validators=[validate_e164_phone],
+    )
+    age_group = serializers.ChoiceField(
+        choices=MemberProfile.AgeGroup.choices, required=False, allow_blank=True, default=""
+    )
+    gender = serializers.ChoiceField(
+        choices=MemberProfile.Gender.choices, required=False, allow_blank=True, default=""
+    )
+
+
+class AvatarUploadSerializer(serializers.Serializer):
+    avatar = serializers.FileField()
+
+    def validate_avatar(self, value: Any) -> Any:
+        if value.size > MAX_AVATAR_BYTES:
+            raise serializers.ValidationError("Avatar image must be 2 MB or smaller.")
+        try:
+            img = Image.open(value)
+            img.verify()
+            if img.format not in ALLOWED_AVATAR_FORMATS:
+                raise serializers.ValidationError("Avatar must be a JPEG, PNG, or WebP image.")
+        except (UnidentifiedImageError, OSError) as exc:
+            raise serializers.ValidationError("Invalid image file.") from exc
+        finally:
+            value.seek(0)
+        return value
+
+
+class AuthSessionSerializer(serializers.Serializer):
+    authenticated = serializers.BooleanField()
+    has_workspace_access = serializers.BooleanField()
+    is_global_admin = serializers.BooleanField()
+    profile = SelfMemberProfileSerializer(allow_null=True)
+
+
+class OTPRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class OTPRequestResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+class OTPVerifySerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(regex=r"^\d{6}$", min_length=6, max_length=6)
+
+
+class ClaimCodeSerializer(serializers.Serializer):
+    claim_code = serializers.CharField(max_length=16)
+
+
+class GuestMergeSerializer(serializers.Serializer):
+    target_member_id = serializers.UUIDField()
+
+
+class RoleAssignRequestSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField()
+    role = serializers.ChoiceField(choices=RoleAssignment.Role.choices)
+    scope_festival_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    scope_module_id = serializers.UUIDField(required=False, allow_null=True, default=None)

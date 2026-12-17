@@ -1,0 +1,63 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${CADDY_HTTP_PORT:-8090}:80"
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - web
+      - api
+    networks:
+      - moc_community_net
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - ../../.env
+    volumes:
+      - ../../apps/api:/app
+      - api_venv:/app/.venv
+      - moc_community_media:/app/media
+    networks:
+      - moc_community_net
+      - shared_data_net
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    env_file:
+      - ../../.env
+    environment:
+      - WATCHPACK_POLLING=true
+    volumes:
+      - ../../apps/web/src:/repo/apps/web/src
+      - ../../apps/web/messages:/repo/apps/web/messages
+      - ../../apps/web/public:/repo/apps/web/public
+      - ../../apps/web/next.config.ts:/repo/apps/web/next.config.ts
+      - ../../packages/api-client/src:/repo/packages/api-client/src
+    networks:
+      - moc_community_net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8026}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1026}:1025"
+    networks:
+      - moc_community_net
+
+volumes:
+  api_venv:
+  moc_community_media:
+
+networks:
+  moc_community_net:
+    driver: bridge
+  shared_data_net:
+    external: true

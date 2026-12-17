@@ -1,0 +1,46 @@
+"""Role-based DRF permission classes driven exclusively by RoleAssignment."""
+
+from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
+from rest_framework.views import APIView
+
+from accounts.models import MemberProfile, RoleAssignment
+from accounts.services.roles import member_has_any_role, member_is_global_admin
+
+
+def _get_member_profile(request: Request) -> MemberProfile | None:
+    if not request.user or not request.user.is_authenticated:
+        return None
+    return getattr(request.user, "member_profile", None)
+
+
+class IsAuthenticatedMember(BasePermission):
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return _get_member_profile(request) is not None
+
+
+class IsGlobalAdmin(BasePermission):
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        profile = _get_member_profile(request)
+        return profile is not None and member_is_global_admin(profile)
+
+
+class IsAdminOrOrganizer(BasePermission):
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        profile = _get_member_profile(request)
+        return profile is not None and member_has_any_role(
+            profile, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
+        )
+
+
+class IsScorerOrAbove(BasePermission):
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        profile = _get_member_profile(request)
+        return profile is not None and member_has_any_role(
+            profile,
+            {
+                RoleAssignment.Role.ADMIN,
+                RoleAssignment.Role.ORGANIZER,
+                RoleAssignment.Role.SCORER,
+            },
+        )

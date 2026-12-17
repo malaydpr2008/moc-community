@@ -1,0 +1,60 @@
+"use client";
+
+import { ChevronRight, Trophy } from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import { Link } from "@/i18n/routing";
+import type { LocalModuleRecord } from "@/lib/offline/db";
+
+interface ModuleCardProps {
+  festivalSlug: string;
+  module: LocalModuleRecord;
+}
+
+export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
+  const t = useTranslations("events");
+  const isCultural = module.kind === "CULTURAL";
+
+  return (
+    <Link
+      href={`/events/${festivalSlug}/${module.slug}`}
+      className={`group flex flex-col justify-between rounded-xl border bg-card p-5 shadow-xs transition-all hover:shadow-sm ${
+        isCultural
+          ? "border-border hover:border-indigo-400"
+          : "border-border hover:border-orange-400"
+      }`}
+    >
+      <div>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              isCultural
+                ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            {t(`templateLabels.${module.template_type}`, { defaultValue: module.template_type })}
+          </span>
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            {t("categoriesCount", { count: module.categories_count ?? 0 })}
+          </span>
+        </div>
+
+        <h3 className="font-heading text-lg font-bold text-foreground group-hover:text-primary">
+          {module.name}
+        </h3>
+        {module.rules_summary && (
+          <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+            {module.rules_summary}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs font-semibold text-primary">
+        <span>{t("viewModule")}</span>
+        <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+      </div>
+    </Link>
+  );
+}

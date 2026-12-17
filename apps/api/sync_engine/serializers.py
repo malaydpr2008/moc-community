@@ -1,0 +1,84 @@
+"""DRF serializers for Sync Push, Delta Pull, and Conflict Review endpoints."""
+
+from rest_framework import serializers
+
+from sync_engine.models import SyncConflict
+
+
+class SyncMutationItemSerializer(serializers.Serializer):
+    mutation_id = serializers.UUIDField()
+    entity_type = serializers.CharField(max_length=64)
+    entity_id = serializers.UUIDField()
+    operation = serializers.ChoiceField(choices=["UPSERT"])
+    base_version = serializers.IntegerField(min_value=0)
+    payload = serializers.DictField()
+    field_timestamps = serializers.DictField(child=serializers.CharField())
+
+
+class SyncPushRequestSerializer(serializers.Serializer):
+    mutations = SyncMutationItemSerializer(many=True, max_length=50)
+
+
+class SyncMutationResultSerializer(serializers.Serializer):
+    mutation_id = serializers.UUIDField()
+    status = serializers.ChoiceField(
+        choices=[
+            "APPLIED",
+            "ALREADY_APPLIED",
+            "MERGED_WITH_CONFLICT",
+            "REJECTED_FORBIDDEN",
+            "REJECTED_INVALID",
+        ]
+    )
+    entity_id = serializers.UUIDField()
+    server_version = serializers.IntegerField(allow_null=True)
+    conflict_id = serializers.UUIDField(allow_null=True)
+    detail = serializers.CharField(allow_blank=True)
+
+
+class SyncPushResponseSerializer(serializers.Serializer):
+    results = SyncMutationResultSerializer(many=True)
+
+
+class SyncPullResponseSerializer(serializers.Serializer):
+    next_cursor = serializers.CharField()
+    open_conflicts_count = serializers.IntegerField()
+    self_profile = serializers.DictField()
+    directory_members = serializers.ListField(child=serializers.DictField())
+    guests = serializers.ListField(child=serializers.DictField())
+    festivals = serializers.ListField(child=serializers.DictField(), default=list)
+    modules = serializers.ListField(child=serializers.DictField(), default=list)
+    categories = serializers.ListField(child=serializers.DictField(), default=list)
+    registrations = serializers.ListField(child=serializers.DictField(), default=list)
+    matches = serializers.ListField(child=serializers.DictField(), default=list)
+
+
+class SyncConflictSerializer(serializers.ModelSerializer):
+    incoming_actor_name = serializers.CharField(source="incoming_actor.full_name", read_only=True)
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SyncConflict
+        fields = [
+            "id",
+            "entity_type",
+            "entity_id",
+            "incoming_actor_name",
+            "server_snapshot",
+            "incoming_payload",
+            "merged_snapshot",
+            "conflicting_fields",
+            "resolution_status",
+            "reviewed_by_name",
+            "reviewed_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_reviewed_by_name(self, obj: SyncConflict) -> str | None:
+        return obj.reviewed_by.full_name if obj.reviewed_by else None
+
+
+class ConflictResolveRequestSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["ACCEPTED", "REVERTED", "MANUALLY_EDITED"])
+    manual_overrides = serializers.DictField(required=False, allow_null=True, default=None)

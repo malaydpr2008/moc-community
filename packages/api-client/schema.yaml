@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Panch Bhattmewara Samaj API
-  version: 0.2.0
+  version: 0.3.0
   description: Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)
 paths:
   /api/v1/admin/guests/{guest_id}/merge/:
@@ -202,6 +202,421 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthSession'
           description: ''
+  /api/v1/casual/matches/:
+    get:
+      operationId: listCasualMatches
+      summary: List recent standalone casual matches (public, zero PII)
+      parameters:
+      - in: query
+        name: game
+        schema:
+          type: string
+      tags:
+      - Casual
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchPublic'
+          description: ''
+    post:
+      operationId: createCasualMatch
+      summary: Log a standalone casual match (any authenticated Member)
+      tags:
+      - Casual
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CasualMatchCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CasualMatchCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CasualMatchCreate'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/casual/matches/{match_id}/:
+    get:
+      operationId: getCasualMatchDetail
+      summary: Retrieve casual match details
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Casual
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
+          description: ''
+    patch:
+      operationId: updateCasualMatch
+      summary: Update or cancel a casual match (Creator or Admin/Organizer)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Casual
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/categories/{category_id}/:
+    get:
+      operationId: getEventCategoryDetail
+      summary: Retrieve category details, privacy-safe registrations, matches, and
+        standings
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryDetail'
+          description: ''
+    patch:
+      operationId: updateEventCategory
+      summary: Update category settings or registration open state
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventCategory'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventCategory'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventCategory'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventCategory'
+          description: ''
+  /api/v1/categories/{category_id}/generate-bracket/:
+    post:
+      operationId: generateKnockoutBracket
+      summary: Auto-generate Knockout bracket with BYEs and next-match links
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/categories/{category_id}/generate-round-robin/:
+    post:
+      operationId: generateRoundRobinSchedule
+      summary: Auto-generate Round-Robin league schedule
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FixtureGenerateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/categories/{category_id}/matches/:
+    post:
+      operationId: createManualMatch
+      summary: Create a manual match in a category (Scoped Organizer or Scorer)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualMatchCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ManualMatchCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ManualMatchCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/categories/{category_id}/registrations/:
+    get:
+      operationId: listCategoryRegistrations
+      summary: List privacy-safe participant/team registrations in a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+    post:
+      operationId: createCategoryRegistration
+      summary: Register a Member (Solo) or Team (Doubles/Team) in a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventRegistrationCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventRegistrationCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventRegistrationCreate'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+  /api/v1/categories/{category_id}/standings/:
+    get:
+      operationId: getCategoryStandings
+      summary: Compute live Round-Robin standings table for a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StandingsRow'
+          description: ''
+  /api/v1/conflicts/:
+    get:
+      operationId: listSyncConflicts
+      summary: List SyncConflict records (Admin and Organizer only)
+      parameters:
+      - in: query
+        name: entity_type
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - ACCEPTED
+          - ALL
+          - MANUALLY_EDITED
+          - OPEN
+          - REVERTED
+      tags:
+      - Conflicts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SyncConflict'
+          description: ''
+  /api/v1/conflicts/{conflict_id}/resolve/:
+    post:
+      operationId: resolveSyncConflict
+      summary: Resolve an OPEN SyncConflict via ACCEPTED, REVERTED, or MANUALLY_EDITED
+      parameters:
+      - in: path
+        name: conflict_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Conflicts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConflictResolveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConflictResolveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConflictResolveRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflict'
+          description: ''
   /api/v1/directory/:
     get:
       operationId: listCommunityDirectory
@@ -223,6 +638,193 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DirectoryMember'
+          description: ''
+  /api/v1/festivals/:
+    get:
+      operationId: listFestivals
+      summary: List formal festivals (published only; include_drafts for Admin/Organizer)
+      parameters:
+      - in: query
+        name: include_drafts
+        schema:
+          type: boolean
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FestivalList'
+          description: ''
+    post:
+      operationId: createFestival
+      summary: Create a new formal festival (Global Admin or Organizer)
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FestivalList'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FestivalList'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FestivalList'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalDetail'
+          description: ''
+  /api/v1/festivals/{slug}/:
+    get:
+      operationId: getFestivalDetail
+      summary: Retrieve festival details and nested modules
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalDetail'
+          description: ''
+    patch:
+      operationId: updateFestival
+      summary: Update festival metadata, status, or publish visibility
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFestivalList'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFestivalList'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFestivalList'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalDetail'
+          description: ''
+  /api/v1/festivals/{slug}/modules/:
+    post:
+      operationId: createFestivalModule
+      summary: Add a game module to a festival (from starter preset or custom template
+        config)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityModule'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ActivityModule'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ActivityModule'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityModule'
+          description: ''
+  /api/v1/festivals/{slug}/modules/{module_slug}/:
+    get:
+      operationId: getFestivalModuleDetail
+      summary: Retrieve a module and its categories inside a festival
+      parameters:
+      - in: path
+        name: module_slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityModule'
+          description: ''
+  /api/v1/festivals/{slug}/offline-bundle/:
+    get:
+      operationId: getFestivalOfflineBundle
+      summary: Download privacy-safe festival tree for offline viewing and scoring
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineBundle'
           description: ''
   /api/v1/guests/:
     get:
@@ -289,6 +891,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthStatus'
+          description: ''
+  /api/v1/matches/{match_id}/:
+    get:
+      operationId: getMatchDetail
+      summary: Retrieve match details and scoring template configuration
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
+          description: ''
+    patch:
+      operationId: updateMatchScore
+      summary: Update match scores, status, or metadata (with Knockout winner auto-advance)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMatchUpdate'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPublic'
           description: ''
   /api/v1/me/:
     get:
@@ -381,8 +1039,272 @@ paths:
               schema:
                 $ref: '#/components/schemas/SelfMemberProfile'
           description: ''
+  /api/v1/module-presets/:
+    get:
+      operationId: listModulePresets
+      summary: List built-in starter game presets and scoring template defaults
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModulePreset'
+          description: ''
+  /api/v1/modules/{module_id}/:
+    patch:
+      operationId: updateModule
+      summary: Update module configuration, rules summary, or display order
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityModule'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityModule'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityModule'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityModule'
+          description: ''
+    delete:
+      operationId: deleteModule
+      summary: Delete a module if no recorded matches exist
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/modules/{module_id}/categories/:
+    post:
+      operationId: createEventCategory
+      summary: Create an EventCategory under an ActivityModule
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCategory'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventCategory'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventCategory'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventCategory'
+          description: ''
+  /api/v1/registrations/{registration_id}/:
+    patch:
+      operationId: updateEventRegistration
+      summary: Update registration status, seed number, or team roster
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventRegistrationUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventRegistrationUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventRegistrationUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+  /api/v1/sync/pull/:
+    get:
+      operationId: syncPullDelta
+      summary: Pull authorized server changes since cursor respecting field-level
+        privacy
+      parameters:
+      - in: query
+        name: since
+        schema:
+          type: string
+      tags:
+      - Sync
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPullResponse'
+          description: ''
+  /api/v1/sync/push/:
+    post:
+      operationId: syncPushMutations
+      summary: Push up to 50 ordered offline mutations with idempotency and LWW merge
+      tags:
+      - Sync
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPushResponse'
+          description: ''
+  /api/v1/work/assignments/:
+    get:
+      operationId: getWorkAssignments
+      summary: Return assigned festivals and matches for the Workspace dashboard
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkAssignmentsResponse'
+          description: ''
 components:
   schemas:
+    ActionEnum:
+      enum:
+      - ACCEPTED
+      - REVERTED
+      - MANUALLY_EDITED
+      type: string
+      description: |-
+        * `ACCEPTED` - ACCEPTED
+        * `REVERTED` - REVERTED
+        * `MANUALLY_EDITED` - MANUALLY_EDITED
+    ActivityModule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        festival_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        slug:
+          type: string
+          maxLength: 120
+          pattern: ^[-a-zA-Z0-9_]+$
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        template_type:
+          $ref: '#/components/schemas/TemplateTypeEnum'
+        template_config: {}
+        rules_summary:
+          type: string
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        categories_count:
+          type: integer
+          readOnly: true
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCategory'
+          readOnly: true
+        preset_key:
+          type: string
+          writeOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - categories
+      - categories_count
+      - festival_id
+      - id
+      - name
+      - updated_at
+      - version
     AdminMemberProfile:
       type: object
       description: Full member & guest view restricted strictly to ADMIN and ORGANIZER
@@ -520,6 +1442,116 @@ components:
     BlankEnum:
       enum:
       - ''
+    CasualMatchCreate:
+      type: object
+      properties:
+        game_preset:
+          type: string
+          default: carrom
+          maxLength: 32
+        opponent_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        opponent_name:
+          type: string
+          default: ''
+          maxLength: 120
+        score_payload: {}
+        winner_side:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/MatchSideEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CasualMatchCreateStatusEnum'
+          default: COMPLETED
+        notes:
+          type: string
+          default: ''
+    CasualMatchCreateStatusEnum:
+      enum:
+      - IN_PROGRESS
+      - COMPLETED
+      type: string
+      description: |-
+        * `IN_PROGRESS` - IN_PROGRESS
+        * `COMPLETED` - COMPLETED
+    CategoryDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        module_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        format:
+          $ref: '#/components/schemas/FormatEnum'
+        age_group_filter:
+          type: string
+          maxLength: 32
+        gender_filter:
+          type: string
+          maxLength: 32
+        max_participants:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        registration_open:
+          type: boolean
+        registrations_count:
+          type: integer
+          readOnly: true
+        matches_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        registrations:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        matches:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        standings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+      required:
+      - id
+      - matches
+      - matches_count
+      - module_id
+      - name
+      - registrations
+      - registrations_count
+      - standings
+      - updated_at
+      - version
     ClaimCode:
       type: object
       properties:
@@ -528,6 +1560,17 @@ components:
           maxLength: 16
       required:
       - claim_code
+    ConflictResolveRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        manual_overrides:
+          type: object
+          additionalProperties: {}
+          nullable: true
+      required:
+      - action
     DependencyStatusEnum:
       enum:
       - ok
@@ -572,6 +1615,305 @@ components:
       - phone
       - skills_interests
       - work_occupation
+    EntryTypeEnum:
+      enum:
+      - SOLO
+      - DOUBLES
+      - TEAM
+      - GROUP
+      type: string
+      description: |-
+        * `SOLO` - Solo
+        * `DOUBLES` - Doubles
+        * `TEAM` - Team
+        * `GROUP` - Group
+    EventCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        module_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        format:
+          $ref: '#/components/schemas/FormatEnum'
+        age_group_filter:
+          type: string
+          maxLength: 32
+        gender_filter:
+          type: string
+          maxLength: 32
+        max_participants:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        registration_open:
+          type: boolean
+        registrations_count:
+          type: integer
+          readOnly: true
+        matches_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - matches_count
+      - module_id
+      - name
+      - registrations_count
+      - updated_at
+      - version
+    EventRegistrationCreate:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        team_name:
+          type: string
+          maxLength: 120
+        teammates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRosterInput'
+        seed_number:
+          type: integer
+          maximum: 256
+          minimum: 1
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationStatusEnum'
+          default: REGISTERED
+    EventRegistrationPublic:
+      type: object
+      description: Privacy-safe registration projection (omits phone, email, address,
+        DOB, claim_code).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        member_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        team_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        display_name:
+          type: string
+          readOnly: true
+        age_group:
+          type: string
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        is_guest:
+          type: boolean
+          readOnly: true
+        team_members:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        seed_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - age_group
+      - avatar_url
+      - category_id
+      - display_name
+      - id
+      - is_guest
+      - member_id
+      - team_id
+      - team_members
+      - updated_at
+    FestivalDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+          maxLength: 160
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+          maxLength: 200
+        is_published:
+          type: boolean
+        is_casual_bucket:
+          type: boolean
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        modules_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityModule'
+          readOnly: true
+      required:
+      - id
+      - is_casual_bucket
+      - modules
+      - modules_count
+      - title
+      - updated_at
+      - version
+    FestivalList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+          maxLength: 160
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+          maxLength: 200
+        is_published:
+          type: boolean
+        is_casual_bucket:
+          type: boolean
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        modules_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - is_casual_bucket
+      - modules_count
+      - title
+      - updated_at
+      - version
+    FestivalStatusEnum:
+      enum:
+      - DRAFT
+      - OPEN_FOR_REGISTRATION
+      - LIVE
+      - COMPLETED
+      - ARCHIVED
+      type: string
+      description: |-
+        * `DRAFT` - Draft
+        * `OPEN_FOR_REGISTRATION` - Open for Registration
+        * `LIVE` - Live
+        * `COMPLETED` - Completed
+        * `ARCHIVED` - Archived
+    FixtureGenerateRequest:
+      type: object
+      properties:
+        checked_in_only:
+          type: boolean
+          default: false
+        confirm_replace:
+          type: boolean
+          default: false
+    FormatEnum:
+      enum:
+      - MANUAL
+      - KNOCKOUT
+      - ROUND_ROBIN
+      type: string
+      description: |-
+        * `MANUAL` - Manual
+        * `KNOCKOUT` - Knockout
+        * `ROUND_ROBIN` - Round-Robin
     GenderEnum:
       enum:
       - MALE
@@ -628,7 +1970,7 @@ components:
       type: object
       properties:
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          $ref: '#/components/schemas/HealthStatusStatusEnum'
         service:
           type: string
         version:
@@ -644,6 +1986,255 @@ components:
       - status
       - timestamp
       - version
+    HealthStatusStatusEnum:
+      enum:
+      - healthy
+      - unhealthy
+      type: string
+      description: |-
+        * `healthy` - healthy
+        * `unhealthy` - unhealthy
+    KindEnum:
+      enum:
+      - GAME
+      - CULTURAL
+      - OTHER
+      type: string
+      description: |-
+        * `GAME` - Game
+        * `CULTURAL` - Cultural
+        * `OTHER` - Other
+    ManualMatchCreate:
+      type: object
+      properties:
+        side_a_registration_id:
+          type: string
+          format: uuid
+        side_b_registration_id:
+          type: string
+          format: uuid
+        round_label:
+          type: string
+          default: Match
+          maxLength: 64
+        round_number:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 1
+        court_or_table:
+          type: string
+          default: ''
+          maxLength: 64
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          default: ''
+      required:
+      - side_a_registration_id
+      - side_b_registration_id
+    MatchPublic:
+      type: object
+      description: Privacy-safe Match serializer for public brackets, standings, casual
+        board & touch scorer.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_format:
+          type: string
+          readOnly: true
+        module_id:
+          type: string
+          format: uuid
+          readOnly: true
+        module_name:
+          type: string
+          readOnly: true
+        module_slug:
+          type: string
+          readOnly: true
+        module_template_type:
+          type: string
+          readOnly: true
+        module_template_config:
+          readOnly: true
+        festival_id:
+          type: string
+          format: uuid
+          readOnly: true
+        festival_slug:
+          type: string
+          readOnly: true
+        festival_title:
+          type: string
+          readOnly: true
+        is_casual:
+          type: boolean
+          readOnly: true
+        round_label:
+          type: string
+          maxLength: 64
+        round_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        bracket_position:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        next_match_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        next_match_slot:
+          oneOf:
+          - $ref: '#/components/schemas/MatchSideEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        court_or_table:
+          type: string
+          maxLength: 64
+        side_a_registration_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        side_b_registration_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        side_a_name:
+          type: string
+          readOnly: true
+        side_b_name:
+          type: string
+          readOnly: true
+        side_a_seed:
+          type: integer
+          nullable: true
+          readOnly: true
+        side_b_seed:
+          type: integer
+          nullable: true
+          readOnly: true
+        score_payload: {}
+        winner_registration_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        winner_side:
+          oneOf:
+          - $ref: '#/components/schemas/MatchSideEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        is_draw:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+        notes:
+          type: string
+        recorded_by_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category_format
+      - category_id
+      - category_name
+      - festival_id
+      - festival_slug
+      - festival_title
+      - id
+      - is_casual
+      - module_id
+      - module_name
+      - module_slug
+      - module_template_config
+      - module_template_type
+      - next_match_id
+      - recorded_by_id
+      - side_a_name
+      - side_a_registration_id
+      - side_a_seed
+      - side_b_name
+      - side_b_registration_id
+      - side_b_seed
+      - updated_at
+      - winner_registration_id
+    MatchSideEnum:
+      enum:
+      - A
+      - B
+      type: string
+      description: |-
+        * `` - None
+        * `A` - Side A
+        * `B` - Side B
+    MatchStatusEnum:
+      enum:
+      - SCHEDULED
+      - IN_PROGRESS
+      - COMPLETED
+      - WALKOVER
+      - CANCELLED
+      type: string
+      description: |-
+        * `SCHEDULED` - Scheduled
+        * `IN_PROGRESS` - In Progress
+        * `COMPLETED` - Completed
+        * `WALKOVER` - Walkover
+        * `CANCELLED` - Cancelled
+    ModulePreset:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        template_type:
+          type: string
+        template_config: {}
+        rules_summary:
+          type: string
+      required:
+      - key
+      - kind
+      - name
+      - rules_summary
+      - template_config
+      - template_type
     OTPRequest:
       type: object
       properties:
@@ -673,6 +2264,220 @@ components:
       required:
       - code
       - email
+    OfflineBundle:
+      type: object
+      properties:
+        downloaded_at:
+          type: string
+          format: date-time
+        festival:
+          $ref: '#/components/schemas/FestivalList'
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityModule'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCategory'
+        registrations:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventRegistrationPublic'
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchPublic'
+      required:
+      - categories
+      - downloaded_at
+      - festival
+      - matches
+      - modules
+      - registrations
+    OperationEnum:
+      enum:
+      - UPSERT
+      type: string
+      description: '* `UPSERT` - UPSERT'
+    PatchedActivityModule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        festival_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        slug:
+          type: string
+          maxLength: 120
+          pattern: ^[-a-zA-Z0-9_]+$
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        template_type:
+          $ref: '#/components/schemas/TemplateTypeEnum'
+        template_config: {}
+        rules_summary:
+          type: string
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        categories_count:
+          type: integer
+          readOnly: true
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCategory'
+          readOnly: true
+        preset_key:
+          type: string
+          writeOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedEventCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        module_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        format:
+          $ref: '#/components/schemas/FormatEnum'
+        age_group_filter:
+          type: string
+          maxLength: 32
+        gender_filter:
+          type: string
+          maxLength: 32
+        max_participants:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        registration_open:
+          type: boolean
+        registrations_count:
+          type: integer
+          readOnly: true
+        matches_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedEventRegistrationUpdate:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        seed_number:
+          type: integer
+          maximum: 256
+          minimum: 1
+          nullable: true
+        team_name:
+          type: string
+          maxLength: 120
+        teammates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRosterInput'
+    PatchedFestivalList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+          maxLength: 160
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+          maxLength: 200
+        is_published:
+          type: boolean
+        is_casual_bucket:
+          type: boolean
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        modules_count:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedMatchUpdate:
+      type: object
+      properties:
+        score_payload: {}
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+        winner_side:
+          oneOf:
+          - $ref: '#/components/schemas/MatchSideEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        is_draw:
+          type: boolean
+        court_or_table:
+          type: string
+          maxLength: 64
+        round_label:
+          type: string
+          maxLength: 64
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
     PatchedSelfMemberProfile:
       type: object
       properties:
@@ -748,6 +2553,30 @@ components:
       description: |-
         * `en` - English
         * `hi` - Hindi
+    RegistrationStatusEnum:
+      enum:
+      - REGISTERED
+      - CHECKED_IN
+      - WITHDRAWN
+      - DISQUALIFIED
+      type: string
+      description: |-
+        * `REGISTERED` - Registered
+        * `CHECKED_IN` - Checked In
+        * `WITHDRAWN` - Withdrawn
+        * `DISQUALIFIED` - Disqualified
+    ResolutionStatusEnum:
+      enum:
+      - OPEN
+      - ACCEPTED
+      - REVERTED
+      - MANUALLY_EDITED
+      type: string
+      description: |-
+        * `OPEN` - Open
+        * `ACCEPTED` - Accepted
+        * `REVERTED` - Reverted
+        * `MANUALLY_EDITED` - Manually Edited
     RoleAssignRequest:
       type: object
       properties:
@@ -922,14 +2751,288 @@ components:
       - roles
       - updated_at
       - version
-    StatusEnum:
+    StandingsRow:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        age_group:
+          type: string
+        played:
+          type: integer
+        won:
+          type: integer
+        drawn:
+          type: integer
+        lost:
+          type: integer
+        score_for:
+          type: number
+          format: double
+        score_against:
+          type: number
+          format: double
+        score_diff:
+          type: number
+          format: double
+        points:
+          type: number
+          format: double
+      required:
+      - age_group
+      - display_name
+      - drawn
+      - lost
+      - played
+      - points
+      - registration_id
+      - score_against
+      - score_diff
+      - score_for
+      - won
+    SyncConflict:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entity_type:
+          type: string
+          readOnly: true
+        entity_id:
+          type: string
+          format: uuid
+          readOnly: true
+        incoming_actor_name:
+          type: string
+          readOnly: true
+        server_snapshot:
+          readOnly: true
+        incoming_payload:
+          readOnly: true
+        merged_snapshot:
+          readOnly: true
+        conflicting_fields:
+          readOnly: true
+        resolution_status:
+          allOf:
+          - $ref: '#/components/schemas/ResolutionStatusEnum'
+          readOnly: true
+        reviewed_by_name:
+          type: string
+          nullable: true
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - conflicting_fields
+      - created_at
+      - entity_id
+      - entity_type
+      - id
+      - incoming_actor_name
+      - incoming_payload
+      - merged_snapshot
+      - resolution_status
+      - reviewed_at
+      - reviewed_by_name
+      - server_snapshot
+    SyncMutationItem:
+      type: object
+      properties:
+        mutation_id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+          maxLength: 64
+        entity_id:
+          type: string
+          format: uuid
+        operation:
+          $ref: '#/components/schemas/OperationEnum'
+        base_version:
+          type: integer
+          minimum: 0
+        payload:
+          type: object
+          additionalProperties: {}
+        field_timestamps:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - base_version
+      - entity_id
+      - entity_type
+      - field_timestamps
+      - mutation_id
+      - operation
+      - payload
+    SyncMutationResult:
+      type: object
+      properties:
+        mutation_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SyncMutationResultStatusEnum'
+        entity_id:
+          type: string
+          format: uuid
+        server_version:
+          type: integer
+          nullable: true
+        conflict_id:
+          type: string
+          format: uuid
+          nullable: true
+        detail:
+          type: string
+      required:
+      - conflict_id
+      - detail
+      - entity_id
+      - mutation_id
+      - server_version
+      - status
+    SyncMutationResultStatusEnum:
       enum:
-      - healthy
-      - unhealthy
+      - APPLIED
+      - ALREADY_APPLIED
+      - MERGED_WITH_CONFLICT
+      - REJECTED_FORBIDDEN
+      - REJECTED_INVALID
       type: string
       description: |-
-        * `healthy` - healthy
-        * `unhealthy` - unhealthy
+        * `APPLIED` - APPLIED
+        * `ALREADY_APPLIED` - ALREADY_APPLIED
+        * `MERGED_WITH_CONFLICT` - MERGED_WITH_CONFLICT
+        * `REJECTED_FORBIDDEN` - REJECTED_FORBIDDEN
+        * `REJECTED_INVALID` - REJECTED_INVALID
+    SyncPullResponse:
+      type: object
+      properties:
+        next_cursor:
+          type: string
+        open_conflicts_count:
+          type: integer
+        self_profile:
+          type: object
+          additionalProperties: {}
+        directory_members:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        guests:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        festivals:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        modules:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        categories:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        registrations:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        matches:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - directory_members
+      - guests
+      - next_cursor
+      - open_conflicts_count
+      - self_profile
+    SyncPushRequest:
+      type: object
+      properties:
+        mutations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutationItem'
+      required:
+      - mutations
+    SyncPushResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutationResult'
+      required:
+      - results
+    TeamRosterInput:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        guest_name:
+          type: string
+          maxLength: 120
+        role_label:
+          type: string
+          maxLength: 60
+    TemplateTypeEnum:
+      enum:
+      - SETS_POINTS
+      - WIN_DRAW_LOSS
+      - CRICKET_INNINGS
+      - GENERIC_SCORE
+      - JUDGE_RUBRIC
+      - PARTICIPATION
+      type: string
+      description: |-
+        * `SETS_POINTS` - Sets & Points
+        * `WIN_DRAW_LOSS` - Win / Draw / Loss
+        * `CRICKET_INNINGS` - Cricket Innings
+        * `GENERIC_SCORE` - Generic Score
+        * `JUDGE_RUBRIC` - Judge Rubric
+        * `PARTICIPATION` - Participation
+    WorkAssignmentsResponse:
+      type: object
+      properties:
+        festivals:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalList'
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchPublic'
+      required:
+      - festivals
+      - matches
   securitySchemes:
     cookieAuth:
       type: apiKey

@@ -6,8 +6,8 @@ import { useTranslations } from "next-intl";
 
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
-import { useConnectionStatus } from "@/hooks/use-connection-status";
 import { useAuth } from "@/components/domain/auth-provider";
+import { useSync } from "@/components/domain/sync-provider";
 import { SyncStatusPill } from "@/components/domain/sync-status-pill";
 import { SyncDrawer } from "@/components/domain/sync-drawer";
 import { LanguageToggle } from "@/components/domain/language-toggle";
@@ -27,8 +27,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tBrand = useTranslations("brand");
   const tNav = useTranslations("nav");
   const tSync = useTranslations("sync");
-  const { status, refresh } = useConnectionStatus();
   const { session } = useAuth();
+  const { isOnline, authExpired, pendingCount } = useSync();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   const isActive = (href: string) =>
@@ -38,7 +38,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? [...BASE_NAV_ITEMS, { key: "workspace" as const, href: "/work", icon: Briefcase }]
     : [...BASE_NAV_ITEMS];
 
-  // Mobile bottom bar keeps 5 touch-friendly tabs: swaps Casual -> Workspace for elevated roles
   const mobileNav = session.has_workspace_access
     ? [
         BASE_NAV_ITEMS[0],
@@ -72,7 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </Link>
 
-            {/* Desktop Horizontal Navigation (>= 1024px) */}
             <nav aria-label="Primary" className="ml-4 hidden items-center gap-1 lg:flex">
               {desktopNav.map(({ key, href }) => {
                 const active = isActive(href);
@@ -95,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <SyncStatusPill status={status} onClick={() => setDrawerOpen(true)} />
+            <SyncStatusPill onClick={() => setDrawerOpen(true)} />
             <LanguageToggle />
             <ThemeToggle />
             {!session.authenticated && (
@@ -110,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Single Non-Blocking Offline Reassurance Banner */}
-        {!status.is_online && (
+        {!isOnline && (
           <div
             role="status"
             className="border-t border-stone-700 bg-stone-800 px-4 py-1.5 text-center text-xs font-medium text-stone-100"
@@ -118,14 +116,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {tSync("offlineBanner")}
           </div>
         )}
+
+        {/* Auth Session Expired While Offline Banner (preserves outbox) */}
+        {isOnline && authExpired && pendingCount > 0 && (
+          <div
+            role="alert"
+            className="flex items-center justify-center gap-2 border-t border-amber-300 bg-amber-50 px-4 py-1.5 text-xs font-semibold text-amber-950"
+          >
+            <span>{tSync("authExpiredBanner", { count: pendingCount })}</span>
+            <Link href="/auth/login" className="underline">
+              {tSync("signInToSync")}
+            </Link>
+          </div>
+        )}
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 pb-24 sm:px-6 lg:py-6 lg:pb-8">
         {children}
       </main>
 
-      {/* Sticky Mobile Bottom Tab Bar (< 1024px) */}
       <nav
         aria-label="Mobile Navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur lg:hidden"
@@ -153,12 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      <SyncDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        status={status}
-        onRefresh={refresh}
-      />
+      <SyncDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
     </div>
   );
 }

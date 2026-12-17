@@ -1,10 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { RefreshCw, Wifi, WifiOff, HardDrive, Clock } from "lucide-react";
+import { RefreshCw, Wifi, WifiOff, HardDrive, Clock, Trash2, AlertTriangle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { HealthStatusResponse } from "@moc-community/api-client";
 
+import { Link } from "@/i18n/routing";
+import { useSync } from "@/components/domain/sync-provider";
+import {
+  downloadFestivalOffline,
+  listOfflineFestivals,
+  removeOfflineFestival,
+  type OfflineFestivalMeta,
+} from "@/lib/events/offline-bundle";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -14,22 +23,65 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { ConnectionStatusState } from "@/hooks/use-connection-status";
 
 interface SyncDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  status: ConnectionStatusState;
-  onRefresh: () => void;
   lastApiHealth?: HealthStatusResponse | null;
 }
 
-export function SyncDrawer({ open, onOpenChange, status, onRefresh }: SyncDrawerProps) {
+export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
   const t = useTranslations("sync");
+  const {
+    isOnline,
+    shellCached,
+    isSyncing,
+    authExpired,
+    outboxItems,
+    pendingCount,
+    lastSyncedAt,
+    cachedMemberCount,
+    syncNow,
+    refreshOfflineCache,
+    clearLocalCache,
+    dismissRejected,
+  } = useSync();
+
+  const [clearNotice, setClearNotice] = React.useState<string | null>(null);
+  const [offlineFestivals, setOfflineFestivals] = React.useState<OfflineFestivalMeta[]>([]);
+  const [refreshingSlug, setRefreshingSlug] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (open) {
+      void listOfflineFestivals().then(setOfflineFestivals);
+    }
+  }, [open]);
+
+  const handleRefreshFestival = async (slug: string) => {
+    setRefreshingSlug(slug);
+    await downloadFestivalOffline(slug);
+    setOfflineFestivals(await listOfflineFestivals());
+    setRefreshingSlug(null);
+  };
+
+  const handleRemoveFestival = async (slug: string) => {
+    await removeOfflineFestival(slug);
+    setOfflineFestivals(await listOfflineFestivals());
+  };
+
+  const handleClearCache = async () => {
+    setClearNotice(null);
+    const res = await clearLocalCache();
+    if (!res.cleared) {
+      setClearNotice(t("clearBlockedPending"));
+    } else {
+      setClearNotice(t("cacheCleared"));
+    }
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent>
+      <SheetContent className="overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{t("drawerTitle")}</SheetTitle>
           <SheetDescription>{t("drawerDescription")}</SheetDescription>
@@ -37,59 +89,192 @@ export function SyncDrawer({ open, onOpenChange, status, onRefresh }: SyncDrawer
 
         <Separator />
 
-        <div className="space-y-4 text-sm">
-          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
-            <div className="flex items-center gap-2.5">
-              {status.is_online ? (
+        {authExpired && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 space-y-2">
+            <div className="flex items-center gap-2 font-bold">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>{t("authExpiredTitle")}</span>
+            </div>
+            <p>{t("authExpiredBody")}</p>
+            <Button asChild size="sm" onClick={() => onOpenChange(false)}>
+              <Link href="/auth/login">{t("signInToSync")}</Link>
+            </Button>
+          </div>
+        )}
+
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
+            <div className="flex items-center gap-2">
+              {isOnline ? (
                 <Wifi className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <WifiOff className="h-4 w-4 text-stone-500" />
               )}
-              <span className="font-medium text-muted-foreground">{t("connectionLabel")}</span>
-            </div>
-            <span className="font-semibold">
-              {status.is_online ? t("onlineValue") : t("offlineValue")}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3.5">
-            <div className="flex items-center gap-2.5">
-              <HardDrive className="h-4 w-4 text-primary" />
-              <span className="font-medium text-muted-foreground">{t("shellCacheLabel")}</span>
-            </div>
-            <span className="font-semibold">
-              {status.shell_cached ? t("shellCached") : t("shellPending")}
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-border bg-background p-3.5 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-muted-foreground">{t("pendingQueueLabel")}</span>
-              <span className="font-mono text-xs font-bold tabular-nums">
-                {status.pending_count}
+              <span className="text-xs font-medium text-muted-foreground">
+                {t("connectionLabel")}
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">{t("pendingZero")}</p>
+            <span className="text-xs font-semibold">
+              {isOnline ? t("onlineValue") : t("offlineValue")}
+            </span>
           </div>
 
-          {status.last_checked_at && (
+          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
+            <div className="flex items-center gap-2">
+              <HardDrive className="h-4 w-4 text-primary" />
+              <span className="text-xs font-medium text-muted-foreground">
+                {t("shellCacheLabel")}
+              </span>
+            </div>
+            <span className="text-xs font-semibold tabular-nums">
+              {shellCached ? t("shellCached") : t("shellPending")} ({cachedMemberCount})
+            </span>
+          </div>
+
+          {lastSyncedAt && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Clock className="h-3.5 w-3.5" />
               <span>
                 {t("lastChecked")}:{" "}
                 <span className="tabular-nums">
-                  {new Date(status.last_checked_at).toLocaleTimeString()}
+                  {new Date(lastSyncedAt).toLocaleTimeString()}
                 </span>
               </span>
             </div>
           )}
+
+          {/* Outbox Queue */}
+          <div className="rounded-xl border border-border bg-background p-3 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold">{t("pendingQueueLabel")}</span>
+              <span className="font-mono font-bold tabular-nums">{pendingCount}</span>
+            </div>
+
+            {outboxItems.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("pendingEmpty")}</p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {outboxItems.map((item) => (
+                  <div
+                    key={item.mutation_id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={item.status === "REJECTED" ? "default" : "preview"}
+                          className={
+                            item.status === "REJECTED"
+                              ? "bg-rose-600 text-white"
+                              : ""
+                          }
+                        >
+                          {item.status}
+                        </Badge>
+                        <span className="truncate font-semibold">{item.summary}</span>
+                      </div>
+                      {item.error_message && (
+                        <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                          {item.error_message}
+                        </p>
+                      )}
+                    </div>
+                    {item.status === "REJECTED" && (
+                      <button
+                        type="button"
+                        onClick={() => void dismissRejected(item.mutation_id)}
+                        aria-label={t("dismissItem")}
+                        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {clearNotice && (
+            <p className="rounded-lg border border-border bg-secondary px-3 py-2 text-xs">
+              {clearNotice}
+            </p>
+          )}
+
+          {/* Offline Festivals */}
+          <div className="rounded-xl border border-border bg-background p-3 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold">{t("offlineFestivalsLabel")}</span>
+              <span className="font-mono font-bold tabular-nums">{offlineFestivals.length}</span>
+            </div>
+            {offlineFestivals.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("offlineFestivalsEmpty")}</p>
+            ) : (
+              <div className="space-y-2">
+                {offlineFestivals.map((fest) => (
+                  <div
+                    key={fest.slug}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{fest.title}</div>
+                      <div className="text-[11px] text-muted-foreground tabular-nums">
+                        {fest.modules_count}M • {fest.matches_count}G
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={!isOnline || refreshingSlug === fest.slug}
+                        onClick={() => void handleRefreshFestival(fest.slug)}
+                        aria-label={t("refreshCacheButton")}
+                        className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${refreshingSlug === fest.slug ? "animate-spin" : ""}`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveFestival(fest.slug)}
+                        aria-label={t("clearCacheButton")}
+                        className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-auto pt-4">
-          <Button type="button" onClick={onRefresh} className="w-full">
-            <RefreshCw className="h-4 w-4" />
-            {t("refreshButton")}
+        <div className="mt-auto space-y-2 pt-4">
+          <Button
+            type="button"
+            onClick={() => void syncNow()}
+            disabled={!isOnline || isSyncing}
+            className="w-full"
+          >
+            <RefreshCw className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`} />
+            {isSyncing ? t("syncing") : t("syncNowButton")}
           </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refreshOfflineCache()}
+              disabled={!isOnline || isSyncing}
+            >
+              {t("refreshCacheButton")}
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleClearCache}>
+              <Trash2 className="h-3.5 w-3.5" />
+              {t("clearCacheButton")}
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

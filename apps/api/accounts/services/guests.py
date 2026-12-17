@@ -105,6 +105,32 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         else:
             role_row.delete()
 
+    # Transfer Slice 03 EventRegistrations, Teams, TeamMembers, and Match recorder refs
+    from events.models import EventRegistration, Match, Team, TeamMember
+
+    for reg in EventRegistration.objects.filter(member=guest_locked):
+        duplicate = EventRegistration.objects.filter(
+            category_id=reg.category_id,
+            member=target_locked,
+            status__in=[
+                EventRegistration.Status.REGISTERED,
+                EventRegistration.Status.CHECKED_IN,
+            ],
+        ).first()
+        if duplicate is not None:
+            Match.objects.filter(side_a_registration=reg).update(side_a_registration=duplicate)
+            Match.objects.filter(side_b_registration=reg).update(side_b_registration=duplicate)
+            Match.objects.filter(winner_registration=reg).update(winner_registration=duplicate)
+            reg.delete()
+        else:
+            reg.member = target_locked
+            reg.save(update_fields=["member"])
+
+    EventRegistration.objects.filter(registered_by=guest_locked).update(registered_by=target_locked)
+    Team.objects.filter(captain_member=guest_locked).update(captain_member=target_locked)
+    TeamMember.objects.filter(member=guest_locked).update(member=target_locked)
+    Match.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
+
     target_locked.version += 1
     target_locked.field_updated_at = timestamps
     target_locked.save()

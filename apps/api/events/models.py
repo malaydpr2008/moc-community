@@ -1,0 +1,377 @@
+"""Domain models for Festivals, Activity Modules, Categories, Teams, Registrations & Matches."""
+
+from __future__ import annotations
+
+import uuid
+
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import Q
+from django.utils.text import slugify
+
+
+class Festival(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        OPEN_FOR_REGISTRATION = "OPEN_FOR_REGISTRATION", "Open for Registration"
+        LIVE = "LIVE", "Live"
+        COMPLETED = "COMPLETED", "Completed"
+        ARCHIVED = "ARCHIVED", "Archived"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=160)
+    slug = models.SlugField(max_length=160, unique=True)
+    description = models.TextField(blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    venue = models.CharField(max_length=200, blank=True)
+    is_published = models.BooleanField(default=False)
+    is_casual_bucket = models.BooleanField(default=False)
+    status = models.CharField(max_length=32, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_festivals",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-start_date", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_casual_bucket"],
+                condition=Q(is_casual_bucket=True),
+                name="unique_single_casual_bucket",
+            ),
+        ]
+
+    def clean(self) -> None:
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "End date cannot be before start date."})
+
+    def save(self, *args, **kwargs) -> None:
+        if not self.slug:
+            base = slugify(self.title)[:140] or "festival"
+            candidate = base
+            counter = 2
+            while Festival.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base}-{counter}"
+                counter += 1
+            self.slug = candidate
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class ActivityModule(models.Model):
+    class Kind(models.TextChoices):
+        GAME = "GAME", "Game"
+        CULTURAL = "CULTURAL", "Cultural"
+        OTHER = "OTHER", "Other"
+
+    class TemplateType(models.TextChoices):
+        SETS_POINTS = "SETS_POINTS", "Sets & Points"
+        WIN_DRAW_LOSS = "WIN_DRAW_LOSS", "Win / Draw / Loss"
+        CRICKET_INNINGS = "CRICKET_INNINGS", "Cricket Innings"
+        GENERIC_SCORE = "GENERIC_SCORE", "Generic Score"
+        JUDGE_RUBRIC = "JUDGE_RUBRIC", "Judge Rubric"
+        PARTICIPATION = "PARTICIPATION", "Participation"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="modules")
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=120)
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.GAME)
+    template_type = models.CharField(
+        max_length=32, choices=TemplateType.choices, default=TemplateType.SETS_POINTS
+    )
+    template_config = models.JSONField(default=dict, blank=True)
+    rules_summary = models.TextField(blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "slug"], name="unique_module_slug_per_festival"
+            ),
+        ]
+
+    def save(self, *args, **kwargs) -> None:
+        if not self.slug:
+            base = slugify(self.name)[:100] or "module"
+            candidate = base
+            counter = 2
+            while (
+                ActivityModule.objects.filter(festival=self.festival, slug=candidate)
+                .exclude(pk=self.pk)
+                .exists()
+            ):
+                candidate = f"{base}-{counter}"
+                counter += 1
+            self.slug = candidate
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.festival.title} — {self.name}"
+
+
+class EventCategory(models.Model):
+    class EntryType(models.TextChoices):
+        SOLO = "SOLO", "Solo"
+        DOUBLES = "DOUBLES", "Doubles"
+        TEAM = "TEAM", "Team"
+        GROUP = "GROUP", "Group"
+
+    class Format(models.TextChoices):
+        MANUAL = "MANUAL", "Manual"
+        KNOCKOUT = "KNOCKOUT", "Knockout"
+        ROUND_ROBIN = "ROUND_ROBIN", "Round-Robin"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    module = models.ForeignKey(ActivityModule, on_delete=models.CASCADE, related_name="categories")
+    name = models.CharField(max_length=120)
+    entry_type = models.CharField(max_length=16, choices=EntryType.choices, default=EntryType.SOLO)
+    format = models.CharField(max_length=16, choices=Format.choices, default=Format.MANUAL)
+    age_group_filter = models.CharField(max_length=32, blank=True)
+    gender_filter = models.CharField(max_length=32, blank=True)
+    max_participants = models.PositiveIntegerField(null=True, blank=True)
+    registration_open = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.module.name} — {self.name}"
+
+
+class Team(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(EventCategory, on_delete=models.CASCADE, related_name="teams")
+    name = models.CharField(max_length=120)
+    captain_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="captained_teams",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class TeamMember(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="members")
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="team_memberships",
+    )
+    guest_name = models.CharField(max_length=120, blank=True)
+    role_label = models.CharField(max_length=60, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(member__isnull=False) | ~Q(guest_name=""),
+                name="team_member_requires_member_or_guest_name",
+            ),
+        ]
+
+    @property
+    def display_name(self) -> str:
+        if self.member is not None:
+            return self.member.full_name
+        return self.guest_name
+
+    def __str__(self) -> str:
+        return f"{self.team.name}: {self.display_name}"
+
+
+class EventRegistration(models.Model):
+    class Status(models.TextChoices):
+        REGISTERED = "REGISTERED", "Registered"
+        CHECKED_IN = "CHECKED_IN", "Checked In"
+        WITHDRAWN = "WITHDRAWN", "Withdrawn"
+        DISQUALIFIED = "DISQUALIFIED", "Disqualified"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(
+        EventCategory, on_delete=models.CASCADE, related_name="registrations"
+    )
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="event_registrations",
+    )
+    team = models.ForeignKey(
+        Team,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="registrations",
+    )
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.REGISTERED)
+    seed_number = models.PositiveIntegerField(null=True, blank=True)
+    registered_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_registrations",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["seed_number", "created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(member__isnull=False) & Q(team__isnull=True))
+                | (Q(member__isnull=True) & Q(team__isnull=False)),
+                name="registration_exactly_one_of_member_or_team",
+            ),
+            models.UniqueConstraint(
+                fields=["category", "member"],
+                condition=Q(member__isnull=False, status__in=["REGISTERED", "CHECKED_IN"]),
+                name="unique_active_solo_registration_per_category",
+            ),
+            models.UniqueConstraint(
+                fields=["category", "team"],
+                condition=Q(team__isnull=False, status__in=["REGISTERED", "CHECKED_IN"]),
+                name="unique_active_team_registration_per_category",
+            ),
+        ]
+
+    @property
+    def display_name(self) -> str:
+        if self.team is not None:
+            return self.team.name
+        if self.member is not None:
+            return self.member.full_name
+        return "TBD"
+
+    def __str__(self) -> str:
+        return f"{self.category.name}: {self.display_name}"
+
+
+class Match(models.Model):
+    class Status(models.TextChoices):
+        SCHEDULED = "SCHEDULED", "Scheduled"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+        WALKOVER = "WALKOVER", "Walkover"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    class Side(models.TextChoices):
+        NONE = "", "None"
+        A = "A", "Side A"
+        B = "B", "Side B"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(EventCategory, on_delete=models.CASCADE, related_name="matches")
+    round_label = models.CharField(max_length=64, default="Match")
+    round_number = models.PositiveIntegerField(default=1)
+    bracket_position = models.PositiveIntegerField(null=True, blank=True)
+    next_match = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="previous_matches",
+    )
+    next_match_slot = models.CharField(
+        max_length=1, choices=Side.choices, default=Side.NONE, blank=True
+    )
+    scheduled_at = models.DateTimeField(null=True, blank=True)
+    court_or_table = models.CharField(max_length=64, blank=True)
+    side_a_registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="matches_as_side_a",
+    )
+    side_b_registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="matches_as_side_b",
+    )
+    side_a_label = models.CharField(max_length=120, blank=True)
+    side_b_label = models.CharField(max_length=120, blank=True)
+    score_payload = models.JSONField(default=dict, blank=True)
+    winner_registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="matches_won",
+    )
+    winner_side = models.CharField(
+        max_length=1, choices=Side.choices, default=Side.NONE, blank=True
+    )
+    is_draw = models.BooleanField(default=False)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SCHEDULED)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_matches",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["round_number", "bracket_position", "-updated_at"]
+
+    @property
+    def side_a_name(self) -> str:
+        if self.side_a_registration is not None:
+            return self.side_a_registration.display_name
+        return self.side_a_label or "TBD"
+
+    @property
+    def side_b_name(self) -> str:
+        if self.side_b_registration is not None:
+            return self.side_b_registration.display_name
+        if self.score_payload and self.score_payload.get("bye"):
+            return "BYE"
+        return self.side_b_label or "TBD"
+
+    def __str__(self) -> str:
+        return (
+            f"{self.category.name} [{self.round_label}]: {self.side_a_name} vs {self.side_b_name}"
+        )

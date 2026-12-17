@@ -1,0 +1,53 @@
+from django.contrib import admin
+
+from events.models import (
+    ActivityModule,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
+    Team,
+    TeamMember,
+)
+
+
+@admin.register(Festival)
+class FestivalAdmin(admin.ModelAdmin):
+    list_display = ("title", "slug", "status", "is_published", "is_casual_bucket", "start_date")
+    list_filter = ("status", "is_published", "is_casual_bucket")
+    search_fields = ("title", "slug", "venue")
+
+
+@admin.register(ActivityModule)
+class ActivityModuleAdmin(admin.ModelAdmin):
+    list_display = ("name", "festival", "kind", "template_type", "display_order")
+    list_filter = ("kind", "template_type")
+    search_fields = ("name", "slug")
+
+
+@admin.register(EventCategory)
+class EventCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "module", "entry_type", "format", "registration_open")
+    list_filter = ("entry_type", "format", "registration_open")
+
+
+@admin.register(Team)
+class TeamAdmin(admin.ModelAdmin):
+    list_display = ("name", "category", "captain_member")
+
+
+@admin.register(TeamMember)
+class TeamMemberAdmin(admin.ModelAdmin):
+    list_display = ("team", "member", "guest_name", "role_label")
+
+
+@admin.register(EventRegistration)
+class EventRegistrationAdmin(admin.ModelAdmin):
+    list_display = ("category", "member", "team", "status", "seed_number")
+    list_filter = ("status",)
+
+
+@admin.register(Match)
+class MatchAdmin(admin.ModelAdmin):
+    list_display = ("category", "round_label", "status", "winner_side", "is_draw", "updated_at")
+    list_filter = ("status", "is_draw")

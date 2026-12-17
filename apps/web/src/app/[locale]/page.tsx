@@ -1,40 +1,106 @@
-import { useTranslations } from "next-intl";
-import { Trophy, Music, Flame } from "lucide-react";
+"use client";
 
-import { Link } from "@/i18n/routing";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Calendar, Flame, MapPin, Trophy } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+
 import { InstallPwaBanner } from "@/components/domain/install-pwa-banner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link } from "@/i18n/routing";
+import { fetchCasualMatches, fetchFestivals } from "@/lib/events/api";
+import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
+import { localDb, type LocalFestivalRecord, type LocalMatchRecord } from "@/lib/offline/db";
 
 export default function HomePage() {
   const t = useTranslations("home");
+  const [festivals, setFestivals] = useState<LocalFestivalRecord[]>([]);
+  const [recentMatches, setRecentMatches] = useState<LocalMatchRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const cachedFests = await localDb.festivals
+        .filter((f) => !f.is_casual_bucket && f.is_published)
+        .toArray();
+      const cachedMatches = await localDb.matches
+        .filter((m) => !m.score_payload?.bye)
+        .toArray();
+      if (active) {
+        if (cachedFests.length) setFestivals(cachedFests);
+        if (cachedMatches.length) setRecentMatches(cachedMatches.slice(0, 6));
+      }
+
+      const [fRes, cRes] = await Promise.all([fetchFestivals(false), fetchCasualMatches()]);
+      if (active && fRes.ok && fRes.data) {
+        const list = fRes.data as unknown as LocalFestivalRecord[];
+        setFestivals(list);
+        if (list.length) await localDb.festivals.bulkPut(list).catch(() => {});
+      }
+      if (active && cRes.ok && cRes.data) {
+        const list = cRes.data as unknown as LocalMatchRecord[];
+        setRecentMatches(list.slice(0, 6));
+        if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const featured = festivals[0] ?? null;
 
   return (
     <div className="space-y-6">
-      {/* Branded Welcome Hero */}
+      {/* Live Featured Festival Hero */}
       <section className="rounded-2xl bg-gradient-to-br from-orange-600 via-orange-600 to-amber-500 p-6 text-white shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold tracking-wide">
             <Flame className="h-3.5 w-3.5" />
             {t("heroTag")}
           </span>
-          <span className="rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
-            {t("previewBadge")}
-          </span>
+          {featured && (
+            <span className="rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
+              {featured.status}
+            </span>
+          )}
         </div>
 
         <h1 className="mt-3 text-2xl font-extrabold leading-tight sm:text-3xl">
-          {t("heroTitle")}
+          {featured ? featured.title : t("heroTitle")}
         </h1>
-        <p className="mt-2 max-w-2xl text-sm text-orange-50 sm:text-base">{t("heroSubtitle")}</p>
+        <p className="mt-2 max-w-2xl text-sm text-orange-50 sm:text-base">
+          {featured?.description || t("heroSubtitle")}
+        </p>
+
+        {featured && (featured.start_date || featured.venue) && (
+          <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-orange-100">
+            {featured.start_date && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5" />
+                {featured.start_date}
+                {featured.end_date ? ` – ${featured.end_date}` : ""}
+              </span>
+            )}
+            {featured.venue && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5" />
+                {featured.venue}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap gap-3">
           <Button
             asChild
             className="bg-white text-orange-700 hover:bg-orange-50 dark:bg-white dark:text-orange-700 dark:hover:bg-orange-100"
           >
-            <Link href="/events">{t("viewEvents")}</Link>
+            <Link href={featured ? `/events/${featured.slug}` : "/events"}>
+              {featured ? t("viewFeaturedFestival") : t("viewEvents")}
+            </Link>
           </Button>
           <Button
             asChild
@@ -49,74 +115,79 @@ export default function HomePage() {
       {/* Install PWA Callout */}
       <InstallPwaBanner />
 
-      {/* Sample Sports & Cultural Preview Cards */}
+      {/* Quick Game Modules Strip */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold tracking-tight">{t("quickGamesTitle")}</h2>
+        <div className="flex flex-wrap gap-2">
+          {LOCAL_GAME_PRESETS.filter((p) => p.key !== "generic").map((preset) => (
+            <Link
+              key={preset.key}
+              href="/events"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-semibold text-foreground hover:border-orange-400 hover:text-primary"
+            >
+              <Trophy className="h-3.5 w-3.5 text-primary" />
+              {preset.name}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Live Published Festivals & Recent Activity */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold tracking-tight">{t("previewSectionTitle")}</h2>
-          <Badge variant="preview">{t("previewBadge")}</Badge>
+          <h2 className="text-lg font-bold tracking-tight">{t("liveActivityTitle")}</h2>
+          <Link href="/events" className="text-xs font-semibold text-primary hover:underline">
+            {t("viewAllEvents")}
+          </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* Sports Card 1 */}
-          <Card className="transition-colors hover:border-orange-300 dark:hover:border-orange-800">
+        {recentMatches.length === 0 && festivals.length === 0 ? (
+          <Card className="border-dashed text-center">
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <Badge variant="sports">
-                  <Trophy className="h-3 w-3" />
-                  {t("sportsTag")}
-                </Badge>
-                <Badge variant="preview">{t("previewBadge")}</Badge>
-              </div>
-              <CardTitle className="pt-2">{t("cards.badmintonTitle")}</CardTitle>
-              <CardDescription>{t("cards.badmintonMeta")}</CardDescription>
+              <CardTitle className="text-base">{t("emptyLiveTitle")}</CardTitle>
+              <CardDescription>{t("emptyLiveSubtitle")}</CardDescription>
             </CardHeader>
-            <CardContent>
-              <p className="font-mono text-sm font-bold tabular-nums text-foreground">
-                {t("cards.badmintonScore")}
-              </p>
-            </CardContent>
           </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {festivals.slice(0, 3).map((fest) => (
+              <Link key={fest.id} href={`/events/${fest.slug}`}>
+                <Card className="h-full transition-colors hover:border-orange-300 dark:hover:border-orange-800">
+                  <CardHeader>
+                    <Badge variant="sports" className="w-fit">
+                      <Trophy className="h-3 w-3" />
+                      {fest.status}
+                    </Badge>
+                    <CardTitle className="pt-2">{fest.title}</CardTitle>
+                    <CardDescription>{fest.venue || fest.start_date || ""}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </Link>
+            ))}
 
-          {/* Cultural Card */}
-          <Card className="transition-colors hover:border-indigo-300 dark:hover:border-indigo-800">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <Badge variant="cultural">
-                  <Music className="h-3 w-3" />
-                  {t("culturalTag")}
-                </Badge>
-                <Badge variant="preview">{t("previewBadge")}</Badge>
-              </div>
-              <CardTitle className="pt-2">{t("cards.singingTitle")}</CardTitle>
-              <CardDescription>{t("cards.singingMeta")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="font-mono text-sm font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
-                {t("cards.singingScore")}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* Sports Card 2 */}
-          <Card className="transition-colors hover:border-orange-300 dark:hover:border-orange-800">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <Badge variant="sports">
-                  <Trophy className="h-3 w-3" />
-                  {t("sportsTag")}
-                </Badge>
-                <Badge variant="preview">{t("previewBadge")}</Badge>
-              </div>
-              <CardTitle className="pt-2">{t("cards.cricketTitle")}</CardTitle>
-              <CardDescription>{t("cards.cricketMeta")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="font-mono text-sm font-bold tabular-nums text-foreground">
-                {t("cards.cricketScore")}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+            {recentMatches.slice(0, 3).map((m) => (
+              <Card key={m.id} className="transition-colors hover:border-orange-300">
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="sports">
+                      <Trophy className="h-3 w-3" />
+                      {m.module_name || t("sportsTag")}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">{m.round_label}</span>
+                  </div>
+                  <CardTitle className="pt-2 text-base">
+                    {m.side_a_name} vs {m.side_b_name}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="font-mono text-sm font-bold tabular-nums text-foreground">
+                    {String(m.score_payload?.summary ?? m.status)}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

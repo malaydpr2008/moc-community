@@ -1,0 +1,1081 @@
+"""REST API views for Festivals, Modules, Categories, Registrations, Fixtures, Matches & Casual."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import MemberProfile, RoleAssignment
+from accounts.permissions import IsAuthenticatedMember
+from events.models import (
+    ActivityModule,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
+    Team,
+    TeamMember,
+)
+from events.permissions import (
+    can_edit_match,
+    can_manage_festival,
+    can_score_module,
+    can_view_festival,
+    is_global_admin_or_organizer,
+)
+from events.serializers import (
+    ActivityModuleSerializer,
+    CasualMatchCreateSerializer,
+    CategoryDetailSerializer,
+    EventCategorySerializer,
+    EventRegistrationCreateSerializer,
+    EventRegistrationPublicSerializer,
+    EventRegistrationUpdateSerializer,
+    FestivalDetailSerializer,
+    FestivalListSerializer,
+    FixtureGenerateRequestSerializer,
+    ManualMatchCreateSerializer,
+    MatchPublicSerializer,
+    MatchUpdateSerializer,
+    ModulePresetSerializer,
+    OfflineBundleSerializer,
+    StandingsRowSerializer,
+    WorkAssignmentsResponseSerializer,
+)
+from events.services.brackets import (
+    RegenerationBlockedError,
+    RegenerationConfirmationRequiredError,
+    advance_knockout_winner,
+    generate_knockout_bracket,
+    generate_round_robin_schedule,
+)
+from events.services.casual import create_casual_match, get_or_create_casual_festival
+from events.services.standings import compute_category_standings
+from events.services.templates import (
+    MODULE_PRESETS,
+    PRESET_BY_KEY,
+    validate_and_normalize_score_payload,
+)
+
+
+def _request_profile(request: Request) -> MemberProfile | None:
+    if not request.user or not request.user.is_authenticated:
+        return None
+    return getattr(request.user, "member_profile", None)
+
+
+class ModulePresetListView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listModulePresets",
+        summary="List built-in starter game presets and scoring template defaults",
+        tags=["Events"],
+        responses={200: ModulePresetSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(ModulePresetSerializer(MODULE_PRESETS, many=True).data)
+
+
+class FestivalListCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listFestivals",
+        summary="List formal festivals (published only; include_drafts for Admin/Organizer)",
+        tags=["Events"],
+        parameters=[
+            OpenApiParameter(name="include_drafts", type=bool, required=False),
+        ],
+        responses={200: FestivalListSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        profile = _request_profile(request)
+        include_drafts = str(request.query_params.get("include_drafts", "")).lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        qs = Festival.objects.filter(is_casual_bucket=False)
+        if include_drafts and profile is not None:
+            if is_global_admin_or_organizer(profile):
+                pass
+            else:
+                managed_ids = RoleAssignment.objects.filter(
+                    member=profile,
+                    role__in=[
+                        RoleAssignment.Role.ADMIN,
+                        RoleAssignment.Role.ORGANIZER,
+                        RoleAssignment.Role.SCORER,
+                    ],
+                ).values_list("scope_festival_id", flat=True)
+                qs = qs.filter(Q(is_published=True) | Q(id__in=managed_ids))
+        else:
+            qs = qs.filter(is_published=True)
+        return Response(FestivalListSerializer(qs, many=True).data)
+
+    @extend_schema(
+        operation_id="createFestival",
+        summary="Create a new formal festival (Global Admin or Organizer)",
+        tags=["Events"],
+        request=FestivalListSerializer,
+        responses={201: FestivalDetailSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        profile = _request_profile(request)
+        if not is_global_admin_or_organizer(profile):
+            return Response(
+                {"detail": "Only global Admins or Organizers can create festivals."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = FestivalListSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        festival = serializer.save(created_by=profile, is_casual_bucket=False)
+        return Response(FestivalDetailSerializer(festival).data, status=status.HTTP_201_CREATED)
+
+
+class FestivalDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalDetail",
+        summary="Retrieve festival details and nested modules",
+        tags=["Events"],
+        responses={200: FestivalDetailSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(
+            Festival.objects.prefetch_related("modules__categories"),
+            slug=slug,
+        )
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(FestivalDetailSerializer(festival).data)
+
+    @extend_schema(
+        operation_id="updateFestival",
+        summary="Update festival metadata, status, or publish visibility",
+        tags=["Events"],
+        request=FestivalListSerializer,
+        responses={200: FestivalDetailSerializer},
+    )
+    def patch(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug)
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, festival.id):
+            return Response(
+                {"detail": "You do not have permission to manage this festival."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = FestivalListSerializer(festival, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        festival = serializer.save(version=festival.version + 1)
+        return Response(FestivalDetailSerializer(festival).data)
+
+
+class FestivalOfflineBundleView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalOfflineBundle",
+        summary="Download privacy-safe festival tree for offline viewing and scoring",
+        tags=["Events"],
+        responses={200: OfflineBundleSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug)
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        modules = list(festival.modules.prefetch_related("categories").all())
+        categories = list(EventCategory.objects.filter(module__festival=festival))
+        registrations = list(
+            EventRegistration.objects.filter(category__module__festival=festival)
+            .select_related("member", "team")
+            .prefetch_related("team__members__member")
+        )
+        matches = list(
+            Match.objects.filter(category__module__festival=festival)
+            .select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+                "winner_registration__member",
+                "winner_registration__team",
+            )
+            .order_by("round_number", "bracket_position", "-updated_at")
+        )
+        return Response(
+            {
+                "downloaded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "festival": FestivalListSerializer(festival).data,
+                "modules": ActivityModuleSerializer(modules, many=True).data,
+                "categories": EventCategorySerializer(categories, many=True).data,
+                "registrations": EventRegistrationPublicSerializer(
+                    registrations, many=True, context={"request": request}
+                ).data,
+                "matches": MatchPublicSerializer(
+                    matches, many=True, context={"request": request}
+                ).data,
+            }
+        )
+
+
+class FestivalModuleCreateView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="createFestivalModule",
+        summary="Add a game module to a festival (from starter preset or custom template config)",
+        tags=["Events"],
+        request=ActivityModuleSerializer,
+        responses={201: ActivityModuleSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug)
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, festival.id):
+            return Response(
+                {"detail": "You do not have permission to add modules to this festival."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        data = dict(request.data)
+        preset_key = str(data.get("preset_key") or "").strip().lower()
+        if preset_key and preset_key in PRESET_BY_KEY:
+            preset = PRESET_BY_KEY[preset_key]
+            data.setdefault("name", preset["name"])
+            data.setdefault("kind", preset["kind"])
+            data.setdefault("template_type", preset["template_type"])
+            merged_cfg = dict(preset["template_config"])
+            if isinstance(data.get("template_config"), dict):
+                merged_cfg.update(data["template_config"])
+            data["template_config"] = merged_cfg
+            data.setdefault("rules_summary", preset["rules_summary"])
+
+        serializer = ActivityModuleSerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        serializer.validated_data.pop("preset_key", None)
+        module = serializer.save(festival=festival)
+        return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
+
+
+class FestivalModuleDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalModuleDetail",
+        summary="Retrieve a module and its categories inside a festival",
+        tags=["Events"],
+        responses={200: ActivityModuleSerializer},
+    )
+    def get(self, request: Request, slug: str, module_slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug)
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        module = get_object_or_404(
+            ActivityModule.objects.prefetch_related("categories"),
+            festival=festival,
+            slug=module_slug,
+        )
+        return Response(ActivityModuleSerializer(module).data)
+
+
+class ModuleDetailUpdateDeleteView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="updateModule",
+        summary="Update module configuration, rules summary, or display order",
+        tags=["Events"],
+        request=ActivityModuleSerializer,
+        responses={200: ActivityModuleSerializer},
+    )
+    def patch(self, request: Request, module_id: str) -> Response:
+        module = get_object_or_404(ActivityModule, pk=module_id)
+        if not can_manage_festival(_request_profile(request), module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to edit this module."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = ActivityModuleSerializer(module, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.validated_data.pop("preset_key", None)
+        module = serializer.save(version=module.version + 1)
+        return Response(ActivityModuleSerializer(module).data)
+
+    @extend_schema(
+        operation_id="deleteModule",
+        summary="Delete a module if no recorded matches exist",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, module_id: str) -> Response:
+        module = get_object_or_404(ActivityModule, pk=module_id)
+        if not can_manage_festival(_request_profile(request), module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to delete this module."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if Match.objects.filter(category__module=module).exists():
+            return Response(
+                {"detail": "Cannot delete a module that already has matches."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        module.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ModuleCategoryCreateView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="createEventCategory",
+        summary="Create an EventCategory under an ActivityModule",
+        tags=["Events"],
+        request=EventCategorySerializer,
+        responses={201: EventCategorySerializer},
+    )
+    def post(self, request: Request, module_id: str) -> Response:
+        module = get_object_or_404(ActivityModule, pk=module_id)
+        if not can_manage_festival(_request_profile(request), module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to add categories to this module."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = EventCategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        category = serializer.save(module=module)
+        return Response(EventCategorySerializer(category).data, status=status.HTTP_201_CREATED)
+
+
+class CategoryDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getEventCategoryDetail",
+        summary="Retrieve category details, privacy-safe registrations, matches, and standings",
+        tags=["Events"],
+        responses={200: CategoryDetailSerializer},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+        )
+        if not can_view_festival(_request_profile(request), category.module.festival):
+            return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(CategoryDetailSerializer(category, context={"request": request}).data)
+
+    @extend_schema(
+        operation_id="updateEventCategory",
+        summary="Update category settings or registration open state",
+        tags=["Events"],
+        request=EventCategorySerializer,
+        responses={200: EventCategorySerializer},
+    )
+    def patch(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(EventCategory.objects.select_related("module"), pk=category_id)
+        if not can_manage_festival(_request_profile(request), category.module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to edit this category."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = EventCategorySerializer(category, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        category = serializer.save(version=category.version + 1)
+        return Response(EventCategorySerializer(category).data)
+
+
+class CategoryRegistrationListCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listCategoryRegistrations",
+        summary="List privacy-safe participant/team registrations in a category",
+        tags=["Events"],
+        responses={200: EventRegistrationPublicSerializer(many=True)},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        if not can_view_festival(_request_profile(request), category.module.festival):
+            return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+        qs = category.registrations.select_related("member", "team").prefetch_related(
+            "team__members__member"
+        )
+        return Response(
+            EventRegistrationPublicSerializer(qs, many=True, context={"request": request}).data
+        )
+
+    @extend_schema(
+        operation_id="createCategoryRegistration",
+        summary="Register a Member (Solo) or Team (Doubles/Team) in a category",
+        tags=["Events"],
+        request=EventRegistrationCreateSerializer,
+        responses={201: EventRegistrationPublicSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        profile = _request_profile(request)
+        if profile is None:
+            return Response(
+                {"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED
+            )
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        is_staff_scorer = can_score_module(profile, category.module)
+
+        if not is_staff_scorer:
+            if not category.module.festival.is_published:
+                return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+            if not category.registration_open:
+                return Response(
+                    {"detail": "Registration is currently closed for this category."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            active_count = category.registrations.filter(
+                status__in=[
+                    EventRegistration.Status.REGISTERED,
+                    EventRegistration.Status.CHECKED_IN,
+                ]
+            ).count()
+            if category.max_participants and active_count >= category.max_participants:
+                return Response(
+                    {"detail": "This category has reached its maximum participant capacity."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        serializer = EventRegistrationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        reg_status = (
+            data.get("status", EventRegistration.Status.REGISTERED)
+            if is_staff_scorer
+            else EventRegistration.Status.REGISTERED
+        )
+        seed_number = data.get("seed_number") if is_staff_scorer else None
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+        try:
+            with transaction.atomic():
+                if category.entry_type == EventCategory.EntryType.SOLO:
+                    target_member_id = data.get("member_id") or profile.id
+                    if not is_staff_scorer and target_member_id != profile.id:
+                        return Response(
+                            {"detail": "You can only self-register in Solo categories."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    target_member = get_object_or_404(MemberProfile, pk=target_member_id)
+                    registration = EventRegistration.objects.create(
+                        category=category,
+                        member=target_member,
+                        status=reg_status,
+                        seed_number=seed_number,
+                        registered_by=profile,
+                        version=1,
+                        field_updated_at={"status": now_iso},
+                    )
+                else:
+                    team_name = str(data.get("team_name") or "").strip()
+                    if not team_name:
+                        return Response(
+                            {"detail": "team_name is required for Doubles/Team categories."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    team = Team.objects.create(
+                        category=category,
+                        name=team_name,
+                        captain_member=profile,
+                    )
+                    teammates = list(data.get("teammates") or [])
+                    if not is_staff_scorer:
+                        # Always include the registering member if not already in teammates
+                        if not any(tm.get("member_id") == profile.id for tm in teammates):
+                            teammates.insert(0, {"member_id": profile.id, "role_label": "Captain"})
+                    for tm in teammates:
+                        tm_member_id = tm.get("member_id")
+                        tm_guest_name = str(tm.get("guest_name") or "").strip()
+                        tm_role = str(tm.get("role_label") or "").strip()
+                        tm_member = None
+                        if tm_member_id:
+                            if is_staff_scorer or tm_member_id == profile.id:
+                                tm_member = get_object_or_404(MemberProfile, pk=tm_member_id)
+                            else:
+                                tm_member = MemberProfile.objects.filter(
+                                    pk=tm_member_id, directory_opt_in=True
+                                ).first()
+                                if tm_member is None:
+                                    raise DjangoValidationError(
+                                        "Selected teammate is not opted into the Directory."
+                                    )
+                        if tm_member is None and not tm_guest_name:
+                            continue
+                        TeamMember.objects.create(
+                            team=team,
+                            member=tm_member,
+                            guest_name=tm_guest_name,
+                            role_label=tm_role,
+                        )
+
+                    registration = EventRegistration.objects.create(
+                        category=category,
+                        team=team,
+                        status=reg_status,
+                        seed_number=seed_number,
+                        registered_by=profile,
+                        version=1,
+                        field_updated_at={"status": now_iso},
+                    )
+        except IntegrityError:
+            return Response(
+                {"detail": "This participant or team is already registered in this category."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            EventRegistrationPublicSerializer(registration, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class RegistrationUpdateView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="updateEventRegistration",
+        summary="Update registration status, seed number, or team roster",
+        tags=["Events"],
+        request=EventRegistrationUpdateSerializer,
+        responses={200: EventRegistrationPublicSerializer},
+    )
+    def patch(self, request: Request, registration_id: str) -> Response:
+        registration = get_object_or_404(
+            EventRegistration.objects.select_related("category__module", "member", "team"),
+            pk=registration_id,
+        )
+        profile = _request_profile(request)
+        is_staff_scorer = can_score_module(profile, registration.category.module)
+        is_self = registration.member_id == (profile.id if profile else None)
+
+        if not is_staff_scorer and not is_self:
+            return Response(
+                {"detail": "You do not have permission to update this registration."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = EventRegistrationUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if not is_staff_scorer:
+            if data.get("status") != EventRegistration.Status.WITHDRAWN:
+                return Response(
+                    {"detail": "Members can only withdraw their own registration."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            data = {"status": EventRegistration.Status.WITHDRAWN}
+
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        timestamps = dict(registration.field_updated_at or {})
+
+        if "status" in data:
+            registration.status = data["status"]
+            timestamps["status"] = now_iso
+        if "seed_number" in data:
+            registration.seed_number = data["seed_number"]
+            timestamps["seed_number"] = now_iso
+
+        if registration.team is not None and is_staff_scorer:
+            if "team_name" in data:
+                registration.team.name = data["team_name"]
+                registration.team.save(update_fields=["name", "updated_at"])
+            if "teammates" in data:
+                registration.team.members.all().delete()
+                for tm in data["teammates"]:
+                    tm_member = (
+                        get_object_or_404(MemberProfile, pk=tm["member_id"])
+                        if tm.get("member_id")
+                        else None
+                    )
+                    tm_guest = str(tm.get("guest_name") or "").strip()
+                    if tm_member is None and not tm_guest:
+                        continue
+                    TeamMember.objects.create(
+                        team=registration.team,
+                        member=tm_member,
+                        guest_name=tm_guest,
+                        role_label=str(tm.get("role_label") or "").strip(),
+                    )
+
+        registration.version += 1
+        registration.field_updated_at = timestamps
+        registration.save()
+        return Response(
+            EventRegistrationPublicSerializer(registration, context={"request": request}).data
+        )
+
+
+class CategoryGenerateBracketView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="generateKnockoutBracket",
+        summary="Auto-generate Knockout bracket with BYEs and next-match links",
+        tags=["Events"],
+        request=FixtureGenerateRequestSerializer,
+        responses={200: MatchPublicSerializer(many=True)},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(EventCategory.objects.select_related("module"), pk=category_id)
+        if not can_manage_festival(_request_profile(request), category.module.festival_id):
+            return Response(
+                {"detail": "Only Festival Organizers or Admins can generate brackets."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = FixtureGenerateRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            matches = generate_knockout_bracket(
+                category,
+                checked_in_only=serializer.validated_data["checked_in_only"],
+                confirm_replace=serializer.validated_data["confirm_replace"],
+            )
+        except RegenerationBlockedError as exc:
+            return Response(
+                {"detail": str(exc), "code": "REGENERATION_BLOCKED"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except RegenerationConfirmationRequiredError as exc:
+            return Response(
+                {"detail": str(exc), "code": "CONFIRM_REPLACE_REQUIRED"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            MatchPublicSerializer(matches, many=True, context={"request": request}).data
+        )
+
+
+class CategoryGenerateRoundRobinView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="generateRoundRobinSchedule",
+        summary="Auto-generate Round-Robin league schedule",
+        tags=["Events"],
+        request=FixtureGenerateRequestSerializer,
+        responses={200: MatchPublicSerializer(many=True)},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(EventCategory.objects.select_related("module"), pk=category_id)
+        if not can_manage_festival(_request_profile(request), category.module.festival_id):
+            return Response(
+                {"detail": "Only Festival Organizers or Admins can generate schedules."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = FixtureGenerateRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            matches = generate_round_robin_schedule(
+                category,
+                checked_in_only=serializer.validated_data["checked_in_only"],
+                confirm_replace=serializer.validated_data["confirm_replace"],
+            )
+        except RegenerationBlockedError as exc:
+            return Response(
+                {"detail": str(exc), "code": "REGENERATION_BLOCKED"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except RegenerationConfirmationRequiredError as exc:
+            return Response(
+                {"detail": str(exc), "code": "CONFIRM_REPLACE_REQUIRED"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            MatchPublicSerializer(matches, many=True, context={"request": request}).data
+        )
+
+
+class CategoryStandingsView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getCategoryStandings",
+        summary="Compute live Round-Robin standings table for a category",
+        tags=["Events"],
+        responses={200: StandingsRowSerializer(many=True)},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        if not can_view_festival(_request_profile(request), category.module.festival):
+            return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+        rows = compute_category_standings(category)
+        return Response(StandingsRowSerializer(rows, many=True).data)
+
+
+class CategoryMatchCreateView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="createManualMatch",
+        summary="Create a manual match in a category (Scoped Organizer or Scorer)",
+        tags=["Events"],
+        request=ManualMatchCreateSerializer,
+        responses={201: MatchPublicSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(EventCategory.objects.select_related("module"), pk=category_id)
+        profile = _request_profile(request)
+        if not can_score_module(profile, category.module):
+            return Response(
+                {"detail": "You do not have permission to create matches in this module."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = ManualMatchCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if data["side_a_registration_id"] == data["side_b_registration_id"]:
+            return Response(
+                {"detail": "Side A and Side B must be different registrations."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reg_a = get_object_or_404(
+            EventRegistration, pk=data["side_a_registration_id"], category=category
+        )
+        reg_b = get_object_or_404(
+            EventRegistration, pk=data["side_b_registration_id"], category=category
+        )
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        match = Match.objects.create(
+            category=category,
+            round_label=data["round_label"],
+            round_number=data["round_number"],
+            court_or_table=data["court_or_table"],
+            scheduled_at=data.get("scheduled_at"),
+            side_a_registration=reg_a,
+            side_b_registration=reg_b,
+            notes=data["notes"],
+            status=Match.Status.SCHEDULED,
+            recorded_by=profile,
+            version=1,
+            field_updated_at={"status": now_iso},
+        )
+        return Response(
+            MatchPublicSerializer(match, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MatchDetailUpdateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getMatchDetail",
+        summary="Retrieve match details and scoring template configuration",
+        tags=["Events"],
+        responses={200: MatchPublicSerializer},
+    )
+    def get(self, request: Request, match_id: str) -> Response:
+        match = get_object_or_404(
+            Match.objects.select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+                "winner_registration__member",
+                "winner_registration__team",
+            ),
+            pk=match_id,
+        )
+        if not can_view_festival(_request_profile(request), match.category.module.festival):
+            return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(MatchPublicSerializer(match, context={"request": request}).data)
+
+    @extend_schema(
+        operation_id="updateMatchScore",
+        summary="Update match scores, status, or metadata (with Knockout winner auto-advance)",
+        tags=["Events"],
+        request=MatchUpdateSerializer,
+        responses={200: MatchPublicSerializer},
+    )
+    def patch(self, request: Request, match_id: str) -> Response:
+        profile = _request_profile(request)
+        if profile is None:
+            return Response(
+                {"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED
+            )
+        match = get_object_or_404(
+            Match.objects.select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+            ),
+            pk=match_id,
+        )
+        if not can_edit_match(profile, match):
+            return Response(
+                {"detail": "You do not have permission to score or edit this match."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = MatchUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        new_status = data.get("status", match.status)
+        raw_payload = data.get("score_payload", match.score_payload)
+        explicit_winner = data.get("winner_side", match.winner_side)
+
+        try:
+            normalized_payload, inferred_winner, is_draw = validate_and_normalize_score_payload(
+                template_type=match.category.module.template_type,
+                template_config=match.category.module.template_config,
+                score_payload=raw_payload,
+                side_a_name=match.side_a_name,
+                side_b_name=match.side_b_name,
+                is_knockout=match.category.format == EventCategory.Format.KNOCKOUT,
+                status=new_status,
+                explicit_winner_side=explicit_winner,
+            )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        timestamps = dict(match.field_updated_at or {})
+
+        with transaction.atomic():
+            match.score_payload = normalized_payload
+            match.status = new_status
+            match.winner_side = inferred_winner
+            match.is_draw = is_draw
+            if inferred_winner == Match.Side.A:
+                match.winner_registration = match.side_a_registration
+            elif inferred_winner == Match.Side.B:
+                match.winner_registration = match.side_b_registration
+            else:
+                match.winner_registration = None
+
+            if "court_or_table" in data:
+                match.court_or_table = data["court_or_table"]
+                timestamps["court_or_table"] = now_iso
+            if "round_label" in data:
+                match.round_label = data["round_label"]
+                timestamps["round_label"] = now_iso
+            if "scheduled_at" in data:
+                match.scheduled_at = data["scheduled_at"]
+                timestamps["scheduled_at"] = now_iso
+            if "notes" in data:
+                match.notes = data["notes"]
+                timestamps["notes"] = now_iso
+
+            timestamps["score_payload"] = now_iso
+            timestamps["status"] = now_iso
+            timestamps["winner_side"] = now_iso
+            match.recorded_by = profile
+            match.version += 1
+            match.field_updated_at = timestamps
+            match.save()
+
+            if match.category.format == EventCategory.Format.KNOCKOUT:
+                advance_knockout_winner(match)
+
+        return Response(MatchPublicSerializer(match, context={"request": request}).data)
+
+
+class CasualMatchListCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listCasualMatches",
+        summary="List recent standalone casual matches (public, zero PII)",
+        tags=["Casual"],
+        parameters=[
+            OpenApiParameter(name="game", type=str, required=False),
+        ],
+        responses={200: MatchPublicSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        festival = get_or_create_casual_festival()
+        qs = (
+            Match.objects.filter(category__module__festival=festival)
+            .exclude(status=Match.Status.CANCELLED)
+            .select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+                "winner_registration__member",
+                "winner_registration__team",
+            )
+            .order_by("-updated_at")
+        )
+        game_slug = (request.query_params.get("game") or "").strip().lower()
+        if game_slug:
+            qs = qs.filter(category__module__slug=game_slug)
+        return Response(
+            MatchPublicSerializer(qs[:60], many=True, context={"request": request}).data
+        )
+
+    @extend_schema(
+        operation_id="createCasualMatch",
+        summary="Log a standalone casual match (any authenticated Member)",
+        tags=["Casual"],
+        request=CasualMatchCreateSerializer,
+        responses={201: MatchPublicSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        profile = _request_profile(request)
+        if profile is None:
+            return Response(
+                {"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED
+            )
+        serializer = CasualMatchCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            match = create_casual_match(
+                actor=profile,
+                game_preset=data["game_preset"],
+                opponent_member_id=data.get("opponent_member_id"),
+                opponent_name=data.get("opponent_name", ""),
+                score_payload=data.get("score_payload"),
+                winner_side=data.get("winner_side", ""),
+                status=data.get("status", Match.Status.COMPLETED),
+                notes=data.get("notes", ""),
+            )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            MatchPublicSerializer(match, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CasualMatchDetailUpdateView(MatchDetailUpdateView):
+    @extend_schema(
+        operation_id="getCasualMatchDetail",
+        summary="Retrieve casual match details",
+        tags=["Casual"],
+        responses={200: MatchPublicSerializer},
+    )
+    def get(self, request: Request, match_id: str) -> Response:
+        return super().get(request, match_id)
+
+    @extend_schema(
+        operation_id="updateCasualMatch",
+        summary="Update or cancel a casual match (Creator or Admin/Organizer)",
+        tags=["Casual"],
+        request=MatchUpdateSerializer,
+        responses={200: MatchPublicSerializer},
+    )
+    def patch(self, request: Request, match_id: str) -> Response:
+        return super().patch(request, match_id)
+
+
+class WorkAssignmentsView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getWorkAssignments",
+        summary="Return assigned festivals and matches for the Workspace dashboard",
+        tags=["Events"],
+        responses={200: WorkAssignmentsResponseSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        profile = _request_profile(request)
+        assert profile is not None
+
+        if is_global_admin_or_organizer(profile):
+            festivals = Festival.objects.filter(is_casual_bucket=False)
+            matches = Match.objects.filter(category__module__festival__is_casual_bucket=False)
+        else:
+            roles = RoleAssignment.objects.filter(
+                member=profile,
+                role__in=[
+                    RoleAssignment.Role.ADMIN,
+                    RoleAssignment.Role.ORGANIZER,
+                    RoleAssignment.Role.SCORER,
+                ],
+            )
+            has_global_scorer = roles.filter(
+                scope_festival_id__isnull=True, scope_module_id__isnull=True
+            ).exists()
+            if has_global_scorer:
+                festivals = Festival.objects.filter(is_casual_bucket=False)
+                matches = Match.objects.filter(category__module__festival__is_casual_bucket=False)
+            else:
+                fest_ids = list(
+                    roles.filter(scope_festival_id__isnull=False).values_list(
+                        "scope_festival_id", flat=True
+                    )
+                )
+                mod_ids = list(
+                    roles.filter(scope_module_id__isnull=False).values_list(
+                        "scope_module_id", flat=True
+                    )
+                )
+                festivals = (
+                    Festival.objects.filter(is_casual_bucket=False)
+                    .filter(Q(id__in=fest_ids) | Q(modules__id__in=mod_ids))
+                    .distinct()
+                )
+                matches = Match.objects.filter(
+                    category__module__festival__is_casual_bucket=False
+                ).filter(
+                    Q(category__module__festival_id__in=fest_ids)
+                    | Q(category__module_id__in=mod_ids)
+                )
+
+        matches = (
+            matches.select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+                "winner_registration__member",
+                "winner_registration__team",
+            )
+            .exclude(score_payload__has_key="bye")
+            .order_by("-updated_at")[:50]
+        )
+
+        return Response(
+            {
+                "festivals": FestivalListSerializer(festivals, many=True).data,
+                "matches": MatchPublicSerializer(
+                    matches, many=True, context={"request": request}
+                ).data,
+            }
+        )

@@ -11,6 +11,10 @@ import {
 
 import { useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
+import { useSync } from "@/components/domain/sync-provider";
+import { generateLocalClaimCode } from "@/lib/offline/claim-code";
+import { localDb } from "@/lib/offline/db";
+import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +28,7 @@ export default function WorkMembersPage() {
   const tProfile = useTranslations("profile");
   const router = useRouter();
   const { session, isLoading } = useAuth();
+  const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [members, setMembers] = React.useState<AdminMemberProfile[]>([]);
   const [guestsOnly, setGuestsOnly] = React.useState<ScorerGuest[]>([]);
@@ -53,6 +58,12 @@ export default function WorkMembersPage() {
   const loadData = React.useCallback(async () => {
     if (!session.authenticated || !session.has_workspace_access) return;
     setError(null);
+    if (!isOnline) {
+      const localGuests = await localDb.members.where("scope").equals("guest").toArray();
+      setIsAdminOrOrg(false);
+      setGuestsOnly(localGuests as unknown as ScorerGuest[]);
+      return;
+    }
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (kind !== "all") params.set("kind", kind);
@@ -69,7 +80,7 @@ export default function WorkMembersPage() {
     if (guestRes.ok && guestRes.data) {
       setGuestsOnly(guestRes.data);
     }
-  }, [session.authenticated, session.has_workspace_access, query, kind]);
+  }, [session.authenticated, session.has_workspace_access, isOnline, query, kind]);
 
   React.useEffect(() => {
     void loadData();
@@ -93,24 +104,42 @@ export default function WorkMembersPage() {
     e.preventDefault();
     setError(null);
     setCreatedCode(null);
-    const res = await apiFetch<ScorerGuest>("/api/v1/guests/", {
-      method: "POST",
-      body: JSON.stringify({
-        full_name: guestName,
-        phone: guestPhone,
-        age_group: guestAgeGroup,
-        gender: guestGender,
-      }),
+
+    const guestId = generateUuidV4();
+    const localCode = generateLocalClaimCode();
+    const payload = {
+      full_name: guestName.trim(),
+      phone: guestPhone.trim(),
+      age_group: guestAgeGroup,
+      gender: guestGender,
+      is_guest_profile: true,
+      claim_code: localCode,
+    };
+
+    await enqueueMemberMutation({
+      entityId: guestId,
+      baseVersion: 0,
+      payload,
+      localRecord: {
+        id: guestId,
+        ...payload,
+        directory_opt_in: false,
+        version: 1,
+        scope: "guest",
+      },
+      summary: `${payload.full_name} (Guest ${localCode})`,
     });
-    if (!res.ok || !res.data) {
-      setError(res.error);
-      return;
-    }
-    setCreatedCode(res.data.claim_code ?? null);
+
+    await refreshLocalState();
+    setCreatedCode(localCode);
     setGuestName("");
     setGuestPhone("");
     setGuestAgeGroup("");
     setGuestGender("");
+
+    if (isOnline) {
+      await syncNow();
+    }
     await loadData();
   };
 

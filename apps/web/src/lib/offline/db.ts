@@ -1,0 +1,198 @@
+import Dexie, { type Table } from "dexie";
+
+export interface LocalMemberRecord {
+  id: string;
+  full_name: string;
+  phone?: string;
+  email?: string;
+  avatar_url?: string | null;
+  date_of_birth?: string | null;
+  age_group?: string;
+  gender?: string;
+  address?: string;
+  work_occupation?: string;
+  skills_interests?: string[];
+  preferred_language?: string;
+  directory_opt_in?: boolean;
+  is_guest_profile?: boolean;
+  claim_code?: string | null;
+  version?: number;
+  updated_at?: string;
+  scope?: "self" | "directory" | "guest";
+}
+
+export interface LocalFestivalRecord {
+  id: string;
+  title: string;
+  slug: string;
+  description?: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  venue?: string;
+  is_published: boolean;
+  is_casual_bucket?: boolean;
+  status: string;
+  modules_count?: number;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalModuleRecord {
+  id: string;
+  festival_id: string;
+  name: string;
+  slug: string;
+  kind: string;
+  template_type: string;
+  template_config: Record<string, unknown>;
+  rules_summary?: string;
+  display_order?: number;
+  categories_count?: number;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalCategoryRecord {
+  id: string;
+  module_id: string;
+  name: string;
+  entry_type: string;
+  format: string;
+  age_group_filter?: string;
+  gender_filter?: string;
+  max_participants?: number | null;
+  registration_open: boolean;
+  registrations_count?: number;
+  matches_count?: number;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalRegistrationRecord {
+  id: string;
+  category_id: string;
+  member_id?: string | null;
+  team_id?: string | null;
+  display_name: string;
+  age_group?: string;
+  avatar_url?: string | null;
+  is_guest?: boolean;
+  team_members?: Array<{
+    id?: string;
+    member_id?: string | null;
+    display_name: string;
+    guest_name?: string;
+    role_label?: string;
+    age_group?: string;
+  }>;
+  status: string;
+  seed_number?: number | null;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalMatchRecord {
+  id: string;
+  category_id: string;
+  category_name?: string;
+  category_format?: string;
+  module_id?: string;
+  module_name?: string;
+  module_slug?: string;
+  module_template_type?: string;
+  module_template_config?: Record<string, unknown>;
+  festival_id?: string;
+  festival_slug?: string;
+  festival_title?: string;
+  is_casual?: boolean;
+  round_label: string;
+  round_number: number;
+  bracket_position?: number | null;
+  next_match_id?: string | null;
+  next_match_slot?: string;
+  scheduled_at?: string | null;
+  court_or_table?: string;
+  side_a_registration_id?: string | null;
+  side_b_registration_id?: string | null;
+  side_a_name: string;
+  side_b_name: string;
+  side_a_seed?: number | null;
+  side_b_seed?: number | null;
+  score_payload: Record<string, unknown>;
+  winner_registration_id?: string | null;
+  winner_side?: string;
+  is_draw?: boolean;
+  status: string;
+  notes?: string;
+  recorded_by_id?: string | null;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalOutboxItem {
+  mutation_id: string;
+  entity_type: string;
+  entity_id: string;
+  operation: "UPSERT";
+  base_version: number;
+  payload: Record<string, unknown>;
+  field_timestamps: Record<string, string>;
+  summary: string;
+  created_at: string;
+  retry_count: number;
+  status: "QUEUED" | "RETRYING" | "REJECTED";
+  error_message?: string;
+}
+
+export interface LocalSyncMeta {
+  key: string;
+  value: unknown;
+}
+
+export interface GenericLocalEntity {
+  id: string;
+  [key: string]: unknown;
+}
+
+export class CommunityLocalDB extends Dexie {
+  members!: Table<LocalMemberRecord, string>;
+  festivals!: Table<LocalFestivalRecord, string>;
+  modules!: Table<LocalModuleRecord, string>;
+  categories!: Table<LocalCategoryRecord, string>;
+  registrations!: Table<LocalRegistrationRecord, string>;
+  matches!: Table<LocalMatchRecord, string>;
+  performances!: Table<GenericLocalEntity, string>;
+  judge_scores!: Table<GenericLocalEntity, string>;
+  sync_outbox!: Table<LocalOutboxItem, string>;
+  sync_meta!: Table<LocalSyncMeta, string>;
+
+  constructor() {
+    super("moc_community_local");
+    this.version(1).stores({
+      members: "id, is_guest_profile, directory_opt_in, scope, updated_at",
+      festivals: "id, slug, status",
+      modules: "id, festival_id, slug",
+      categories: "id, module_id",
+      registrations: "id, category_id, member_id",
+      matches: "id, category_id, status",
+      performances: "id, category_id, order_number",
+      judge_scores: "id, entry_id, judge_member_id",
+      sync_outbox: "mutation_id, status, entity_type, entity_id, created_at",
+      sync_meta: "key",
+    });
+    this.version(2).stores({
+      members: "id, is_guest_profile, directory_opt_in, scope, updated_at",
+      festivals: "id, slug, status, is_casual_bucket",
+      modules: "id, festival_id, slug, kind",
+      categories: "id, module_id, format",
+      registrations: "id, category_id, member_id, status",
+      matches: "id, category_id, status, round_number, is_casual",
+      performances: "id, category_id, order_number",
+      judge_scores: "id, entry_id, judge_member_id",
+      sync_outbox: "mutation_id, status, entity_type, entity_id, created_at",
+      sync_meta: "key",
+    });
+  }
+}
+
+export const localDb = new CommunityLocalDB();

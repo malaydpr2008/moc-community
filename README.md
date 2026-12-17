@@ -7,8 +7,8 @@
 A self-hosted community web & mobile platform to manage sports/games records (Carrom, Chess, Badminton, Table Tennis, Cricket, and extensible future games) and cultural/community events (Singing, Poetry, Speech, and more), built to run alongside [malay-online-classes](file:///z:/malay-online-classes) on the same home server.
 
 > [!NOTE]
-> **Status: Slice 01 Implemented (Auth, Member Profiles, Guest Profiles & Privacy).**  
-> Includes Slice 00 foundation + Google Sign-In (`django-allauth`), Email 6-digit OTP (`Mailpit`/`Brevo`), Member Profile editor with privacy-by-default (`directory_opt_in = false`), Opt-In Community Directory (`/directory`), scoped `RoleAssignment`s + dynamic `Workspace` nav, and Walk-In Guest profiles with `MOC-XXXX` Claim Code / Admin merge. Run `just db-bootstrap`, `just dev-up`, `just promote-admin <email>`, and `just ci`.
+> **Status: Slice 02 Implemented (Offline-First Engine & Sync Core).**  
+> Includes Slice 00 foundation, Slice 01 Auth/Profiles/Directory/Roles/Guests, and Slice 02 `Dexie.js` local-first IndexedDB storage (`moc_community_local`), `sync_outbox`, idempotent Push/Pull delta sync (`SyncMutationLog`), field-level LWW merge, and Admin Sync Conflict Review Log (`/work/conflicts`). Run `just db-bootstrap`, `just dev-up`, and `just ci`.
 
 ## Key Capabilities
 

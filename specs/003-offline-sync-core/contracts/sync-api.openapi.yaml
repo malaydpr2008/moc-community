@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: Panch Bhattmewara Samaj API — Offline Sync & Conflict Review (Slice 02)
+  version: 0.3.0
+paths:
+  /api/v1/sync/push/:
+    post:
+      operationId: syncPushMutations
+      summary: Push up to 50 ordered offline mutations with idempotency, RBAC, and field-level LWW merge
+      tags: [Sync]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mutations]
+              properties:
+                mutations:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [mutation_id, entity_type, entity_id, operation, base_version, payload, field_timestamps]
+                    properties:
+                      mutation_id: { type: string, format: uuid }
+                      entity_type: { type: string }
+                      entity_id: { type: string, format: uuid }
+                      operation: { type: string, enum: [UPSERT] }
+                      base_version: { type: integer, minimum: 0 }
+                      payload: { type: object }
+                      field_timestamps: { type: object, additionalProperties: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Per-mutation results (APPLIED, ALREADY_APPLIED, MERGED_WITH_CONFLICT, REJECTED_FORBIDDEN, REJECTED_INVALID)
+        "403":
+          description: Authentication required
+  /api/v1/sync/pull/:
+    get:
+      operationId: syncPullDelta
+      summary: Pull authorized server changes since cursor (respecting Slice 01 field-level privacy)
+      tags: [Sync]
+      parameters:
+        - name: since
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Delta records, next_cursor, and open_conflicts_count (for Admins/Organizers)
+        "403":
+          description: Authentication required
+  /api/v1/conflicts/:
+    get:
+      operationId: listSyncConflicts
+      summary: List SyncConflict records (Admin and Organizer only)
+      tags: [Conflicts]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [OPEN, ACCEPTED, REVERTED, MANUALLY_EDITED, ALL] }
+        - name: entity_type
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of SyncConflict items
+        "403":
+          description: Admin or Organizer role required
+  /api/v1/conflicts/{conflict_id}/resolve/:
+    post:
+      operationId: resolveSyncConflict
+      summary: Resolve an OPEN SyncConflict via ACCEPTED, REVERTED, or MANUALLY_EDITED
+      tags: [Conflicts]
+      parameters:
+        - name: conflict_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [ACCEPTED, REVERTED, MANUALLY_EDITED] }
+                manual_overrides: { type: object, nullable: true }
+      responses:
+        "200":
+          description: Updated SyncConflict record
+        "400":
+          description: Conflict already resolved or invalid overrides
+        "403":
+          description: Admin or Organizer role required

@@ -7,6 +7,7 @@ import { getMessages } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 import { ThemeProvider } from "@/components/domain/theme-provider";
 import { AuthProvider } from "@/components/domain/auth-provider";
+import { SyncProvider } from "@/components/domain/sync-provider";
 import { AppShell } from "@/components/domain/app-shell";
 import "../globals.css";
 
@@ -73,7 +74,9 @@ export default async function LocaleLayout({
         <ThemeProvider>
           <NextIntlClientProvider messages={messages}>
             <AuthProvider>
-              <AppShell>{children}</AppShell>
+              <SyncProvider>
+                <AppShell>{children}</AppShell>
+              </SyncProvider>
             </AuthProvider>
           </NextIntlClientProvider>
         </ThemeProvider>

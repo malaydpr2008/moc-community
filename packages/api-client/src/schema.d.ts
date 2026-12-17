@@ -140,6 +140,180 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/casual/matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent standalone casual matches (public, zero PII) */
+        get: operations["listCasualMatches"];
+        put?: never;
+        /** Log a standalone casual match (any authenticated Member) */
+        post: operations["createCasualMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/casual/matches/{match_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve casual match details */
+        get: operations["getCasualMatchDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update or cancel a casual match (Creator or Admin/Organizer) */
+        patch: operations["updateCasualMatch"];
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve category details, privacy-safe registrations, matches, and standings */
+        get: operations["getEventCategoryDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update category settings or registration open state */
+        patch: operations["updateEventCategory"];
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/generate-bracket/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto-generate Knockout bracket with BYEs and next-match links */
+        post: operations["generateKnockoutBracket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/generate-round-robin/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto-generate Round-Robin league schedule */
+        post: operations["generateRoundRobinSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a manual match in a category (Scoped Organizer or Scorer) */
+        post: operations["createManualMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List privacy-safe participant/team registrations in a category */
+        get: operations["listCategoryRegistrations"];
+        put?: never;
+        /** Register a Member (Solo) or Team (Doubles/Team) in a category */
+        post: operations["createCategoryRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/standings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compute live Round-Robin standings table for a category */
+        get: operations["getCategoryStandings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conflicts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List SyncConflict records (Admin and Organizer only) */
+        get: operations["listSyncConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conflicts/{conflict_id}/resolve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an OPEN SyncConflict via ACCEPTED, REVERTED, or MANUALLY_EDITED */
+        post: operations["resolveSyncConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/directory/": {
         parameters: {
             query?: never;
@@ -149,6 +323,93 @@ export interface paths {
         };
         /** Search opt-in Community Directory (excludes email, address, and DOB) */
         get: operations["listCommunityDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List formal festivals (published only; include_drafts for Admin/Organizer) */
+        get: operations["listFestivals"];
+        put?: never;
+        /** Create a new formal festival (Global Admin or Organizer) */
+        post: operations["createFestival"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve festival details and nested modules */
+        get: operations["getFestivalDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update festival metadata, status, or publish visibility */
+        patch: operations["updateFestival"];
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/modules/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a game module to a festival (from starter preset or custom template config) */
+        post: operations["createFestivalModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/modules/{module_slug}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve a module and its categories inside a festival */
+        get: operations["getFestivalModuleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/offline-bundle/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download privacy-safe festival tree for offline viewing and scoring */
+        get: operations["getFestivalOfflineBundle"];
         put?: never;
         post?: never;
         delete?: never;
@@ -193,6 +454,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve match details and scoring template configuration */
+        get: operations["getMatchDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update match scores, status, or metadata (with Knockout winner auto-advance) */
+        patch: operations["updateMatchScore"];
         trace?: never;
     };
     "/api/v1/me/": {
@@ -247,10 +526,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/module-presets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List built-in starter game presets and scoring template defaults */
+        get: operations["listModulePresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{module_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a module if no recorded matches exist */
+        delete: operations["deleteModule"];
+        options?: never;
+        head?: never;
+        /** Update module configuration, rules summary, or display order */
+        patch: operations["updateModule"];
+        trace?: never;
+    };
+    "/api/v1/modules/{module_id}/categories/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an EventCategory under an ActivityModule */
+        post: operations["createEventCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registrations/{registration_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update registration status, seed number, or team roster */
+        patch: operations["updateEventRegistration"];
+        trace?: never;
+    };
+    "/api/v1/sync/pull/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pull authorized server changes since cursor respecting field-level privacy */
+        get: operations["syncPullDelta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/push/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Push up to 50 ordered offline mutations with idempotency and LWW merge */
+        post: operations["syncPushMutations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work/assignments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Return assigned festivals and matches for the Workspace dashboard */
+        get: operations["getWorkAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description * `ACCEPTED` - ACCEPTED
+         *     * `REVERTED` - REVERTED
+         *     * `MANUALLY_EDITED` - MANUALLY_EDITED
+         * @enum {string}
+         */
+        ActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
+        ActivityModule: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly festival_id: string;
+            name: string;
+            slug?: string;
+            kind?: components["schemas"]["KindEnum"];
+            template_type?: components["schemas"]["TemplateTypeEnum"];
+            template_config?: unknown;
+            rules_summary?: string;
+            /** Format: int64 */
+            display_order?: number;
+            readonly categories_count: number;
+            readonly categories: components["schemas"]["EventCategory"][];
+            preset_key?: string;
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
         /** @description Full member & guest view restricted strictly to ADMIN and ORGANIZER roles. */
         AdminMemberProfile: {
             /** Format: uuid */
@@ -299,8 +725,63 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        CasualMatchCreate: {
+            /** @default carrom */
+            game_preset: string;
+            /** Format: uuid */
+            opponent_member_id?: string | null;
+            /** @default  */
+            opponent_name: string;
+            score_payload?: unknown;
+            /** @default  */
+            winner_side: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
+            /** @default COMPLETED */
+            status: components["schemas"]["CasualMatchCreateStatusEnum"];
+            /** @default  */
+            notes: string;
+        };
+        /**
+         * @description * `IN_PROGRESS` - IN_PROGRESS
+         *     * `COMPLETED` - COMPLETED
+         * @enum {string}
+         */
+        CasualMatchCreateStatusEnum: "IN_PROGRESS" | "COMPLETED";
+        CategoryDetail: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly module_id: string;
+            name: string;
+            entry_type?: components["schemas"]["EntryTypeEnum"];
+            format?: components["schemas"]["FormatEnum"];
+            age_group_filter?: string;
+            gender_filter?: string;
+            /** Format: int64 */
+            max_participants?: number | null;
+            registration_open?: boolean;
+            readonly registrations_count: number;
+            readonly matches_count: number;
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly registrations: {
+                [key: string]: unknown;
+            }[];
+            readonly matches: {
+                [key: string]: unknown;
+            }[];
+            readonly standings: {
+                [key: string]: unknown;
+            }[];
+        };
         ClaimCode: {
             claim_code: string;
+        };
+        ConflictResolveRequest: {
+            action: components["schemas"]["ActionEnum"];
+            manual_overrides?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * @description * `ok` - ok
@@ -319,6 +800,128 @@ export interface components {
             readonly work_occupation: string;
             readonly phone: string;
         };
+        /**
+         * @description * `SOLO` - Solo
+         *     * `DOUBLES` - Doubles
+         *     * `TEAM` - Team
+         *     * `GROUP` - Group
+         * @enum {string}
+         */
+        EntryTypeEnum: "SOLO" | "DOUBLES" | "TEAM" | "GROUP";
+        EventCategory: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly module_id: string;
+            name: string;
+            entry_type?: components["schemas"]["EntryTypeEnum"];
+            format?: components["schemas"]["FormatEnum"];
+            age_group_filter?: string;
+            gender_filter?: string;
+            /** Format: int64 */
+            max_participants?: number | null;
+            registration_open?: boolean;
+            readonly registrations_count: number;
+            readonly matches_count: number;
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        EventRegistrationCreate: {
+            /** Format: uuid */
+            member_id?: string | null;
+            team_name?: string;
+            teammates?: components["schemas"]["TeamRosterInput"][];
+            seed_number?: number | null;
+            /** @default REGISTERED */
+            status: components["schemas"]["RegistrationStatusEnum"];
+        };
+        /** @description Privacy-safe registration projection (omits phone, email, address, DOB, claim_code). */
+        EventRegistrationPublic: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            /** Format: uuid */
+            readonly member_id: string | null;
+            /** Format: uuid */
+            readonly team_id: string | null;
+            readonly display_name: string;
+            readonly age_group: string;
+            readonly avatar_url: string | null;
+            readonly is_guest: boolean;
+            readonly team_members: {
+                [key: string]: unknown;
+            }[];
+            status?: components["schemas"]["RegistrationStatusEnum"];
+            /** Format: int64 */
+            seed_number?: number | null;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        FestivalDetail: {
+            /** Format: uuid */
+            readonly id: string;
+            title: string;
+            slug?: string;
+            description?: string;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            venue?: string;
+            is_published?: boolean;
+            readonly is_casual_bucket: boolean;
+            status?: components["schemas"]["FestivalStatusEnum"];
+            readonly modules_count: number;
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly modules: components["schemas"]["ActivityModule"][];
+        };
+        FestivalList: {
+            /** Format: uuid */
+            readonly id: string;
+            title: string;
+            slug?: string;
+            description?: string;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            venue?: string;
+            is_published?: boolean;
+            readonly is_casual_bucket: boolean;
+            status?: components["schemas"]["FestivalStatusEnum"];
+            readonly modules_count: number;
+            readonly version: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `DRAFT` - Draft
+         *     * `OPEN_FOR_REGISTRATION` - Open for Registration
+         *     * `LIVE` - Live
+         *     * `COMPLETED` - Completed
+         *     * `ARCHIVED` - Archived
+         * @enum {string}
+         */
+        FestivalStatusEnum: "DRAFT" | "OPEN_FOR_REGISTRATION" | "LIVE" | "COMPLETED" | "ARCHIVED";
+        FixtureGenerateRequest: {
+            /** @default false */
+            checked_in_only: boolean;
+            /** @default false */
+            confirm_replace: boolean;
+        };
+        /**
+         * @description * `MANUAL` - Manual
+         *     * `KNOCKOUT` - Knockout
+         *     * `ROUND_ROBIN` - Round-Robin
+         * @enum {string}
+         */
+        FormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN";
         /**
          * @description * `MALE` - Male
          *     * `FEMALE` - Female
@@ -345,12 +948,117 @@ export interface components {
             cache: components["schemas"]["DependencyStatusEnum"];
         };
         HealthStatus: {
-            status: components["schemas"]["StatusEnum"];
+            status: components["schemas"]["HealthStatusStatusEnum"];
             service: string;
             version: string;
             /** Format: date-time */
             timestamp: string;
             checks: components["schemas"]["HealthChecks"];
+        };
+        /**
+         * @description * `healthy` - healthy
+         *     * `unhealthy` - unhealthy
+         * @enum {string}
+         */
+        HealthStatusStatusEnum: "healthy" | "unhealthy";
+        /**
+         * @description * `GAME` - Game
+         *     * `CULTURAL` - Cultural
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        KindEnum: "GAME" | "CULTURAL" | "OTHER";
+        ManualMatchCreate: {
+            /** Format: uuid */
+            side_a_registration_id: string;
+            /** Format: uuid */
+            side_b_registration_id: string;
+            /** @default Match */
+            round_label: string;
+            /** @default 1 */
+            round_number: number;
+            /** @default  */
+            court_or_table: string;
+            /** Format: date-time */
+            scheduled_at?: string | null;
+            /** @default  */
+            notes: string;
+        };
+        /** @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer. */
+        MatchPublic: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            readonly category_name: string;
+            readonly category_format: string;
+            /** Format: uuid */
+            readonly module_id: string;
+            readonly module_name: string;
+            readonly module_slug: string;
+            readonly module_template_type: string;
+            readonly module_template_config: unknown;
+            /** Format: uuid */
+            readonly festival_id: string;
+            readonly festival_slug: string;
+            readonly festival_title: string;
+            readonly is_casual: boolean;
+            round_label?: string;
+            /** Format: int64 */
+            round_number?: number;
+            /** Format: int64 */
+            bracket_position?: number | null;
+            /** Format: uuid */
+            readonly next_match_id: string | null;
+            next_match_slot?: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date-time */
+            scheduled_at?: string | null;
+            court_or_table?: string;
+            /** Format: uuid */
+            readonly side_a_registration_id: string | null;
+            /** Format: uuid */
+            readonly side_b_registration_id: string | null;
+            readonly side_a_name: string;
+            readonly side_b_name: string;
+            readonly side_a_seed: number | null;
+            readonly side_b_seed: number | null;
+            score_payload?: unknown;
+            /** Format: uuid */
+            readonly winner_registration_id: string | null;
+            winner_side?: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
+            is_draw?: boolean;
+            status?: components["schemas"]["MatchStatusEnum"];
+            notes?: string;
+            /** Format: uuid */
+            readonly recorded_by_id: string | null;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `` - None
+         *     * `A` - Side A
+         *     * `B` - Side B
+         * @enum {string}
+         */
+        MatchSideEnum: "A" | "B";
+        /**
+         * @description * `SCHEDULED` - Scheduled
+         *     * `IN_PROGRESS` - In Progress
+         *     * `COMPLETED` - Completed
+         *     * `WALKOVER` - Walkover
+         *     * `CANCELLED` - Cancelled
+         * @enum {string}
+         */
+        MatchStatusEnum: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER" | "CANCELLED";
+        ModulePreset: {
+            key: string;
+            name: string;
+            kind: string;
+            template_type: string;
+            template_config: unknown;
+            rules_summary: string;
         };
         OTPRequest: {
             /** Format: email */
@@ -363,6 +1071,95 @@ export interface components {
             /** Format: email */
             email: string;
             code: string;
+        };
+        OfflineBundle: {
+            /** Format: date-time */
+            downloaded_at: string;
+            festival: components["schemas"]["FestivalList"];
+            modules: components["schemas"]["ActivityModule"][];
+            categories: components["schemas"]["EventCategory"][];
+            registrations: components["schemas"]["EventRegistrationPublic"][];
+            matches: components["schemas"]["MatchPublic"][];
+        };
+        /**
+         * @description * `UPSERT` - UPSERT
+         * @enum {string}
+         */
+        OperationEnum: "UPSERT";
+        PatchedActivityModule: {
+            /** Format: uuid */
+            readonly id?: string;
+            /** Format: uuid */
+            readonly festival_id?: string;
+            name?: string;
+            slug?: string;
+            kind?: components["schemas"]["KindEnum"];
+            template_type?: components["schemas"]["TemplateTypeEnum"];
+            template_config?: unknown;
+            rules_summary?: string;
+            /** Format: int64 */
+            display_order?: number;
+            readonly categories_count?: number;
+            readonly categories?: components["schemas"]["EventCategory"][];
+            preset_key?: string;
+            readonly version?: number;
+            /** Format: date-time */
+            readonly updated_at?: string;
+        };
+        PatchedEventCategory: {
+            /** Format: uuid */
+            readonly id?: string;
+            /** Format: uuid */
+            readonly module_id?: string;
+            name?: string;
+            entry_type?: components["schemas"]["EntryTypeEnum"];
+            format?: components["schemas"]["FormatEnum"];
+            age_group_filter?: string;
+            gender_filter?: string;
+            /** Format: int64 */
+            max_participants?: number | null;
+            registration_open?: boolean;
+            readonly registrations_count?: number;
+            readonly matches_count?: number;
+            readonly version?: number;
+            /** Format: date-time */
+            readonly updated_at?: string;
+        };
+        PatchedEventRegistrationUpdate: {
+            status?: components["schemas"]["RegistrationStatusEnum"];
+            seed_number?: number | null;
+            team_name?: string;
+            teammates?: components["schemas"]["TeamRosterInput"][];
+        };
+        PatchedFestivalList: {
+            /** Format: uuid */
+            readonly id?: string;
+            title?: string;
+            slug?: string;
+            description?: string;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            venue?: string;
+            is_published?: boolean;
+            readonly is_casual_bucket?: boolean;
+            status?: components["schemas"]["FestivalStatusEnum"];
+            readonly modules_count?: number;
+            readonly version?: number;
+            /** Format: date-time */
+            readonly updated_at?: string;
+        };
+        PatchedMatchUpdate: {
+            score_payload?: unknown;
+            status?: components["schemas"]["MatchStatusEnum"];
+            winner_side?: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
+            is_draw?: boolean;
+            court_or_table?: string;
+            round_label?: string;
+            /** Format: date-time */
+            scheduled_at?: string | null;
+            notes?: string;
         };
         PatchedSelfMemberProfile: {
             /** Format: uuid */
@@ -395,6 +1192,22 @@ export interface components {
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "hi";
+        /**
+         * @description * `REGISTERED` - Registered
+         *     * `CHECKED_IN` - Checked In
+         *     * `WITHDRAWN` - Withdrawn
+         *     * `DISQUALIFIED` - Disqualified
+         * @enum {string}
+         */
+        RegistrationStatusEnum: "REGISTERED" | "CHECKED_IN" | "WITHDRAWN" | "DISQUALIFIED";
+        /**
+         * @description * `OPEN` - Open
+         *     * `ACCEPTED` - Accepted
+         *     * `REVERTED` - Reverted
+         *     * `MANUALLY_EDITED` - Manually Edited
+         * @enum {string}
+         */
+        ResolutionStatusEnum: "OPEN" | "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
         RoleAssignRequest: {
             /** Format: uuid */
             member_id: string;
@@ -461,12 +1274,131 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        StandingsRow: {
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            age_group: string;
+            played: number;
+            won: number;
+            drawn: number;
+            lost: number;
+            /** Format: double */
+            score_for: number;
+            /** Format: double */
+            score_against: number;
+            /** Format: double */
+            score_diff: number;
+            /** Format: double */
+            points: number;
+        };
+        SyncConflict: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly entity_type: string;
+            /** Format: uuid */
+            readonly entity_id: string;
+            readonly incoming_actor_name: string;
+            readonly server_snapshot: unknown;
+            readonly incoming_payload: unknown;
+            readonly merged_snapshot: unknown;
+            readonly conflicting_fields: unknown;
+            readonly resolution_status: components["schemas"]["ResolutionStatusEnum"];
+            readonly reviewed_by_name: string | null;
+            /** Format: date-time */
+            readonly reviewed_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        SyncMutationItem: {
+            /** Format: uuid */
+            mutation_id: string;
+            entity_type: string;
+            /** Format: uuid */
+            entity_id: string;
+            operation: components["schemas"]["OperationEnum"];
+            base_version: number;
+            payload: {
+                [key: string]: unknown;
+            };
+            field_timestamps: {
+                [key: string]: string;
+            };
+        };
+        SyncMutationResult: {
+            /** Format: uuid */
+            mutation_id: string;
+            status: components["schemas"]["SyncMutationResultStatusEnum"];
+            /** Format: uuid */
+            entity_id: string;
+            server_version: number | null;
+            /** Format: uuid */
+            conflict_id: string | null;
+            detail: string;
+        };
         /**
-         * @description * `healthy` - healthy
-         *     * `unhealthy` - unhealthy
+         * @description * `APPLIED` - APPLIED
+         *     * `ALREADY_APPLIED` - ALREADY_APPLIED
+         *     * `MERGED_WITH_CONFLICT` - MERGED_WITH_CONFLICT
+         *     * `REJECTED_FORBIDDEN` - REJECTED_FORBIDDEN
+         *     * `REJECTED_INVALID` - REJECTED_INVALID
          * @enum {string}
          */
-        StatusEnum: "healthy" | "unhealthy";
+        SyncMutationResultStatusEnum: "APPLIED" | "ALREADY_APPLIED" | "MERGED_WITH_CONFLICT" | "REJECTED_FORBIDDEN" | "REJECTED_INVALID";
+        SyncPullResponse: {
+            next_cursor: string;
+            open_conflicts_count: number;
+            self_profile: {
+                [key: string]: unknown;
+            };
+            directory_members: {
+                [key: string]: unknown;
+            }[];
+            guests: {
+                [key: string]: unknown;
+            }[];
+            festivals?: {
+                [key: string]: unknown;
+            }[];
+            modules?: {
+                [key: string]: unknown;
+            }[];
+            categories?: {
+                [key: string]: unknown;
+            }[];
+            registrations?: {
+                [key: string]: unknown;
+            }[];
+            matches?: {
+                [key: string]: unknown;
+            }[];
+        };
+        SyncPushRequest: {
+            mutations: components["schemas"]["SyncMutationItem"][];
+        };
+        SyncPushResponse: {
+            results: components["schemas"]["SyncMutationResult"][];
+        };
+        TeamRosterInput: {
+            /** Format: uuid */
+            member_id?: string | null;
+            guest_name?: string;
+            role_label?: string;
+        };
+        /**
+         * @description * `SETS_POINTS` - Sets & Points
+         *     * `WIN_DRAW_LOSS` - Win / Draw / Loss
+         *     * `CRICKET_INNINGS` - Cricket Innings
+         *     * `GENERIC_SCORE` - Generic Score
+         *     * `JUDGE_RUBRIC` - Judge Rubric
+         *     * `PARTICIPATION` - Participation
+         * @enum {string}
+         */
+        TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        WorkAssignmentsResponse: {
+            festivals: components["schemas"]["FestivalList"][];
+            matches: components["schemas"]["MatchPublic"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -665,6 +1597,347 @@ export interface operations {
             };
         };
     };
+    listCasualMatches: {
+        parameters: {
+            query?: {
+                game?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"][];
+                };
+            };
+        };
+    };
+    createCasualMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CasualMatchCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["CasualMatchCreate"];
+                "multipart/form-data": components["schemas"]["CasualMatchCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    getCasualMatchDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    updateCasualMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMatchUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMatchUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedMatchUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    getEventCategoryDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDetail"];
+                };
+            };
+        };
+    };
+    updateEventCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEventCategory"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEventCategory"];
+                "multipart/form-data": components["schemas"]["PatchedEventCategory"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    generateKnockoutBracket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FixtureGenerateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FixtureGenerateRequest"];
+                "multipart/form-data": components["schemas"]["FixtureGenerateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"][];
+                };
+            };
+        };
+    };
+    generateRoundRobinSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FixtureGenerateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["FixtureGenerateRequest"];
+                "multipart/form-data": components["schemas"]["FixtureGenerateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"][];
+                };
+            };
+        };
+    };
+    createManualMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualMatchCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["ManualMatchCreate"];
+                "multipart/form-data": components["schemas"]["ManualMatchCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    listCategoryRegistrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRegistrationPublic"][];
+                };
+            };
+        };
+    };
+    createCategoryRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventRegistrationCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventRegistrationCreate"];
+                "multipart/form-data": components["schemas"]["EventRegistrationCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
+    getCategoryStandings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandingsRow"][];
+                };
+            };
+        };
+    };
+    listSyncConflicts: {
+        parameters: {
+            query?: {
+                entity_type?: string;
+                status?: "ACCEPTED" | "ALL" | "MANUALLY_EDITED" | "OPEN" | "REVERTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncConflict"][];
+                };
+            };
+        };
+    };
+    resolveSyncConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conflict_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictResolveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ConflictResolveRequest"];
+                "multipart/form-data": components["schemas"]["ConflictResolveRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncConflict"];
+                };
+            };
+        };
+    };
     listCommunityDirectory: {
         parameters: {
             query?: {
@@ -682,6 +1955,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryMember"][];
+                };
+            };
+        };
+    };
+    listFestivals: {
+        parameters: {
+            query?: {
+                include_drafts?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalList"][];
+                };
+            };
+        };
+    };
+    createFestival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FestivalList"];
+                "application/x-www-form-urlencoded": components["schemas"]["FestivalList"];
+                "multipart/form-data": components["schemas"]["FestivalList"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalDetail"];
+                };
+            };
+        };
+    };
+    getFestivalDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalDetail"];
+                };
+            };
+        };
+    };
+    updateFestival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedFestivalList"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedFestivalList"];
+                "multipart/form-data": components["schemas"]["PatchedFestivalList"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalDetail"];
+                };
+            };
+        };
+    };
+    createFestivalModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityModule"];
+                "application/x-www-form-urlencoded": components["schemas"]["ActivityModule"];
+                "multipart/form-data": components["schemas"]["ActivityModule"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    getFestivalModuleDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    getFestivalOfflineBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineBundle"];
                 };
             };
         };
@@ -753,6 +2190,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthStatus"];
+                };
+            };
+        };
+    };
+    getMatchDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    updateMatchScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMatchUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMatchUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedMatchUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPublic"];
                 };
             };
         };
@@ -846,6 +2331,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfMemberProfile"];
+                };
+            };
+        };
+    };
+    listModulePresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulePreset"][];
+                };
+            };
+        };
+    };
+    deleteModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedActivityModule"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedActivityModule"];
+                "multipart/form-data": components["schemas"]["PatchedActivityModule"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    createEventCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventCategory"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventCategory"];
+                "multipart/form-data": components["schemas"]["EventCategory"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    updateEventRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEventRegistrationUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEventRegistrationUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedEventRegistrationUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
+    syncPullDelta: {
+        parameters: {
+            query?: {
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPullResponse"];
+                };
+            };
+        };
+    };
+    syncPushMutations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncPushRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SyncPushRequest"];
+                "multipart/form-data": components["schemas"]["SyncPushRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPushResponse"];
+                };
+            };
+        };
+    };
+    getWorkAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkAssignmentsResponse"];
                 };
             };
         };

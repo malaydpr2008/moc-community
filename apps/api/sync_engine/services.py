@@ -1,0 +1,385 @@
+"""Core sync push (idempotent LWW + conflict log), delta pull, and conflict resolution."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import MemberProfile, RoleAssignment
+from accounts.serializers import (
+    AdminMemberProfileSerializer,
+    DirectoryMemberSerializer,
+    ScorerGuestSerializer,
+    SelfMemberProfileSerializer,
+)
+from accounts.services.roles import member_has_any_role
+from sync_engine.handlers import (
+    ForbiddenSyncError,
+    InvalidSyncPayloadError,
+    get_sync_handler,
+)
+from sync_engine.models import SyncConflict, SyncMutationLog
+
+
+def _parse_iso(ts: str | None) -> str:
+    return str(ts or "")
+
+
+def _serialize_val(val: Any) -> Any:
+    if hasattr(val, "isoformat"):
+        return val.isoformat()
+    return val
+
+
+@transaction.atomic
+def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[str, Any]:
+    mutation_id: UUID = mut["mutation_id"]
+    entity_type: str = mut["entity_type"]
+    entity_id: UUID = mut["entity_id"]
+    base_version: int = mut["base_version"]
+    payload: dict[str, Any] = mut["payload"]
+    field_timestamps: dict[str, str] = mut["field_timestamps"]
+
+    # 1. Idempotency check
+    existing_log = SyncMutationLog.objects.filter(mutation_id=mutation_id).first()
+    if existing_log is not None:
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "ALREADY_APPLIED",
+            "entity_id": str(entity_id),
+            "server_version": None,
+            "conflict_id": None,
+            "detail": "",
+        }
+
+    try:
+        handler = get_sync_handler(entity_type)
+    except InvalidSyncPayloadError as exc:
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "REJECTED_INVALID",
+            "entity_id": str(entity_id),
+            "server_version": None,
+            "conflict_id": None,
+            "detail": str(exc),
+        }
+
+    instance = handler.get_instance(entity_id)
+
+    # 2. RBAC check
+    try:
+        handler.check_permission(actor, instance, payload)
+    except ForbiddenSyncError as exc:
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "REJECTED_FORBIDDEN",
+            "entity_id": str(entity_id),
+            "server_version": instance.version if instance else None,
+            "conflict_id": None,
+            "detail": str(exc),
+        }
+
+    # 3. New entity creation (e.g., offline walk-in Guest, Match, EventRegistration)
+    if instance is None:
+        try:
+            created = handler.create_instance(entity_id, payload, field_timestamps, actor=actor)
+        except InvalidSyncPayloadError as exc:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(entity_id),
+                "server_version": None,
+                "conflict_id": None,
+                "detail": str(exc),
+            }
+        SyncMutationLog.objects.create(
+            mutation_id=mutation_id,
+            actor_member=actor,
+            entity_type=entity_type,
+            entity_id=created.pk,
+            status=SyncMutationLog.Status.APPLIED,
+        )
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "APPLIED",
+            "entity_id": str(created.pk),
+            "server_version": created.version,
+            "conflict_id": None,
+            "detail": "",
+        }
+
+    # 4. Existing entity update — check version for concurrent offline edit
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    server_before = handler.snapshot(instance)
+    server_ts_map = dict(instance.field_updated_at or {})
+
+    try:
+        validated_incoming = handler.validate_fields(payload, is_create_guest=False)
+    except InvalidSyncPayloadError as exc:
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "REJECTED_INVALID",
+            "entity_id": str(entity_id),
+            "server_version": instance.version,
+            "conflict_id": None,
+            "detail": str(exc),
+        }
+
+    if base_version >= instance.version:
+        # Normal non-conflicting fast-forward
+        new_ts = dict(server_ts_map)
+        for field in validated_incoming:
+            new_ts[field] = _parse_iso(field_timestamps.get(field) or now_iso)
+        updated = handler.apply_fields(instance, validated_incoming, new_ts)
+        SyncMutationLog.objects.create(
+            mutation_id=mutation_id,
+            actor_member=actor,
+            entity_type=entity_type,
+            entity_id=updated.pk,
+            status=SyncMutationLog.Status.APPLIED,
+        )
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "APPLIED",
+            "entity_id": str(updated.pk),
+            "server_version": updated.version,
+            "conflict_id": None,
+            "detail": "",
+        }
+
+    # Concurrent edit (base_version < server.version): Field-level Last-Write-Wins
+    merged_fields: dict[str, Any] = {}
+    new_ts = dict(server_ts_map)
+    conflicting_fields: list[str] = []
+
+    for field, incoming_val in validated_incoming.items():
+        incoming_ts = _parse_iso(field_timestamps.get(field) or now_iso)
+        server_ts = _parse_iso(server_ts_map.get(field))
+        server_val = server_before.get(field)
+
+        # Overlapping field if server also recorded a modification timestamp and values differ
+        if server_ts and _serialize_val(server_val) != _serialize_val(incoming_val):
+            conflicting_fields.append(field)
+
+        if not server_ts or incoming_ts >= server_ts:
+            merged_fields[field] = incoming_val
+            new_ts[field] = incoming_ts
+
+    updated = handler.apply_fields(instance, merged_fields, new_ts)
+    merged_after = handler.snapshot(updated)
+
+    conflict_id: str | None = None
+    final_status = SyncMutationLog.Status.APPLIED
+    if conflicting_fields:
+        conflict = SyncConflict.objects.create(
+            entity_type=entity_type,
+            entity_id=updated.pk,
+            incoming_actor=actor,
+            server_snapshot=server_before,
+            incoming_payload={k: _serialize_val(v) for k, v in validated_incoming.items()},
+            merged_snapshot=merged_after,
+            conflicting_fields=conflicting_fields,
+            resolution_status=SyncConflict.ResolutionStatus.OPEN,
+        )
+        conflict_id = str(conflict.id)
+        final_status = SyncMutationLog.Status.MERGED_WITH_CONFLICT
+
+    SyncMutationLog.objects.create(
+        mutation_id=mutation_id,
+        actor_member=actor,
+        entity_type=entity_type,
+        entity_id=updated.pk,
+        status=final_status,
+    )
+    return {
+        "mutation_id": str(mutation_id),
+        "status": final_status,
+        "entity_id": str(updated.pk),
+        "server_version": updated.version,
+        "conflict_id": conflict_id,
+        "detail": "",
+    }
+
+
+def process_push_batch(
+    actor: MemberProfile, mutations: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    results = []
+    for mut in mutations:
+        results.append(_apply_single_mutation(actor, mut))
+    return results
+
+
+def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, Any]:
+    since_dt = None
+    if since_raw:
+        try:
+            since_dt = datetime.fromisoformat(since_raw.replace("Z", "+00:00"))
+        except ValueError:
+            since_dt = None
+
+    next_cursor = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+    is_admin_or_org = member_has_any_role(
+        actor, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
+    )
+    is_scorer_or_above = member_has_any_role(
+        actor,
+        {
+            RoleAssignment.Role.ADMIN,
+            RoleAssignment.Role.ORGANIZER,
+            RoleAssignment.Role.SCORER,
+        },
+    )
+
+    # Privacy-enforced delta records
+    self_profile = SelfMemberProfileSerializer(actor).data
+
+    dir_qs = MemberProfile.objects.filter(directory_opt_in=True, is_guest_profile=False)
+    if since_dt is not None:
+        dir_qs = dir_qs.filter(updated_at__gte=since_dt)
+    directory_records = DirectoryMemberSerializer(dir_qs, many=True).data
+
+    guests_records: list[dict[str, Any]] = []
+    if is_admin_or_org:
+        g_qs = MemberProfile.objects.filter(is_guest_profile=True)
+        if since_dt is not None:
+            g_qs = g_qs.filter(updated_at__gte=since_dt)
+        guests_records = AdminMemberProfileSerializer(g_qs, many=True).data
+    elif is_scorer_or_above:
+        g_qs = MemberProfile.objects.filter(is_guest_profile=True, user__isnull=True)
+        if since_dt is not None:
+            g_qs = g_qs.filter(updated_at__gte=since_dt)
+        guests_records = ScorerGuestSerializer(g_qs, many=True).data
+
+    open_conflicts_count = (
+        SyncConflict.objects.filter(resolution_status=SyncConflict.ResolutionStatus.OPEN).count()
+        if is_admin_or_org
+        else 0
+    )
+
+    # Slice 03: Privacy-safe delta pull for festivals, modules, categories, registrations, matches
+    from django.db.models import Q
+
+    from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+    from events.serializers import (
+        ActivityModuleSerializer,
+        EventCategorySerializer,
+        EventRegistrationPublicSerializer,
+        FestivalListSerializer,
+        MatchPublicSerializer,
+    )
+    from events.services.casual import get_or_create_casual_festival
+
+    # Ensure casual bucket & default casual categories exist proactively for offline devices
+    get_or_create_casual_festival()
+
+    if is_admin_or_org:
+        fest_qs = Festival.objects.all()
+    else:
+        scoped_fest_ids = list(
+            RoleAssignment.objects.filter(
+                member=actor, scope_festival_id__isnull=False
+            ).values_list("scope_festival_id", flat=True)
+        )
+        fest_qs = Festival.objects.filter(Q(is_published=True) | Q(id__in=scoped_fest_ids))
+
+    visible_fest_ids = list(fest_qs.values_list("id", flat=True))
+
+    mod_qs = ActivityModule.objects.filter(festival_id__in=visible_fest_ids)
+    cat_qs = EventCategory.objects.filter(module__festival_id__in=visible_fest_ids)
+    reg_qs = (
+        EventRegistration.objects.filter(category__module__festival_id__in=visible_fest_ids)
+        .select_related("member", "team")
+        .prefetch_related("team__members__member")
+    )
+    match_qs = Match.objects.filter(
+        category__module__festival_id__in=visible_fest_ids
+    ).select_related(
+        "category__module__festival",
+        "side_a_registration__member",
+        "side_a_registration__team",
+        "side_b_registration__member",
+        "side_b_registration__team",
+        "winner_registration__member",
+        "winner_registration__team",
+    )
+
+    if since_dt is not None:
+        fest_qs = fest_qs.filter(updated_at__gte=since_dt)
+        mod_qs = mod_qs.filter(updated_at__gte=since_dt)
+        cat_qs = cat_qs.filter(updated_at__gte=since_dt)
+        reg_qs = reg_qs.filter(updated_at__gte=since_dt)
+        match_qs = match_qs.filter(updated_at__gte=since_dt)
+
+    return {
+        "next_cursor": next_cursor,
+        "open_conflicts_count": open_conflicts_count,
+        "self_profile": self_profile,
+        "directory_members": directory_records,
+        "guests": guests_records,
+        "festivals": FestivalListSerializer(fest_qs, many=True).data,
+        "modules": ActivityModuleSerializer(mod_qs, many=True).data,
+        "categories": EventCategorySerializer(cat_qs, many=True).data,
+        "registrations": EventRegistrationPublicSerializer(reg_qs, many=True).data,
+        "matches": MatchPublicSerializer(match_qs, many=True).data,
+    }
+
+
+@transaction.atomic
+def resolve_conflict(
+    conflict: SyncConflict,
+    reviewer: MemberProfile,
+    action: str,
+    manual_overrides: dict[str, Any] | None = None,
+) -> SyncConflict:
+    locked = SyncConflict.objects.select_for_update().get(pk=conflict.pk)
+    if locked.resolution_status != SyncConflict.ResolutionStatus.OPEN:
+        raise ValidationError("This conflict has already been resolved.")
+
+    handler = get_sync_handler(locked.entity_type)
+    instance = handler.get_instance(locked.entity_id)
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+    if action == SyncConflict.ResolutionStatus.ACCEPTED:
+        locked.resolution_status = SyncConflict.ResolutionStatus.ACCEPTED
+    elif action == SyncConflict.ResolutionStatus.REVERTED:
+        if instance is None:
+            raise ValidationError("Target entity no longer exists.")
+        revert_fields = {
+            f: locked.server_snapshot[f]
+            for f in locked.conflicting_fields
+            if f in locked.server_snapshot
+        }
+        new_ts = dict(instance.field_updated_at or {})
+        for f in revert_fields:
+            new_ts[f] = now_iso
+        updated = handler.apply_fields(instance, revert_fields, new_ts)
+        locked.merged_snapshot = handler.snapshot(updated)
+        locked.resolution_status = SyncConflict.ResolutionStatus.REVERTED
+    elif action == SyncConflict.ResolutionStatus.MANUALLY_EDITED:
+        if instance is None:
+            raise ValidationError("Target entity no longer exists.")
+        if not manual_overrides or not isinstance(manual_overrides, dict):
+            raise ValidationError("manual_overrides is required for MANUALLY_EDITED resolution.")
+        try:
+            new_ts = dict(instance.field_updated_at or {})
+            for f in manual_overrides:
+                new_ts[f] = now_iso
+            updated = handler.apply_fields(instance, manual_overrides, new_ts)
+        except InvalidSyncPayloadError as exc:
+            raise ValidationError(str(exc)) from exc
+        locked.merged_snapshot = handler.snapshot(updated)
+        locked.resolution_status = SyncConflict.ResolutionStatus.MANUALLY_EDITED
+    else:
+        raise ValidationError("Invalid conflict resolution action.")
+
+    locked.reviewed_by = reviewer
+    locked.reviewed_at = timezone.now()
+    locked.save()
+    return locked

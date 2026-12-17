@@ -1,0 +1,1058 @@
+"use client";
+
+import { apiFetch, type AdminMemberProfile } from "@moc-community/api-client";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  GitBranch,
+  Globe,
+  Lock,
+  Plus,
+  Swords,
+  UserCheck,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+
+import { useAuth } from "@/components/domain/auth-provider";
+import { useSync } from "@/components/domain/sync-provider";
+import { Link } from "@/i18n/routing";
+import {
+  createCategoryRegistration,
+  createEventCategory,
+  createFestival,
+  createFestivalModule,
+  createManualMatch,
+  fetchCategoryDetail,
+  fetchFestivalDetail,
+  fetchFestivals,
+  generateBracket,
+  generateRoundRobin,
+  updateFestival,
+  updateModule,
+  updateRegistration,
+} from "@/lib/events/api";
+import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
+import {
+  localDb,
+  type LocalCategoryRecord,
+  type LocalFestivalRecord,
+  type LocalMatchRecord,
+  type LocalModuleRecord,
+  type LocalRegistrationRecord,
+} from "@/lib/offline/db";
+import { enqueueRegistrationMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+
+export default function WorkspaceFestivalsPage() {
+  const t = useTranslations("workFestivals");
+  const { session } = useAuth();
+  const { isOnline, syncNow, refreshLocalState } = useSync();
+
+  const [festivals, setFestivals] = useState<LocalFestivalRecord[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string>("");
+  const [modules, setModules] = useState<LocalModuleRecord[]>([]);
+  const [selectedModuleId, setSelectedModuleId] = useState<string>("");
+  const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
+  const [registrations, setRegistrations] = useState<LocalRegistrationRecord[]>([]);
+  const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
+  const [membersPool, setMembersPool] = useState<AdminMemberProfile[]>([]);
+
+  // Forms
+  const [newFestTitle, setNewFestTitle] = useState("");
+  const [newFestVenue, setNewFestVenue] = useState("");
+  const [newFestStart, setNewFestStart] = useState("");
+  const [customGameName, setCustomGameName] = useState("");
+  const [customScoreUnit, setCustomScoreUnit] = useState("Points");
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatEntry, setNewCatEntry] = useState("SOLO");
+  const [newCatFormat, setNewCatFormat] = useState("KNOCKOUT");
+
+  // Registration & Manual Match controls
+  const [regMemberId, setRegMemberId] = useState("");
+  const [regTeamName, setRegTeamName] = useState("");
+  const [regSeed, setRegSeed] = useState("");
+  const [checkedInOnly, setCheckedInOnly] = useState(false);
+  const [confirmReplaceNeeded, setConfirmReplaceNeeded] = useState(false);
+  const [manualSideA, setManualSideA] = useState("");
+  const [manualSideB, setManualSideB] = useState("");
+  const [manualRound, setManualRound] = useState("Round 1");
+  const [manualCourt, setManualCourt] = useState("");
+
+  const [banner, setBanner] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editingConfig, setEditingConfig] = useState<Record<string, unknown>>({});
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  const loadFestivals = useCallback(async () => {
+    const res = await fetchFestivals(true);
+    if (res.ok && res.data) {
+      const list = res.data as unknown as LocalFestivalRecord[];
+      setFestivals(list);
+      if (list[0]) setSelectedSlug((prev) => prev || list[0].slug);
+    }
+  }, []);
+
+  const loadFestivalTree = useCallback(async (slug: string) => {
+    if (!slug) return;
+    const res = await fetchFestivalDetail(slug);
+    if (res.ok && res.data) {
+      const mods = (res.data.modules ?? []) as unknown as LocalModuleRecord[];
+      setModules(mods);
+      if (mods[0]) {
+        setSelectedModuleId((prev) =>
+          mods.some((m) => m.id === prev) ? prev : mods[0].id,
+        );
+      } else {
+        setSelectedModuleId("");
+        setCategories([]);
+        setSelectedCategoryId("");
+      }
+    }
+  }, []);
+
+  const loadCategory = useCallback(async (catId: string) => {
+    if (!catId) return;
+    const res = await fetchCategoryDetail(catId);
+    if (res.ok && res.data) {
+      setRegistrations((res.data.registrations ?? []) as unknown as LocalRegistrationRecord[]);
+      setMatches((res.data.matches ?? []) as unknown as LocalMatchRecord[]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session?.has_workspace_access) return;
+    void loadFestivals();
+    void apiFetch<AdminMemberProfile[]>("/api/v1/admin/members/").then((r) => {
+      if (r.ok && r.data) setMembersPool(r.data);
+    });
+  }, [session?.has_workspace_access, loadFestivals]);
+
+  useEffect(() => {
+    if (selectedSlug) void loadFestivalTree(selectedSlug);
+  }, [selectedSlug, loadFestivalTree]);
+
+  useEffect(() => {
+    const mod = modules.find((m) => m.id === selectedModuleId);
+    setEditingConfig({ ...(mod?.template_config ?? {}) });
+    const cats = ((mod as unknown as { categories?: LocalCategoryRecord[] })?.categories ?? []);
+    setCategories(cats);
+    if (cats[0]) {
+      setSelectedCategoryId((prev) => (cats.some((c) => c.id === prev) ? prev : cats[0].id));
+    } else {
+      setSelectedCategoryId("");
+      setRegistrations([]);
+      setMatches([]);
+    }
+  }, [selectedModuleId, modules]);
+
+  useEffect(() => {
+    if (selectedCategoryId) void loadCategory(selectedCategoryId);
+  }, [selectedCategoryId, loadCategory]);
+
+  const activeFestival = festivals.find((f) => f.slug === selectedSlug) ?? null;
+  const activeModule = modules.find((m) => m.id === selectedModuleId) ?? null;
+  const activeCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
+
+  const handleSaveModuleConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeModule || !activeFestival) return;
+    setSavingConfig(true);
+    const res = await updateModule(activeModule.id, { template_config: editingConfig });
+    setSavingConfig(false);
+    if (res.ok) {
+      await loadFestivalTree(activeFestival.slug);
+      notify(t("moduleConfigSaved"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const notify = (msg: string | null, err: string | null = null) => {
+    setBanner(msg);
+    setError(err);
+  };
+
+  const handleCreateFestival = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFestTitle.trim()) return;
+    const res = await createFestival({
+      title: newFestTitle.trim(),
+      venue: newFestVenue.trim(),
+      start_date: newFestStart || null,
+      status: "OPEN_FOR_REGISTRATION",
+      is_published: false,
+    });
+    if (!res.ok || !res.data) {
+      notify(null, res.error || "Failed to create festival");
+      return;
+    }
+    setNewFestTitle("");
+    setNewFestVenue("");
+    setNewFestStart("");
+    await loadFestivals();
+    setSelectedSlug(res.data.slug ?? "");
+    notify(t("festivalCreated"));
+  };
+
+  const handleTogglePublish = async () => {
+    if (!activeFestival) return;
+    const res = await updateFestival(activeFestival.slug, {
+      is_published: !activeFestival.is_published,
+      status: !activeFestival.is_published ? "LIVE" : activeFestival.status,
+    });
+    if (res.ok) {
+      await loadFestivals();
+      notify(t("festivalUpdated"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleAddPresetModule = async (presetKey: string) => {
+    if (!activeFestival) return;
+    const res = await createFestivalModule(activeFestival.slug, { preset_key: presetKey });
+    if (res.ok && res.data) {
+      await loadFestivalTree(activeFestival.slug);
+      setSelectedModuleId(res.data.id);
+      notify(t("moduleAdded"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleAddCustomModule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeFestival || !customGameName.trim()) return;
+    const res = await createFestivalModule(activeFestival.slug, {
+      name: customGameName.trim(),
+      kind: "GAME",
+      template_type: "GENERIC_SCORE",
+      template_config: {
+        score_unit: customScoreUnit.trim() || "Points",
+        higher_is_better: true,
+        allow_draw: true,
+      },
+    });
+    if (res.ok && res.data) {
+      setCustomGameName("");
+      await loadFestivalTree(activeFestival.slug);
+      setSelectedModuleId(res.data.id);
+      notify(t("moduleAdded"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedModuleId || !newCatName.trim() || !activeFestival) return;
+    const res = await createEventCategory(selectedModuleId, {
+      name: newCatName.trim(),
+      entry_type: newCatEntry,
+      format: newCatFormat,
+      registration_open: true,
+    });
+    if (res.ok && res.data) {
+      setNewCatName("");
+      await loadFestivalTree(activeFestival.slug);
+      setSelectedCategoryId(res.data.id);
+      notify(t("categoryCreated"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleAddRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCategory) return;
+
+    if (activeCategory.entry_type === "SOLO" && !regMemberId) return;
+    if (activeCategory.entry_type !== "SOLO" && !regTeamName.trim()) return;
+
+    if (!isOnline && activeCategory.entry_type === "SOLO") {
+      const regId = generateUuidV4();
+      const member = membersPool.find((m) => m.id === regMemberId);
+      const localRecord: LocalRegistrationRecord = {
+        id: regId,
+        category_id: activeCategory.id,
+        member_id: regMemberId,
+        display_name: member?.full_name || "Walk-in Guest",
+        age_group: member?.age_group || "",
+        status: "CHECKED_IN",
+        seed_number: regSeed ? Number(regSeed) : null,
+        version: 0,
+      };
+      await enqueueRegistrationMutation({
+        entityId: regId,
+        baseVersion: 0,
+        payload: {
+          category_id: activeCategory.id,
+          member_id: regMemberId,
+          status: "CHECKED_IN",
+          seed_number: regSeed ? Number(regSeed) : null,
+        },
+        localRecord,
+        summary: `Check-in ${localRecord.display_name}`,
+      });
+      setRegistrations((prev) => [...prev, localRecord]);
+      await refreshLocalState();
+      notify(t("savedOfflineNotice"));
+      return;
+    }
+
+    const res = await createCategoryRegistration(activeCategory.id, {
+      member_id: activeCategory.entry_type === "SOLO" ? regMemberId : null,
+      team_name: activeCategory.entry_type !== "SOLO" ? regTeamName.trim() : undefined,
+      teammates:
+        activeCategory.entry_type !== "SOLO" && regMemberId
+          ? [{ member_id: regMemberId, role_label: "Captain" }]
+          : [],
+      seed_number: regSeed ? Number(regSeed) : null,
+      status: "CHECKED_IN",
+    });
+    if (res.ok) {
+      setRegTeamName("");
+      setRegSeed("");
+      await loadCategory(activeCategory.id);
+      notify(t("registrationAdded"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleToggleCheckIn = async (reg: LocalRegistrationRecord) => {
+    const nextStatus = reg.status === "CHECKED_IN" ? "REGISTERED" : "CHECKED_IN";
+    if (!isOnline) {
+      const updated = { ...reg, status: nextStatus };
+      await enqueueRegistrationMutation({
+        entityId: reg.id,
+        baseVersion: reg.version ?? 1,
+        payload: { status: nextStatus },
+        localRecord: updated,
+        summary: `${nextStatus}: ${reg.display_name}`,
+      });
+      setRegistrations((prev) => prev.map((r) => (r.id === reg.id ? updated : r)));
+      await refreshLocalState();
+      notify(t("savedOfflineNotice"));
+      return;
+    }
+    const res = await updateRegistration(reg.id, { status: nextStatus });
+    if (res.ok && activeCategory) {
+      await loadCategory(activeCategory.id);
+      void localDb.registrations.put(res.data as unknown as LocalRegistrationRecord).catch(() => {});
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleGenerateFixtures = async (confirmReplace = false) => {
+    if (!activeCategory) return;
+    setConfirmReplaceNeeded(false);
+    const fn =
+      activeCategory.format === "KNOCKOUT" ? generateBracket : generateRoundRobin;
+    const res = await fn(activeCategory.id, {
+      checked_in_only: checkedInOnly,
+      confirm_replace: confirmReplace,
+    });
+    if (res.ok) {
+      await loadCategory(activeCategory.id);
+      if (isOnline) void syncNow();
+      notify(t("fixturesGenerated"));
+    } else if (res.status === 409 && res.error?.toLowerCase().includes("confirm")) {
+      setConfirmReplaceNeeded(true);
+      notify(null, res.error);
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleCreateManualMatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCategory || !manualSideA || !manualSideB) return;
+    const res = await createManualMatch(activeCategory.id, {
+      side_a_registration_id: manualSideA,
+      side_b_registration_id: manualSideB,
+      round_label: manualRound.trim() || "Match",
+      court_or_table: manualCourt.trim(),
+    });
+    if (res.ok) {
+      setManualCourt("");
+      await loadCategory(activeCategory.id);
+      notify(t("matchCreated"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  if (!session?.has_workspace_access) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        {t("accessRequired")}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/work"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {t("backToWork")}
+      </Link>
+
+      <div>
+        <h1 className="font-heading text-2xl font-extrabold">{t("title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+      </div>
+
+      {banner && (
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+          {banner}
+        </div>
+      )}
+      {error && (
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {/* 1. Festival Selector & Create Form */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <form
+          onSubmit={handleCreateFestival}
+          className="space-y-3 rounded-xl border border-border bg-card p-5"
+        >
+          <h2 className="font-heading text-base font-bold">{t("createFestivalTitle")}</h2>
+          <input
+            type="text"
+            required
+            placeholder={t("festivalTitlePlaceholder")}
+            value={newFestTitle}
+            onChange={(e) => setNewFestTitle(e.target.value)}
+            className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              type="text"
+              placeholder={t("venuePlaceholder")}
+              value={newFestVenue}
+              onChange={(e) => setNewFestVenue(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+            />
+            <input
+              type="date"
+              value={newFestStart}
+              onChange={(e) => setNewFestStart(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+          >
+            <Plus className="h-4 w-4" />
+            {t("createFestivalBtn")}
+          </button>
+        </form>
+
+        <div className="space-y-3 rounded-xl border border-border bg-card p-5">
+          <h2 className="font-heading text-base font-bold">{t("selectFestivalTitle")}</h2>
+          <select
+            value={selectedSlug}
+            onChange={(e) => setSelectedSlug(e.target.value)}
+            className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-semibold"
+          >
+            <option value="">—</option>
+            {festivals.map((f) => (
+              <option key={f.id} value={f.slug}>
+                {f.title} ({f.is_published ? "Published" : "Draft"})
+              </option>
+            ))}
+          </select>
+
+          {activeFestival && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleTogglePublish}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${
+                  activeFestival.is_published
+                    ? "border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "bg-primary text-primary-foreground"
+                }`}
+              >
+                {activeFestival.is_published ? (
+                  <>
+                    <Globe className="h-4 w-4" />
+                    {t("unpublishFestival")}
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4" />
+                    {t("publishFestival")}
+                  </>
+                )}
+              </button>
+
+              <Link
+                href={`/events/${activeFestival.slug}`}
+                className="text-sm font-semibold text-primary hover:underline"
+              >
+                {t("previewPublicPage")}
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Modules (Presets + Custom Generic Score) */}
+      {activeFestival && (
+        <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+          <h2 className="font-heading text-lg font-bold">{t("modulesSectionTitle")}</h2>
+
+          <div className="flex flex-wrap gap-2">
+            {LOCAL_GAME_PRESETS.filter((p) => p.key !== "generic").map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => void handleAddPresetModule(preset.key)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50/70 px-3.5 text-xs font-bold text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {preset.name}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddCustomModule} className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              placeholder={t("customGamePlaceholder")}
+              value={customGameName}
+              onChange={(e) => setCustomGameName(e.target.value)}
+              className="min-h-11 flex-1 rounded-lg border border-border bg-background px-3 text-sm"
+            />
+            <input
+              type="text"
+              placeholder={t("scoreUnitPlaceholder")}
+              value={customScoreUnit}
+              onChange={(e) => setCustomScoreUnit(e.target.value)}
+              className="min-h-11 w-36 rounded-lg border border-border bg-background px-3 text-sm"
+            />
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg border border-border bg-muted px-4 text-sm font-semibold hover:border-primary"
+            >
+              {t("addCustomGameBtn")}
+            </button>
+          </form>
+
+          {modules.length > 0 && (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+              {modules.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSelectedModuleId(m.id)}
+                  className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
+                    m.id === selectedModuleId
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-background text-foreground"
+                  }`}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeModule && (
+            <form
+              onSubmit={handleSaveModuleConfig}
+              className="space-y-3 rounded-lg border border-border bg-background p-4"
+            >
+              <div className="text-xs font-bold text-muted-foreground uppercase">
+                {t("moduleRulesTitle", { name: activeModule.name })} ({activeModule.template_type})
+              </div>
+
+              {activeModule.template_type === "SETS_POINTS" && (
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <label className="text-xs font-semibold">
+                    {t("cfgUnitLabel")}
+                    <input
+                      type="text"
+                      value={String(editingConfig.unit_label ?? "Set")}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({ ...prev, unit_label: e.target.value }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    {t("cfgBestOf")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={9}
+                      value={Number(editingConfig.best_of ?? 3)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          best_of: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    {t("cfgPointsToWin")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={Number(editingConfig.points_to_win ?? 21)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          points_to_win: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingConfig.track_queen)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({ ...prev, track_queen: e.target.checked }))
+                      }
+                    />
+                    {t("cfgTrackQueen")}
+                  </label>
+                </div>
+              )}
+
+              {activeModule.template_type === "WIN_DRAW_LOSS" && (
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <label className="text-xs font-semibold">
+                    {t("cfgPointsWin")}
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={Number(editingConfig.points_win ?? 1)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          points_win: Number(e.target.value) || 0,
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    {t("cfgPointsDraw")}
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={Number(editingConfig.points_draw ?? 0.5)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          points_draw: Number(e.target.value) || 0,
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    {t("cfgTimeControl")}
+                    <input
+                      type="text"
+                      value={String(editingConfig.default_time_control ?? "10+5")}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          default_time_control: e.target.value,
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={editingConfig.allow_draw !== false}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({ ...prev, allow_draw: e.target.checked }))
+                      }
+                    />
+                    {t("cfgAllowDraw")}
+                  </label>
+                </div>
+              )}
+
+              {activeModule.template_type === "CRICKET_INNINGS" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold">
+                    {t("cfgOversPerSide")}
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={Number(editingConfig.overs_per_side ?? 10)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          overs_per_side: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold">
+                    {t("cfgPlayersPerTeam")}
+                    <input
+                      type="number"
+                      min={2}
+                      max={15}
+                      value={Number(editingConfig.players_per_team ?? 11)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          players_per_team: Math.max(2, Number(e.target.value) || 2),
+                        }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {activeModule.template_type === "GENERIC_SCORE" && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="text-xs font-semibold">
+                    {t("scoreUnitPlaceholder")}
+                    <input
+                      type="text"
+                      value={String(editingConfig.score_unit ?? "Points")}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({ ...prev, score_unit: e.target.value }))
+                      }
+                      className="mt-1 min-h-10 w-full rounded-lg border border-border bg-card px-2.5 text-sm"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={editingConfig.higher_is_better !== false}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          higher_is_better: e.target.checked,
+                        }))
+                      }
+                    />
+                    {t("cfgHigherIsBetter")}
+                  </label>
+                  <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={editingConfig.allow_draw !== false}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({ ...prev, allow_draw: e.target.checked }))
+                      }
+                    />
+                    {t("cfgAllowDraw")}
+                  </label>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingConfig}
+                className="min-h-10 rounded-lg bg-foreground px-4 text-xs font-bold text-background"
+              >
+                {t("saveModuleRulesBtn")}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* 3. Categories, Registrations & Fixtures */}
+      {selectedModuleId && (
+        <div className="space-y-5 rounded-xl border border-border bg-card p-5">
+          <h2 className="font-heading text-lg font-bold">{t("categoriesSectionTitle")}</h2>
+
+          <form onSubmit={handleCreateCategory} className="grid gap-2 sm:grid-cols-4">
+            <input
+              type="text"
+              required
+              placeholder={t("categoryNamePlaceholder")}
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+            />
+            <select
+              value={newCatEntry}
+              onChange={(e) => setNewCatEntry(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+            >
+              <option value="SOLO">Solo</option>
+              <option value="DOUBLES">Doubles</option>
+              <option value="TEAM">Team</option>
+            </select>
+            <select
+              value={newCatFormat}
+              onChange={(e) => setNewCatFormat(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+            >
+              <option value="KNOCKOUT">Knockout</option>
+              <option value="ROUND_ROBIN">Round-Robin</option>
+              <option value="MANUAL">Manual</option>
+            </select>
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+            >
+              {t("addCategoryBtn")}
+            </button>
+          </form>
+
+          {categories.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCategoryId(c.id)}
+                  className={`min-h-10 rounded-full px-4 text-xs font-bold ${
+                    c.id === selectedCategoryId
+                      ? "bg-foreground text-background"
+                      : "border border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  {c.name} ({c.format})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeCategory && (
+            <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-2">
+              {/* Registrations & Check-In */}
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-2 font-heading text-base font-bold">
+                  <UserCheck className="h-4 w-4 text-primary" />
+                  {t("registrationsTitle")} ({registrations.length})
+                </h3>
+
+                <form onSubmit={handleAddRegistration} className="grid gap-2 sm:grid-cols-3">
+                  <select
+                    value={regMemberId}
+                    onChange={(e) => setRegMemberId(e.target.value)}
+                    className="min-h-11 rounded-lg border border-border bg-background px-2.5 text-sm"
+                  >
+                    <option value="">{t("selectMemberOrGuest")}</option>
+                    {membersPool.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.full_name}
+                        {m.is_guest_profile ? " (Guest)" : ""}
+                      </option>
+                    ))}
+                  </select>
+
+                  {activeCategory.entry_type !== "SOLO" && (
+                    <input
+                      type="text"
+                      placeholder={t("teamNamePlaceholder")}
+                      value={regTeamName}
+                      onChange={(e) => setRegTeamName(e.target.value)}
+                      className="min-h-11 rounded-lg border border-border bg-background px-2.5 text-sm"
+                    />
+                  )}
+
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder={t("seedOptional")}
+                      value={regSeed}
+                      onChange={(e) => setRegSeed(e.target.value)}
+                      className="min-h-11 w-20 rounded-lg border border-border bg-background px-2.5 text-sm tabular-nums"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-11 flex-1 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground"
+                    >
+                      {t("addEntryBtn")}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="max-h-72 space-y-2 overflow-y-auto">
+                  {registrations.map((reg) => (
+                    <div
+                      key={reg.id}
+                      className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                    >
+                      <div>
+                        <span className="font-semibold">
+                          {reg.seed_number ? `#${reg.seed_number} ` : ""}
+                          {reg.display_name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleCheckIn(reg)}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold ${
+                          reg.status === "CHECKED_IN"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {reg.status}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Fixtures & Matches */}
+              <div className="space-y-4">
+                <h3 className="flex items-center gap-2 font-heading text-base font-bold">
+                  <GitBranch className="h-4 w-4 text-primary" />
+                  {t("fixturesTitle")} ({matches.length})
+                </h3>
+
+                {activeCategory.format !== "MANUAL" && (
+                  <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+                    <label className="flex items-center gap-2 text-xs font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={checkedInOnly}
+                        onChange={(e) => setCheckedInOnly(e.target.checked)}
+                      />
+                      {t("checkedInOnlyToggle")}
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateFixtures(false)}
+                        className="min-h-10 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
+                      >
+                        {activeCategory.format === "KNOCKOUT"
+                          ? t("generateBracketBtn")
+                          : t("generateRoundRobinBtn")}
+                      </button>
+                      {confirmReplaceNeeded && (
+                        <button
+                          type="button"
+                          onClick={() => void handleGenerateFixtures(true)}
+                          className="min-h-10 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white"
+                        >
+                          {t("confirmReplaceBtn")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Add Manual Match */}
+                <form
+                  onSubmit={handleCreateManualMatch}
+                  className="space-y-2 rounded-lg border border-border bg-background p-3"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground uppercase">
+                    <Swords className="h-3.5 w-3.5" />
+                    {t("addManualMatchTitle")}
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <select
+                      value={manualSideA}
+                      onChange={(e) => setManualSideA(e.target.value)}
+                      className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-xs"
+                    >
+                      <option value="">Side A</option>
+                      {registrations.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.display_name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={manualSideB}
+                      onChange={(e) => setManualSideB(e.target.value)}
+                      className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-xs"
+                    >
+                      <option value="">Side B</option>
+                      {registrations.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.display_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <input
+                      type="text"
+                      value={manualRound}
+                      onChange={(e) => setManualRound(e.target.value)}
+                      placeholder="Round 1"
+                      className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={manualCourt}
+                      onChange={(e) => setManualCourt(e.target.value)}
+                      placeholder="Court / Board"
+                      className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-10 rounded-lg bg-foreground px-3 text-xs font-bold text-background"
+                    >
+                      {t("addMatchBtn")}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Matches list with quick Score links */}
+                <div className="max-h-60 space-y-2 overflow-y-auto">
+                  {matches.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold">
+                          {m.round_label}: {m.side_a_name} vs {m.side_b_name}
+                        </div>
+                        <div className="text-muted-foreground tabular-nums">
+                          {String(m.score_payload?.summary ?? m.status)}
+                        </div>
+                      </div>
+                      {!m.score_payload?.bye && (
+                        <Link
+                          href={`/work/score/${m.id}`}
+                          className="shrink-0 rounded-md bg-primary/10 px-3 py-1.5 font-bold text-primary hover:bg-primary/20"
+                        >
+                          {t("scoreLink")}
+                        </Link>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

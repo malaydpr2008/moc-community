@@ -31,6 +31,8 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.google",
     "core",
     "accounts",
+    "sync_engine",
+    "events",
 ]
 
 SITE_ID = 1
@@ -164,12 +166,20 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Panch Bhattmewara Samaj API",
     "DESCRIPTION": "Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)",
-    "VERSION": "0.2.0",
+    "VERSION": "0.3.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
         "DependencyStatusEnum": [("ok", "ok"), ("error", "error")],
+        "FestivalStatusEnum": "events.models.Festival.Status",
+        "RegistrationStatusEnum": "events.models.EventRegistration.Status",
+        "MatchStatusEnum": "events.models.Match.Status",
+        "MatchSideEnum": "events.models.Match.Side",
+        "CasualMatchStatusEnum": [
+            ("IN_PROGRESS", "In Progress"),
+            ("COMPLETED", "Completed"),
+        ],
     },
 }
 
-API_VERSION = "0.2.0"
+API_VERSION = "0.3.0"
 SERVICE_NAME = "moc-community-api"

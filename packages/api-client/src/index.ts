@@ -8,6 +8,20 @@ export type DirectoryMember = components["schemas"]["DirectoryMember"];
 export type AdminMemberProfile = components["schemas"]["AdminMemberProfile"];
 export type ScorerGuest = components["schemas"]["ScorerGuest"];
 export type RoleAssignment = components["schemas"]["RoleAssignment"];
+export type SyncPushResponse = components["schemas"]["SyncPushResponse"];
+export type SyncPullResponse = components["schemas"]["SyncPullResponse"];
+export type SyncConflict = components["schemas"]["SyncConflict"];
+export type ModulePreset = components["schemas"]["ModulePreset"];
+export type FestivalList = components["schemas"]["FestivalList"];
+export type FestivalDetail = components["schemas"]["FestivalDetail"];
+export type ActivityModule = components["schemas"]["ActivityModule"];
+export type EventCategory = components["schemas"]["EventCategory"];
+export type CategoryDetail = components["schemas"]["CategoryDetail"];
+export type EventRegistrationPublic = components["schemas"]["EventRegistrationPublic"];
+export type MatchPublic = components["schemas"]["MatchPublic"];
+export type StandingsRow = components["schemas"]["StandingsRow"];
+export type OfflineBundle = components["schemas"]["OfflineBundle"];
+export type WorkAssignmentsResponse = components["schemas"]["WorkAssignmentsResponse"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

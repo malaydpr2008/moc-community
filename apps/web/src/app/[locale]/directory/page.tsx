@@ -7,6 +7,8 @@ import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
 
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
+import { useSync } from "@/components/domain/sync-provider";
+import { localDb } from "@/lib/offline/db";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,6 +17,7 @@ export default function DirectoryPage() {
   const t = useTranslations("directory");
   const router = useRouter();
   const { session, isLoading } = useAuth();
+  const { isOnline } = useSync();
 
   const [query, setQuery] = React.useState("");
   const [members, setMembers] = React.useState<DirectoryMember[]>([]);
@@ -30,15 +33,36 @@ export default function DirectoryPage() {
     if (!session.authenticated) return;
     const handle = setTimeout(async () => {
       setFetching(true);
+      const qLower = query.trim().toLowerCase();
+      if (!isOnline) {
+        const cached = await localDb.members.where("scope").equals("directory").toArray();
+        const filtered = qLower
+          ? cached.filter(
+              (m) =>
+                m.full_name.toLowerCase().includes(qLower) ||
+                (m.work_occupation || "").toLowerCase().includes(qLower) ||
+                (m.skills_interests || []).some((s) => s.toLowerCase().includes(qLower)),
+            )
+          : cached;
+        setMembers(filtered as unknown as DirectoryMember[]);
+        setFetching(false);
+        return;
+      }
+
       const url = query.trim()
         ? `/api/v1/directory/?q=${encodeURIComponent(query.trim())}`
         : "/api/v1/directory/";
       const res = await apiFetch<DirectoryMember[]>(url);
-      setMembers(res.ok && res.data ? res.data : []);
+      if (res.ok && res.data) {
+        setMembers(res.data);
+      } else {
+        const cached = await localDb.members.where("scope").equals("directory").toArray();
+        setMembers(cached as unknown as DirectoryMember[]);
+      }
       setFetching(false);
     }, 200);
     return () => clearTimeout(handle);
-  }, [query, session.authenticated]);
+  }, [query, session.authenticated, isOnline]);
 
   if (isLoading || !session.authenticated) {
     return null;

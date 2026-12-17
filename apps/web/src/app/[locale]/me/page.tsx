@@ -7,7 +7,10 @@ import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
+import { useSync } from "@/components/domain/sync-provider";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
+import { localDb } from "@/lib/offline/db";
+import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,8 +22,10 @@ import { Textarea } from "@/components/ui/textarea";
 export default function ProfilePage() {
   const t = useTranslations("profile");
   const tAuth = useTranslations("auth");
+  const tSync = useTranslations("sync");
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
+  const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
@@ -46,16 +51,25 @@ export default function ProfilePage() {
   React.useEffect(() => {
     const p = session.profile;
     if (!p) return;
-    setFullName(p.full_name || "");
-    setPhone(p.phone || "");
-    setDob(p.date_of_birth || "");
-    setAgeGroup(p.age_group || "");
-    setGender(p.gender || "");
-    setAddress(p.address || "");
-    setWorkOccupation(p.work_occupation || "");
-    setSkillsText((p.skills_interests || []).join(", "));
-    setPreferredLanguage((p.preferred_language as "en" | "hi") || "en");
-    setDirectoryOptIn(Boolean(p.directory_opt_in));
+    let active = true;
+    void (async () => {
+      const localRec = await localDb.members.get(p.id);
+      if (!active) return;
+      const src = localRec ?? p;
+      setFullName(src.full_name || "");
+      setPhone(src.phone || "");
+      setDob(src.date_of_birth || "");
+      setAgeGroup(src.age_group || "");
+      setGender(src.gender || "");
+      setAddress(src.address || "");
+      setWorkOccupation(src.work_occupation || "");
+      setSkillsText((src.skills_interests || []).join(", "));
+      setPreferredLanguage((src.preferred_language as "en" | "hi") || "en");
+      setDirectoryOptIn(Boolean(src.directory_opt_in));
+    })();
+    return () => {
+      active = false;
+    };
   }, [session.profile]);
 
   if (isLoading || !session.authenticated || !session.profile) {
@@ -64,6 +78,8 @@ export default function ProfilePage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const currentProfile = session.profile;
+    if (!currentProfile) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -73,29 +89,44 @@ export default function ProfilePage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const res = await apiFetch<SelfMemberProfile>("/api/v1/me/", {
-      method: "PATCH",
-      body: JSON.stringify({
-        full_name: fullName,
-        phone,
-        date_of_birth: dob || null,
-        age_group: ageGroup,
-        gender,
-        address,
-        work_occupation: workOccupation,
-        skills_interests: skills,
-        preferred_language: preferredLanguage,
-        directory_opt_in: directoryOptIn,
-      }),
-    });
+    const payload = {
+      full_name: fullName,
+      phone,
+      date_of_birth: dob || null,
+      age_group: ageGroup,
+      gender,
+      address,
+      work_occupation: workOccupation,
+      skills_interests: skills,
+      preferred_language: preferredLanguage,
+      directory_opt_in: directoryOptIn,
+    };
 
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      await enqueueMemberMutation({
+        entityId: currentProfile.id,
+        baseVersion: currentProfile.version ?? 1,
+        payload,
+        localRecord: {
+          ...currentProfile,
+          ...payload,
+          id: currentProfile.id,
+          scope: "self",
+        },
+        summary: `${fullName || currentProfile.full_name} (Profile)`,
+      });
+      await refreshLocalState();
+      if (isOnline) {
+        await syncNow();
+        setMessage(t("savedSuccess"));
+      } else {
+        setMessage(tSync("savedLocallyPending"));
+      }
+    } catch {
+      setError("Could not save profile locally.");
+    } finally {
+      setBusy(false);
     }
-    setMessage(t("savedSuccess"));
-    await refreshSession();
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

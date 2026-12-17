@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
+import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { Link } from "@/i18n/routing";
 import {
@@ -22,6 +23,7 @@ import {
   type LocalCategoryRecord,
   type LocalMatchRecord,
   type LocalModuleRecord,
+  type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 
@@ -30,6 +32,7 @@ export default function ModuleDetailPage() {
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
   const t = useTranslations("events");
+  const tCultural = useTranslations("cultural");
   const { session } = useAuth();
 
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
@@ -37,6 +40,7 @@ export default function ModuleDetailPage() {
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [registrations, setRegistrations] = useState<LocalRegistrationRecord[]>([]);
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
+  const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [standings, setStandings] = useState<StandingsRowView[]>([]);
   const [activeTab, setActiveTab] = useState<"bracket" | "standings" | "matches" | "participants">(
     "matches",
@@ -45,6 +49,7 @@ export default function ModuleDetailPage() {
   // Self-registration state
   const [showRegForm, setShowRegForm] = useState(false);
   const [teamName, setTeamName] = useState("");
+  const [performanceTitle, setPerformanceTitle] = useState("");
   const [teammates, setTeammates] = useState<
     Array<{ member_id: string; guest_name: string; role_label: string }>
   >([]);
@@ -59,9 +64,14 @@ export default function ModuleDetailPage() {
     async (cat: LocalCategoryRecord, mod: LocalModuleRecord) => {
       const cachedRegs = await localDb.registrations.where("category_id").equals(cat.id).toArray();
       const cachedMatches = await localDb.matches.where("category_id").equals(cat.id).toArray();
-      if (cachedRegs.length > 0 || cachedMatches.length > 0) {
+      const cachedPerfs = await localDb.performances
+        .where("category_id")
+        .equals(cat.id)
+        .sortBy("order_number");
+      if (cachedRegs.length > 0 || cachedMatches.length > 0 || cachedPerfs.length > 0) {
         setRegistrations(cachedRegs);
         setMatches(cachedMatches);
+        setPerformances(cachedPerfs);
         if (cat.format === "ROUND_ROBIN") {
           setStandings(
             computeLocalStandings(cachedRegs, cachedMatches, mod.template_type, mod.template_config),
@@ -73,8 +83,10 @@ export default function ModuleDetailPage() {
       if (res.ok && res.data) {
         const regs = (res.data.registrations ?? []) as unknown as LocalRegistrationRecord[];
         const ms = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
+        const perfs = (res.data.performances ?? []) as unknown as LocalPerformanceRecord[];
         setRegistrations(regs);
         setMatches(ms);
+        setPerformances(perfs);
         if (cat.format === "ROUND_ROBIN") {
           setStandings(
             (res.data.standings as unknown as StandingsRowView[]) ??
@@ -85,6 +97,7 @@ export default function ModuleDetailPage() {
         }
         if (regs.length) await localDb.registrations.bulkPut(regs).catch(() => {});
         if (ms.length) await localDb.matches.bulkPut(ms).catch(() => {});
+        if (perfs.length) await localDb.performances.bulkPut(perfs).catch(() => {});
       }
     },
     [],
@@ -186,9 +199,12 @@ export default function ModuleDetailPage() {
 
     const payload =
       activeCategory.entry_type === "SOLO"
-        ? {}
+        ? {
+            ...(performanceTitle.trim() ? { performance_title: performanceTitle.trim() } : {}),
+          }
         : {
             team_name: teamName.trim(),
+            ...(performanceTitle.trim() ? { performance_title: performanceTitle.trim() } : {}),
             teammates: teammates
               .filter((tm) => tm.member_id || tm.guest_name.trim())
               .map((tm) => ({
@@ -207,6 +223,7 @@ export default function ModuleDetailPage() {
     setRegMessage(t("registrationSuccess"));
     setShowRegForm(false);
     setTeamName("");
+    setPerformanceTitle("");
     setTeammates([]);
     await loadCategoryData(activeCategory, moduleData);
   };
@@ -214,6 +231,12 @@ export default function ModuleDetailPage() {
   if (!moduleData) {
     return <div className="h-56 animate-pulse rounded-xl border border-border bg-card" />;
   }
+
+  const isCulturalModule =
+    moduleData.kind === "CULTURAL" ||
+    moduleData.kind === "OTHER" ||
+    moduleData.template_type === "JUDGE_RUBRIC" ||
+    moduleData.template_type === "PARTICIPATION";
 
   return (
     <div className="space-y-6">
@@ -225,11 +248,25 @@ export default function ModuleDetailPage() {
         {t("backToFestival")}
       </Link>
 
-      <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
-        <span className="inline-flex rounded-full bg-orange-50 px-3 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
-          {t(`templateLabels.${moduleData.template_type}`, {
-            defaultValue: moduleData.template_type,
-          })}
+      <div
+        className={`rounded-xl border bg-card p-6 shadow-xs ${
+          isCulturalModule ? "border-indigo-200 dark:border-indigo-900/60" : "border-border"
+        }`}
+      >
+        <span
+          className={`inline-flex rounded-full px-3 py-0.5 text-xs font-bold ${
+            isCulturalModule
+              ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+              : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+          }`}
+        >
+          {moduleData.template_type === "JUDGE_RUBRIC"
+            ? tCultural("rubricBadge")
+            : moduleData.template_type === "PARTICIPATION"
+              ? tCultural("participationBadge")
+              : t(`templateLabels.${moduleData.template_type}`, {
+                  defaultValue: moduleData.template_type,
+                })}
         </span>
         <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
           {moduleData.name}
@@ -409,6 +446,22 @@ export default function ModuleDetailPage() {
                 </div>
               )}
 
+              {isCulturalModule && (
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase">
+                    {tCultural("performanceTitleOptional")}
+                  </label>
+                  <input
+                    type="text"
+                    value={performanceTitle}
+                    onChange={(e) => setPerformanceTitle(e.target.value)}
+                    placeholder={tCultural("titleOrTopicPlaceholder")}
+                    maxLength={200}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
+                  />
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submittingReg}
@@ -419,6 +472,14 @@ export default function ModuleDetailPage() {
             </form>
           )}
 
+          {isCulturalModule ? (
+            <CulturalLineupView
+              templateType={moduleData.template_type}
+              winnersPublished={Boolean(activeCategory.winners_published)}
+              performances={performances}
+            />
+          ) : (
+            <>
           {/* Sub-view Tabs */}
           <div className="flex gap-2 border-b border-border pb-2">
             {activeCategory.format === "KNOCKOUT" && (
@@ -560,6 +621,8 @@ export default function ModuleDetailPage() {
                 </div>
               ))}
             </div>
+          )}
+            </>
           )}
         </div>
       )}

@@ -45,6 +45,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
     refreshOfflineCache,
     clearLocalCache,
     dismissRejected,
+    retryRejected,
   } = useSync();
 
   const [clearNotice, setClearNotice] = React.useState<string | null>(null);
@@ -180,14 +181,27 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                       )}
                     </div>
                     {item.status === "REJECTED" && (
-                      <button
-                        type="button"
-                        onClick={() => void dismissRejected(item.mutation_id)}
-                        aria-label={t("dismissItem")}
-                        className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={!isOnline || isSyncing}
+                          onClick={() => void retryRejected(item.mutation_id)}
+                          aria-label={t("retryItem")}
+                          title={t("retryItem")}
+                          className="rounded p-1 text-indigo-600 hover:bg-indigo-50 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void dismissRejected(item.mutation_id)}
+                          aria-label={t("dismissItem")}
+                          title={t("dismissItem")}
+                          className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}

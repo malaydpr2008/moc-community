@@ -5,12 +5,18 @@ from django.urls import path
 from events.views import (
     CasualMatchDetailUpdateView,
     CasualMatchListCreateView,
+    CategoryCulturalResultsView,
     CategoryDetailView,
     CategoryGenerateBracketView,
     CategoryGenerateRoundRobinView,
+    CategoryJudgeSheetView,
     CategoryMatchCreateView,
+    CategoryPerformanceListCreateView,
+    CategoryPopulateLineupView,
+    CategoryPublishWinnersView,
     CategoryRegistrationListCreateView,
     CategoryStandingsView,
+    CategoryUnpublishWinnersView,
     FestivalDetailView,
     FestivalListCreateView,
     FestivalModuleCreateView,
@@ -20,6 +26,8 @@ from events.views import (
     ModuleCategoryCreateView,
     ModuleDetailUpdateDeleteView,
     ModulePresetListView,
+    PerformanceDetailUpdateDeleteView,
+    PerformanceJudgeScoreUpsertView,
     RegistrationUpdateView,
     WorkAssignmentsView,
 )
@@ -96,4 +104,45 @@ urlpatterns = [
         name="casual-match-update",
     ),
     path("work/assignments/", WorkAssignmentsView.as_view(), name="work-assignments"),
+    # Slice 04: Cultural Lineup, Judge Rubric & Winner Publication
+    path(
+        "categories/<uuid:category_id>/performances/",
+        CategoryPerformanceListCreateView.as_view(),
+        name="category-performance-list-create",
+    ),
+    path(
+        "categories/<uuid:category_id>/populate-lineup/",
+        CategoryPopulateLineupView.as_view(),
+        name="category-populate-lineup",
+    ),
+    path(
+        "performances/<uuid:entry_id>/",
+        PerformanceDetailUpdateDeleteView.as_view(),
+        name="performance-detail-update-delete",
+    ),
+    path(
+        "categories/<uuid:category_id>/judge-sheet/",
+        CategoryJudgeSheetView.as_view(),
+        name="category-judge-sheet",
+    ),
+    path(
+        "performances/<uuid:entry_id>/judge-score/",
+        PerformanceJudgeScoreUpsertView.as_view(),
+        name="performance-judge-score-upsert",
+    ),
+    path(
+        "categories/<uuid:category_id>/cultural-results/",
+        CategoryCulturalResultsView.as_view(),
+        name="category-cultural-results",
+    ),
+    path(
+        "categories/<uuid:category_id>/publish-winners/",
+        CategoryPublishWinnersView.as_view(),
+        name="category-publish-winners",
+    ),
+    path(
+        "categories/<uuid:category_id>/unpublish-winners/",
+        CategoryUnpublishWinnersView.as_view(),
+        name="category-unpublish-winners",
+    ),
 ]

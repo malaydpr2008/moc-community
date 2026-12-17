@@ -9,7 +9,7 @@ import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
-import { localDb } from "@/lib/offline/db";
+import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,12 @@ export default function ProfilePage() {
   const t = useTranslations("profile");
   const tAuth = useTranslations("auth");
   const tSync = useTranslations("sync");
+  const tCultural = useTranslations("cultural");
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
+  const [myPerformances, setMyPerformances] = React.useState<LocalPerformanceRecord[]>([]);
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [dob, setDob] = React.useState("");
@@ -71,6 +73,31 @@ export default function ProfilePage() {
       active = false;
     };
   }, [session.profile]);
+
+  React.useEffect(() => {
+    let active = true;
+    async function loadMyCulturalHistory() {
+      if (!session.profile?.id) return;
+      const myRegs = await localDb.registrations
+        .where("member_id")
+        .equals(session.profile.id)
+        .toArray();
+      const regIds = myRegs.map((r) => r.id);
+      if (regIds.length === 0) {
+        if (active) setMyPerformances([]);
+        return;
+      }
+      const perfs = await localDb.performances
+        .where("registration_id")
+        .anyOf(regIds)
+        .toArray();
+      if (active) setMyPerformances(perfs);
+    }
+    void loadMyCulturalHistory();
+    return () => {
+      active = false;
+    };
+  }, [session.profile?.id]);
 
   if (isLoading || !session.authenticated || !session.profile) {
     return null;
@@ -382,6 +409,39 @@ export default function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      {myPerformances.length > 0 && (
+        <Card className="border-indigo-200 dark:border-indigo-900/60">
+          <CardHeader>
+            <CardTitle className="text-base">{tCultural("myCulturalHistoryTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {myPerformances.map((perf) => (
+              <div
+                key={perf.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-foreground">
+                    #{perf.order_number} {perf.title_or_topic || perf.performer_name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{perf.status}</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {perf.final_rank != null && (
+                    <Badge className="bg-indigo-600 text-white">
+                      {tCultural("rankBadge", { rank: perf.final_rank })}
+                    </Badge>
+                  )}
+                  {perf.award_label && (
+                    <Badge className="bg-amber-500 text-stone-950">★ {perf.award_label}</Badge>
+                  )}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

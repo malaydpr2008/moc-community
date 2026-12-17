@@ -91,3 +91,23 @@ def can_edit_match(member: MemberProfile | None, match: Match) -> bool:
             return True
         return is_global_admin_or_organizer(member)
     return can_score_module(member, match.category.module)
+
+
+def can_judge_module(member: MemberProfile | None, module: ActivityModule) -> bool:
+    """True for global Admin/Organizer, festival Organizer, or scoped JUDGE role."""
+    if member is None:
+        return False
+    if can_manage_festival(member, module.festival_id):
+        return True
+    return (
+        RoleAssignment.objects.filter(
+            member=member,
+            role=RoleAssignment.Role.JUDGE,
+        )
+        .filter(
+            Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
+            | Q(scope_festival_id=module.festival_id, scope_module_id__isnull=True)
+            | Q(scope_module_id=module.id)
+        )
+        .exists()
+    )

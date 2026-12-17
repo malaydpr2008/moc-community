@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Panch Bhattmewara Samaj API
-  version: 0.3.0
+  version: 0.4.0
   description: Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)
 paths:
   /api/v1/admin/guests/{guest_id}/merge/:
@@ -364,6 +364,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventCategory'
           description: ''
+  /api/v1/categories/{category_id}/cultural-results/:
+    get:
+      operationId: getCategoryCulturalResults
+      summary: Organizer/Admin multi-judge tally, tie indicators & suggested rankings
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryCulturalResults'
+          description: ''
   /api/v1/categories/{category_id}/generate-bracket/:
     post:
       operationId: generateKnockoutBracket
@@ -434,6 +456,29 @@ paths:
                 items:
                   $ref: '#/components/schemas/MatchPublic'
           description: ''
+  /api/v1/categories/{category_id}/judge-sheet/:
+    get:
+      operationId: getCategoryJudgeSheet
+      summary: Load category lineup and ONLY the signed-in Judge's own scores (strict
+        isolation)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeSheetResponse'
+          description: ''
   /api/v1/categories/{category_id}/matches/:
     post:
       operationId: createManualMatch
@@ -467,6 +512,121 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MatchPublic'
+          description: ''
+  /api/v1/categories/{category_id}/performances/:
+    get:
+      operationId: listCategoryPerformances
+      summary: List privacy-safe stage performance lineup for a cultural/other category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PerformanceEntry'
+          description: ''
+    post:
+      operationId: createCategoryPerformance
+      summary: Add a performance entry to a cultural/other category lineup
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PerformanceEntryWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PerformanceEntryWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PerformanceEntryWrite'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceEntry'
+          description: ''
+  /api/v1/categories/{category_id}/populate-lineup/:
+    post:
+      operationId: populateCategoryLineup
+      summary: Populate stage lineup from active registrations carrying over performance
+        titles
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PopulateLineupResponse'
+          description: ''
+  /api/v1/categories/{category_id}/publish-winners/:
+    post:
+      operationId: publishCategoryWinners
+      summary: Confirm final ranks/awards and publish winners (locks Judge edits)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishWinnersRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PublishWinnersRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PublishWinnersRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryCulturalResults'
           description: ''
   /api/v1/categories/{category_id}/registrations/:
     get:
@@ -550,6 +710,28 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/StandingsRow'
+          description: ''
+  /api/v1/categories/{category_id}/unpublish-winners/:
+    post:
+      operationId: unpublishCategoryWinners
+      summary: Re-open judging for a cultural category (allows late Judge syncs/edits)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnpublishWinnersResponse'
           description: ''
   /api/v1/conflicts/:
     get:
@@ -1092,7 +1274,7 @@ paths:
           description: ''
     delete:
       operationId: deleteModule
-      summary: Delete a module if no recorded matches exist
+      summary: Delete a module if no recorded matches or performances exist
       parameters:
       - in: path
         name: module_id
@@ -1140,6 +1322,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventCategory'
+          description: ''
+  /api/v1/performances/{entry_id}/:
+    patch:
+      operationId: updatePerformanceEntry
+      summary: Update performance order, title/topic, stage status, award label, or
+        remarks
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceEntry'
+          description: ''
+    delete:
+      operationId: deletePerformanceEntry
+      summary: Remove a performance entry from the lineup
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/performances/{entry_id}/judge-score/:
+    put:
+      operationId: upsertJudgeScore
+      summary: Create or update the signed-in Judge's own rubric score for a performance
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JudgeScoreUpsert'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/JudgeScoreUpsert'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/JudgeScoreUpsert'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JudgeScore'
           description: ''
   /api/v1/registrations/{registration_id}/:
     patch:
@@ -1282,6 +1548,9 @@ components:
         categories_count:
           type: integer
           readOnly: true
+        has_existing_scores:
+          type: boolean
+          readOnly: true
         categories:
           type: array
           items:
@@ -1301,6 +1570,7 @@ components:
       - categories
       - categories_count
       - festival_id
+      - has_existing_scores
       - id
       - name
       - updated_at
@@ -1413,6 +1683,46 @@ components:
         * `UNDER_19` - Under 19
         * `OPEN` - Open
         * `SENIOR_45_PLUS` - Senior 45+
+    AssignedCulturalCategory:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_slug:
+          type: string
+        festival_id:
+          type: string
+          format: uuid
+        festival_slug:
+          type: string
+        festival_title:
+          type: string
+        winners_published:
+          type: boolean
+        scored_count:
+          type: integer
+        total_performances_count:
+          type: integer
+      required:
+      - category_id
+      - category_name
+      - festival_id
+      - festival_slug
+      - festival_title
+      - module_id
+      - module_name
+      - module_slug
+      - scored_count
+      - total_performances_count
+      - winners_published
     AuthSession:
       type: object
       properties:
@@ -1478,6 +1788,30 @@ components:
       description: |-
         * `IN_PROGRESS` - IN_PROGRESS
         * `COMPLETED` - COMPLETED
+    CategoryCulturalResults:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        winners_published:
+          type: boolean
+        winners_published_at:
+          type: string
+          format: date-time
+          nullable: true
+        assigned_judges_count:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CulturalResultEntry'
+      required:
+      - assigned_judges_count
+      - category_id
+      - entries
+      - winners_published
+      - winners_published_at
     CategoryDetail:
       type: object
       properties:
@@ -1510,10 +1844,21 @@ components:
           nullable: true
         registration_open:
           type: boolean
+        winners_published:
+          type: boolean
+          readOnly: true
+        winners_published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         registrations_count:
           type: integer
           readOnly: true
         matches_count:
+          type: integer
+          readOnly: true
+        performances_count:
           type: integer
           readOnly: true
         version:
@@ -1541,17 +1886,27 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        performances:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
       required:
       - id
       - matches
       - matches_count
       - module_id
       - name
+      - performances
+      - performances_count
       - registrations
       - registrations_count
       - standings
       - updated_at
       - version
+      - winners_published
+      - winners_published_at
     ClaimCode:
       type: object
       properties:
@@ -1571,6 +1926,36 @@ components:
           nullable: true
       required:
       - action
+    CulturalResultEntry:
+      type: object
+      properties:
+        performance:
+          $ref: '#/components/schemas/PerformanceEntry'
+        submitted_judges_count:
+          type: integer
+        draft_judges_count:
+          type: integer
+        computed_total_score:
+          type: number
+          format: double
+          nullable: true
+        suggested_rank:
+          type: integer
+          nullable: true
+        is_tied:
+          type: boolean
+        judge_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizerJudgeScoreDetail'
+      required:
+      - computed_total_score
+      - draft_judges_count
+      - is_tied
+      - judge_scores
+      - performance
+      - submitted_judges_count
+      - suggested_rank
     DependencyStatusEnum:
       enum:
       - ok
@@ -1659,10 +2044,21 @@ components:
           nullable: true
         registration_open:
           type: boolean
+        winners_published:
+          type: boolean
+          readOnly: true
+        winners_published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         registrations_count:
           type: integer
           readOnly: true
         matches_count:
+          type: integer
+          readOnly: true
+        performances_count:
           type: integer
           readOnly: true
         version:
@@ -1677,9 +2073,12 @@ components:
       - matches_count
       - module_id
       - name
+      - performances_count
       - registrations_count
       - updated_at
       - version
+      - winners_published
+      - winners_published_at
     EventRegistrationCreate:
       type: object
       properties:
@@ -1699,6 +2098,10 @@ components:
           maximum: 256
           minimum: 1
           nullable: true
+        performance_title:
+          type: string
+          default: ''
+          maxLength: 200
         status:
           allOf:
           - $ref: '#/components/schemas/RegistrationStatusEnum'
@@ -1753,6 +2156,14 @@ components:
           minimum: 0
           format: int64
           nullable: true
+        performance_title:
+          type: string
+          maxLength: 200
+        performance_summary:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
         version:
           type: integer
           maximum: 9223372036854775807
@@ -1770,6 +2181,7 @@ components:
       - id
       - is_guest
       - member_id
+      - performance_summary
       - team_id
       - team_members
       - updated_at
@@ -1994,6 +2406,93 @@ components:
       description: |-
         * `healthy` - healthy
         * `unhealthy` - unhealthy
+    JudgeScore:
+      type: object
+      description: Judge's own rubric score (strictly isolated to judge_member ==
+        actor).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        judge_member_id:
+          type: string
+          format: uuid
+          readOnly: true
+        criterion_scores: {}
+        total_score:
+          type: number
+          format: double
+          readOnly: true
+        comment:
+          type: string
+        is_submitted:
+          type: boolean
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category_id
+      - entry_id
+      - id
+      - judge_member_id
+      - total_score
+      - updated_at
+    JudgeScoreUpsert:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        criterion_scores:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+        comment:
+          type: string
+          default: ''
+          maxLength: 1000
+        is_submitted:
+          type: boolean
+          default: false
+    JudgeSheetResponse:
+      type: object
+      properties:
+        category:
+          $ref: '#/components/schemas/EventCategory'
+        module:
+          $ref: '#/components/schemas/ActivityModule'
+        festival:
+          $ref: '#/components/schemas/FestivalList'
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceEntry'
+        my_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/JudgeScore'
+      required:
+      - category
+      - festival
+      - module
+      - my_scores
+      - performances
     KindEnum:
       enum:
       - GAME
@@ -2288,18 +2787,71 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MatchPublic'
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceEntry'
+        judge_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/JudgeScore'
       required:
       - categories
       - downloaded_at
       - festival
+      - judge_scores
       - matches
       - modules
+      - performances
       - registrations
     OperationEnum:
       enum:
       - UPSERT
       type: string
       description: '* `UPSERT` - UPSERT'
+    OrganizerJudgeScoreDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        entry_id:
+          type: string
+          format: uuid
+          readOnly: true
+        judge_member_id:
+          type: string
+          format: uuid
+          readOnly: true
+        judge_name:
+          type: string
+          readOnly: true
+        criterion_scores: {}
+        total_score:
+          type: number
+          format: double
+          readOnly: true
+        comment:
+          type: string
+        is_submitted:
+          type: boolean
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - entry_id
+      - id
+      - judge_member_id
+      - judge_name
+      - total_score
+      - updated_at
     PatchedActivityModule:
       type: object
       properties:
@@ -2332,6 +2884,9 @@ components:
           format: int64
         categories_count:
           type: integer
+          readOnly: true
+        has_existing_scores:
+          type: boolean
           readOnly: true
         categories:
           type: array
@@ -2380,10 +2935,21 @@ components:
           nullable: true
         registration_open:
           type: boolean
+        winners_published:
+          type: boolean
+          readOnly: true
+        winners_published_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         registrations_count:
           type: integer
           readOnly: true
         matches_count:
+          type: integer
+          readOnly: true
+        performances_count:
           type: integer
           readOnly: true
         version:
@@ -2403,6 +2969,9 @@ components:
           maximum: 256
           minimum: 1
           nullable: true
+        performance_title:
+          type: string
+          maxLength: 200
         team_name:
           type: string
           maxLength: 120
@@ -2478,6 +3047,30 @@ components:
           nullable: true
         notes:
           type: string
+    PatchedPerformanceEntryWrite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        registration_id:
+          type: string
+          format: uuid
+        title_or_topic:
+          type: string
+          maxLength: 200
+        order_number:
+          type: integer
+          maximum: 5000
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+        award_label:
+          type: string
+          maxLength: 120
+        remarks:
+          type: string
+          maxLength: 1000
     PatchedSelfMemberProfile:
       type: object
       properties:
@@ -2545,6 +3138,137 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PerformanceEntry:
+      type: object
+      description: Privacy-safe PerformanceEntry projection (zero PII, zero private
+        judge remarks).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        registration_id:
+          type: string
+          format: uuid
+          readOnly: true
+        performer_name:
+          type: string
+          readOnly: true
+        performer_age_group:
+          type: string
+          readOnly: true
+        performer_avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        is_group:
+          type: boolean
+          readOnly: true
+        title_or_topic:
+          type: string
+          maxLength: 200
+        order_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        status:
+          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+        computed_total_score:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        final_rank:
+          type: integer
+          nullable: true
+          readOnly: true
+        award_label:
+          type: string
+          maxLength: 120
+        remarks:
+          type: string
+          readOnly: true
+        public_judge_breakdown:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category_id
+      - computed_total_score
+      - final_rank
+      - id
+      - is_group
+      - performer_age_group
+      - performer_avatar_url
+      - performer_name
+      - public_judge_breakdown
+      - registration_id
+      - remarks
+      - updated_at
+    PerformanceEntryStatusEnum:
+      enum:
+      - SCHEDULED
+      - PERFORMING
+      - COMPLETED
+      - ABSENT
+      type: string
+      description: |-
+        * `SCHEDULED` - Scheduled
+        * `PERFORMING` - Performing
+        * `COMPLETED` - Completed
+        * `ABSENT` - Absent
+    PerformanceEntryWrite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        registration_id:
+          type: string
+          format: uuid
+        title_or_topic:
+          type: string
+          maxLength: 200
+        order_number:
+          type: integer
+          maximum: 5000
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+        award_label:
+          type: string
+          maxLength: 120
+        remarks:
+          type: string
+          maxLength: 1000
+    PopulateLineupResponse:
+      type: object
+      properties:
+        created_count:
+          type: integer
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceEntry'
+      required:
+      - created_count
+      - performances
     PreferredLanguageEnum:
       enum:
       - en
@@ -2553,6 +3277,34 @@ components:
       description: |-
         * `en` - English
         * `hi` - Hindi
+    PublishWinnerRankItem:
+      type: object
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        final_rank:
+          type: integer
+          maximum: 500
+          minimum: 1
+          nullable: true
+        award_label:
+          type: string
+          maxLength: 120
+        remarks:
+          type: string
+          maxLength: 1000
+      required:
+      - entry_id
+    PublishWinnersRequest:
+      type: object
+      properties:
+        rankings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublishWinnerRankItem'
+      required:
+      - rankings
     RegistrationStatusEnum:
       enum:
       - REGISTERED
@@ -2966,6 +3718,16 @@ components:
           items:
             type: object
             additionalProperties: {}
+        performances:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        judge_scores:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - directory_members
       - guests
@@ -3019,6 +3781,13 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
+    UnpublishWinnersResponse:
+      type: object
+      properties:
+        winners_published:
+          type: boolean
+      required:
+      - winners_published
     WorkAssignmentsResponse:
       type: object
       properties:
@@ -3030,7 +3799,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MatchPublic'
+        assigned_cultural_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignedCulturalCategory'
       required:
+      - assigned_cultural_categories
       - festivals
       - matches
   securitySchemes:

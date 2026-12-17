@@ -9,11 +9,30 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 
 from accounts.models import MemberProfile
-from events.models import EventCategory, EventRegistration, Match
-from events.permissions import can_edit_match, can_score_module
+from events.models import (
+    ActivityModule,
+    EventCategory,
+    EventRegistration,
+    JudgeScore,
+    Match,
+    PerformanceEntry,
+)
+from events.permissions import (
+    can_edit_match,
+    can_judge_module,
+    can_manage_festival,
+    can_score_module,
+)
 from events.services.brackets import advance_knockout_winner
 from events.services.casual import create_casual_match
-from events.services.templates import validate_and_normalize_score_payload
+from events.services.cultural import (
+    WINNERS_PUBLISHED_LOCK_MESSAGE,
+    recompute_performance_score,
+)
+from events.services.templates import (
+    validate_and_normalize_score_payload,
+    validate_criterion_scores,
+)
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
 
 MATCH_UPDATE_FIELDS = {
@@ -364,4 +383,322 @@ class EventRegistrationSyncHandler:
         instance.version += 1
         instance.field_updated_at = timestamps
         instance.save()
+        return instance
+
+
+PERFORMANCE_UPDATE_FIELDS = {
+    "title_or_topic",
+    "order_number",
+    "status",
+    "award_label",
+    "remarks",
+}
+
+JUDGE_SCORE_UPDATE_FIELDS = {
+    "criterion_scores",
+    "comment",
+    "is_submitted",
+}
+
+
+class PerformanceEntrySyncHandler:
+    entity_type = "PerformanceEntry"
+
+    def get_instance(self, entity_id: UUID) -> PerformanceEntry | None:
+        return (
+            PerformanceEntry.objects.select_related(
+                "category__module__festival",
+                "registration__member",
+                "registration__team",
+            )
+            .filter(pk=entity_id)
+            .first()
+        )
+
+    def snapshot(self, instance: PerformanceEntry) -> dict[str, Any]:
+        return {
+            "category_id": str(instance.category_id),
+            "registration_id": str(instance.registration_id),
+            "title_or_topic": instance.title_or_topic,
+            "order_number": instance.order_number,
+            "status": instance.status,
+            "award_label": instance.award_label,
+            "remarks": instance.remarks,
+        }
+
+    def check_permission(
+        self,
+        actor: MemberProfile,
+        instance: PerformanceEntry | None,
+        payload: dict[str, Any],
+    ) -> None:
+        if instance is None:
+            category = (
+                EventCategory.objects.select_related("module")
+                .filter(pk=payload.get("category_id"))
+                .first()
+            )
+            if category is None:
+                return  # Caught as invalid in create_instance
+            if not can_manage_festival(actor, category.module.festival_id):
+                raise ForbiddenSyncError(
+                    "Only Festival Organizers or Admins can manage performance lineups."
+                )
+            return
+
+        if not can_manage_festival(actor, instance.category.module.festival_id):
+            raise ForbiddenSyncError(
+                "Only Festival Organizers or Admins can edit performance entries."
+            )
+
+    def validate_fields(
+        self, fields: dict[str, Any], *, is_create_guest: bool = False
+    ) -> dict[str, Any]:
+        cleaned: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in PERFORMANCE_UPDATE_FIELDS:
+                continue
+            if key == "status":
+                val = str(value or "").upper()
+                if val not in set(PerformanceEntry.Status.values):
+                    raise InvalidSyncPayloadError(f"Invalid performance status '{val}'.")
+                cleaned[key] = val
+            elif key == "order_number":
+                try:
+                    num = int(value)
+                except (TypeError, ValueError) as exc:
+                    raise InvalidSyncPayloadError("order_number must be an integer.") from exc
+                if num < 1 or num > 5000:
+                    raise InvalidSyncPayloadError("order_number must be between 1 and 5000.")
+                cleaned[key] = num
+            elif key == "title_or_topic":
+                cleaned[key] = str(value or "").strip()[:200]
+            elif key == "award_label":
+                cleaned[key] = str(value or "").strip()[:120]
+            elif key == "remarks":
+                cleaned[key] = str(value or "").strip()[:1000]
+        return cleaned
+
+    def create_instance(
+        self,
+        entity_id: UUID,
+        payload: dict[str, Any],
+        field_timestamps: dict[str, str],
+        actor: MemberProfile | None = None,
+    ) -> PerformanceEntry:
+        category = (
+            EventCategory.objects.select_related("module__festival")
+            .filter(pk=payload.get("category_id"))
+            .first()
+        )
+        if category is None:
+            raise InvalidSyncPayloadError("Target EventCategory not found.")
+        registration = EventRegistration.objects.filter(
+            pk=payload.get("registration_id"), category=category
+        ).first()
+        if registration is None:
+            raise InvalidSyncPayloadError("Target EventRegistration not found in this category.")
+
+        cleaned = self.validate_fields(payload)
+        try:
+            return PerformanceEntry.objects.create(
+                id=entity_id,
+                category=category,
+                registration=registration,
+                title_or_topic=cleaned.get("title_or_topic", registration.performance_title or ""),
+                order_number=cleaned.get("order_number", 1),
+                status=cleaned.get("status", PerformanceEntry.Status.SCHEDULED),
+                award_label=cleaned.get("award_label", ""),
+                remarks=cleaned.get("remarks", ""),
+                version=1,
+                field_updated_at=dict(field_timestamps),
+            )
+        except IntegrityError as exc:
+            raise InvalidSyncPayloadError(
+                "A performance entry already exists for this registration."
+            ) from exc
+
+    def apply_fields(
+        self,
+        instance: PerformanceEntry,
+        fields: dict[str, Any],
+        timestamps: dict[str, str],
+    ) -> PerformanceEntry:
+        cleaned = self.validate_fields(fields)
+        for key, value in cleaned.items():
+            setattr(instance, key, value)
+        instance.version += 1
+        instance.field_updated_at = timestamps
+        instance.save()
+        return instance
+
+
+class JudgeScoreSyncHandler:
+    entity_type = "JudgeScore"
+
+    def get_instance(self, entity_id: UUID) -> JudgeScore | None:
+        return (
+            JudgeScore.objects.select_related(
+                "entry__category__module__festival",
+                "judge_member",
+            )
+            .filter(pk=entity_id)
+            .first()
+        )
+
+    def resolve_instance(
+        self, entity_id: UUID, payload: dict[str, Any], actor: MemberProfile
+    ) -> JudgeScore | None:
+        """Resolve by pk or (entry_id, judge_member=actor) to prevent multi-device duplicates."""
+        existing = self.get_instance(entity_id)
+        if existing is not None:
+            return existing
+        entry_id = payload.get("entry_id")
+        if entry_id:
+            return (
+                JudgeScore.objects.select_related(
+                    "entry__category__module__festival",
+                    "judge_member",
+                )
+                .filter(entry_id=entry_id, judge_member=actor)
+                .first()
+            )
+        return None
+
+    def snapshot(self, instance: JudgeScore) -> dict[str, Any]:
+        return {
+            "entry_id": str(instance.entry_id),
+            "judge_member_id": str(instance.judge_member_id),
+            "criterion_scores": {k: float(v) for k, v in (instance.criterion_scores or {}).items()},
+            "total_score": float(instance.total_score),
+            "comment": instance.comment,
+            "is_submitted": instance.is_submitted,
+        }
+
+    def check_permission(
+        self,
+        actor: MemberProfile,
+        instance: JudgeScore | None,
+        payload: dict[str, Any],
+    ) -> None:
+        # Strict Judge isolation: never allow forging another judge's ID
+        req_judge_id = payload.get("judge_member_id")
+        if req_judge_id and str(req_judge_id) != str(actor.id):
+            raise ForbiddenSyncError("Judges can only create or edit their own JudgeScore entries.")
+
+        if instance is None:
+            entry = (
+                PerformanceEntry.objects.select_related("category__module__festival")
+                .filter(pk=payload.get("entry_id"))
+                .first()
+            )
+            if entry is None:
+                return  # Caught as invalid in create_instance
+            if not can_judge_module(actor, entry.category.module):
+                raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
+            return
+
+        if instance.judge_member_id != actor.id:
+            raise ForbiddenSyncError("Judges can only view and edit their own JudgeScore entries.")
+        if not can_judge_module(actor, instance.entry.category.module):
+            raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
+
+    def validate_fields(
+        self, fields: dict[str, Any], *, is_create_guest: bool = False
+    ) -> dict[str, Any]:
+        cleaned: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in JUDGE_SCORE_UPDATE_FIELDS:
+                continue
+            if key == "criterion_scores":
+                if not isinstance(value, dict):
+                    raise InvalidSyncPayloadError("criterion_scores must be a JSON object.")
+                cleaned[key] = value
+            elif key == "comment":
+                cleaned[key] = str(value or "").strip()[:1000]
+            elif key == "is_submitted":
+                cleaned[key] = bool(value)
+        return cleaned
+
+    def create_instance(
+        self,
+        entity_id: UUID,
+        payload: dict[str, Any],
+        field_timestamps: dict[str, str],
+        actor: MemberProfile | None = None,
+    ) -> JudgeScore:
+        if actor is None:
+            raise InvalidSyncPayloadError("Authenticated actor is required.")
+        entry = (
+            PerformanceEntry.objects.select_related("category__module__festival")
+            .filter(pk=payload.get("entry_id"))
+            .first()
+        )
+        if entry is None:
+            raise InvalidSyncPayloadError("Target PerformanceEntry not found.")
+
+        module = entry.category.module
+        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
+            raise InvalidSyncPayloadError("This module does not use Judge Rubric scoring.")
+        if entry.category.winners_published:
+            raise InvalidSyncPayloadError(WINNERS_PUBLISHED_LOCK_MESSAGE)
+
+        cleaned = self.validate_fields(payload)
+        is_submitted = cleaned.get("is_submitted", False)
+        try:
+            validated_scores, total_score = validate_criterion_scores(
+                template_config=module.template_config,
+                criterion_scores=cleaned.get("criterion_scores", {}),
+                is_submitted=is_submitted,
+            )
+        except DjangoValidationError as exc:
+            raise InvalidSyncPayloadError(exc.messages[0]) from exc
+
+        score = JudgeScore.objects.create(
+            id=entity_id,
+            entry=entry,
+            judge_member=actor,
+            criterion_scores=validated_scores,
+            total_score=total_score,
+            comment=cleaned.get("comment", ""),
+            is_submitted=is_submitted,
+            version=1,
+            field_updated_at=dict(field_timestamps),
+        )
+        recompute_performance_score(entry)
+        return score
+
+    def apply_fields(
+        self,
+        instance: JudgeScore,
+        fields: dict[str, Any],
+        timestamps: dict[str, str],
+    ) -> JudgeScore:
+        module = instance.entry.category.module
+        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
+            raise InvalidSyncPayloadError("This module does not use Judge Rubric scoring.")
+        if instance.entry.category.winners_published:
+            raise InvalidSyncPayloadError(WINNERS_PUBLISHED_LOCK_MESSAGE)
+
+        cleaned = self.validate_fields(fields)
+        raw_scores = cleaned.get("criterion_scores", instance.criterion_scores)
+        is_submitted = cleaned.get("is_submitted", instance.is_submitted)
+        try:
+            validated_scores, total_score = validate_criterion_scores(
+                template_config=module.template_config,
+                criterion_scores=raw_scores,
+                is_submitted=is_submitted,
+            )
+        except DjangoValidationError as exc:
+            raise InvalidSyncPayloadError(exc.messages[0]) from exc
+
+        instance.criterion_scores = validated_scores
+        instance.total_score = total_score
+        instance.is_submitted = is_submitted
+        if "comment" in cleaned:
+            instance.comment = cleaned["comment"]
+        instance.version += 1
+        instance.field_updated_at = timestamps
+        instance.save()
+        recompute_performance_score(instance.entry)
         return instance

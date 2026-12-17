@@ -194,6 +194,23 @@ export interface paths {
         patch: operations["updateEventCategory"];
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/cultural-results/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organizer/Admin multi-judge tally, tie indicators & suggested rankings */
+        get: operations["getCategoryCulturalResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/generate-bracket/": {
         parameters: {
             query?: never;
@@ -228,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/judge-sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Load category lineup and ONLY the signed-in Judge's own scores (strict isolation) */
+        get: operations["getCategoryJudgeSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/matches/": {
         parameters: {
             query?: never;
@@ -239,6 +273,58 @@ export interface paths {
         put?: never;
         /** Create a manual match in a category (Scoped Organizer or Scorer) */
         post: operations["createManualMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/performances/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List privacy-safe stage performance lineup for a cultural/other category */
+        get: operations["listCategoryPerformances"];
+        put?: never;
+        /** Add a performance entry to a cultural/other category lineup */
+        post: operations["createCategoryPerformance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/populate-lineup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Populate stage lineup from active registrations carrying over performance titles */
+        post: operations["populateCategoryLineup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/publish-winners/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm final ranks/awards and publish winners (locks Judge edits) */
+        post: operations["publishCategoryWinners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -274,6 +360,23 @@ export interface paths {
         get: operations["getCategoryStandings"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/unpublish-winners/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-open judging for a cultural category (allows late Judge syncs/edits) */
+        post: operations["unpublishCategoryWinners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -553,7 +656,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a module if no recorded matches exist */
+        /** Delete a module if no recorded matches or performances exist */
         delete: operations["deleteModule"];
         options?: never;
         head?: never;
@@ -572,6 +675,41 @@ export interface paths {
         put?: never;
         /** Create an EventCategory under an ActivityModule */
         post: operations["createEventCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performances/{entry_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a performance entry from the lineup */
+        delete: operations["deletePerformanceEntry"];
+        options?: never;
+        head?: never;
+        /** Update performance order, title/topic, stage status, award label, or remarks */
+        patch: operations["updatePerformanceEntry"];
+        trace?: never;
+    };
+    "/api/v1/performances/{entry_id}/judge-score/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or update the signed-in Judge's own rubric score for a performance */
+        put: operations["upsertJudgeScore"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -671,6 +809,7 @@ export interface components {
             /** Format: int64 */
             display_order?: number;
             readonly categories_count: number;
+            readonly has_existing_scores: boolean;
             readonly categories: components["schemas"]["EventCategory"][];
             preset_key?: string;
             readonly version: number;
@@ -713,6 +852,22 @@ export interface components {
          * @enum {string}
          */
         AgeGroupEnum: "UNDER_12" | "UNDER_16" | "UNDER_19" | "OPEN" | "SENIOR_45_PLUS";
+        AssignedCulturalCategory: {
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_slug: string;
+            /** Format: uuid */
+            festival_id: string;
+            festival_slug: string;
+            festival_title: string;
+            winners_published: boolean;
+            scored_count: number;
+            total_performances_count: number;
+        };
         AuthSession: {
             authenticated: boolean;
             has_workspace_access: boolean;
@@ -746,6 +901,15 @@ export interface components {
          * @enum {string}
          */
         CasualMatchCreateStatusEnum: "IN_PROGRESS" | "COMPLETED";
+        CategoryCulturalResults: {
+            /** Format: uuid */
+            category_id: string;
+            winners_published: boolean;
+            /** Format: date-time */
+            winners_published_at: string | null;
+            assigned_judges_count: number;
+            entries: components["schemas"]["CulturalResultEntry"][];
+        };
         CategoryDetail: {
             /** Format: uuid */
             readonly id: string;
@@ -759,8 +923,12 @@ export interface components {
             /** Format: int64 */
             max_participants?: number | null;
             registration_open?: boolean;
+            readonly winners_published: boolean;
+            /** Format: date-time */
+            readonly winners_published_at: string | null;
             readonly registrations_count: number;
             readonly matches_count: number;
+            readonly performances_count: number;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -773,6 +941,9 @@ export interface components {
             readonly standings: {
                 [key: string]: unknown;
             }[];
+            readonly performances: {
+                [key: string]: unknown;
+            }[];
         };
         ClaimCode: {
             claim_code: string;
@@ -782,6 +953,16 @@ export interface components {
             manual_overrides?: {
                 [key: string]: unknown;
             } | null;
+        };
+        CulturalResultEntry: {
+            performance: components["schemas"]["PerformanceEntry"];
+            submitted_judges_count: number;
+            draft_judges_count: number;
+            /** Format: double */
+            computed_total_score: number | null;
+            suggested_rank: number | null;
+            is_tied: boolean;
+            judge_scores: components["schemas"]["OrganizerJudgeScoreDetail"][];
         };
         /**
          * @description * `ok` - ok
@@ -821,8 +1002,12 @@ export interface components {
             /** Format: int64 */
             max_participants?: number | null;
             registration_open?: boolean;
+            readonly winners_published: boolean;
+            /** Format: date-time */
+            readonly winners_published_at: string | null;
             readonly registrations_count: number;
             readonly matches_count: number;
+            readonly performances_count: number;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -833,6 +1018,8 @@ export interface components {
             team_name?: string;
             teammates?: components["schemas"]["TeamRosterInput"][];
             seed_number?: number | null;
+            /** @default  */
+            performance_title: string;
             /** @default REGISTERED */
             status: components["schemas"]["RegistrationStatusEnum"];
         };
@@ -856,6 +1043,10 @@ export interface components {
             status?: components["schemas"]["RegistrationStatusEnum"];
             /** Format: int64 */
             seed_number?: number | null;
+            performance_title?: string;
+            readonly performance_summary: {
+                [key: string]: unknown;
+            } | null;
             /** Format: int64 */
             version?: number;
             /** Format: date-time */
@@ -961,6 +1152,44 @@ export interface components {
          * @enum {string}
          */
         HealthStatusStatusEnum: "healthy" | "unhealthy";
+        /** @description Judge's own rubric score (strictly isolated to judge_member == actor). */
+        JudgeScore: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly entry_id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            /** Format: uuid */
+            readonly judge_member_id: string;
+            criterion_scores?: unknown;
+            /** Format: double */
+            readonly total_score: number;
+            comment?: string;
+            is_submitted?: boolean;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        JudgeScoreUpsert: {
+            /** Format: uuid */
+            id?: string;
+            criterion_scores?: {
+                [key: string]: number;
+            };
+            /** @default  */
+            comment: string;
+            /** @default false */
+            is_submitted: boolean;
+        };
+        JudgeSheetResponse: {
+            category: components["schemas"]["EventCategory"];
+            module: components["schemas"]["ActivityModule"];
+            festival: components["schemas"]["FestivalList"];
+            performances: components["schemas"]["PerformanceEntry"][];
+            my_scores: components["schemas"]["JudgeScore"][];
+        };
         /**
          * @description * `GAME` - Game
          *     * `CULTURAL` - Cultural
@@ -1080,12 +1309,32 @@ export interface components {
             categories: components["schemas"]["EventCategory"][];
             registrations: components["schemas"]["EventRegistrationPublic"][];
             matches: components["schemas"]["MatchPublic"][];
+            performances: components["schemas"]["PerformanceEntry"][];
+            judge_scores: components["schemas"]["JudgeScore"][];
         };
         /**
          * @description * `UPSERT` - UPSERT
          * @enum {string}
          */
         OperationEnum: "UPSERT";
+        OrganizerJudgeScoreDetail: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly entry_id: string;
+            /** Format: uuid */
+            readonly judge_member_id: string;
+            readonly judge_name: string;
+            criterion_scores?: unknown;
+            /** Format: double */
+            readonly total_score: number;
+            comment?: string;
+            is_submitted?: boolean;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
         PatchedActivityModule: {
             /** Format: uuid */
             readonly id?: string;
@@ -1100,6 +1349,7 @@ export interface components {
             /** Format: int64 */
             display_order?: number;
             readonly categories_count?: number;
+            readonly has_existing_scores?: boolean;
             readonly categories?: components["schemas"]["EventCategory"][];
             preset_key?: string;
             readonly version?: number;
@@ -1119,8 +1369,12 @@ export interface components {
             /** Format: int64 */
             max_participants?: number | null;
             registration_open?: boolean;
+            readonly winners_published?: boolean;
+            /** Format: date-time */
+            readonly winners_published_at?: string | null;
             readonly registrations_count?: number;
             readonly matches_count?: number;
+            readonly performances_count?: number;
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -1128,6 +1382,7 @@ export interface components {
         PatchedEventRegistrationUpdate: {
             status?: components["schemas"]["RegistrationStatusEnum"];
             seed_number?: number | null;
+            performance_title?: string;
             team_name?: string;
             teammates?: components["schemas"]["TeamRosterInput"][];
         };
@@ -1161,6 +1416,17 @@ export interface components {
             scheduled_at?: string | null;
             notes?: string;
         };
+        PatchedPerformanceEntryWrite: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            registration_id?: string;
+            title_or_topic?: string;
+            order_number?: number;
+            status?: components["schemas"]["PerformanceEntryStatusEnum"];
+            award_label?: string;
+            remarks?: string;
+        };
         PatchedSelfMemberProfile: {
             /** Format: uuid */
             readonly id?: string;
@@ -1186,12 +1452,74 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
+        PerformanceEntry: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            /** Format: uuid */
+            readonly registration_id: string;
+            readonly performer_name: string;
+            readonly performer_age_group: string;
+            readonly performer_avatar_url: string | null;
+            readonly is_group: boolean;
+            title_or_topic?: string;
+            /** Format: int64 */
+            order_number?: number;
+            status?: components["schemas"]["PerformanceEntryStatusEnum"];
+            /** Format: double */
+            readonly computed_total_score: number | null;
+            readonly final_rank: number | null;
+            award_label?: string;
+            readonly remarks: string;
+            readonly public_judge_breakdown: {
+                [key: string]: unknown;
+            }[];
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `SCHEDULED` - Scheduled
+         *     * `PERFORMING` - Performing
+         *     * `COMPLETED` - Completed
+         *     * `ABSENT` - Absent
+         * @enum {string}
+         */
+        PerformanceEntryStatusEnum: "SCHEDULED" | "PERFORMING" | "COMPLETED" | "ABSENT";
+        PerformanceEntryWrite: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            registration_id?: string;
+            title_or_topic?: string;
+            order_number?: number;
+            status?: components["schemas"]["PerformanceEntryStatusEnum"];
+            award_label?: string;
+            remarks?: string;
+        };
+        PopulateLineupResponse: {
+            created_count: number;
+            performances: components["schemas"]["PerformanceEntry"][];
+        };
         /**
          * @description * `en` - English
          *     * `hi` - Hindi
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "hi";
+        PublishWinnerRankItem: {
+            /** Format: uuid */
+            entry_id: string;
+            final_rank?: number | null;
+            award_label?: string;
+            remarks?: string;
+        };
+        PublishWinnersRequest: {
+            rankings: components["schemas"]["PublishWinnerRankItem"][];
+        };
         /**
          * @description * `REGISTERED` - Registered
          *     * `CHECKED_IN` - Checked In
@@ -1372,6 +1700,12 @@ export interface components {
             matches?: {
                 [key: string]: unknown;
             }[];
+            performances?: {
+                [key: string]: unknown;
+            }[];
+            judge_scores?: {
+                [key: string]: unknown;
+            }[];
         };
         SyncPushRequest: {
             mutations: components["schemas"]["SyncMutationItem"][];
@@ -1395,9 +1729,13 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        UnpublishWinnersResponse: {
+            winners_published: boolean;
+        };
         WorkAssignmentsResponse: {
             festivals: components["schemas"]["FestivalList"][];
             matches: components["schemas"]["MatchPublic"][];
+            assigned_cultural_categories: components["schemas"]["AssignedCulturalCategory"][];
         };
     };
     responses: never;
@@ -1739,6 +2077,27 @@ export interface operations {
             };
         };
     };
+    getCategoryCulturalResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryCulturalResults"];
+                };
+            };
+        };
+    };
     generateKnockoutBracket: {
         parameters: {
             query?: never;
@@ -1793,6 +2152,27 @@ export interface operations {
             };
         };
     };
+    getCategoryJudgeSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeSheetResponse"];
+                };
+            };
+        };
+    };
     createManualMatch: {
         parameters: {
             query?: never;
@@ -1816,6 +2196,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    listCategoryPerformances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceEntry"][];
+                };
+            };
+        };
+    };
+    createCategoryPerformance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PerformanceEntryWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PerformanceEntryWrite"];
+                "multipart/form-data": components["schemas"]["PerformanceEntryWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceEntry"];
+                };
+            };
+        };
+    };
+    populateCategoryLineup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopulateLineupResponse"];
+                };
+            };
+        };
+    };
+    publishCategoryWinners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishWinnersRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PublishWinnersRequest"];
+                "multipart/form-data": components["schemas"]["PublishWinnersRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryCulturalResults"];
                 };
             };
         };
@@ -1885,6 +2361,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandingsRow"][];
+                };
+            };
+        };
+    };
+    unpublishCategoryWinners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpublishWinnersResponse"];
                 };
             };
         };
@@ -2424,6 +2921,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    deletePerformanceEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updatePerformanceEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPerformanceEntryWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPerformanceEntryWrite"];
+                "multipart/form-data": components["schemas"]["PatchedPerformanceEntryWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceEntry"];
+                };
+            };
+        };
+    };
+    upsertJudgeScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JudgeScoreUpsert"];
+                "application/x-www-form-urlencoded": components["schemas"]["JudgeScoreUpsert"];
+                "multipart/form-data": components["schemas"]["JudgeScoreUpsert"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JudgeScore"];
                 };
             };
         };

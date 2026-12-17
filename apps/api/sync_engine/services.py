@@ -69,7 +69,10 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "detail": str(exc),
         }
 
-    instance = handler.get_instance(entity_id)
+    if hasattr(handler, "resolve_instance"):
+        instance = handler.resolve_instance(entity_id, payload, actor)
+    else:
+        instance = handler.get_instance(entity_id)
 
     # 2. RBAC check
     try:
@@ -135,7 +138,17 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
         new_ts = dict(server_ts_map)
         for field in validated_incoming:
             new_ts[field] = _parse_iso(field_timestamps.get(field) or now_iso)
-        updated = handler.apply_fields(instance, validated_incoming, new_ts)
+        try:
+            updated = handler.apply_fields(instance, validated_incoming, new_ts)
+        except InvalidSyncPayloadError as exc:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": str(exc),
+            }
         SyncMutationLog.objects.create(
             mutation_id=mutation_id,
             actor_member=actor,
@@ -170,7 +183,17 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             merged_fields[field] = incoming_val
             new_ts[field] = incoming_ts
 
-    updated = handler.apply_fields(instance, merged_fields, new_ts)
+    try:
+        updated = handler.apply_fields(instance, merged_fields, new_ts)
+    except InvalidSyncPayloadError as exc:
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "REJECTED_INVALID",
+            "entity_id": str(instance.pk),
+            "server_version": instance.version,
+            "conflict_id": None,
+            "detail": str(exc),
+        }
     merged_after = handler.snapshot(updated)
 
     conflict_id: str | None = None
@@ -266,13 +289,23 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     # Slice 03: Privacy-safe delta pull for festivals, modules, categories, registrations, matches
     from django.db.models import Q
 
-    from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+    from events.models import (
+        ActivityModule,
+        EventCategory,
+        EventRegistration,
+        Festival,
+        JudgeScore,
+        Match,
+        PerformanceEntry,
+    )
     from events.serializers import (
         ActivityModuleSerializer,
         EventCategorySerializer,
         EventRegistrationPublicSerializer,
         FestivalListSerializer,
+        JudgeScoreSerializer,
         MatchPublicSerializer,
+        PerformanceEntrySerializer,
     )
     from events.services.casual import get_or_create_casual_festival
 
@@ -287,7 +320,16 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
                 member=actor, scope_festival_id__isnull=False
             ).values_list("scope_festival_id", flat=True)
         )
-        fest_qs = Festival.objects.filter(Q(is_published=True) | Q(id__in=scoped_fest_ids))
+        scoped_mod_fest_ids = list(
+            ActivityModule.objects.filter(
+                id__in=RoleAssignment.objects.filter(
+                    member=actor, scope_module_id__isnull=False
+                ).values_list("scope_module_id", flat=True)
+            ).values_list("festival_id", flat=True)
+        )
+        fest_qs = Festival.objects.filter(
+            Q(is_published=True) | Q(id__in=scoped_fest_ids) | Q(id__in=scoped_mod_fest_ids)
+        )
 
     visible_fest_ids = list(fest_qs.values_list("id", flat=True))
 
@@ -296,7 +338,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     reg_qs = (
         EventRegistration.objects.filter(category__module__festival_id__in=visible_fest_ids)
         .select_related("member", "team")
-        .prefetch_related("team__members__member")
+        .prefetch_related("team__members__member", "performance_entries__category")
     )
     match_qs = Match.objects.filter(
         category__module__festival_id__in=visible_fest_ids
@@ -309,6 +351,40 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "winner_registration__member",
         "winner_registration__team",
     )
+    perf_qs = (
+        PerformanceEntry.objects.filter(category__module__festival_id__in=visible_fest_ids)
+        .select_related(
+            "category__module__festival",
+            "registration__member",
+            "registration__team",
+        )
+        .prefetch_related("judge_scores")
+    )
+
+    # Strict Judge isolation: Judges receive ONLY their own JudgeScores;
+    # Festival Organizers/Admins receive scores for festivals they manage + their own.
+    managed_fest_ids = list(
+        RoleAssignment.objects.filter(
+            member=actor,
+            role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
+            scope_festival_id__isnull=False,
+            scope_module_id__isnull=True,
+        ).values_list("scope_festival_id", flat=True)
+    )
+    if is_admin_or_org:
+        judge_score_qs = JudgeScore.objects.filter(
+            entry__category__module__festival_id__in=visible_fest_ids
+        ).select_related("entry")
+    elif managed_fest_ids:
+        judge_score_qs = JudgeScore.objects.filter(
+            Q(entry__category__module__festival_id__in=managed_fest_ids)
+            | Q(judge_member=actor, entry__category__module__festival_id__in=visible_fest_ids)
+        ).select_related("entry")
+    else:
+        judge_score_qs = JudgeScore.objects.filter(
+            judge_member=actor,
+            entry__category__module__festival_id__in=visible_fest_ids,
+        ).select_related("entry")
 
     if since_dt is not None:
         fest_qs = fest_qs.filter(updated_at__gte=since_dt)
@@ -316,6 +392,8 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         cat_qs = cat_qs.filter(updated_at__gte=since_dt)
         reg_qs = reg_qs.filter(updated_at__gte=since_dt)
         match_qs = match_qs.filter(updated_at__gte=since_dt)
+        perf_qs = perf_qs.filter(updated_at__gte=since_dt)
+        judge_score_qs = judge_score_qs.filter(updated_at__gte=since_dt)
 
     return {
         "next_cursor": next_cursor,
@@ -328,6 +406,8 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "categories": EventCategorySerializer(cat_qs, many=True).data,
         "registrations": EventRegistrationPublicSerializer(reg_qs, many=True).data,
         "matches": MatchPublicSerializer(match_qs, many=True).data,
+        "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
+        "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
     }
 
 

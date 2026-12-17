@@ -62,8 +62,11 @@ export interface LocalCategoryRecord {
   gender_filter?: string;
   max_participants?: number | null;
   registration_open: boolean;
+  winners_published?: boolean;
+  winners_published_at?: string | null;
   registrations_count?: number;
   matches_count?: number;
+  performances_count?: number;
   version?: number;
   updated_at?: string;
 }
@@ -154,6 +157,43 @@ export interface GenericLocalEntity {
   [key: string]: unknown;
 }
 
+export interface LocalPerformanceRecord {
+  id: string;
+  category_id: string;
+  registration_id: string;
+  performer_name: string;
+  performer_age_group?: string;
+  performer_avatar_url?: string | null;
+  is_group?: boolean;
+  title_or_topic: string;
+  order_number: number;
+  status: string;
+  computed_total_score?: number | null;
+  final_rank?: number | null;
+  award_label?: string;
+  remarks?: string;
+  public_judge_breakdown?: Array<{
+    judge_label: string;
+    criterion_scores: Record<string, number>;
+    total_score: number;
+  }>;
+  version?: number;
+  updated_at?: string;
+}
+
+export interface LocalJudgeScoreRecord {
+  id: string;
+  entry_id: string;
+  category_id: string;
+  judge_member_id: string;
+  criterion_scores: Record<string, number>;
+  total_score: number;
+  comment: string;
+  is_submitted: boolean;
+  version?: number;
+  updated_at?: string;
+}
+
 export class CommunityLocalDB extends Dexie {
   members!: Table<LocalMemberRecord, string>;
   festivals!: Table<LocalFestivalRecord, string>;
@@ -161,8 +201,8 @@ export class CommunityLocalDB extends Dexie {
   categories!: Table<LocalCategoryRecord, string>;
   registrations!: Table<LocalRegistrationRecord, string>;
   matches!: Table<LocalMatchRecord, string>;
-  performances!: Table<GenericLocalEntity, string>;
-  judge_scores!: Table<GenericLocalEntity, string>;
+  performances!: Table<LocalPerformanceRecord, string>;
+  judge_scores!: Table<LocalJudgeScoreRecord, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -189,6 +229,18 @@ export class CommunityLocalDB extends Dexie {
       matches: "id, category_id, status, round_number, is_casual",
       performances: "id, category_id, order_number",
       judge_scores: "id, entry_id, judge_member_id",
+      sync_outbox: "mutation_id, status, entity_type, entity_id, created_at",
+      sync_meta: "key",
+    });
+    this.version(3).stores({
+      members: "id, is_guest_profile, directory_opt_in, scope, updated_at",
+      festivals: "id, slug, status, is_casual_bucket",
+      modules: "id, festival_id, slug, kind",
+      categories: "id, module_id, format",
+      registrations: "id, category_id, member_id, status",
+      matches: "id, category_id, status, round_number, is_casual",
+      performances: "id, category_id, order_number, registration_id",
+      judge_scores: "id, entry_id, category_id, judge_member_id, [entry_id+judge_member_id]",
       sync_outbox: "mutation_id, status, entity_type, entity_id, created_at",
       sync_meta: "key",
     });

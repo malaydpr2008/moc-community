@@ -1,6 +1,10 @@
 "use client";
 
-import { apiFetch, type AdminMemberProfile } from "@moc-community/api-client";
+import {
+  apiFetch,
+  type AdminMemberProfile,
+  type PerformanceEntry,
+} from "@moc-community/api-client";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -15,6 +19,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { CulturalLineupManager } from "@/components/domain/CulturalLineupManager";
+import { CulturalResultsPanel } from "@/components/domain/CulturalResultsPanel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import {
@@ -32,7 +38,11 @@ import {
   updateModule,
   updateRegistration,
 } from "@/lib/events/api";
-import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
+import {
+  LOCAL_GAME_PRESETS,
+  parseRubricConfig,
+  type JudgeRubricCriterion,
+} from "@/lib/events/templates";
 import {
   localDb,
   type LocalCategoryRecord,
@@ -45,6 +55,7 @@ import { enqueueRegistrationMutation, generateUuidV4 } from "@/lib/offline/sync-
 
 export default function WorkspaceFestivalsPage() {
   const t = useTranslations("workFestivals");
+  const tCultural = useTranslations("cultural");
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
@@ -56,6 +67,7 @@ export default function WorkspaceFestivalsPage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [registrations, setRegistrations] = useState<LocalRegistrationRecord[]>([]);
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
+  const [performances, setPerformances] = useState<PerformanceEntry[]>([]);
   const [membersPool, setMembersPool] = useState<AdminMemberProfile[]>([]);
 
   // Forms
@@ -117,6 +129,7 @@ export default function WorkspaceFestivalsPage() {
     if (res.ok && res.data) {
       setRegistrations((res.data.registrations ?? []) as unknown as LocalRegistrationRecord[]);
       setMatches((res.data.matches ?? []) as unknown as LocalMatchRecord[]);
+      setPerformances((res.data.performances ?? []) as PerformanceEntry[]);
     }
   }, []);
 
@@ -527,6 +540,31 @@ export default function WorkspaceFestivalsPage() {
             ))}
           </div>
 
+          <div className="space-y-1.5 border-t border-border/60 pt-3">
+            <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+              {tCultural("culturalModulesTitle")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "singing", label: "Singing" },
+                { key: "poetry", label: "Poetry" },
+                { key: "speech", label: "Speech" },
+                { key: "custom_cultural", label: "Custom Cultural" },
+                { key: "participation", label: "Showcase / Participation" },
+              ].map((cp) => (
+                <button
+                  key={cp.key}
+                  type="button"
+                  onClick={() => void handleAddPresetModule(cp.key)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50/80 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {cp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <form onSubmit={handleAddCustomModule} className="flex flex-wrap gap-2">
             <input
               type="text"
@@ -771,13 +809,142 @@ export default function WorkspaceFestivalsPage() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={savingConfig}
-                className="min-h-10 rounded-lg bg-foreground px-4 text-xs font-bold text-background"
-              >
-                {t("saveModuleRulesBtn")}
-              </button>
+              {activeModule.template_type === "JUDGE_RUBRIC" && (
+                <div className="space-y-3">
+                  {Boolean((activeModule as unknown as { has_existing_scores?: boolean }).has_existing_scores) && (
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                      {tCultural("existingScoresWarning")}
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    {parseRubricConfig(editingConfig).criteria.map((crit, cIdx, allCrits) => {
+                      const updateCrit = (patch: Partial<JudgeRubricCriterion>) => {
+                        const list = [...parseRubricConfig(editingConfig).criteria];
+                        list[cIdx] = { ...list[cIdx], ...patch };
+                        setEditingConfig((prev) => ({ ...prev, criteria: list }));
+                      };
+                      const moveCrit = (delta: -1 | 1) => {
+                        const list = [...parseRubricConfig(editingConfig).criteria];
+                        const target = cIdx + delta;
+                        if (target < 0 || target >= list.length) return;
+                        [list[cIdx], list[target]] = [list[target], list[cIdx]];
+                        setEditingConfig((prev) => ({ ...prev, criteria: list }));
+                      };
+                      const removeCrit = () => {
+                        const list = parseRubricConfig(editingConfig).criteria.filter(
+                          (_, i) => i !== cIdx,
+                        );
+                        if (list.length > 0) {
+                          setEditingConfig((prev) => ({ ...prev, criteria: list }));
+                        }
+                      };
+                      return (
+                        <div key={`${crit.key}-${cIdx}`} className="grid gap-2 sm:grid-cols-12">
+                          <input
+                            type="text"
+                            value={crit.label}
+                            onChange={(e) => updateCrit({ label: e.target.value })}
+                            placeholder={tCultural("criterionLabelPlaceholder")}
+                            className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-sm sm:col-span-5"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={crit.max_score}
+                            onChange={(e) =>
+                              updateCrit({ max_score: Math.max(1, Number(e.target.value) || 10) })
+                            }
+                            placeholder={tCultural("criterionMaxPlaceholder")}
+                            className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums sm:col-span-2"
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={0.1}
+                            max={100}
+                            value={crit.weight}
+                            onChange={(e) =>
+                              updateCrit({ weight: Math.max(0.1, Number(e.target.value) || 1) })
+                            }
+                            placeholder={tCultural("criterionWeightPlaceholder")}
+                            className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-sm tabular-nums sm:col-span-2"
+                          />
+                          <div className="flex items-center gap-1 sm:col-span-3">
+                            <button
+                              type="button"
+                              disabled={cIdx === 0}
+                              onClick={() => moveCrit(-1)}
+                              aria-label={tCultural("moveUp")}
+                              className="min-h-10 rounded-lg border border-border px-2 text-xs font-bold hover:bg-muted disabled:opacity-40"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cIdx === allCrits.length - 1}
+                              onClick={() => moveCrit(1)}
+                              aria-label={tCultural("moveDown")}
+                              className="min-h-10 rounded-lg border border-border px-2 text-xs font-bold hover:bg-muted disabled:opacity-40"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={removeCrit}
+                              className="min-h-10 flex-1 rounded-lg border border-rose-300 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300"
+                            >
+                              {tCultural("removeCriterionBtn")}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const list = [...parseRubricConfig(editingConfig).criteria];
+                        const nextIdx = list.length + 1;
+                        list.push({
+                          key: `criterion_${nextIdx}_${Date.now().toString(36).slice(-3)}`,
+                          label: `Criterion ${nextIdx}`,
+                          max_score: 10,
+                          weight: 1.0,
+                        });
+                        setEditingConfig((prev) => ({ ...prev, criteria: list }));
+                      }}
+                      className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                    >
+                      {tCultural("addCriterionBtn")}
+                    </button>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingConfig.show_individual_judge_scores_publicly)}
+                      onChange={(e) =>
+                        setEditingConfig((prev) => ({
+                          ...prev,
+                          show_individual_judge_scores_publicly: e.target.checked,
+                        }))
+                      }
+                    />
+                    {tCultural("showIndividualScoresToggle")}
+                  </label>
+                </div>
+              )}
+
+              {activeModule.template_type !== "PARTICIPATION" && (
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="min-h-10 rounded-lg bg-foreground px-4 text-xs font-bold text-background"
+                >
+                  {activeModule.template_type === "JUDGE_RUBRIC"
+                    ? tCultural("saveRubricBtn")
+                    : t("saveModuleRulesBtn")}
+                </button>
+              )}
             </form>
           )}
         </div>
@@ -805,6 +972,7 @@ export default function WorkspaceFestivalsPage() {
               <option value="SOLO">Solo</option>
               <option value="DOUBLES">Doubles</option>
               <option value="TEAM">Team</option>
+              <option value="GROUP">Group</option>
             </select>
             <select
               value={newCatFormat}
@@ -923,7 +1091,37 @@ export default function WorkspaceFestivalsPage() {
                 </div>
               </div>
 
-              {/* Fixtures & Matches */}
+              {/* Fixtures & Matches (Games) OR Cultural Lineup & Judge Results */}
+              {activeModule &&
+              (activeModule.kind === "CULTURAL" ||
+                activeModule.kind === "OTHER" ||
+                activeModule.template_type === "JUDGE_RUBRIC" ||
+                activeModule.template_type === "PARTICIPATION") ? (
+                <div className="space-y-4">
+                  {activeModule.template_type === "JUDGE_RUBRIC" && (
+                    <div className="flex justify-end">
+                      <Link
+                        href={`/work/judge/${activeCategory.id}`}
+                        className="inline-flex min-h-10 items-center rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700"
+                      >
+                        {tCultural("openJudgeSheet")}
+                      </Link>
+                    </div>
+                  )}
+                  <CulturalLineupManager
+                    categoryId={activeCategory.id}
+                    templateType={activeModule.template_type}
+                    performances={performances}
+                    onChanged={() => loadCategory(activeCategory.id)}
+                  />
+                  {activeModule.template_type === "JUDGE_RUBRIC" && (
+                    <CulturalResultsPanel
+                      categoryId={activeCategory.id}
+                      onPublishedChange={() => loadCategory(activeCategory.id)}
+                    />
+                  )}
+                </div>
+              ) : (
               <div className="space-y-4">
                 <h3 className="flex items-center gap-2 font-heading text-base font-bold">
                   <GitBranch className="h-4 w-4 text-primary" />
@@ -1049,6 +1247,7 @@ export default function WorkspaceFestivalsPage() {
                   ))}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>

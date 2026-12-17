@@ -22,6 +22,14 @@ export type MatchPublic = components["schemas"]["MatchPublic"];
 export type StandingsRow = components["schemas"]["StandingsRow"];
 export type OfflineBundle = components["schemas"]["OfflineBundle"];
 export type WorkAssignmentsResponse = components["schemas"]["WorkAssignmentsResponse"];
+export type PerformanceEntry = components["schemas"]["PerformanceEntry"];
+export type JudgeScore = components["schemas"]["JudgeScore"];
+export type JudgeSheetResponse = components["schemas"]["JudgeSheetResponse"];
+export type CategoryCulturalResults = components["schemas"]["CategoryCulturalResults"];
+export type CulturalResultEntry = components["schemas"]["CulturalResultEntry"];
+export type OrganizerJudgeScoreDetail = components["schemas"]["OrganizerJudgeScoreDetail"];
+export type PopulateLineupResponse = components["schemas"]["PopulateLineupResponse"];
+export type AssignedCulturalCategory = components["schemas"]["AssignedCulturalCategory"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

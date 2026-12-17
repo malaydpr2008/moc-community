@@ -3,14 +3,19 @@
 import {
   apiFetch,
   type ActivityModule,
+  type CategoryCulturalResults,
   type CategoryDetail,
   type EventCategory,
   type EventRegistrationPublic,
   type FestivalDetail,
   type FestivalList,
+  type JudgeScore,
+  type JudgeSheetResponse,
   type MatchPublic,
   type ModulePreset,
   type OfflineBundle,
+  type PerformanceEntry,
+  type PopulateLineupResponse,
   type StandingsRow,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
@@ -129,6 +134,7 @@ export async function createCategoryRegistration(
     team_name?: string;
     teammates?: Array<{ member_id?: string | null; guest_name?: string; role_label?: string }>;
     seed_number?: number | null;
+    performance_title?: string;
     status?: string;
   },
 ) {
@@ -143,6 +149,7 @@ export async function updateRegistration(
   payload: {
     status?: string;
     seed_number?: number | null;
+    performance_title?: string;
     team_name?: string;
     teammates?: Array<{ member_id?: string | null; guest_name?: string; role_label?: string }>;
   },
@@ -241,4 +248,103 @@ export async function createCasualMatchApi(payload: {
 
 export async function fetchWorkAssignments() {
   return apiFetch<WorkAssignmentsResponse>("/api/v1/work/assignments/");
+}
+
+// Slice 04: Cultural Lineup, Judge Rubric & Winner Publication APIs
+
+export async function fetchCategoryPerformances(categoryId: string) {
+  return apiFetch<PerformanceEntry[]>(`/api/v1/categories/${categoryId}/performances/`);
+}
+
+export async function createCategoryPerformance(
+  categoryId: string,
+  payload: {
+    id?: string;
+    registration_id: string;
+    title_or_topic?: string;
+    order_number?: number;
+    status?: string;
+    award_label?: string;
+    remarks?: string;
+  },
+) {
+  return apiFetch<PerformanceEntry>(`/api/v1/categories/${categoryId}/performances/`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function populateCategoryLineupApi(categoryId: string) {
+  return apiFetch<PopulateLineupResponse>(`/api/v1/categories/${categoryId}/populate-lineup/`, {
+    method: "POST",
+  });
+}
+
+export async function updatePerformanceEntryApi(
+  entryId: string,
+  payload: {
+    title_or_topic?: string;
+    order_number?: number;
+    status?: string;
+    award_label?: string;
+    remarks?: string;
+  },
+) {
+  return apiFetch<PerformanceEntry>(`/api/v1/performances/${entryId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePerformanceEntryApi(entryId: string) {
+  return apiFetch<null>(`/api/v1/performances/${entryId}/`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchCategoryJudgeSheet(categoryId: string) {
+  return apiFetch<JudgeSheetResponse>(`/api/v1/categories/${categoryId}/judge-sheet/`);
+}
+
+export async function upsertJudgeScoreApi(
+  entryId: string,
+  payload: {
+    id?: string;
+    criterion_scores: Record<string, number>;
+    comment?: string;
+    is_submitted: boolean;
+  },
+) {
+  return apiFetch<JudgeScore>(`/api/v1/performances/${entryId}/judge-score/`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchCategoryCulturalResults(categoryId: string) {
+  return apiFetch<CategoryCulturalResults>(`/api/v1/categories/${categoryId}/cultural-results/`);
+}
+
+export async function publishCategoryWinnersApi(
+  categoryId: string,
+  rankings: Array<{
+    entry_id: string;
+    final_rank?: number | null;
+    award_label?: string;
+    remarks?: string;
+  }>,
+) {
+  return apiFetch<CategoryCulturalResults>(`/api/v1/categories/${categoryId}/publish-winners/`, {
+    method: "POST",
+    body: JSON.stringify({ rankings }),
+  });
+}
+
+export async function unpublishCategoryWinnersApi(categoryId: string) {
+  return apiFetch<{ winners_published: boolean }>(
+    `/api/v1/categories/${categoryId}/unpublish-winners/`,
+    {
+      method: "POST",
+    },
+  );
 }

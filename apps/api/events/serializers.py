@@ -13,9 +13,12 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
+    JudgeScore,
     Match,
+    PerformanceEntry,
     TeamMember,
 )
+from events.permissions import can_manage_festival
 from events.services.templates import normalize_template_config
 
 
@@ -41,6 +44,7 @@ class EventCategorySerializer(serializers.ModelSerializer):
     module_id = serializers.UUIDField(read_only=True)
     registrations_count = serializers.SerializerMethodField()
     matches_count = serializers.SerializerMethodField()
+    performances_count = serializers.SerializerMethodField()
 
     class Meta:
         model = EventCategory
@@ -54,12 +58,22 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "gender_filter",
             "max_participants",
             "registration_open",
+            "winners_published",
+            "winners_published_at",
             "registrations_count",
             "matches_count",
+            "performances_count",
             "version",
             "updated_at",
         ]
-        read_only_fields = ["id", "module_id", "version", "updated_at"]
+        read_only_fields = [
+            "id",
+            "module_id",
+            "winners_published",
+            "winners_published_at",
+            "version",
+            "updated_at",
+        ]
 
     def get_registrations_count(self, obj: EventCategory) -> int:
         return obj.registrations.filter(
@@ -72,11 +86,15 @@ class EventCategorySerializer(serializers.ModelSerializer):
     def get_matches_count(self, obj: EventCategory) -> int:
         return obj.matches.count()
 
+    def get_performances_count(self, obj: EventCategory) -> int:
+        return obj.performances.count()
+
 
 class ActivityModuleSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
     categories = EventCategorySerializer(many=True, read_only=True)
     categories_count = serializers.SerializerMethodField()
+    has_existing_scores = serializers.SerializerMethodField()
     preset_key = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
@@ -92,6 +110,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "rules_summary",
             "display_order",
             "categories_count",
+            "has_existing_scores",
             "categories",
             "preset_key",
             "version",
@@ -104,6 +123,11 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
 
     def get_categories_count(self, obj: ActivityModule) -> int:
         return obj.categories.count()
+
+    def get_has_existing_scores(self, obj: ActivityModule) -> bool:
+        if obj.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
+            return False
+        return JudgeScore.objects.filter(entry__category__module=obj).exists()
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         template_type = attrs.get(
@@ -190,6 +214,7 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     avatar_url = serializers.SerializerMethodField()
     is_guest = serializers.SerializerMethodField()
     team_members = serializers.SerializerMethodField()
+    performance_summary = serializers.SerializerMethodField()
 
     class Meta:
         model = EventRegistration
@@ -205,6 +230,8 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             "team_members",
             "status",
             "seed_number",
+            "performance_title",
+            "performance_summary",
             "version",
             "updated_at",
         ]
@@ -225,6 +252,21 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             obj.team.members.select_related("member").all(), many=True
         ).data
 
+    def get_performance_summary(self, obj: EventRegistration) -> dict[str, Any] | None:
+        perf = obj.performance_entries.select_related("category").first()
+        if perf is None:
+            return None
+        published = perf.category.winners_published
+        return {
+            "entry_id": str(perf.id),
+            "title_or_topic": perf.title_or_topic,
+            "order_number": perf.order_number,
+            "status": perf.status,
+            "final_rank": perf.final_rank if published else None,
+            "award_label": perf.award_label,
+            "winners_published": published,
+        }
+
 
 class TeamRosterInputSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(required=False, allow_null=True)
@@ -239,6 +281,9 @@ class EventRegistrationCreateSerializer(serializers.Serializer):
     seed_number = serializers.IntegerField(
         required=False, allow_null=True, min_value=1, max_value=256
     )
+    performance_title = serializers.CharField(
+        required=False, allow_blank=True, max_length=200, default=""
+    )
     status = serializers.ChoiceField(
         choices=EventRegistration.Status.choices,
         required=False,
@@ -251,6 +296,7 @@ class EventRegistrationUpdateSerializer(serializers.Serializer):
     seed_number = serializers.IntegerField(
         required=False, allow_null=True, min_value=1, max_value=256
     )
+    performance_title = serializers.CharField(required=False, allow_blank=True, max_length=200)
     team_name = serializers.CharField(required=False, allow_blank=False, max_length=120)
     teammates = TeamRosterInputSerializer(many=True, required=False)
 
@@ -375,17 +421,262 @@ class StandingsRowSerializer(serializers.Serializer):
     points = serializers.FloatField()
 
 
+class PublicJudgeBreakdownSerializer(serializers.Serializer):
+    judge_label = serializers.CharField()
+    criterion_scores = serializers.DictField(child=serializers.FloatField())
+    total_score = serializers.FloatField()
+
+
+class PerformanceEntrySerializer(serializers.ModelSerializer):
+    """Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks)."""
+
+    category_id = serializers.UUIDField(read_only=True)
+    registration_id = serializers.UUIDField(read_only=True)
+    performer_name = serializers.CharField(read_only=True)
+    performer_age_group = serializers.SerializerMethodField()
+    performer_avatar_url = serializers.SerializerMethodField()
+    is_group = serializers.SerializerMethodField()
+    computed_total_score = serializers.SerializerMethodField()
+    final_rank = serializers.SerializerMethodField()
+    remarks = serializers.SerializerMethodField()
+    public_judge_breakdown = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PerformanceEntry
+        fields = [
+            "id",
+            "category_id",
+            "registration_id",
+            "performer_name",
+            "performer_age_group",
+            "performer_avatar_url",
+            "is_group",
+            "title_or_topic",
+            "order_number",
+            "status",
+            "computed_total_score",
+            "final_rank",
+            "award_label",
+            "remarks",
+            "public_judge_breakdown",
+            "version",
+            "updated_at",
+        ]
+
+    def _is_organizer(self, obj: PerformanceEntry) -> bool:
+        request = self.context.get("request")
+        if request is None or not getattr(request.user, "is_authenticated", False):
+            return False
+        profile = getattr(request.user, "member_profile", None)
+        return can_manage_festival(profile, obj.category.module.festival_id)
+
+    def get_performer_age_group(self, obj: PerformanceEntry) -> str:
+        return obj.registration.member.age_group if obj.registration.member else ""
+
+    def get_performer_avatar_url(self, obj: PerformanceEntry) -> str | None:
+        return _member_avatar_url(obj.registration.member, self.context.get("request"))
+
+    def get_is_group(self, obj: PerformanceEntry) -> bool:
+        return obj.registration.team_id is not None
+
+    def get_computed_total_score(self, obj: PerformanceEntry) -> float | None:
+        if obj.computed_total_score is None:
+            return None
+        if obj.category.winners_published or self._is_organizer(obj):
+            return float(obj.computed_total_score)
+        return None
+
+    def get_final_rank(self, obj: PerformanceEntry) -> int | None:
+        if obj.category.winners_published or self._is_organizer(obj):
+            return obj.final_rank
+        return None
+
+    def get_remarks(self, obj: PerformanceEntry) -> str:
+        if obj.category.winners_published or self._is_organizer(obj):
+            return obj.remarks
+        return ""
+
+    def get_public_judge_breakdown(self, obj: PerformanceEntry) -> list[dict[str, Any]]:
+        module = obj.category.module
+        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
+            return []
+        if not obj.category.winners_published:
+            return []
+        if not bool((module.template_config or {}).get("show_individual_judge_scores_publicly")):
+            return []
+
+        # Deterministic anonymous Judge labels sorted stably by judge_member_id across the category
+        label_map: dict[Any, str] | None = self.context.get("judge_label_map")
+        if label_map is None:
+            judge_ids = sorted(
+                {
+                    str(jid)
+                    for jid in JudgeScore.objects.filter(
+                        entry__category_id=obj.category_id, is_submitted=True
+                    ).values_list("judge_member_id", flat=True)
+                }
+            )
+            label_map = {jid: f"Judge {idx + 1}" for idx, jid in enumerate(judge_ids)}
+
+        submitted = sorted(
+            [s for s in obj.judge_scores.all() if s.is_submitted],
+            key=lambda s: str(s.judge_member_id),
+        )
+        return [
+            {
+                "judge_label": label_map.get(str(s.judge_member_id), "Judge"),
+                "criterion_scores": {k: float(v) for k, v in (s.criterion_scores or {}).items()},
+                "total_score": float(s.total_score),
+            }
+            for s in submitted
+        ]
+
+
+class PerformanceEntryWriteSerializer(serializers.Serializer):
+    id = serializers.UUIDField(required=False)
+    registration_id = serializers.UUIDField(required=False)
+    title_or_topic = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    order_number = serializers.IntegerField(required=False, min_value=1, max_value=5000)
+    status = serializers.ChoiceField(choices=PerformanceEntry.Status.choices, required=False)
+    award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class PopulateLineupResponseSerializer(serializers.Serializer):
+    created_count = serializers.IntegerField()
+    performances = PerformanceEntrySerializer(many=True)
+
+
+class JudgeScoreSerializer(serializers.ModelSerializer):
+    """Judge's own rubric score (strictly isolated to judge_member == actor)."""
+
+    entry_id = serializers.UUIDField(read_only=True)
+    category_id = serializers.UUIDField(source="entry.category_id", read_only=True)
+    judge_member_id = serializers.UUIDField(read_only=True)
+    total_score = serializers.FloatField(read_only=True)
+
+    class Meta:
+        model = JudgeScore
+        fields = [
+            "id",
+            "entry_id",
+            "category_id",
+            "judge_member_id",
+            "criterion_scores",
+            "total_score",
+            "comment",
+            "is_submitted",
+            "version",
+            "updated_at",
+        ]
+
+
+class JudgeScoreUpsertSerializer(serializers.Serializer):
+    id = serializers.UUIDField(required=False)
+    criterion_scores = serializers.DictField(
+        child=serializers.FloatField(), required=False, default=dict
+    )
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=1000, default="")
+    is_submitted = serializers.BooleanField(required=False, default=False)
+
+
+class JudgeSheetResponseSerializer(serializers.Serializer):
+    category = EventCategorySerializer()
+    module = ActivityModuleSerializer()
+    festival = FestivalListSerializer()
+    performances = PerformanceEntrySerializer(many=True)
+    my_scores = JudgeScoreSerializer(many=True)
+
+
+class OrganizerJudgeScoreDetailSerializer(serializers.ModelSerializer):
+    entry_id = serializers.UUIDField(read_only=True)
+    judge_member_id = serializers.UUIDField(read_only=True)
+    judge_name = serializers.CharField(source="judge_member.full_name", read_only=True)
+    total_score = serializers.FloatField(read_only=True)
+
+    class Meta:
+        model = JudgeScore
+        fields = [
+            "id",
+            "entry_id",
+            "judge_member_id",
+            "judge_name",
+            "criterion_scores",
+            "total_score",
+            "comment",
+            "is_submitted",
+            "version",
+            "updated_at",
+        ]
+
+
+class CulturalResultEntrySerializer(serializers.Serializer):
+    performance = PerformanceEntrySerializer()
+    submitted_judges_count = serializers.IntegerField()
+    draft_judges_count = serializers.IntegerField()
+    computed_total_score = serializers.FloatField(allow_null=True)
+    suggested_rank = serializers.IntegerField(allow_null=True)
+    is_tied = serializers.BooleanField()
+    judge_scores = OrganizerJudgeScoreDetailSerializer(many=True)
+
+
+class CategoryCulturalResultsSerializer(serializers.Serializer):
+    category_id = serializers.UUIDField()
+    winners_published = serializers.BooleanField()
+    winners_published_at = serializers.DateTimeField(allow_null=True)
+    assigned_judges_count = serializers.IntegerField()
+    entries = CulturalResultEntrySerializer(many=True)
+
+
+class PublishWinnerRankItemSerializer(serializers.Serializer):
+    entry_id = serializers.UUIDField()
+    final_rank = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=500
+    )
+    award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class PublishWinnersRequestSerializer(serializers.Serializer):
+    rankings = PublishWinnerRankItemSerializer(many=True)
+
+
+class UnpublishWinnersResponseSerializer(serializers.Serializer):
+    winners_published = serializers.BooleanField()
+
+
+class AssignedCulturalCategorySerializer(serializers.Serializer):
+    category_id = serializers.UUIDField()
+    category_name = serializers.CharField()
+    module_id = serializers.UUIDField()
+    module_name = serializers.CharField()
+    module_slug = serializers.CharField()
+    festival_id = serializers.UUIDField()
+    festival_slug = serializers.CharField()
+    festival_title = serializers.CharField()
+    winners_published = serializers.BooleanField()
+    scored_count = serializers.IntegerField()
+    total_performances_count = serializers.IntegerField()
+
+
 class CategoryDetailSerializer(EventCategorySerializer):
     registrations = serializers.SerializerMethodField()
     matches = serializers.SerializerMethodField()
     standings = serializers.SerializerMethodField()
+    performances = serializers.SerializerMethodField()
 
     class Meta(EventCategorySerializer.Meta):
-        fields = [*EventCategorySerializer.Meta.fields, "registrations", "matches", "standings"]
+        fields = [
+            *EventCategorySerializer.Meta.fields,
+            "registrations",
+            "matches",
+            "standings",
+            "performances",
+        ]
 
     def get_registrations(self, obj: EventCategory) -> list[dict[str, Any]]:
         qs = obj.registrations.select_related("member", "team").prefetch_related(
-            "team__members__member"
+            "team__members__member", "performance_entries__category"
         )
         return EventRegistrationPublicSerializer(qs, many=True, context=self.context).data
 
@@ -408,6 +699,18 @@ class CategoryDetailSerializer(EventCategorySerializer):
 
         return compute_category_standings(obj)
 
+    def get_performances(self, obj: EventCategory) -> list[dict[str, Any]]:
+        qs = (
+            obj.performances.select_related(
+                "category__module__festival",
+                "registration__member",
+                "registration__team",
+            )
+            .prefetch_related("judge_scores")
+            .order_by("order_number", "created_at")
+        )
+        return PerformanceEntrySerializer(qs, many=True, context=self.context).data
+
 
 class OfflineBundleSerializer(serializers.Serializer):
     downloaded_at = serializers.DateTimeField()
@@ -416,6 +719,8 @@ class OfflineBundleSerializer(serializers.Serializer):
     categories = EventCategorySerializer(many=True)
     registrations = EventRegistrationPublicSerializer(many=True)
     matches = MatchPublicSerializer(many=True)
+    performances = PerformanceEntrySerializer(many=True)
+    judge_scores = JudgeScoreSerializer(many=True)
 
 
 class CasualMatchCreateSerializer(serializers.Serializer):
@@ -437,3 +742,4 @@ class CasualMatchCreateSerializer(serializers.Serializer):
 class WorkAssignmentsResponseSerializer(serializers.Serializer):
     festivals = FestivalListSerializer(many=True)
     matches = MatchPublicSerializer(many=True)
+    assigned_cultural_categories = AssignedCulturalCategorySerializer(many=True)

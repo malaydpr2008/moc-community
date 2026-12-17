@@ -5,8 +5,10 @@ import {
   localDb,
   type LocalCategoryRecord,
   type LocalFestivalRecord,
+  type LocalJudgeScoreRecord,
   type LocalMatchRecord,
   type LocalModuleRecord,
+  type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { getMeta, setMeta } from "@/lib/offline/sync-client";
@@ -42,6 +44,8 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
   const categories = bundle.categories as unknown as LocalCategoryRecord[];
   const registrations = bundle.registrations as unknown as LocalRegistrationRecord[];
   const matches = bundle.matches as unknown as LocalMatchRecord[];
+  const performances = (bundle.performances || []) as unknown as LocalPerformanceRecord[];
+  const judgeScores = (bundle.judge_scores || []) as unknown as LocalJudgeScoreRecord[];
 
   await localDb.transaction(
     "rw",
@@ -51,6 +55,8 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
       localDb.categories,
       localDb.registrations,
       localDb.matches,
+      localDb.performances,
+      localDb.judge_scores,
     ],
     async () => {
       await localDb.festivals.put(festival);
@@ -58,6 +64,8 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
       if (categories.length) await localDb.categories.bulkPut(categories);
       if (registrations.length) await localDb.registrations.bulkPut(registrations);
       if (matches.length) await localDb.matches.bulkPut(matches);
+      if (performances.length) await localDb.performances.bulkPut(performances);
+      if (judgeScores.length) await localDb.judge_scores.bulkPut(judgeScores);
     },
   );
 
@@ -96,6 +104,8 @@ export async function removeOfflineFestival(slug: string): Promise<void> {
         localDb.categories,
         localDb.registrations,
         localDb.matches,
+        localDb.performances,
+        localDb.judge_scores,
       ],
       async () => {
         await localDb.festivals.delete(entry.festival_id);
@@ -104,6 +114,8 @@ export async function removeOfflineFestival(slug: string): Promise<void> {
           await localDb.categories.bulkDelete(catIds);
           await localDb.registrations.where("category_id").anyOf(catIds).delete();
           await localDb.matches.where("category_id").anyOf(catIds).delete();
+          await localDb.performances.where("category_id").anyOf(catIds).delete();
+          await localDb.judge_scores.where("category_id").anyOf(catIds).delete();
         }
       },
     );

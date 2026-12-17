@@ -8,10 +8,12 @@ import {
   localDb,
   type LocalCategoryRecord,
   type LocalFestivalRecord,
+  type LocalJudgeScoreRecord,
   type LocalMatchRecord,
   type LocalMemberRecord,
   type LocalModuleRecord,
   type LocalOutboxItem,
+  type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "./db";
 
@@ -158,6 +160,76 @@ export async function enqueueRegistrationMutation(params: {
   return item;
 }
 
+export async function enqueuePerformanceMutation(params: {
+  entryId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord: LocalPerformanceRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "PerformanceEntry",
+    entity_id: params.entryId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.performances, localDb.sync_outbox, async () => {
+    await localDb.performances.put({ ...params.localRecord, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+export async function enqueueJudgeScoreMutation(params: {
+  scoreId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord: LocalJudgeScoreRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "JudgeScore",
+    entity_id: params.scoreId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.judge_scores, localDb.sync_outbox, async () => {
+    await localDb.judge_scores.put({ ...params.localRecord, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
 async function getUnsyncedFieldsByEntity(): Promise<Map<string, Set<string>>> {
   const items = await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray();
   const map = new Map<string, Set<string>>();
@@ -208,6 +280,8 @@ export async function pullDeltaFromServer(): Promise<{
       localDb.categories,
       localDb.registrations,
       localDb.matches,
+      localDb.performances,
+      localDb.judge_scores,
       localDb.sync_meta,
     ],
     async () => {
@@ -271,6 +345,32 @@ export async function pullDeltaFromServer(): Promise<{
           }
         }
         await localDb.matches.put(merged as unknown as LocalMatchRecord);
+      }
+      for (const perf of data.performances || []) {
+        const id = String(perf.id || "");
+        if (!id) continue;
+        const existing = await localDb.performances.get(id);
+        const protectedFields = unsyncedFields.get(`PerformanceEntry:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...perf };
+        if (existing && protectedFields) {
+          for (const f of protectedFields) {
+            if (f in existing) merged[f] = (existing as unknown as Record<string, unknown>)[f];
+          }
+        }
+        await localDb.performances.put(merged as unknown as LocalPerformanceRecord);
+      }
+      for (const js of data.judge_scores || []) {
+        const id = String(js.id || "");
+        if (!id) continue;
+        const existing = await localDb.judge_scores.get(id);
+        const protectedFields = unsyncedFields.get(`JudgeScore:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...js };
+        if (existing && protectedFields) {
+          for (const f of protectedFields) {
+            if (f in existing) merged[f] = (existing as unknown as Record<string, unknown>)[f];
+          }
+        }
+        await localDb.judge_scores.put(merged as unknown as LocalJudgeScoreRecord);
       }
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });
@@ -395,6 +495,14 @@ export function runSyncNow(): Promise<SyncRunOutcome> {
 
 export async function dismissRejectedMutation(mutationId: string): Promise<void> {
   await localDb.sync_outbox.delete(mutationId);
+}
+
+export async function retryRejectedMutation(mutationId: string): Promise<void> {
+  await localDb.sync_outbox.update(mutationId, {
+    status: "QUEUED",
+    error_message: undefined,
+    retry_count: 0,
+  });
 }
 
 export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; reason?: string }> {

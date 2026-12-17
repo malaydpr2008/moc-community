@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -49,6 +50,18 @@ DEFAULT_TEMPLATE_CONFIGS: dict[str, dict[str, Any]] = {
         "points_draw": 1.0,
         "points_loss": 0.0,
     },
+    ActivityModule.TemplateType.JUDGE_RUBRIC: {
+        "criteria": [
+            {
+                "key": "overall",
+                "label": "Overall Performance",
+                "max_score": 10,
+                "weight": 1.0,
+            },
+        ],
+        "show_individual_judge_scores_publicly": False,
+    },
+    ActivityModule.TemplateType.PARTICIPATION: {},
 }
 
 MODULE_PRESETS: list[dict[str, Any]] = [
@@ -146,6 +159,107 @@ MODULE_PRESETS: list[dict[str, Any]] = [
         },
         "rules_summary": "Configurable score unit and win direction for any community game.",
     },
+    {
+        "key": "singing",
+        "name": "Singing",
+        "kind": ActivityModule.Kind.CULTURAL,
+        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
+        "template_config": {
+            "criteria": [
+                {"key": "sur_pitch", "label": "Sur / Pitch", "max_score": 10, "weight": 1.0},
+                {"key": "taal_rhythm", "label": "Taal / Rhythm", "max_score": 10, "weight": 1.0},
+                {
+                    "key": "expression",
+                    "label": "Expression & Confidence",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+            ],
+            "show_individual_judge_scores_publicly": False,
+        },
+        "rules_summary": "Judged on Sur/Pitch (10), Taal/Rhythm (10), and Expression (10).",
+    },
+    {
+        "key": "poetry",
+        "name": "Poetry",
+        "kind": ActivityModule.Kind.CULTURAL,
+        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
+        "template_config": {
+            "criteria": [
+                {
+                    "key": "content",
+                    "label": "Content & Originality",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+                {
+                    "key": "delivery",
+                    "label": "Delivery & Voice Modulation",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+                {"key": "expression", "label": "Expression", "max_score": 10, "weight": 1.0},
+            ],
+            "show_individual_judge_scores_publicly": False,
+        },
+        "rules_summary": "Judged on Content & Originality, Delivery, and Expression.",
+    },
+    {
+        "key": "speech",
+        "name": "Speech",
+        "kind": ActivityModule.Kind.CULTURAL,
+        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
+        "template_config": {
+            "criteria": [
+                {
+                    "key": "content",
+                    "label": "Content & Structure",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+                {
+                    "key": "clarity",
+                    "label": "Clarity & Delivery",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+                {
+                    "key": "stage_presence",
+                    "label": "Stage Presence & Time Adherence",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+            ],
+            "show_individual_judge_scores_publicly": False,
+        },
+        "rules_summary": "Judged on Content & Structure, Clarity, and Stage Presence.",
+    },
+    {
+        "key": "custom_cultural",
+        "name": "Custom Cultural Event",
+        "kind": ActivityModule.Kind.CULTURAL,
+        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
+        "template_config": {
+            "criteria": [
+                {
+                    "key": "overall",
+                    "label": "Overall Performance",
+                    "max_score": 10,
+                    "weight": 1.0,
+                },
+            ],
+            "show_individual_judge_scores_publicly": False,
+        },
+        "rules_summary": "Customizable judge rubric criteria for any cultural competition.",
+    },
+    {
+        "key": "participation",
+        "name": "Showcase / Participation",
+        "kind": ActivityModule.Kind.OTHER,
+        "template_type": ActivityModule.TemplateType.PARTICIPATION,
+        "template_config": {},
+        "rules_summary": "Non-scored showcase, open mic, or felicitation session.",
+    },
 ]
 
 PRESET_BY_KEY: dict[str, dict[str, Any]] = {p["key"]: p for p in MODULE_PRESETS}
@@ -196,8 +310,130 @@ def normalize_template_config(
         merged["score_unit"] = str(merged.get("score_unit") or "Points").strip()[:32]
         merged["higher_is_better"] = bool(merged.get("higher_is_better", True))
         merged["allow_draw"] = bool(merged.get("allow_draw", True))
+    elif template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
+        raw_criteria = merged.get("criteria")
+        if not isinstance(raw_criteria, list) or len(raw_criteria) == 0:
+            raise ValidationError("JUDGE_RUBRIC must define at least one rubric criterion.")
+        seen_keys: set[str] = set()
+        cleaned_criteria: list[dict[str, Any]] = []
+        for idx, item in enumerate(raw_criteria):
+            if not isinstance(item, dict):
+                raise ValidationError(f"Criterion {idx + 1} must be an object.")
+            key = str(item.get("key") or "").strip()[:48]
+            label = str(item.get("label") or "").strip()[:80]
+            if not key:
+                raise ValidationError(f"Criterion {idx + 1} requires a non-empty key.")
+            if key in seen_keys:
+                raise ValidationError(f"Duplicate criterion key '{key}'.")
+            if not label:
+                raise ValidationError(f"Criterion '{key}' requires a display label.")
+            try:
+                max_score = float(item.get("max_score", 0))
+                weight = float(item.get("weight", 1.0))
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(
+                    f"Criterion '{key}' max_score and weight must be numbers."
+                ) from exc
+            if max_score <= 0 or max_score > 1000:
+                raise ValidationError(f"Criterion '{key}' max_score must be between 0 and 1000.")
+            if weight <= 0 or weight > 100:
+                raise ValidationError(f"Criterion '{key}' weight must be greater than 0.")
+            seen_keys.add(key)
+            cleaned_criteria.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "max_score": max_score,
+                    "weight": weight,
+                }
+            )
+        merged = {
+            "criteria": cleaned_criteria,
+            "show_individual_judge_scores_publicly": bool(
+                merged.get("show_individual_judge_scores_publicly", False)
+            ),
+        }
+    elif template_type == ActivityModule.TemplateType.PARTICIPATION:
+        merged = {}
 
     return merged
+
+
+def _to_decimal(value: Any, field_name: str) -> Decimal:
+    try:
+        dec = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValidationError(f"Invalid numeric value for '{field_name}'.") from exc
+    if not dec.is_finite():
+        raise ValidationError(f"Invalid numeric value for '{field_name}'.")
+    return dec
+
+
+def validate_criterion_scores(
+    *,
+    template_config: dict[str, Any] | None,
+    criterion_scores: dict[str, Any] | None,
+    is_submitted: bool = False,
+) -> tuple[dict[str, float], Decimal]:
+    """Validate criterion_scores against JUDGE_RUBRIC config; return (cleaned, total_score)."""
+    config = normalize_template_config(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config)
+    criteria = config["criteria"]
+    raw = dict(criterion_scores or {})
+
+    criteria_by_key = {c["key"]: c for c in criteria}
+    cleaned: dict[str, float] = {}
+    total = Decimal("0.00")
+
+    for key, val in raw.items():
+        if key not in criteria_by_key:
+            continue
+        if val is None or val == "":
+            continue
+        crit = criteria_by_key[key]
+        dec_val = _to_decimal(val, key)
+        max_dec = _to_decimal(crit["max_score"], f"{key}.max_score")
+        if dec_val < Decimal("0") or dec_val > max_dec:
+            raise ValidationError(f"Score for '{crit['label']}' must be between 0 and {max_dec}.")
+        doubled = dec_val * Decimal("2")
+        if doubled != doubled.to_integral_value():
+            raise ValidationError(f"Score for '{crit['label']}' must be in 0.5 increments.")
+        cleaned[key] = float(dec_val)
+        weight_dec = _to_decimal(crit["weight"], f"{key}.weight")
+        total += dec_val * weight_dec
+
+    if is_submitted:
+        missing = [c["label"] for c in criteria if c["key"] not in cleaned]
+        if missing:
+            raise ValidationError(
+                f"All criteria must be scored before submitting: {', '.join(missing)}."
+            )
+
+    quantized_total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return cleaned, quantized_total
+
+
+def compute_judge_total_score(
+    *,
+    template_config: dict[str, Any] | None,
+    criterion_scores: dict[str, Any] | None,
+) -> Decimal:
+    """Safely recompute total_score for existing criterion_scores against current rubric config."""
+    config = normalize_template_config(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config)
+    raw = dict(criterion_scores or {})
+    total = Decimal("0.00")
+    for crit in config["criteria"]:
+        key = crit["key"]
+        if key not in raw or raw[key] is None or raw[key] == "":
+            continue
+        try:
+            dec_val = _to_decimal(raw[key], key)
+            max_dec = _to_decimal(crit["max_score"], key)
+            clamped = min(max(dec_val, Decimal("0")), max_dec)
+            weight_dec = _to_decimal(crit["weight"], key)
+            total += clamped * weight_dec
+        except ValidationError:
+            continue
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def validate_and_normalize_score_payload(

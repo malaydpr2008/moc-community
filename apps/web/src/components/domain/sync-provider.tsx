@@ -9,6 +9,7 @@ import {
   dismissRejectedMutation,
   getMeta,
   pullDeltaFromServer,
+  retryRejectedMutation,
   runSyncNow,
 } from "@/lib/offline/sync-client";
 
@@ -26,6 +27,7 @@ interface SyncContextValue {
   refreshOfflineCache: () => Promise<void>;
   clearLocalCache: () => Promise<{ cleared: boolean; reason?: string }>;
   dismissRejected: (mutationId: string) => Promise<void>;
+  retryRejected: (mutationId: string) => Promise<void>;
   refreshLocalState: () => Promise<void>;
 }
 
@@ -43,6 +45,7 @@ const SyncContext = React.createContext<SyncContextValue>({
   refreshOfflineCache: async () => {},
   clearLocalCache: async () => ({ cleared: true }),
   dismissRejected: async () => {},
+  retryRejected: async () => {},
   refreshLocalState: async () => {},
 });
 
@@ -119,6 +122,15 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     [refreshLocalState],
   );
 
+  const retryRejected = React.useCallback(
+    async (mutationId: string) => {
+      await retryRejectedMutation(mutationId);
+      await refreshLocalState();
+      await syncNow();
+    },
+    [refreshLocalState, syncNow],
+  );
+
   // Track online/offline & Service Worker controller
   React.useEffect(() => {
     const updateConnectivity = () => {
@@ -191,6 +203,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         refreshOfflineCache,
         clearLocalCache,
         dismissRejected,
+        retryRejected,
         refreshLocalState,
       }}
     >

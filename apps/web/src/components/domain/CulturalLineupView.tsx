@@ -1,0 +1,248 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { LocalPerformanceRecord } from "@/lib/offline/db";
+
+interface Props {
+  templateType: string;
+  winnersPublished: boolean;
+  performances: LocalPerformanceRecord[];
+}
+
+export function CulturalLineupView({ templateType, winnersPublished, performances }: Props) {
+  const t = useTranslations("cultural");
+  const isParticipation = templateType === "PARTICIPATION";
+  const [tab, setTab] = useState<"lineup" | "winners">(
+    winnersPublished && !isParticipation ? "winners" : "lineup",
+  );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const sortedLineup = useMemo(
+    () => [...performances].sort((a, b) => a.order_number - b.order_number),
+    [performances],
+  );
+
+  const winnersList = useMemo(() => {
+    if (isParticipation) {
+      return sortedLineup.filter((p) => Boolean(p.award_label));
+    }
+    if (!winnersPublished) return [];
+    return [...performances]
+      .filter((p) => p.final_rank != null || Boolean(p.award_label))
+      .sort((a, b) => {
+        const ra = a.final_rank ?? 9999;
+        const rb = b.final_rank ?? 9999;
+        if (ra !== rb) return ra - rb;
+        return a.order_number - b.order_number;
+      });
+  }, [performances, sortedLineup, isParticipation, winnersPublished]);
+
+  const statusBadge = (st: string) => {
+    if (st === "PERFORMING") {
+      return (
+        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+          {t("statusPerforming")}
+        </span>
+      );
+    }
+    if (st === "COMPLETED") {
+      return (
+        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          {t("statusCompleted")}
+        </span>
+      );
+    }
+    if (st === "ABSENT") {
+      return (
+        <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+          {t("statusAbsent")}
+        </span>
+      );
+    }
+    return (
+      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+        {t("statusScheduled")}
+      </span>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-tabs: Lineup & Order | Final Winners / Highlights */}
+      <div className="flex gap-2 border-b border-stone-200 pb-2 dark:border-stone-800">
+        <button
+          type="button"
+          onClick={() => setTab("lineup")}
+          className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
+            tab === "lineup"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300"
+          }`}
+        >
+          {t("tabLineup")} ({sortedLineup.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("winners")}
+          className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
+            tab === "winners"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300"
+          }`}
+        >
+          {isParticipation ? t("tabHighlights") : t("tabWinners")}
+        </button>
+      </div>
+
+      {tab === "lineup" ? (
+        sortedLineup.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-400">
+            {t("emptyLineup")}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {sortedLineup.map((perf) => (
+              <div
+                key={perf.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-3.5 shadow-sm dark:border-stone-800 dark:bg-stone-900"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-extrabold text-white tabular-nums">
+                    #{perf.order_number}
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                      {perf.performer_name}
+                    </p>
+                    {perf.title_or_topic && (
+                      <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                        “{perf.title_or_topic}”
+                      </p>
+                    )}
+                    {perf.performer_age_group && (
+                      <p className="text-[11px] text-stone-500">{perf.performer_age_group}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {perf.award_label && (
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                      ★ {perf.award_label}
+                    </span>
+                  )}
+                  {statusBadge(perf.status)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : !isParticipation && !winnersPublished ? (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-8 text-center text-sm font-medium text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
+          {t("winnersNotPublishedYet")}
+        </div>
+      ) : winnersList.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-400">
+          {t("noHighlightsYet")}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {winnersList.map((perf) => {
+            const breakdown = perf.public_judge_breakdown ?? [];
+            const isExpanded = expandedId === perf.id;
+            const podiumRing =
+              perf.final_rank === 1
+                ? "border-amber-400 bg-amber-50/50 dark:border-amber-600 dark:bg-amber-950/20"
+                : perf.final_rank === 2
+                  ? "border-stone-300 bg-stone-50/60 dark:border-stone-600 dark:bg-stone-900"
+                  : perf.final_rank === 3
+                    ? "border-orange-300 bg-orange-50/40 dark:border-orange-800 dark:bg-orange-950/20"
+                    : "border-indigo-200 bg-white dark:border-indigo-900 dark:bg-stone-900";
+
+            return (
+              <div key={perf.id} className={`rounded-2xl border p-4 shadow-sm ${podiumRing}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {perf.final_rank != null && (
+                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-extrabold text-white tabular-nums">
+                          {t("rankBadge", { rank: perf.final_rank })}
+                        </span>
+                      )}
+                      {perf.award_label && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                          ★ {perf.award_label}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-2 text-base font-bold text-stone-900 dark:text-stone-100">
+                      {perf.performer_name}
+                    </h3>
+                    {perf.title_or_topic && (
+                      <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                        “{perf.title_or_topic}”
+                      </p>
+                    )}
+                    {perf.performer_age_group && (
+                      <p className="mt-0.5 text-[11px] text-stone-500">
+                        {perf.performer_age_group}
+                      </p>
+                    )}
+                  </div>
+
+                  {!isParticipation && perf.computed_total_score != null && (
+                    <div className="rounded-xl bg-white/80 px-3 py-1.5 text-right dark:bg-stone-950/80">
+                      <p className="text-[10px] font-semibold uppercase text-stone-500">
+                        {t("computedMeanLabel")}
+                      </p>
+                      <p className="text-lg font-extrabold text-indigo-700 tabular-nums dark:text-indigo-300">
+                        {perf.computed_total_score.toFixed(2)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {breakdown.length > 0 && (
+                  <div className="mt-3 border-t border-stone-200 pt-2 dark:border-stone-800">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : perf.id)}
+                      className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                    >
+                      {isExpanded ? t("hideBreakdownBtn") : t("publicBreakdownTitle")} (
+                      {breakdown.length})
+                    </button>
+                    {isExpanded && (
+                      <div className="mt-2 space-y-1.5">
+                        {breakdown.map((jb, i) => (
+                          <div
+                            key={`${perf.id}-jb-${i}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-1.5 text-xs dark:bg-stone-950/70"
+                          >
+                            <span className="font-bold text-stone-800 dark:text-stone-200">
+                              {jb.judge_label}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2 text-stone-600 tabular-nums dark:text-stone-300">
+                              {Object.entries(jb.criterion_scores).map(([k, v]) => (
+                                <span key={k}>
+                                  {k}: <strong>{v}</strong>
+                                </span>
+                              ))}
+                              <span className="font-extrabold text-indigo-700 dark:text-indigo-300">
+                                = {jb.total_score}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

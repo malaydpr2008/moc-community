@@ -51,6 +51,8 @@ class SyncPullResponseSerializer(serializers.Serializer):
     categories = serializers.ListField(child=serializers.DictField(), default=list)
     registrations = serializers.ListField(child=serializers.DictField(), default=list)
     matches = serializers.ListField(child=serializers.DictField(), default=list)
+    performances = serializers.ListField(child=serializers.DictField(), default=list)
+    judge_scores = serializers.ListField(child=serializers.DictField(), default=list)
 
 
 class SyncConflictSerializer(serializers.ModelSerializer):

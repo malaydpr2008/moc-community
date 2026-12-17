@@ -5,7 +5,9 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
+    JudgeScore,
     Match,
+    PerformanceEntry,
     Team,
     TeamMember,
 )
@@ -51,3 +53,24 @@ class EventRegistrationAdmin(admin.ModelAdmin):
 class MatchAdmin(admin.ModelAdmin):
     list_display = ("category", "round_label", "status", "winner_side", "is_draw", "updated_at")
     list_filter = ("status", "is_draw")
+
+
+@admin.register(PerformanceEntry)
+class PerformanceEntryAdmin(admin.ModelAdmin):
+    list_display = (
+        "order_number",
+        "category",
+        "registration",
+        "title_or_topic",
+        "status",
+        "computed_total_score",
+        "final_rank",
+    )
+    list_filter = ("status",)
+    search_fields = ("title_or_topic", "award_label")
+
+
+@admin.register(JudgeScore)
+class JudgeScoreAdmin(admin.ModelAdmin):
+    list_display = ("entry", "judge_member", "total_score", "is_submitted", "updated_at")
+    list_filter = ("is_submitted",)

@@ -29,6 +29,7 @@ export default function WorkConflictsPage() {
   const { refreshOfflineCache } = useSync();
 
   const [statusFilter, setStatusFilter] = React.useState<"OPEN" | "ALL">("OPEN");
+  const [entityFilter, setEntityFilter] = React.useState<string>("ALL");
   const [conflicts, setConflicts] = React.useState<SyncConflict[]>([]);
   const [forbidden, setForbidden] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
@@ -113,7 +114,7 @@ export default function WorkConflictsPage() {
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <Button
             type="button"
             size="sm"
@@ -133,6 +134,20 @@ export default function WorkConflictsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-1.5">
+        {["ALL", "Match", "PerformanceEntry", "JudgeScore", "MemberProfile"].map((et) => (
+          <Button
+            key={et}
+            type="button"
+            size="sm"
+            variant={entityFilter === et ? "default" : "outline"}
+            onClick={() => setEntityFilter(et)}
+          >
+            {et}
+          </Button>
+        ))}
+      </div>
+
       {error && (
         <div
           role="alert"
@@ -144,7 +159,7 @@ export default function WorkConflictsPage() {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("loading")}</p>
-      ) : conflicts.length === 0 ? (
+      ) : conflicts.filter((c) => entityFilter === "ALL" || c.entity_type === entityFilter).length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-sm text-muted-foreground">
             {t("emptyState")}
@@ -152,7 +167,9 @@ export default function WorkConflictsPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {conflicts.map((c) => {
+          {conflicts
+            .filter((c) => entityFilter === "ALL" || c.entity_type === entityFilter)
+            .map((c) => {
             const fields = Array.isArray(c.conflicting_fields)
               ? (c.conflicting_fields as string[])
               : [];

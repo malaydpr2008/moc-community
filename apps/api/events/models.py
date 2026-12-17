@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -147,6 +148,8 @@ class EventCategory(models.Model):
     gender_filter = models.CharField(max_length=32, blank=True)
     max_participants = models.PositiveIntegerField(null=True, blank=True)
     registration_open = models.BooleanField(default=True)
+    winners_published = models.BooleanField(default=False)
+    winners_published_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -238,6 +241,7 @@ class EventRegistration(models.Model):
     )
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.REGISTERED)
     seed_number = models.PositiveIntegerField(null=True, blank=True)
+    performance_title = models.CharField(max_length=200, blank=True, default="")
     registered_by = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -375,3 +379,87 @@ class Match(models.Model):
         return (
             f"{self.category.name} [{self.round_label}]: {self.side_a_name} vs {self.side_b_name}"
         )
+
+
+class PerformanceEntry(models.Model):
+    class Status(models.TextChoices):
+        SCHEDULED = "SCHEDULED", "Scheduled"
+        PERFORMING = "PERFORMING", "Performing"
+        COMPLETED = "COMPLETED", "Completed"
+        ABSENT = "ABSENT", "Absent"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(
+        EventCategory, on_delete=models.CASCADE, related_name="performances"
+    )
+    registration = models.ForeignKey(
+        EventRegistration, on_delete=models.CASCADE, related_name="performance_entries"
+    )
+    title_or_topic = models.CharField(max_length=200, blank=True, default="")
+    order_number = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SCHEDULED)
+    computed_total_score = models.DecimalField(
+        max_digits=7, decimal_places=2, null=True, blank=True
+    )
+    final_rank = models.PositiveIntegerField(null=True, blank=True)
+    award_label = models.CharField(max_length=120, blank=True, default="")
+    remarks = models.TextField(blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order_number", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["category", "registration"],
+                name="unique_performance_per_registration_in_category",
+            ),
+        ]
+
+    def clean(self) -> None:
+        if self.registration_id and self.category_id:
+            if self.registration.category_id != self.category_id:
+                raise ValidationError(
+                    {"registration": "Registration must belong to the same category."}
+                )
+
+    @property
+    def performer_name(self) -> str:
+        return self.registration.display_name
+
+    def __str__(self) -> str:
+        return f"#{self.order_number} {self.performer_name} ({self.category.name})"
+
+
+class JudgeScore(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entry = models.ForeignKey(
+        PerformanceEntry, on_delete=models.CASCADE, related_name="judge_scores"
+    )
+    judge_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        related_name="judge_scores",
+    )
+    criterion_scores = models.JSONField(default=dict, blank=True)
+    total_score = models.DecimalField(max_digits=7, decimal_places=2, default=Decimal("0.00"))
+    comment = models.TextField(blank=True, default="")
+    is_submitted = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["entry__order_number", "updated_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entry", "judge_member"],
+                name="unique_judge_score_per_entry_and_judge",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.judge_member.full_name} → {self.entry.performer_name}: {self.total_score}"

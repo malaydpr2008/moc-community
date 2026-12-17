@@ -166,7 +166,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Panch Bhattmewara Samaj API",
     "DESCRIPTION": "Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)",
-    "VERSION": "0.3.0",
+    "VERSION": "0.4.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
         "DependencyStatusEnum": [("ok", "ok"), ("error", "error")],
@@ -174,6 +174,7 @@ SPECTACULAR_SETTINGS = {
         "RegistrationStatusEnum": "events.models.EventRegistration.Status",
         "MatchStatusEnum": "events.models.Match.Status",
         "MatchSideEnum": "events.models.Match.Side",
+        "PerformanceEntryStatusEnum": "events.models.PerformanceEntry.Status",
         "CasualMatchStatusEnum": [
             ("IN_PROGRESS", "In Progress"),
             ("COMPLETED", "Completed"),
@@ -181,5 +182,5 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-API_VERSION = "0.3.0"
+API_VERSION = "0.4.0"
 SERVICE_NAME = "moc-community-api"

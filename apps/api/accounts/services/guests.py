@@ -105,8 +105,15 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         else:
             role_row.delete()
 
-    # Transfer Slice 03 EventRegistrations, Teams, TeamMembers, and Match recorder refs
-    from events.models import EventRegistration, Match, Team, TeamMember
+    # Transfer Slice 03 & 04 EventRegistrations, Teams, TeamMembers, Matches, Performances & Scores
+    from events.models import (
+        EventRegistration,
+        JudgeScore,
+        Match,
+        PerformanceEntry,
+        Team,
+        TeamMember,
+    )
 
     for reg in EventRegistration.objects.filter(member=guest_locked):
         duplicate = EventRegistration.objects.filter(
@@ -121,6 +128,12 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             Match.objects.filter(side_a_registration=reg).update(side_a_registration=duplicate)
             Match.objects.filter(side_b_registration=reg).update(side_b_registration=duplicate)
             Match.objects.filter(winner_registration=reg).update(winner_registration=duplicate)
+            for perf in PerformanceEntry.objects.filter(registration=reg):
+                if not PerformanceEntry.objects.filter(
+                    category_id=perf.category_id, registration=duplicate
+                ).exists():
+                    perf.registration = duplicate
+                    perf.save(update_fields=["registration"])
             reg.delete()
         else:
             reg.member = target_locked
@@ -130,6 +143,15 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     Team.objects.filter(captain_member=guest_locked).update(captain_member=target_locked)
     TeamMember.objects.filter(member=guest_locked).update(member=target_locked)
     Match.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
+
+    for score in JudgeScore.objects.filter(judge_member=guest_locked):
+        if not JudgeScore.objects.filter(
+            entry_id=score.entry_id, judge_member=target_locked
+        ).exists():
+            score.judge_member = target_locked
+            score.save(update_fields=["judge_member"])
+        else:
+            score.delete()
 
     target_locked.version += 1
     target_locked.field_updated_at = timestamps

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Trophy } from "lucide-react";
+import { ChevronRight, Mic2, Sparkles, Trophy } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/routing";
@@ -13,14 +13,22 @@ interface ModuleCardProps {
 
 export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
   const t = useTranslations("events");
-  const isCultural = module.kind === "CULTURAL";
+  const tCultural = useTranslations("cultural");
+  const isCultural = module.kind === "CULTURAL" || module.kind === "OTHER";
+
+  const badgeLabel =
+    module.template_type === "JUDGE_RUBRIC"
+      ? tCultural("rubricBadge")
+      : module.template_type === "PARTICIPATION"
+        ? tCultural("participationBadge")
+        : t(`templateLabels.${module.template_type}`, { defaultValue: module.template_type });
 
   return (
     <Link
       href={`/events/${festivalSlug}/${module.slug}`}
       className={`group flex flex-col justify-between rounded-xl border bg-card p-5 shadow-xs transition-all hover:shadow-sm ${
         isCultural
-          ? "border-border hover:border-indigo-400"
+          ? "border-indigo-200 hover:border-indigo-400 dark:border-indigo-900/60"
           : "border-border hover:border-orange-400"
       }`}
     >
@@ -33,8 +41,14 @@ export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
                 : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
             }`}
           >
-            <Trophy className="h-3.5 w-3.5" />
-            {t(`templateLabels.${module.template_type}`, { defaultValue: module.template_type })}
+            {module.template_type === "JUDGE_RUBRIC" ? (
+              <Mic2 className="h-3.5 w-3.5" />
+            ) : module.template_type === "PARTICIPATION" ? (
+              <Sparkles className="h-3.5 w-3.5" />
+            ) : (
+              <Trophy className="h-3.5 w-3.5" />
+            )}
+            {badgeLabel}
           </span>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
             {t("categoriesCount", { count: module.categories_count ?? 0 })}

@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarRange, ShieldAlert, Trophy, Users } from "lucide-react";
+import { AlertTriangle, CalendarRange, Mic2, ShieldAlert, Trophy, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
@@ -15,10 +16,12 @@ import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 
 export default function WorkspacePage() {
   const t = useTranslations("work");
+  const tCultural = useTranslations("cultural");
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { openConflictsCount } = useSync();
   const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
+  const [culturalCats, setCulturalCats] = React.useState<AssignedCulturalCategory[]>([]);
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
@@ -39,6 +42,7 @@ export default function WorkspacePage() {
       if (active && res.ok && res.data) {
         const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
         setMatches(list);
+        setCulturalCats(res.data.assigned_cultural_categories ?? []);
         if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
       }
     }
@@ -126,6 +130,50 @@ export default function WorkspacePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Assigned Cultural Judging List */}
+      {culturalCats.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Mic2 className="h-5 w-5 text-indigo-600" />
+            <h2 className="font-heading text-lg font-bold">{tCultural("judgeWorkspaceTitle")}</h2>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {culturalCats.map((cc) => (
+              <div
+                key={cc.category_id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-card p-4 shadow-xs dark:border-indigo-900"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                    {cc.festival_title} • {cc.module_name}
+                  </div>
+                  <div className="mt-1 truncate text-sm font-bold text-foreground">
+                    {cc.category_name}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                    <span>
+                      {tCultural("scoredProgress", {
+                        scored: cc.scored_count,
+                        total: cc.total_performances_count,
+                      })}
+                    </span>
+                    {cc.winners_published && (
+                      <Badge className="bg-emerald-600 text-white">
+                        {tCultural("winnersPublishedBadge")}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700">
+                  <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Assigned Matches Quick-Score List */}
       <div className="space-y-3">

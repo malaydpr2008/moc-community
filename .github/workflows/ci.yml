@@ -105,5 +105,5 @@ jobs:
       - name: Production compose file is valid
         run: |
           mkdir -p /tmp/media
-          MOC_COMMUNITY_ENV_FILE=infra/docker/prod.env.example MOC_TAG=ci COMMUNITY_MEDIA_DIR=/tmp/media \
+          MOC_COMMUNITY_ENV_FILE="$PWD/infra/docker/prod.env.example" MOC_TAG=ci COMMUNITY_MEDIA_DIR=/tmp/media \
             docker compose -f infra/docker/compose.prod.yml --env-file infra/docker/prod.env.example config -q

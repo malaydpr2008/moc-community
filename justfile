@@ -52,7 +52,7 @@ ci: ci-api api-schema ci-web
 
 # Validate the production compose file with the example env
 prod-config:
-    mkdir -p /tmp/moc-community-media && MOC_COMMUNITY_ENV_FILE=infra/docker/prod.env.example MOC_TAG=check COMMUNITY_MEDIA_DIR=/tmp/moc-community-media docker compose -f infra/docker/compose.prod.yml --env-file infra/docker/prod.env.example config -q && echo "compose.prod.yml is valid"
+    mkdir -p /tmp/moc-community-media && MOC_COMMUNITY_ENV_FILE="$PWD/infra/docker/prod.env.example" MOC_TAG=check COMMUNITY_MEDIA_DIR=/tmp/moc-community-media docker compose -f infra/docker/compose.prod.yml --env-file infra/docker/prod.env.example config -q && echo "compose.prod.yml is valid"
 
 # ---- production (the home server only; called by `hc-apps --stack community`) ----
 

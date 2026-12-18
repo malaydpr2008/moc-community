@@ -82,8 +82,9 @@ role (`moc_community`) on `shared_data_net`, dedicated Redis DB indices, a dedic
 Mailpit on `127.0.0.1:8026`). The Django + DRF backend MUST publish an OpenAPI schema via
 `drf-spectacular` from which `packages/api-client` (TypeScript) is generated; frontend code MUST
 consume typed API contracts rather than ad-hoc untyped fetches. Authentication MUST reuse
-`django-allauth` with Google Sign-In (`openid`, `email`, `profile` scopes only) and Email 6-digit
-OTP.
+`django-allauth` as an OpenID Connect client of `malayonlineclasses.in` (one shared Malay Online
+Classes account, scopes `openid`, `email`, `profile`); Google and the email code live on the main
+site, and this site MUST NOT handle a Google key, a password or an email code.
 
 *Rationale:* Strict isolation ensures community event releases never disrupt `malayonlineclasses.in`,
 while generated API clients eliminate frontend/backend schema drift.
@@ -131,4 +132,9 @@ feature plan.
 - **Reference Documentation:** Detailed architectural, domain, sync, UI, roadmap, and ops specs
   live in `docs/00-vision.md` through `docs/08-ops-and-deployment.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-18
+- **Amendments:** 2.0.0 (2026-12-19, spec 007): principle VI signs members in only through the
+  main site's shared account instead of the site's own Google Sign-In and email OTP (owner's choice,
+  2026-12-18). Migration: the Google provider, `EmailOTPCode` and the OTP endpoints are removed; no
+  member data existed.
+
+**Version**: 2.0.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-19

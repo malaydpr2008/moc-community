@@ -1,0 +1,64 @@
+name: moc-community-prod
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CADDY_PROD_HTTP_PORT:-8091}:80"
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - moc_community_media:/srv/media:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/api/v1/health/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - moc_community_prod_net
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile.prod
+    restart: unless-stopped
+    env_file:
+      - ${MOC_COMMUNITY_ENV_FILE:-/etc/moc-community/prod.env}
+    volumes:
+      - moc_community_media:/app/media
+    networks:
+      - moc_community_prod_net
+      - shared_data_net
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile.prod
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://community.malayonlineclasses.in}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-https://community.malayonlineclasses.in}
+    restart: unless-stopped
+    env_file:
+      - ${MOC_COMMUNITY_ENV_FILE:-/etc/moc-community/prod.env}
+    environment:
+      - INTERNAL_API_BASE_URL=http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - moc_community_prod_net
+
+volumes:
+  moc_community_media:
+    name: moc_community_media
+
+networks:
+  moc_community_prod_net:
+    driver: bridge
+  shared_data_net:
+    external: true

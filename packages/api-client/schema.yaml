@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Panch Bhattmewara Samaj API
-  version: 0.4.0
+  version: 1.0.0
   description: Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)
 paths:
   /api/v1/admin/guests/{guest_id}/merge/:

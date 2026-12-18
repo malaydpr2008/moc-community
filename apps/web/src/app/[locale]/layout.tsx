@@ -31,16 +31,58 @@ const devanagari = Noto_Sans_Devanagari({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Panch Bhattmewara Samaj",
-  description: "Offline-first sports & cultural portal for Panch Bhattmewara Samaj (English & Hindi).",
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "Panch Bhattmewara Samaj",
-  },
-};
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
+  "https://community.malayonlineclasses.in";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const isHindi = locale === "hi";
+  const siteName = isHindi ? "पंच भट्टमेवाड़ा समाज" : "Panch Bhattmewara Samaj";
+  const description = isHindi
+    ? "पंच भट्टमेवाड़ा समाज — खेल एवं सांस्कृतिक उत्सव, ब्रैकेट, स्कोरिंग और परिणाम (ऑफ़लाइन सपोर्ट सहित)।"
+    : "Panch Bhattmewara Samaj — Offline-first sports & cultural portal for festivals, brackets, match scoring, and judge rubrics.";
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: siteName,
+      template: `%s | ${siteName}`,
+    },
+    description,
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: siteName,
+    },
+    openGraph: {
+      type: "website",
+      siteName,
+      locale: isHindi ? "hi_IN" : "en_IN",
+      title: siteName,
+      description,
+      images: [
+        {
+          url: "/og-default.png",
+          width: 1200,
+          height: 630,
+          alt: siteName,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: siteName,
+      description,
+      images: ["/og-default.png"],
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#EA580C",

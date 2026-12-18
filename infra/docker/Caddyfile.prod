@@ -1,0 +1,59 @@
+# Hardened Production Reverse Proxy for community.malayonlineclasses.in
+# Designed to sit behind the existing host reverse proxy or Cloudflare Tunnel
+# on isolated loopback port 127.0.0.1:8091 (zero port 80/443 conflict with malayonlineclasses.in).
+
+:80 {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'self';"
+        -Server
+    }
+
+    handle /api/* {
+        reverse_proxy api:8000 {
+            header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+        }
+    }
+
+    handle /admin/* {
+        reverse_proxy api:8000 {
+            header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+        }
+    }
+
+    handle /accounts/* {
+        reverse_proxy api:8000 {
+            header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+        }
+    }
+
+    handle /static/* {
+        reverse_proxy api:8000
+    }
+
+    handle_path /media/* {
+        root * /srv/media
+        header Cache-Control "public, max-age=86400"
+        file_server
+    }
+
+    handle /sw.js {
+        header Cache-Control "no-cache, no-store, must-revalidate"
+        reverse_proxy web:3000
+    }
+
+    handle /og-default.png {
+        header Cache-Control "public, max-age=86400"
+        reverse_proxy web:3000
+    }
+
+    handle {
+        reverse_proxy web:3000
+    }
+}

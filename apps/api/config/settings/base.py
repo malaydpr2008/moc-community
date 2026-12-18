@@ -110,6 +110,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -166,7 +167,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Panch Bhattmewara Samaj API",
     "DESCRIPTION": "Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)",
-    "VERSION": "0.4.0",
+    "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
         "DependencyStatusEnum": [("ok", "ok"), ("error", "error")],
@@ -182,5 +183,5 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-API_VERSION = "0.4.0"
+API_VERSION = "1.0.0"
 SERVICE_NAME = "moc-community-api"

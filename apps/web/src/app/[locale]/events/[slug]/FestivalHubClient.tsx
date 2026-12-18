@@ -1,0 +1,175 @@
+"use client";
+
+import { ArrowLeft, Calendar, MapPin, Sparkles, Trophy } from "lucide-react";
+import { useParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+
+import { ModuleCard } from "@/components/domain/ModuleCard";
+import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
+import { ShareButton } from "@/components/domain/ShareButton";
+import { Link } from "@/i18n/routing";
+import { fetchFestivalDetail } from "@/lib/events/api";
+import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
+
+export function FestivalHubClient() {
+  const params = useParams<{ slug: string }>();
+  const slug = String(params?.slug ?? "");
+  const t = useTranslations("events");
+
+  const [festival, setFestival] = useState<LocalFestivalRecord | null>(null);
+  const [modules, setModules] = useState<LocalModuleRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const cachedFest = await localDb.festivals.where("slug").equals(slug).first();
+      if (active && cachedFest) {
+        setFestival(cachedFest);
+        const cachedMods = await localDb.modules
+          .where("festival_id")
+          .equals(cachedFest.id)
+          .toArray();
+        setModules(cachedMods.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)));
+      }
+
+      const res = await fetchFestivalDetail(slug);
+      if (active && res.ok && res.data) {
+        const festRec = res.data as unknown as LocalFestivalRecord;
+        const modRecs = (res.data.modules ?? []) as unknown as LocalModuleRecord[];
+        setFestival(festRec);
+        setModules(modRecs);
+        await localDb.festivals.put(festRec).catch(() => {});
+        if (modRecs.length) await localDb.modules.bulkPut(modRecs).catch(() => {});
+      }
+      if (active) setLoading(false);
+    }
+    if (slug) void load();
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  if (loading && !festival) {
+    return <div className="h-56 animate-pulse rounded-xl border border-border bg-card" />;
+  }
+
+  if (!festival) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-8 text-center">
+        <p className="text-sm text-muted-foreground">{t("festivalNotFound")}</p>
+        <Link href="/events" className="mt-4 inline-flex text-sm font-semibold text-primary">
+          {t("backToEvents")}
+        </Link>
+      </div>
+    );
+  }
+
+  const sportsModules = modules.filter(
+    (m) =>
+      m.kind !== "CULTURAL" &&
+      m.kind !== "OTHER" &&
+      m.template_type !== "JUDGE_RUBRIC" &&
+      m.template_type !== "PARTICIPATION",
+  );
+  const culturalModules = modules.filter(
+    (m) =>
+      m.kind === "CULTURAL" ||
+      m.kind === "OTHER" ||
+      m.template_type === "JUDGE_RUBRIC" ||
+      m.template_type === "PARTICIPATION",
+  );
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/events"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {t("backToEvents")}
+      </Link>
+
+      <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <span className="inline-flex rounded-full bg-orange-50 px-3 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+              {t(`festivalStatus.${festival.status}`, { defaultValue: festival.status })}
+            </span>
+            <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
+              {festival.title}
+            </h1>
+            {festival.description && (
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+                {festival.description}
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
+              {festival.start_date && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4" />
+                  {festival.start_date}
+                  {festival.end_date ? ` – ${festival.end_date}` : ""}
+                </span>
+              )}
+              {festival.venue && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4" />
+                  {festival.venue}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ShareButton title={festival.title} text={festival.description || festival.venue || undefined} />
+            <OfflineFestivalButton slug={festival.slug} />
+          </div>
+        </div>
+      </div>
+
+      {modules.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          {t("noModulesYet")}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {sportsModules.length > 0 && (
+            <section>
+              <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
+                <Trophy className="h-5 w-5 text-primary" />
+                {t("sportsAndGames")}
+                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                  ({sportsModules.length})
+                </span>
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {sportsModules.map((mod) => (
+                  <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {culturalModules.length > 0 && (
+            <section>
+              <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
+                <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                {t("culturalAndStage")}
+                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                  ({culturalModules.length})
+                </span>
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {culturalModules.map((mod) => (
+                  <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -70,7 +70,9 @@
     "viewEvents": "Explore Events",
     "viewFeaturedFestival": "View Festival",
     "logCasual": "Casual Play",
-    "quickGamesTitle": "Popular Community Games",
+    "quickGamesTitle": "Sports & Cultural Activities",
+    "quickSportsGroup": "Sports & Games",
+    "quickCulturalGroup": "Cultural & Stage",
     "liveActivityTitle": "Live Festivals & Recent Matches",
     "viewAllEvents": "All Festivals",
     "emptyLiveTitle": "No published festivals yet",
@@ -235,6 +237,14 @@
     "description": "This page has not been cached on your device yet. Return to the cached Home screen or reconnect to load new pages.",
     "backHome": "Go to Home"
   },
+  "share": {
+    "button": "Share",
+    "whatsapp": "WhatsApp",
+    "copied": "Link copied!",
+    "copyLink": "Copy link",
+    "shareAriaLabel": "Share this page",
+    "whatsappAriaLabel": "Share on WhatsApp"
+  },
   "events": {
     "title": "Community Festivals & Sports",
     "subtitle": "Browse published tournaments, brackets, round-robin standings, and live match scores.",
@@ -248,7 +258,9 @@
     "backToFestival": "Back to Festival",
     "festivalNotFound": "Festival not found or not published yet.",
     "sportsAndGames": "Sports & Games",
-    "noModulesYet": "No game modules added to this festival yet.",
+    "culturalAndStage": "Cultural & Community Events",
+    "allActivities": "Sports & Cultural Events",
+    "noModulesYet": "No event modules added to this festival yet.",
     "makeAvailableOffline": "Make Available Offline",
     "downloadingOffline": "Downloading...",
     "availableOffline": "Available Offline",

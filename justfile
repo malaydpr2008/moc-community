@@ -39,3 +39,11 @@ ci-web:
 
 # Full automated CI quality gate (FR-012)
 ci: ci-api api-schema ci-web
+
+# Validate production Docker Compose syntax using prod.env.example
+prod-config:
+    $env:MOC_COMMUNITY_ENV_FILE = "./prod.env.example"; docker compose -f infra/docker/compose.prod.yml config -q; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Write-Host "compose.prod.yml validated cleanly."
+
+# Run standalone local backup of community_db & moc_community_media
+backup-local:
+    .\infra\docker\scripts\backup.ps1 -BackupDir .\tmp-backups

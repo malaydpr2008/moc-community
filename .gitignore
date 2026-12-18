@@ -26,6 +26,8 @@ apps/web/public/sw.js.map
 apps/web/public/swe-worker-*.js
 apps/web/next-env.d.ts
 apps/api/media/
+apps/api/staticfiles/
+tmp-backups/
 
 # Logs & OS
 *.log

@@ -70,7 +70,9 @@
     "viewEvents": "इवेंट्स देखें",
     "viewFeaturedFestival": "उत्सव देखें",
     "logCasual": "कैज़ुअल खेल",
-    "quickGamesTitle": "लोकप्रिय सामुदायिक खेल",
+    "quickGamesTitle": "खेल एवं सांस्कृतिक गतिविधियाँ",
+    "quickSportsGroup": "खेल प्रतियोगिताएं",
+    "quickCulturalGroup": "सांस्कृतिक मंच",
     "liveActivityTitle": "सक्रिय उत्सव और हाल के मैच",
     "viewAllEvents": "सभी उत्सव",
     "emptyLiveTitle": "अभी कोई प्रकाशित उत्सव नहीं है",
@@ -235,6 +237,14 @@
     "description": "यह पेज अभी आपके डिवाइस में कैश नहीं हुआ है। होम स्क्रीन पर वापस जाएं या नए पेज देखने के लिए इंटरनेट से जुड़ें।",
     "backHome": "होम पर जाएं"
   },
+  "share": {
+    "button": "साझा करें",
+    "whatsapp": "WhatsApp",
+    "copied": "लिंक कॉपी हो गया!",
+    "copyLink": "लिंक कॉपी करें",
+    "shareAriaLabel": "यह पेज साझा करें",
+    "whatsappAriaLabel": "WhatsApp पर साझा करें"
+  },
   "events": {
     "title": "सामुदायिक उत्सव एवं खेल प्रतियोगिताएं",
     "subtitle": "प्रकाशित टूर्नामेंट, नॉकआउट ब्रैकेट, अंक तालिका और लाइव स्कोर देखें।",
@@ -248,7 +258,9 @@
     "backToFestival": "उत्सव पर वापस जाएं",
     "festivalNotFound": "उत्सव नहीं मिला या अभी प्रकाशित नहीं है।",
     "sportsAndGames": "खेल प्रतियोगिताएं",
-    "noModulesYet": "इस उत्सव में अभी कोई खेल मॉड्यूल नहीं जोड़ा गया है।",
+    "culturalAndStage": "सांस्कृतिक एवं सामुदायिक कार्यक्रम",
+    "allActivities": "खेल एवं सांस्कृतिक कार्यक्रम",
+    "noModulesYet": "इस उत्सव में अभी कोई कार्यक्रम मॉड्यूल नहीं जोड़ा गया है।",
     "makeAvailableOffline": "ऑफ़लाइन उपलब्ध करें",
     "downloadingOffline": "डाउनलोड हो रहा है...",
     "availableOffline": "ऑफ़लाइन उपलब्ध",

@@ -34,6 +34,7 @@ services:
       - ../../.env
     environment:
       - WATCHPACK_POLLING=true
+      - INTERNAL_API_BASE_URL=http://api:8000
     volumes:
       - ../../apps/web/src:/repo/apps/web/src
       - ../../apps/web/messages:/repo/apps/web/messages

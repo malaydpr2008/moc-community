@@ -166,6 +166,20 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   },
 ];
 
+export interface CulturalPresetDef {
+  key: string;
+  name: string;
+  template_type: CulturalTemplateType;
+}
+
+export const LOCAL_CULTURAL_PRESETS: CulturalPresetDef[] = [
+  { key: "singing", name: "Singing", template_type: "JUDGE_RUBRIC" },
+  { key: "poetry", name: "Poetry", template_type: "JUDGE_RUBRIC" },
+  { key: "speech", name: "Speech", template_type: "JUDGE_RUBRIC" },
+  { key: "custom_cultural", name: "Cultural Stage", template_type: "JUDGE_RUBRIC" },
+  { key: "participation", name: "Community Showcase", template_type: "PARTICIPATION" },
+];
+
 export function computeClientScoreSummary(
   templateType: string,
   templateConfig: Record<string, unknown>,

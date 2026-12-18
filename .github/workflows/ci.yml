@@ -1,0 +1,109 @@
+# CI (spec 008): runs on GitHub-hosted Ubuntu runners only. Never add a self-hosted runner (public repo).
+# The home server deploys a `main` commit only when the push run of this workflow passed every job
+# (home-cloud D21; job names are listed in home-cloud `infra/gate/repos.json`, so keep them stable).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Migrations are complete
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: uv run pytest
+
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: API client types
+        run: pnpm --filter @moc-community/api-client typecheck
+      - name: i18n parity
+        run: pnpm --filter web check:i18n
+      - name: Lint
+        run: pnpm --filter web lint
+      - name: Types
+        run: pnpm --filter web typecheck
+      - name: Production build
+        run: pnpm --filter web build
+
+  contract:
+    name: Contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Export schema and regenerate the client
+        run: bash scripts/api-schema.sh
+      - name: Schema and client are committed
+        run: |
+          git diff --exit-code -- packages/api-client || {
+            echo "::error::The OpenAPI schema or the generated client is out of date: run 'just api-schema' and commit."
+            exit 1
+          }
+
+  images:
+    name: Images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production API image
+        run: docker build -f apps/api/Dockerfile.prod -t moc-community-api:ci .
+      - name: Build the production web image
+        run: docker build -f apps/web/Dockerfile.prod -t moc-community-web:ci .
+      - name: Production compose file is valid
+        run: |
+          mkdir -p /tmp/media
+          MOC_COMMUNITY_ENV_FILE=infra/docker/prod.env.example MOC_TAG=ci COMMUNITY_MEDIA_DIR=/tmp/media \
+            docker compose -f infra/docker/compose.prod.yml --env-file infra/docker/prod.env.example config -q

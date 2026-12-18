@@ -22,6 +22,10 @@ if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         "DJANGO_ALLOWED_HOSTS must be explicitly set without wildcards in production."
     )
 
+# The database is reached over the network: never without SSL in production (spec 008, FR-005)
+if DATABASES["default"]["OPTIONS"].get("sslmode") not in {"require", "verify-ca", "verify-full"}:  # noqa: F405
+    raise ImproperlyConfigured("POSTGRES_SSLMODE must be require, verify-ca or verify-full in production.")
+
 # Trust forwarded HTTPS headers from the upstream Cloudflare Tunnel / host reverse proxy
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True

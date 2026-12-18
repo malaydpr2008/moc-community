@@ -1,88 +1,32 @@
-# Runbook: Production Deployment & Launch Smoke-Test (`community.malayonlineclasses.in`)
+# Runbook: production (`community.malayonlineclasses.in`)
 
-This runbook deploys **Panch Bhattmewara Samaj** (`moc-community`) on the shared home server alongside `malay-online-classes` with **zero downtime or interference** to the sibling application.
+The site is deployed and run by the home server (home-cloud slice S23). Never run `docker compose` by hand on the
+server: `hc-apps` keeps the website's tunnel and this stack in step.
 
----
+## Commands on the server
 
-## 1. Prerequisites on Home Server
+| Command | What it does |
+|---|---|
+| `sudo hc-apps --stack community status` | VM, release, every service's health |
+| `sudo hc-apps --stack community deploy` | deploy the newest `main` commit that passed CI (automatic every 5 minutes) |
+| `sudo hc-apps --stack community rollback [tag]` | back to an earlier version (refused if the database is ahead) |
+| `sudo hc-apps --stack community manage promote_admin <email>` | make the first global Admin |
+| `sudo hc-backup-status` | backup rows for every database, `community_db` included |
 
-- Shared Docker network `shared_data_net` with central `postgres` and `redis` containers already running.
-- Isolated PostgreSQL database `community_db` and role `moc_community` created (never sharing credentials or schemas with `malay_online_classes`).
-- Subdomain `community.malayonlineclasses.in` pointed via **Cloudflare Tunnel** (or existing host reverse proxy) to `http://127.0.0.1:8091`.
+## First launch (S23)
 
----
+1. `sudo hc-db new community_db` (database, role, SSL-only access from the VM, backups).
+2. Server secrets in `/etc/home-cloud/apps/community/secrets.env`, then `sudo hc-apps --stack community env`.
+3. `sudo hc-apps --stack community deploy`; health checked inside the VM.
+4. Tunnel hostname `community.malayonlineclasses.in` (`infra/edge/edge.json`, `sudo hc-edge apply`).
 
-## 2. Configure Production Secrets (`/etc/moc-community/prod.env`)
+## Smoke test after launch
 
-```bash
-sudo mkdir -p /etc/moc-community
-sudo cp infra/docker/prod.env.example /etc/moc-community/prod.env
-sudo chmod 600 /etc/moc-community/prod.env
-sudo nano /etc/moc-community/prod.env
-```
-
-Fill in:
-- `DJANGO_SECRET_KEY`: generate with `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`
-- `POSTGRES_PASSWORD`: password for `moc_community` role on `community_db`
-- `REDIS_PASSWORD`: central Redis password (uses dedicated DB `/2` cache and `/3` broker)
-- `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD`: Brevo SMTP credentials
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: from [google-oauth-prod.md](./google-oauth-prod.md)
-
----
-
-## 3. Build, Migrate & Start Isolated Production Stack
-
-```bash
-# Validate compose configuration
-docker compose -f infra/docker/compose.prod.yml config -q
-
-# Build and start containers (binds ONLY 127.0.0.1:8091; never touches ports 80/443)
-docker compose -f infra/docker/compose.prod.yml up --build -d
-
-# Run database migrations
-docker compose -f infra/docker/compose.prod.yml exec -T api uv run python manage.py migrate --noinput
-
-# Promote initial Global Admin (idempotent)
-docker compose -f infra/docker/compose.prod.yml exec -T api uv run python manage.py promote_admin your-admin@example.com
-```
-
-### Independent Upgrades (Zero Sibling Impact)
-```bash
-git pull origin main
-docker compose -f infra/docker/compose.prod.yml up --build -d
-docker compose -f infra/docker/compose.prod.yml exec -T api uv run python manage.py migrate --noinput
-```
-
----
-
-## 4. Automated Nightly Backups (14-Day Rolling Retention)
-
-```bash
-sudo mkdir -p /var/backups/moc-community
-chmod +x infra/docker/scripts/backup.sh infra/docker/scripts/restore.sh
-
-# Test manual backup first
-sudo BACKUP_DIR=/var/backups/moc-community ./infra/docker/scripts/backup.sh
-```
-
-Add nightly cron entry (`sudo crontab -e`) at 02:30 AM:
-```cron
-30 2 * * * BACKUP_DIR=/var/backups/moc-community BACKUP_RETENTION_DAYS=14 /opt/moc-community/infra/docker/scripts/backup.sh >> /var/log/moc-community-backup.log 2>&1
-```
-
-To restore a timestamped backup (explicit `--confirm` required):
-```bash
-sudo BACKUP_DIR=/var/backups/moc-community ./infra/docker/scripts/restore.sh 20261218-023000 --confirm
-```
-
----
-
-## 5. Post-Launch Smoke-Test Checklist
-
-- [ ] **Health Check**: `curl -fsS https://community.malayonlineclasses.in/api/v1/health/` returns `{"status":"ok",...}` with `version: "1.0.0"`.
-- [ ] **Security Headers**: `curl -sI https://community.malayonlineclasses.in/` includes `Strict-Transport-Security`, `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`.
-- [ ] **WhatsApp OG Preview**: Paste `https://community.malayonlineclasses.in/`, `/hi`, and a published `/events/<slug>` link into WhatsApp and verify the title, description, and 1200×630 branded image render cleanly with zero member PII.
-- [ ] **Auth (Google & Email OTP)**: Sign in via Google (`https://community.malayonlineclasses.in/accounts/google/login/callback/`) and via 6-digit Email OTP; verify `directory_opt_in` defaults to `false`.
-- [ ] **PWA Install**: Install on Android Chrome ("Install App") and iOS Safari ("Add to Home Screen"); verify `/sw.js` registers cleanly with zero CSP errors in browser DevTools.
-- [ ] **Offline-to-Online Sync**: Open a published festival → tap **Make Available Offline** → enable Airplane Mode → reload the app and edit a profile or match score → reconnect and confirm `SyncStatusPill` returns to **Synced**.
-- [ ] **Sibling Isolation**: Verify `https://malayonlineclasses.in` remains up and unaffected during restarts of `moc-community-prod`.
+- [ ] `curl -fsS https://community.malayonlineclasses.in/api/v1/health/` → `"status": "healthy"`.
+- [ ] `curl -sI https://community.malayonlineclasses.in/` shows `Strict-Transport-Security`, `Content-Security-Policy`,
+      `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`.
+- [ ] WhatsApp preview of `/`, `/hi` and a published `/events/<slug>`: title, description, image, no member data.
+- [ ] Sign-in (spec 007: "Continue with Google" through `malayonlineclasses.in`); `directory_opt_in` starts off.
+- [ ] PWA install on Android Chrome and iOS Safari; `/sw.js` registers with no CSP errors.
+- [ ] Offline: make a festival available offline, airplane mode, edit a score, reconnect: the pill returns to Synced.
+- [ ] `https://malayonlineclasses.in` unaffected throughout.

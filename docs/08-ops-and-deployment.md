@@ -1,49 +1,54 @@
 # 08 — Operations, Server Integration & Deployment
 
-`moc-community` is designed to coexist cleanly alongside `malay-online-classes` on the same home server with zero extra domain cost and zero duplicate database servers.
+`moc-community` runs on the owner's home server next to `malay-online-classes`, with zero extra domain cost. The
+server side is built and run from the `malaydpr2008/home-cloud` repo: slice S23 (`specs/023-host-community`) and the
+overall plan `docs/10-community-and-shared-sign-in.md` (decision D26, 2026-12-18).
 
 ---
 
-## 1. Shared Home-Server Infrastructure
+## 1. On the home server
 
-| Component | How It Is Shared / Isolated |
+| Component | How it works |
 |---|---|
-| **Domain** | Uses subdomain `community.malayonlineclasses.in` under the existing `malayonlineclasses.in` DNS zone (or Cloudflare Tunnel). |
-| **PostgreSQL** | Connects to the existing central PostgreSQL hub on Docker network `shared_data_net`. Uses its own isolated database (`community_db`) and database role (`moc_community`). |
-| **Redis** | Connects to the existing central Redis hub on `shared_data_net`, using a dedicated Redis DB index (e.g., `/2` for cache, `/3` for Celery broker) so keys never collide with `malay-online-classes`. |
-| **Caddy / Reverse Proxy** | Routes `community.malayonlineclasses.in` to the `moc-community` web and API containers. |
-| **Email (Brevo / Mailpit)** | Uses Mailpit in local dev (`http://127.0.0.1:8026`) and the existing Brevo SMTP account in production (`no-reply@community.malayonlineclasses.in` or shared verified sender). |
-| **Environment Secrets** | Stored on the server only at `/etc/moc-community/prod.env` (never committed to Git). |
+| **Where it runs** | Docker Compose inside the Incus VM `apps`, next to the website (project `moc-prod`). This stack is project `moc-community-prod`, with its own network and memory caps (about 1.4 GiB in all) |
+| **Domain** | `community.malayonlineclasses.in`, through the website's Cloudflare Tunnel (`cloudflared` reaches this stack's Caddy over the external Docker network `EDGE_NETWORK`). No port is published |
+| **PostgreSQL** | The host's PostgreSQL 17: database `community_db`, its own role, SSL required (`POSTGRES_SSLMODE=require`). Made by `sudo hc-db new community_db` |
+| **Redis** | Its own small container, cache only, no persistence |
+| **Media** | `/srv/hdd/media/moc-community` on the server's HDD, mounted into the stack (`COMMUNITY_MEDIA_DIR`) |
+| **Settings** | `/etc/moc-community/prod.env` in the VM (mode 600), written by `sudo hc-apps --stack community env` from the server's secrets; template `infra/docker/prod.env.example` |
+| **Backups** | By the server: point-in-time restore, nightly dump, encrypted copies on the HDD and Google Drive, monthly restore drill; media in the same copies |
+| **Alerts** | The server's `hc-watch` (Telegram) checks `/api/v1/health/` and deploys |
 
 ---
 
-## 2. Port Allocation (Local Development)
+## 2. CI and deploys
 
-To allow running `malay-online-classes` and `moc-community` simultaneously on the development PC without port conflicts:
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main` on GitHub-hosted Ubuntu
+  runners: jobs **API**, **Web**, **Contract**, **Images**. Never add a self-hosted runner.
+- **Deploy:** the server deploys a `main` commit only when the push run on `main` passed every job. Steps: code →
+  settings → `just build-prod` → database backup → `just migrate-prod <tag>` → `just up-prod <tag>` → health → `just
+  setup-site`. A failed health check returns to the previous version by itself.
+- **Rollback:** `sudo hc-apps --stack community rollback [tag]` (uses `migration_state --check-runnable`; refused if
+  the database is ahead of the older code).
+- Production recipes refuse to run anywhere but the server (`scripts/prod/guard-host.sh`).
+
+---
+
+## 3. Local development
+
+`cp .env.example .env`, then `just dev-up` (the site at `http://localhost:8090`, Mailpit at `http://127.0.0.1:8026`).
+The dev stack runs its own PostgreSQL 17 and Redis. `just ci` runs the same checks as CI. On Windows, recipes run in
+Git Bash.
 
 | Service | `malay-online-classes` | `moc-community` |
 |---|---|---|
-| Caddy Router (Main App) | `http://localhost:8080` | `http://localhost:8090` |
-| Mailpit Web UI | `http://127.0.0.1:8025` | `http://127.0.0.1:8026` |
+| Caddy router | `http://localhost:8080` | `http://localhost:8090` |
+| Mailpit web UI | `http://127.0.0.1:8025` | `http://127.0.0.1:8026` |
 
 ---
 
-## 3. Google Sign-In Setup (Reusing Existing Google Cloud Project)
+## 4. Sign-in
 
-Follows the same runbook as `malay-online-classes/docs/runbooks/social-login-setup.md`:
-1. Open the existing **Malay Online Classes** project in Google Cloud Console.
-2. Under **APIs & Services → Credentials**, create Web OAuth client credentials (separate dev and prod clients, or add authorized URIs):
-   - **Dev Authorized JavaScript origin:** `http://localhost:8090`
-   - **Dev Authorized redirect URI:** `http://localhost:8090/accounts/google/login/callback/`
-   - **Prod Authorized JavaScript origin:** `https://community.malayonlineclasses.in`
-   - **Prod Authorized redirect URI:** `https://community.malayonlineclasses.in/accounts/google/login/callback/`
-3. Scopes remain minimal (`openid`, `email`, `profile`) — no Google verification delay required.
-4. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` into `.env` (dev) and `/etc/moc-community/prod.env` (prod).
-
----
-
-## 4. Backups & Safety
-
-- Because `community_db` lives inside the central PostgreSQL hub, add `community_db` to the home server's automated nightly `pg_dump` backup script alongside `malay_online_classes`.
-- Uploaded member avatars live in a dedicated Docker volume (`moc_community_media`) included in server backups.
-- Independent deployments: updating or restarting `moc-community` never restarts or interrupts `malay-online-classes`.
+One shared account for all of the owner's sites, kept by `malayonlineclasses.in` (spec 007; main site spec
+`026g-shared-sign-in`). Until spec 007 lands, the site's own Google sign-in and email codes work as in slice 01
+(runbook `docs/runbooks/google-oauth-prod.md`).

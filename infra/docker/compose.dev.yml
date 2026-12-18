@@ -1,4 +1,29 @@
+# Local development (spec 008): a self-contained stack with its own PostgreSQL 17 and Redis.
+# `just dev-up`, then http://localhost:8090 (Mailpit http://127.0.0.1:8026).
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-community_db}
+      POSTGRES_USER: ${POSTGRES_USER:-moc_community}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-moc_community_dev_pass}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - moc_community_net
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+      - moc_community_net
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -22,9 +47,11 @@ services:
       - ../../apps/api:/app
       - api_venv:/app/.venv
       - moc_community_media:/app/media
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
     networks:
       - moc_community_net
-      - shared_data_net
 
   web:
     build:
@@ -56,9 +83,8 @@ services:
 volumes:
   api_venv:
   moc_community_media:
+  postgres_data:
 
 networks:
   moc_community_net:
     driver: bridge
-  shared_data_net:
-    external: true

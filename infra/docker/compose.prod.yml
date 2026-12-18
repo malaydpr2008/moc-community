@@ -1,39 +1,61 @@
+# Production stack (spec 008). Runs only on the home server, inside the Incus VM `apps`, next to the website
+# (project `moc-prod`), deployed by `sudo hc-apps --stack community deploy` (home-cloud slice S23).
+#   docker compose -p moc-community-prod -f infra/docker/compose.prod.yml --env-file /etc/moc-community/prod.env up -d --wait
+# Images are built on the server from the commit GitHub CI passed (`just build-prod`).
+# PostgreSQL is the host's native PostgreSQL 17 (database `community_db`), reached over SSL; no database container.
+# No port is published: the website's `cloudflared` reaches `caddy` over the external network ${EDGE_NETWORK}.
+# Memory caps total about 1.4 GiB; the website always comes first in the VM.
 name: moc-community-prod
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-media: &media
+  type: bind
+  source: ${COMMUNITY_MEDIA_DIR:?set COMMUNITY_MEDIA_DIR (host HDD folder)}
+  target: /app/media
+  bind: { create_host_path: false }
+
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${CADDY_PROD_HTTP_PORT:-8091}:80"
-    volumes:
-      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
-      - moc_community_media:/srv/media:ro
-    depends_on:
-      api:
-        condition: service_healthy
-      web:
-        condition: service_healthy
+  redis:
+    # Cache only: no persistence, nothing here is ever needed after a restart.
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/api/v1/health/ >/dev/null 2>&1 || exit 1"]
-      interval: 30s
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
       timeout: 5s
-      retries: 3
-    networks:
-      - moc_community_prod_net
+      retries: 5
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+    networks: [internal]
 
   api:
     build:
       context: ../..
       dockerfile: apps/api/Dockerfile.prod
-    restart: unless-stopped
+    image: moc-community-api:${MOC_TAG:?set MOC_TAG to the image tag to run}
     env_file:
       - ${MOC_COMMUNITY_ENV_FILE:-/etc/moc-community/prod.env}
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      APP_VERSION: ${MOC_TAG}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_CACHE_DB: "0"
+      REDIS_PASSWORD: ""
     volumes:
-      - moc_community_media:/app/media
-    networks:
-      - moc_community_prod_net
-      - shared_data_net
+      - *media
+    depends_on:
+      redis: { condition: service_healthy }
+    mem_limit: 640m
+    restart: unless-stopped
+    logging: *logging
+    networks: [internal]
 
   web:
     build:
@@ -42,23 +64,47 @@ services:
       args:
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://community.malayonlineclasses.in}
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-https://community.malayonlineclasses.in}
-    restart: unless-stopped
-    env_file:
-      - ${MOC_COMMUNITY_ENV_FILE:-/etc/moc-community/prod.env}
+    image: moc-community-web:${MOC_TAG}
+    # No env_file: the web server needs no secret (NEXT_PUBLIC_* are baked in at build time).
     environment:
-      - INTERNAL_API_BASE_URL=http://api:8000
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://community.malayonlineclasses.in}
+      INTERNAL_API_BASE_URL: http://api:8000
     depends_on:
-      api:
-        condition: service_healthy
-    networks:
-      - moc_community_prod_net
+      api: { condition: service_healthy }
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+    networks: [internal]
 
-volumes:
-  moc_community_media:
-    name: moc_community_media
+  caddy:
+    image: caddy:2.10-alpine
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${COMMUNITY_MEDIA_DIR}
+        target: /srv/media
+        read_only: true
+        bind: { create_host_path: false }
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/api/v1/health/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      internal: {}
+      edge:
+        aliases: [community-caddy]
 
 networks:
-  moc_community_prod_net:
+  internal:
     driver: bridge
-  shared_data_net:
+  edge:
+    # Made by the server (S23) and joined by the website's cloudflared; never by any other service here.
+    name: ${EDGE_NETWORK:-hc_edge}
     external: true

@@ -19,6 +19,7 @@ def _import_prod_settings(monkeypatch, env_overrides: dict[str, str | None]):
         "DJANGO_CSRF_TRUSTED_ORIGINS",
         "DJANGO_CORS_ALLOWED_ORIGINS",
         "DJANGO_DEBUG",
+        "POSTGRES_SSLMODE",
     ]:
         monkeypatch.delenv(key, raising=False)
     for key, value in env_overrides.items():
@@ -94,6 +95,7 @@ def test_prod_settings_enforces_hardened_defaults(monkeypatch):
             "DJANGO_SECRET_KEY": strong_secret,
             "DJANGO_ALLOWED_HOSTS": "community.malayonlineclasses.in,api",
             "DJANGO_DEBUG": "true",  # Must still be forced False in prod
+            "POSTGRES_SSLMODE": "require",
         },
     )
 
@@ -107,6 +109,29 @@ def test_prod_settings_enforces_hardened_defaults(monkeypatch):
     assert prod.SECURE_CONTENT_TYPE_NOSNIFF is True
     assert "https://community.malayonlineclasses.in" in prod.CSRF_TRUSTED_ORIGINS
     assert "whitenoise.middleware.WhiteNoiseMiddleware" in prod.MIDDLEWARE
+
+
+def test_prod_settings_require_ssl_to_the_database(monkeypatch):
+    strong_secret = "panch-bhattmewara-samaj-prod-secret-key-9876543210"
+    for mode in (None, "prefer", "disable"):
+        with pytest.raises(ImproperlyConfigured):
+            _import_prod_settings(
+                monkeypatch,
+                {
+                    "DJANGO_SECRET_KEY": strong_secret,
+                    "DJANGO_ALLOWED_HOSTS": "community.malayonlineclasses.in",
+                    "POSTGRES_SSLMODE": mode,
+                },
+            )
+    prod = _import_prod_settings(
+        monkeypatch,
+        {
+            "DJANGO_SECRET_KEY": strong_secret,
+            "DJANGO_ALLOWED_HOSTS": "community.malayonlineclasses.in",
+            "POSTGRES_SSLMODE": "verify-full",
+        },
+    )
+    assert prod.DATABASES["default"]["OPTIONS"]["sslmode"] == "verify-full"
 
 
 @pytest.mark.django_db

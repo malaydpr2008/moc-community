@@ -1,35 +1,44 @@
-set shell := ["powershell.exe", "-NoProfile", "-Command"]
+# moc-community recipes (spec 008). Bash everywhere: Linux, CI, the home server; on Windows, Git Bash.
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set windows-shell := ["C:/Program Files/Git/bin/bash.exe", "-euo", "pipefail", "-c"]
 
-# Bootstrap isolated community_db & role on shared_data_net
-db-bootstrap:
-    .\infra\docker\scripts\bootstrap-db.ps1
+dc_dev := "docker compose -f infra/docker/compose.dev.yml"
+prod_env := env_var_or_default("MOC_COMMUNITY_ENV_FILE", "/etc/moc-community/prod.env")
+dc_prod := "docker compose -p moc-community-prod -f infra/docker/compose.prod.yml --env-file " + prod_env
 
-# Promote or create an initial global ADMIN via RoleAssignment
-promote-admin email:
-    docker compose -f infra/docker/compose.dev.yml exec -T api uv run python manage.py promote_admin {{email}}
+# ---- development (own PostgreSQL 17 + Redis in the dev stack; site at http://localhost:8090) ----
 
-# Start local dev stack (Caddy on :8090, Mailpit on :8026)
+# Start the local dev stack (Caddy :8090, Mailpit :8026)
 dev-up:
-    docker compose -f infra/docker/compose.dev.yml up --build -d
+    {{dc_dev}} up --build -d
 
-# Stop local dev stack
+# Stop the local dev stack
 dev-down:
-    docker compose -f infra/docker/compose.dev.yml down
+    {{dc_dev}} down
 
-# Export OpenAPI schema from Django API and regenerate packages/api-client
-api-schema:
-    Push-Location apps/api; $env:DJANGO_SETTINGS_MODULE="config.settings.test"; uv run python manage.py spectacular --file ../../packages/api-client/schema.yaml; $code = $LASTEXITCODE; Pop-Location; if ($code -ne 0) { exit $code }
-    pnpm --filter @moc-community/api-client generate
+# Apply migrations in the dev stack
+migrate:
+    {{dc_dev}} exec -T api uv run python manage.py migrate --noinput
 
-# Query local health check endpoint
+# Promote or create an initial global ADMIN (dev stack)
+promote-admin email:
+    {{dc_dev}} exec -T api uv run python manage.py promote_admin {{email}}
+
+# Query the local health endpoint
 health:
-    Invoke-RestMethod -Uri "http://localhost:8090/api/v1/health/" | ConvertTo-Json -Depth 4
+    curl -fsS http://localhost:8090/api/v1/health/
 
-# Backend lint & tests
+# ---- checks (the same as GitHub CI) ----
+
+# Export the OpenAPI schema and regenerate packages/api-client
+api-schema:
+    bash scripts/api-schema.sh
+
+# Back end: lint, format, migrations complete, tests
 ci-api:
-    Push-Location apps/api; uv run ruff check .; if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }; uv run ruff format --check .; if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }; uv run pytest; $code = $LASTEXITCODE; Pop-Location; exit $code
+    cd apps/api && uv run ruff check . && uv run ruff format --check . && DJANGO_SETTINGS_MODULE=config.settings.test uv run python manage.py makemigrations --check --dry-run && uv run pytest
 
-# Frontend i18n parity, lint, typecheck, and production PWA build
+# Front end: client types, i18n parity, lint, types, production build
 ci-web:
     pnpm --filter @moc-community/api-client typecheck
     pnpm --filter web check:i18n
@@ -37,13 +46,41 @@ ci-web:
     pnpm --filter web typecheck
     pnpm --filter web build
 
-# Full automated CI quality gate (FR-012)
+# Everything CI checks except the image builds
 ci: ci-api api-schema ci-web
+    git diff --exit-code -- packages/api-client
 
-# Validate production Docker Compose syntax using prod.env.example
+# Validate the production compose file with the example env
 prod-config:
-    $env:MOC_COMMUNITY_ENV_FILE = "./prod.env.example"; docker compose -f infra/docker/compose.prod.yml config -q; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Write-Host "compose.prod.yml validated cleanly."
+    mkdir -p /tmp/moc-community-media && MOC_COMMUNITY_ENV_FILE="$PWD/infra/docker/prod.env.example" MOC_TAG=check COMMUNITY_MEDIA_DIR=/tmp/moc-community-media docker compose -f infra/docker/compose.prod.yml --env-file infra/docker/prod.env.example config -q && echo "compose.prod.yml is valid"
 
-# Run standalone local backup of community_db & moc_community_media
-backup-local:
-    .\infra\docker\scripts\backup.ps1 -BackupDir .\tmp-backups
+# ---- production (the home server only; called by `hc-apps --stack community`) ----
+
+# Build the images for HEAD and tag them with the next date tag (prints the tag last)
+build-prod:
+    @bash scripts/prod/guard-host.sh
+    MOC_TAG=$(git rev-parse HEAD) {{dc_prod}} build api web
+    @bash scripts/prod/tag.sh $(git rev-parse HEAD)
+
+# Apply migrations with the given tag (after the server's pre-deploy backup)
+migrate-prod tag:
+    @bash scripts/prod/guard-host.sh
+    MOC_TAG={{tag}} {{dc_prod}} run --rm --no-deps api python manage.py migrate --noinput
+
+# Start (or update to) the given tag and wait until every service is healthy
+up-prod tag:
+    @bash scripts/prod/guard-host.sh
+    MOC_TAG={{tag}} {{dc_prod}} up -d --wait --remove-orphans
+    MOC_TAG={{tag}} {{dc_prod}} ps
+
+# Go back to an earlier tag; refused if its images are gone or the database is ahead of it
+rollback tag:
+    @bash scripts/prod/guard-host.sh
+    for image in moc-community-api moc-community-web; do docker image inspect "$image:{{tag}}" >/dev/null 2>&1 || { echo "rollback: $image:{{tag}} not found" >&2; exit 1; }; done
+    MOC_TAG={{tag}} {{dc_prod}} run --rm --no-deps api python manage.py migration_state --check-runnable
+    just up-prod {{tag}}
+
+# After every deploy: nothing to seed yet (kept so the server calls every stack the same way)
+setup-site:
+    @bash scripts/prod/guard-host.sh
+    @echo "setup-site: nothing to do"

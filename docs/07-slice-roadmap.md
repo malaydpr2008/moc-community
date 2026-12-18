@@ -5,9 +5,9 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 ---
 
 ## Slice 00 — Foundation, Infra & Bilingual Web/PWA Shell
-**Goal:** Bootable local dev stack and responsive Web + installable PWA shell connected to the central Postgres/Redis hub.
+**Goal:** Bootable local dev stack and responsive Web + installable PWA shell with its database and cache.
 - Repo scaffold: `apps/api` (Django + DRF + `drf-spectacular`), `apps/web` (Next.js App Router + Tailwind + `next-intl`), `packages/api-client`, `infra/docker` (Compose + Caddy on `localhost:8090`), `justfile`.
-- `just db-bootstrap` to create `community_db` on `shared_data_net`.
+- Local dev stack with its own PostgreSQL and Redis (since spec 008; originally a shared hub on `shared_data_net`).
 - Health check API (`/api/v1/health/`) + OpenAPI docs (`/api/docs/`).
 - Bilingual `en`/`hi` responsive layout (Desktop top nav + Mobile bottom nav), PWA `manifest.webmanifest`, icons, and Service Worker shell caching.
 - **Done when:** `just dev-up` boots cleanly, app installs as a PWA on mobile/desktop, and `just ci` passes.

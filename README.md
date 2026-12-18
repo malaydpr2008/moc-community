@@ -4,11 +4,10 @@
 **Form Factor:** Responsive Web App + Installable Offline-First Mobile PWA (Android & iOS)  
 **Languages:** English (`en`) and Hindi (`hi`)
 
-A self-hosted community web & mobile platform to manage sports/games records (Carrom, Chess, Badminton, Table Tennis, Cricket, and extensible future games) and cultural/community events (Singing, Poetry, Speech, and more), built to run alongside [malay-online-classes](file:///z:/malay-online-classes) on the same home server.
+A self-hosted community web & mobile platform to manage sports/games records (Carrom, Chess, Badminton, Table Tennis, Cricket, and extensible future games) and cultural/community events (Singing, Poetry, Speech, and more), built to run alongside [malay-online-classes](https://github.com/malaydpr2008/malay-online-classes) on the same home server.
 
 > [!NOTE]
-> **Status: Slice 02 Implemented (Offline-First Engine & Sync Core).**  
-> Includes Slice 00 foundation, Slice 01 Auth/Profiles/Directory/Roles/Guests, and Slice 02 `Dexie.js` local-first IndexedDB storage (`moc_community_local`), `sync_outbox`, idempotent Push/Pull delta sync (`SyncMutationLog`), field-level LWW merge, and Admin Sync Conflict Review Log (`/work/conflicts`). Run `just db-bootstrap`, `just dev-up`, and `just ci`.
+> **Status: slices 00–05 built; going online on the home server (spec 008, home-cloud S23); one shared sign-in with malayonlineclasses.in next (spec 007).** Run `just dev-up` and `just ci`.
 
 ## Key Capabilities
 
@@ -30,5 +29,5 @@ A self-hosted community web & mobile platform to manage sports/games records (Ca
 | [05-roles-permissions-privacy.md](docs/05-roles-permissions-privacy.md) | Role matrix, profile privacy defaults, and Guest profile claiming |
 | [06-information-architecture-ui.md](docs/06-information-architecture-ui.md) | Sitemap, bilingual `en`/`hi` routing, Desktop Web vs Mobile PWA UX |
 | [07-slice-roadmap.md](docs/07-slice-roadmap.md) | Phased delivery plan (Slices 00–05) and acceptance criteria |
-| [08-ops-and-deployment.md](docs/08-ops-and-deployment.md) | Docker Compose, shared Postgres/Redis hub, Caddy, and Google OAuth |
+| [08-ops-and-deployment.md](docs/08-ops-and-deployment.md) | The home server (VM `apps`, host PostgreSQL 17, tunnel), CI and deploys, local dev |
 | [09-ui-design-system.md](docs/09-ui-design-system.md) | Visual design tokens, `shadcn/ui` components, screen blueprints, and UI-to-API map |

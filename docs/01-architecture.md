@@ -17,24 +17,24 @@ flowchart TB
         Mobile <--> IDB
     end
 
-    subgraph Server["Home Server (Docker Compose on shared_data_net)"]
-        Caddy["Caddy Router\nhttps://community.malayonlineclasses.in"]
+    subgraph Server["Home Server: Docker Compose in the Incus VM apps, next to malayonlineclasses.in"]
+        Tunnel["Cloudflare Tunnel (cloudflared)\nhttps://community.malayonlineclasses.in"]
+        Caddy["Caddy Router"]
         Web["Next.js Web/PWA Server\n(apps/web)"]
         API["Django + DRF + django-allauth\n(apps/api)"]
-        Worker["Celery Worker\n(Emails, Async Tasks)"]
-        PG[("Central Postgres Hub\nDB: community_db")]
-        Redis[("Central Redis Hub\nDedicated Redis DB index")]
+        Redis[("Redis (own container)\ncache only")]
+        PG[("Host PostgreSQL 17, over SSL\nDB: community_db")]
 
+        Tunnel --> Caddy
         Caddy -->|"/* (Web & PWA)"| Web
         Caddy -->|"/api/*, /accounts/*, /admin/*"| API
         API --> PG
         API --> Redis
-        Worker --> PG
-        Worker --> Redis
     end
 
     Google["Google OAuth 2.0\n(Existing Google Cloud Project)"]
     Email["Brevo SMTP (Prod) / Mailpit (Dev)"]
+    API --> Email
 
     IDB <-->|"HTTPS Sync API\n(Push Outbox / Pull Delta)"| Caddy
     Desktop -->|"Google Sign-In"| Google
@@ -52,14 +52,14 @@ flowchart TB
 | **Backend API** | Django + Django REST Framework (`uv` + Python) | Matches `malay-online-classes` backend patterns, strong relational integrity, built-in Django Admin fallback. |
 | **Authentication** | `django-allauth` (Google OAuth + Email 6-digit OTP) | Exact same sign-in process as `malay-online-classes`, reusing the existing Google Cloud OAuth project. |
 | **Typed API Client** | `drf-spectacular` OpenAPI schema → generated TS client (`packages/api-client`) | Eliminates frontend/backend schema drift. |
-| **Database & Cache** | Shared Central PostgreSQL + Redis Hub (`shared_data_net`) | Zero extra database containers; isolated via dedicated `community_db` database, role, and Redis DB index. |
+| **Database & Cache** | The home server's PostgreSQL 17 (own database `community_db` and role, over SSL) + a small Redis container for the cache | No database container in production; the database is backed up with the server's others (home-cloud S23). |
 | **Reverse Proxy & TLS** | Caddy | Automatic HTTPS for `community.malayonlineclasses.in`, security headers, routing between Next.js and Django. |
 | **Localization** | `next-intl` (`en` / `hi`) | Bilingual UI consistent with `malay-online-classes`. |
 
 ## Planned Repository Layout
 
 ```text
-z:\moc-community\
+moc-community/
 ├── apps/
 │   ├── api/                 # Django + DRF + django-allauth + sync engine
 │   └── web/                 # Next.js responsive Web App + Installable PWA
@@ -75,8 +75,14 @@ z:\moc-community\
 
 ## Key Integration Points with Home Server
 
-1. **Network Isolation & Hub Sharing:** Containers attach to the existing external Docker network `shared_data_net` to reach Postgres and Redis, while keeping `community_db` completely separate from `malay_online_classes`.
-2. **Subdomain Routing:** DNS `A`/`CNAME` record (or Cloudflare Tunnel ingress rule) routes `community.malayonlineclasses.in` to Caddy.
-3. **Google Sign-In Reuse:** In the existing Google Cloud Console project (*Malay Online Classes*), add a Web OAuth client (or add authorized origin & redirect URI) for:
-   - Dev: `http://localhost:8090/accounts/google/login/callback/`
-   - Prod: `https://community.malayonlineclasses.in/accounts/google/login/callback/`
+The server side is home-cloud slice S23 (`specs/023-host-community`) and its overall plan
+`docs/10-community-and-shared-sign-in.md`.
+
+1. **Runs in the website's VM:** the stack (`compose.prod.yml`, project `moc-community-prod`) runs in the Incus VM
+   `apps` next to `malayonlineclasses.in`, with memory caps and its own network; deployed by
+   `sudo hc-apps --stack community deploy` from a `main` commit whose GitHub CI passed.
+2. **Database:** its own database `community_db` and role in the host's PostgreSQL 17, reached over SSL; it can't open
+   any other database. Nightly dump, Google Drive copy and monthly restore drill by the server.
+3. **Public entrance:** the website's Cloudflare Tunnel connector reaches this stack's Caddy over an internal Docker
+   network; no port is published.
+4. **Sign-in:** one shared account kept by `malayonlineclasses.in` (spec 007); until then, Google and email codes.

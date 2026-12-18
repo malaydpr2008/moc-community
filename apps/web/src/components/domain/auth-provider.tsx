@@ -9,7 +9,8 @@ interface AuthContextValue {
   session: AuthSession;
   isLoading: boolean;
   refreshSession: () => Promise<void>;
-  logout: () => Promise<void>;
+  /** Ends the session here; returns the main site's sign-out page to visit next, if any (spec 007). */
+  logout: () => Promise<string | null>;
 }
 
 const EMPTY_SESSION: AuthSession = {
@@ -25,7 +26,7 @@ const AuthContext = React.createContext<AuthContextValue>({
   session: EMPTY_SESSION,
   isLoading: true,
   refreshSession: async () => {},
-  logout: async () => {},
+  logout: async () => null,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -61,13 +62,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshSession]);
 
   const logout = React.useCallback(async () => {
+    let redirect: string | null = null;
     try {
-      await apiFetch("/api/v1/auth/logout/", { method: "POST" });
+      const res = await apiFetch<{ redirect: string }>("/api/v1/auth/logout/", { method: "POST" });
+      redirect = res.ok ? (res.data?.redirect ?? null) : null;
     } catch {
       // Clear local session even if offline
     }
     await setMeta(SESSION_META_KEY, null);
     setSession(EMPTY_SESSION);
+    return redirect;
   }, []);
 
   return (

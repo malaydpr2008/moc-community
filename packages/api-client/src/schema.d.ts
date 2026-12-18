@@ -89,40 +89,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/otp/request/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a 6-digit verification code to an email address */
-        post: operations["requestEmailOtp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/otp/verify/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify 6-digit email code and establish session */
-        post: operations["verifyEmailOtp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/session/": {
         parameters: {
             query?: never;
@@ -132,6 +98,26 @@ export interface paths {
         };
         /** Get current authenticated session, profile, and roles */
         get: operations["getAuthSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/start/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start signing in with the shared Malay Online Classes account
+         * @description Start a sign-in through the main site (spec 007, research R2).
+         */
+        get: operations["startSignIn"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1197,6 +1183,10 @@ export interface components {
          * @enum {string}
          */
         KindEnum: "GAME" | "CULTURAL" | "OTHER";
+        LogoutResponse: {
+            /** @description The main site's sign-out page; the browser goes there next. */
+            redirect: string;
+        };
         ManualMatchCreate: {
             /** Format: uuid */
             side_a_registration_id: string;
@@ -1288,18 +1278,6 @@ export interface components {
             template_type: string;
             template_config: unknown;
             rules_summary: string;
-        };
-        OTPRequest: {
-            /** Format: email */
-            email: string;
-        };
-        OTPRequestResponse: {
-            detail: string;
-        };
-        OTPVerify: {
-            /** Format: email */
-            email: string;
-            code: string;
         };
         OfflineBundle: {
             /** Format: date-time */
@@ -1849,69 +1827,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    requestEmailOtp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OTPRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["OTPRequest"];
-                "multipart/form-data": components["schemas"]["OTPRequest"];
-            };
-        };
-        responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OTPRequestResponse"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OTPRequestResponse"];
-                };
-            };
-        };
-    };
-    verifyEmailOtp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OTPVerify"];
-                "application/x-www-form-urlencoded": components["schemas"]["OTPVerify"];
-                "multipart/form-data": components["schemas"]["OTPVerify"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthSession"];
+                    "application/json": components["schemas"]["LogoutResponse"];
                 };
             };
         };
@@ -1932,6 +1853,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthSession"];
                 };
+            };
+        };
+    };
+    startSignIn: {
+        parameters: {
+            query?: {
+                lang?: "en" | "hi";
+                next?: string;
+                with?: "email" | "google";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

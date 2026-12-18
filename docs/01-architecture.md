@@ -2,7 +2,7 @@
 
 ## Architectural Overview
 
-`moc-community` is a standalone, self-hosted monorepo running on the same home server as `malay-online-classes`. It reuses the same proven technology stack, central database hub, Caddy reverse proxy pattern, and Google Cloud OAuth project, while maintaining its own database, containers, and release cycle.
+`moc-community` is a standalone, self-hosted monorepo running on the same home server as `malay-online-classes`. It reuses the same proven technology stack and Caddy reverse proxy pattern, and signs members in through the main site's shared account (spec 007), while maintaining its own database, containers, and release cycle.
 
 ```mermaid
 flowchart TB
@@ -32,14 +32,14 @@ flowchart TB
         API --> Redis
     end
 
-    Google["Google OAuth 2.0\n(Existing Google Cloud Project)"]
+    Google["malayonlineclasses.in\n(shared sign-in: Google or email code)"]
     Email["Brevo SMTP (Prod) / Mailpit (Dev)"]
     API --> Email
 
     IDB <-->|"HTTPS Sync API\n(Push Outbox / Pull Delta)"| Caddy
-    Desktop -->|"Google Sign-In"| Google
-    Mobile -->|"Google Sign-In"| Google
-    Google -->|"OAuth Callback"| Caddy
+    Desktop -->|"Sign in"| Google
+    Mobile -->|"Sign in"| Google
+    Google -->|"OpenID Connect callback"| Caddy
     Worker --> Email
 ```
 
@@ -50,7 +50,7 @@ flowchart TB
 | **Web & Mobile PWA** | Next.js (App Router, TypeScript, Tailwind CSS) | Single codebase serves both full desktop web views and installable mobile PWA. Matches `malay-online-classes`. |
 | **Offline Storage** | IndexedDB via `Dexie.js` + Service Worker (`Serwist` / Workbox) | Reliable structured client-side storage for matches, judge sheets, and sync outbox on both mobile and desktop browsers. |
 | **Backend API** | Django + Django REST Framework (`uv` + Python) | Matches `malay-online-classes` backend patterns, strong relational integrity, built-in Django Admin fallback. |
-| **Authentication** | `django-allauth` (Google OAuth + Email 6-digit OTP) | Exact same sign-in process as `malay-online-classes`, reusing the existing Google Cloud OAuth project. |
+| **Authentication** | `django-allauth` as an OpenID Connect client of `malayonlineclasses.in` (spec 007) | One shared account for all of the owner's sites; Google and the email code live on the main site. |
 | **Typed API Client** | `drf-spectacular` OpenAPI schema → generated TS client (`packages/api-client`) | Eliminates frontend/backend schema drift. |
 | **Database & Cache** | The home server's PostgreSQL 17 (own database `community_db` and role, over SSL) + a small Redis container for the cache | No database container in production; the database is backed up with the server's others (home-cloud S23). |
 | **Reverse Proxy & TLS** | Caddy | Automatic HTTPS for `community.malayonlineclasses.in`, security headers, routing between Next.js and Django. |
@@ -85,4 +85,4 @@ The server side is home-cloud slice S23 (`specs/023-host-community`) and its ove
    any other database. Nightly dump, Google Drive copy and monthly restore drill by the server.
 3. **Public entrance:** the website's Cloudflare Tunnel connector reaches this stack's Caddy over an internal Docker
    network; no port is published.
-4. **Sign-in:** one shared account kept by `malayonlineclasses.in` (spec 007); until then, Google and email codes.
+4. **Sign-in:** one shared account kept by `malayonlineclasses.in` (spec 007, built).

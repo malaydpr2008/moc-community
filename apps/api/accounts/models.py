@@ -1,4 +1,4 @@
-"""Accounts, MemberProfile, RoleAssignment, and EmailOTPCode models."""
+"""Accounts, MemberProfile and RoleAssignment models (sign-in: the main site, spec 007)."""
 
 from __future__ import annotations
 
@@ -173,21 +173,3 @@ class RoleAssignment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.member.full_name} — {self.role}"
-
-
-class EmailOTPCode(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(db_index=True)
-    code_hash = models.CharField(max_length=64)
-    expires_at = models.DateTimeField()
-    attempts = models.PositiveSmallIntegerField(default=0)
-    is_used = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-
-    def save(self, *args: object, **kwargs: object) -> None:
-        if self.email:
-            self.email = self.email.strip().lower()
-        super().save(*args, **kwargs)

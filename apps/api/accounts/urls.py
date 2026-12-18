@@ -8,20 +8,18 @@ from accounts.views import (
     AdminRoleAssignView,
     AdminRoleRevokeView,
     AuthSessionView,
+    AuthStartView,
     ClaimGuestProfileView,
     DirectoryListView,
     GuestListCreateView,
     LogoutView,
     MyAvatarUploadView,
     MyProfileView,
-    OTPRequestView,
-    OTPVerifyView,
 )
 
 urlpatterns = [
     path("auth/session/", AuthSessionView.as_view(), name="auth-session"),
-    path("auth/otp/request/", OTPRequestView.as_view(), name="auth-otp-request"),
-    path("auth/otp/verify/", OTPVerifyView.as_view(), name="auth-otp-verify"),
+    path("auth/start/", AuthStartView.as_view(), name="auth-start"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MyProfileView.as_view(), name="my-profile"),
     path("me/avatar/", MyAvatarUploadView.as_view(), name="my-avatar"),

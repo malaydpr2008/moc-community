@@ -50,5 +50,17 @@ Git Bash.
 ## 4. Sign-in
 
 One shared account for all of the owner's sites, kept by `malayonlineclasses.in` (spec 007; main site spec
-`026g-shared-sign-in`). Until spec 007 lands, the site's own Google sign-in and email codes work as in slice 01
-(runbook `docs/runbooks/google-oauth-prod.md`).
+`026g-shared-sign-in`). The community site is an OpenID Connect client of the main site (allauth
+`openid_connect`, provider id `moc`); it holds no Google key, password or email code.
+
+- **Registration** (on the main site, once): `sudo hc-apps manage oidc_site add community --name "Panch
+  Bhattmewara Samaj" --redirect https://community.malayonlineclasses.in/accounts/oidc/moc/login/callback/
+  --logout https://community.malayonlineclasses.in/ --secret-stdin`. The same secret goes into the community's
+  secrets as `MOC_OIDC_CLIENT_SECRET` (home-cloud R35). Empty = the sign-in page says "not available".
+- **New secret:** `oidc_site set-secret community --secret-stdin` on the main site, the same value in the
+  community's secrets, then redeploy the community site.
+- **Blocked accounts:** a member blocked or deleted on the main site loses the community session at the next
+  daily account check (refresh token); a network problem never ends a session.
+- **Development:** register `community-dev` on the main site's dev stack with the return address
+  `http://localhost:8090/accounts/oidc/moc/login/callback/`, and set `MOC_OIDC_ISSUER`, `MOC_OIDC_CLIENT_ID` and
+  `MOC_OIDC_CLIENT_SECRET` in `.env`. Tests need none of this (a stand-in provider).

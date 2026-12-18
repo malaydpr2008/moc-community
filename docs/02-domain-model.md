@@ -29,7 +29,7 @@ erDiagram
 - `id` (UUID, PK)
 - `email` (unique, case-insensitive)
 - `is_active`, `is_staff`, `date_joined`
-- Managed via `django-allauth` (Google OAuth + Email 6-digit OTP).
+- Signed in through the main site's shared account (`django-allauth` OpenID Connect, provider `moc`); linked by the account number (`SocialAccount.uid`), never by email (spec 007).
 
 #### `MemberProfile`
 Represents any community participant — both signed-up users and Organizer-created Guest/Offline members.

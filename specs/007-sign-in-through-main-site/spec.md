@@ -28,6 +28,18 @@ membership?"
   spec 026g Q1). The community site never sees a password or a code.
 - Q: Do community members become Malay Online Classes members? → A: Yes, by design (026g Q2).
 
+### Session 2026-12-19 (clarify pass, before planning)
+
+Trigger: the owner reported "cant sign in with google from community website". The live page still uses the old
+direct Google sign-in, which has no Google keys (`client_id=` is empty), so Google refuses. This spec is the fix.
+No critical ambiguity was left; two defaults were recorded rather than asked:
+
+- Q: When the 24-hour account check can't reach the main site, does the session end? → Default: **no**. The session
+  stays, and the check is tried again after 15 minutes. Only a clear "refused" from the main site ends it (offline
+  first, constitution I; FR-009).
+- Q: Is the photo copied or linked? → Default: **copied once** into the profile's own avatar when it is empty (max
+  2 MB, an image check), so public pages never load images from another site.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Continue with Google, one click (Priority: P1)

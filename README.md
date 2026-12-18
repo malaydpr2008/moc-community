@@ -15,7 +15,7 @@ A self-hosted community web & mobile platform to manage sports/games records (Ca
 - **Offline-First with Sync:** Records (scores, judge sheets, walk-in registrations, profile updates) save locally in IndexedDB first and sync to PostgreSQL when back online, with an Admin Conflict Review Log.
 - **Modular Games & Cultural Events:** Built-in scoring templates for Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, Speech, plus Admin-extensible generic templates for new games and events without code changes.
 - **Festival & Casual Support:** Organize competitions under community festivals/seasons (e.g., *Annual Meet 2026*) with Knockout brackets and Round-Robin tables, or log standalone casual matches and one-off sessions anytime.
-- **Member Accounts, Guest Profiles & Privacy:** Reuses the same Google Sign-In + Email 6-digit OTP pattern as `malay-online-classes`, supports Organizer-created Guest/Offline profiles for walk-ins (kids/elders), and keeps sensitive details (phone, address, work) private by default with an opt-in directory.
+- **Member Accounts, Guest Profiles & Privacy:** Signs members in with their one shared Malay Online Classes account (Google or an emailed code, both on `malayonlineclasses.in`; spec 007), supports Organizer-created Guest/Offline profiles for walk-ins (kids/elders), and keeps sensitive details (phone, address, work) private by default with an opt-in directory.
 
 ## Documentation Index
 

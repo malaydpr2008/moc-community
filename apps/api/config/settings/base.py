@@ -83,7 +83,7 @@ DATABASES = {
         "HOST": os.environ.get("POSTGRES_HOST", "postgres"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 60,
-        # The home server's PostgreSQL accepts this site only over SSL (spec 008); dev uses "prefer".
+        # The home server's PostgreSQL accepts this site only over SSL (spec 008); dev: "prefer".
         "OPTIONS": {"sslmode": os.environ.get("POSTGRES_SSLMODE", "prefer")},
     }
 }

@@ -212,17 +212,10 @@ class AuthSessionSerializer(serializers.Serializer):
     profile = SelfMemberProfileSerializer(allow_null=True)
 
 
-class OTPRequestSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-
-
-class OTPRequestResponseSerializer(serializers.Serializer):
-    detail = serializers.CharField()
-
-
-class OTPVerifySerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    code = serializers.RegexField(regex=r"^\d{6}$", min_length=6, max_length=6)
+class LogoutResponseSerializer(serializers.Serializer):
+    redirect = serializers.CharField(
+        help_text="The main site's sign-out page; the browser goes there next."
+    )
 
 
 class ClaimCodeSerializer(serializers.Serializer):

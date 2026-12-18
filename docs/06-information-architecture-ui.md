@@ -35,7 +35,7 @@ Follows the exact locale pattern of `malay-online-classes`:
 - `/casual` — **Casual Games & Open Club:** Public view of casual matches and all-time friendly leaderboards.
 
 ### Authenticated Member Area
-- `/auth/login` — **Sign In / Sign Up:** "Continue with Google" + Email 6-digit OTP.
+- `/auth/login` — **Sign In / Sign Up:** "Continue with Google" + "Continue with email", both through the shared Malay Online Classes account (spec 007).
 - `/me` — **My Profile & Participation:** Edit profile (Name, Phone, Photo, DOB/Age Group, Gender, Address, Work/Occupation, Skills, Directory Opt-In), claim Guest profile code, view my registrations & past results.
 - `/directory` — **Community Directory:** Searchable list of members who opted into the directory (Name, Photo, Skills, Work, Phone).
 - `/casual/new` — **Log Casual Match:** Quick offline-capable form for members to record a friendly Carrom, Chess, Badminton, TT, or Cricket match.

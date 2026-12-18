@@ -28,7 +28,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
-    "allauth.socialaccount.providers.google",
+    "allauth.socialaccount.providers.openid_connect",
     "core",
     "accounts",
     "sync_engine",
@@ -52,6 +52,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "accounts.middleware.AccountCheckMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -129,26 +130,45 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL", "no-reply@community.malayonlineclasses.in"
 )
 
-# django-allauth (Google Sign-In with minimal openid/email/profile scopes)
+# django-allauth as an OpenID Connect client of the main site (spec 007, constitution 2.0.0): one
+# shared Malay Online Classes account. Google and the email code live on malayonlineclasses.in;
+# this site never handles a Google key, a password or a code.
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_LOGIN_ON_GET = True
+SOCIALACCOUNT_STORE_TOKENS = (
+    True  # the refresh token drives the 24-hour account check (research R5)
+)
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False  # a returning member is found by the account number only
 SOCIALACCOUNT_ADAPTER = "accounts.adapters.CommunitySocialAccountAdapter"
 LOGIN_REDIRECT_URL = "/me"
 LOGOUT_REDIRECT_URL = "/"
 
+SITE_URL = os.environ.get("NEXT_PUBLIC_SITE_URL", "http://localhost:8090").rstrip("/")
+MOC_OIDC_ISSUER = os.environ.get("MOC_OIDC_ISSUER", "https://malayonlineclasses.in").rstrip("/")
+MOC_OIDC_CLIENT_ID = os.environ.get("MOC_OIDC_CLIENT_ID", "community")
+MOC_OIDC_CLIENT_SECRET = os.environ.get("MOC_OIDC_CLIENT_SECRET", "")
+MOC_OIDC_PROVIDER_ID = "moc"
+MOC_ACCOUNT_CHECK_SECONDS = 24 * 60 * 60
+MOC_ACCOUNT_RETRY_SECONDS = 15 * 60
+
 SOCIALACCOUNT_PROVIDERS = {
-    "google": {
-        "SCOPE": ["openid", "email", "profile"],
-        "AUTH_PARAMS": {"access_type": "online"},
+    "openid_connect": {
         "OAUTH_PKCE_ENABLED": True,
-        "APP": {
-            "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
-            "secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
-            "key": "",
-        },
+        "APPS": [
+            {
+                "provider_id": MOC_OIDC_PROVIDER_ID,
+                "name": "Malay Online Classes",
+                "client_id": MOC_OIDC_CLIENT_ID,
+                "secret": MOC_OIDC_CLIENT_SECRET,
+                "settings": {
+                    "server_url": MOC_OIDC_ISSUER,
+                    "token_auth_method": "client_secret_basic",
+                },
+            }
+        ],
     }
 }
 

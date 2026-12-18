@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from accounts.models import EmailOTPCode, MemberProfile, RoleAssignment, User
+from accounts.models import MemberProfile, RoleAssignment, User
 
 
 @admin.register(User)
@@ -27,9 +27,3 @@ class MemberProfileAdmin(admin.ModelAdmin):
 class RoleAssignmentAdmin(admin.ModelAdmin):
     list_display = ("member", "role", "scope_festival_id", "scope_module_id", "created_at")
     list_filter = ("role",)
-
-
-@admin.register(EmailOTPCode)
-class EmailOTPCodeAdmin(admin.ModelAdmin):
-    list_display = ("email", "expires_at", "attempts", "is_used", "created_at")
-    list_filter = ("is_used",)

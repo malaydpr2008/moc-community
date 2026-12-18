@@ -17,8 +17,8 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 ## 2. Authentication Flow
 
 Reuses the exact `django-allauth` authentication flow from `malay-online-classes`:
-1. **Google Sign-In:** One-tap OAuth via the existing Google Cloud project (`openid`, `email`, `profile` scopes only).
-2. **Email + 6-Digit Code (OTP):** Passwordless or email-verified sign-up/sign-in for members without a Google account.
+1. **Continue with Google:** straight to Google through the main site's shared account (`openid`, `email`, `profile` only).
+2. **Continue with email:** the main site's 6-digit email code, no password. This site never sees a Google key, a password or a code (spec 007).
 3. **Offline Session Persistence:** Once signed in while online, the PWA caches the user's profile, role assignments, and offline session state in IndexedDB so Scorers/Judges can continue recording offline if they lose network mid-event. (When syncing later, if the auth session has expired, the app prompts re-login while preserving the entire `sync_outbox` intact.)
 
 ---

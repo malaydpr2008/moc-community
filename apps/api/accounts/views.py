@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from django.contrib.auth import login, logout
+from django.contrib.auth import logout
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -17,6 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts import oidc
 from accounts.adapters import ensure_member_profile_for_user
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import (
@@ -33,9 +35,7 @@ from accounts.serializers import (
     DirectoryMemberSerializer,
     GuestCreateSerializer,
     GuestMergeSerializer,
-    OTPRequestResponseSerializer,
-    OTPRequestSerializer,
-    OTPVerifySerializer,
+    LogoutResponseSerializer,
     RoleAssignmentSerializer,
     RoleAssignRequestSerializer,
     ScorerGuestSerializer,
@@ -45,12 +45,6 @@ from accounts.services.guests import (
     claim_guest_profile_by_code,
     create_guest_profile,
     merge_guest_into_profile,
-)
-from accounts.services.otp import (
-    OTPInvalidError,
-    OTPThrottleError,
-    request_email_otp,
-    verify_email_otp,
 )
 from accounts.services.roles import (
     assign_role,
@@ -92,52 +86,31 @@ class AuthSessionView(APIView):
         return Response(_build_session_payload(request))
 
 
-class OTPRequestView(APIView):
+class AuthStartView(APIView):
+    """Start a sign-in through the main site (spec 007, research R2)."""
+
     permission_classes = [AllowAny]
     authentication_classes = []
 
     @extend_schema(
-        operation_id="requestEmailOtp",
-        summary="Send a 6-digit verification code to an email address",
+        operation_id="startSignIn",
+        summary="Start signing in with the shared Malay Online Classes account",
         tags=["Auth"],
-        request=OTPRequestSerializer,
-        responses={200: OTPRequestResponseSerializer, 429: OTPRequestResponseSerializer},
+        parameters=[
+            OpenApiParameter("with", str, enum=["google", "email"], required=False),
+            OpenApiParameter("next", str, required=False),
+            OpenApiParameter("lang", str, enum=list(oidc.LANGS), required=False),
+        ],
+        responses={302: None},
     )
-    def post(self, request: Request) -> Response:
-        serializer = OTPRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            request_email_otp(serializer.validated_data["email"])
-        except OTPThrottleError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-        return Response({"detail": "Verification code sent."})
-
-
-class OTPVerifyView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    @extend_schema(
-        operation_id="verifyEmailOtp",
-        summary="Verify 6-digit email code and establish session",
-        tags=["Auth"],
-        request=OTPVerifySerializer,
-        responses={200: AuthSessionSerializer},
-    )
-    def post(self, request: Request) -> Response:
-        serializer = OTPVerifySerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            user, _ = verify_email_otp(
-                serializer.validated_data["email"],
-                serializer.validated_data["code"],
-            )
-        except OTPInvalidError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        get_token(request)
-        return Response(_build_session_payload(request))
+    def get(self, request: Request) -> HttpResponseRedirect:
+        lang = oidc.lang_of(request.query_params.get("lang"))
+        with_ = "google" if request.query_params.get("with") == "google" else "email"
+        next_ = oidc.safe_next(request.query_params.get("next"))
+        request.session[oidc.LANG_SESSION] = lang
+        if oidc.provider_config() is None:
+            return HttpResponseRedirect(oidc.login_page(lang, "unavailable"))
+        return HttpResponseRedirect(oidc.start_url(with_, next_, lang))
 
 
 class LogoutView(APIView):
@@ -148,11 +121,13 @@ class LogoutView(APIView):
         summary="End current authenticated session",
         tags=["Auth"],
         request=None,
-        responses={204: None},
+        responses={200: LogoutResponseSerializer},
     )
     def post(self, request: Request) -> Response:
+        lang = oidc.lang_of(request.session.get(oidc.LANG_SESSION))
         logout(request)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        # the main site asks whether to sign out there too, then returns to the home page (FR-007)
+        return Response({"redirect": oidc.logout_url(lang)})
 
 
 class MyProfileView(APIView):

@@ -19,3 +19,8 @@ CACHES = {
 }
 
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+# Sign-in through the main site (spec 007): tests use the stand-in accounts/tests/oidc_stub.py,
+# which answers for MOC_OIDC_ISSUER and refuses every other address (no test reaches the internet).
+MOC_OIDC_CLIENT_SECRET = "test-only-client-secret"
+SOCIALACCOUNT_PROVIDERS["openid_connect"]["APPS"][0]["secret"] = MOC_OIDC_CLIENT_SECRET  # noqa: F405

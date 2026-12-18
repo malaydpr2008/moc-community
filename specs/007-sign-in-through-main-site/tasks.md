@@ -4,39 +4,39 @@ Paths are from the repo root. [P] = can run in parallel.
 
 ## Phase 1: Setup and removals
 
-- [ ] T001 Constitution 2.0.0 in `.specify/memory/constitution.md`: principle VI's authentication sentence (research R9), version line and amendment note
-- [ ] T002 `apps/api/config/settings/base.py`: drop `allauth.socialaccount.providers.google` and `SOCIALACCOUNT_PROVIDERS["google"]`; add `allauth.socialaccount.providers.openid_connect` with the app `moc` from `MOC_OIDC_ISSUER`/`MOC_OIDC_CLIENT_ID`/`MOC_OIDC_CLIENT_SECRET`, PKCE, `SOCIALACCOUNT_STORE_TOKENS = True`, `SOCIALACCOUNT_EMAIL_AUTHENTICATION = False`, the middleware
-- [ ] T003 Remove `EmailOTPCode` (`accounts/models.py`, admin), `accounts/services/otp.py`, the OTP views and URLs, `accounts/tests/test_auth_otp.py`; migration `0002_remove_emailotpcode`
+- [X] T001 Constitution 2.0.0 in `.specify/memory/constitution.md`: principle VI's authentication sentence (research R9), version line and amendment note
+- [X] T002 `apps/api/config/settings/base.py`: drop `allauth.socialaccount.providers.google` and `SOCIALACCOUNT_PROVIDERS["google"]`; add `allauth.socialaccount.providers.openid_connect` with the app `moc` from `MOC_OIDC_ISSUER`/`MOC_OIDC_CLIENT_ID`/`MOC_OIDC_CLIENT_SECRET`, PKCE, `SOCIALACCOUNT_STORE_TOKENS = True`, `SOCIALACCOUNT_EMAIL_AUTHENTICATION = False`, the middleware
+- [X] T003 Remove `EmailOTPCode` (`accounts/models.py`, admin), `accounts/services/otp.py`, the OTP views and URLs, `accounts/tests/test_auth_otp.py`; migration `0002_remove_emailotpcode`
 
 ## Phase 2: Foundation
 
-- [ ] T004 `apps/api/accounts/oidc.py`: `provider_reachable()` (discovery, cached 1 h), `start_url(with_, next_, lang)`, `logout_url(lang)`, `safe_next(path)`
-- [ ] T005 `AuthStartView` (`GET /api/v1/auth/start/`, OpenAPI schema) in `accounts/views.py`, URL in `accounts/urls.py`
-- [ ] T006 `accounts/adapters.py`: `CommunitySocialAccountAdapter` makes the profile from the claims (empty fields only, photo copied once), copies the verified email on every sign-in, sends errors to `/{lang}/auth/login?error=…`; sets `moc_checked_at`
-- [ ] T007 Remove Google from the CSP (`infra/docker/Caddyfile.prod`, `Caddyfile.dev`), add `https://malayonlineclasses.in` to `form-action`; `GOOGLE_*` out of `infra/docker/prod.env.example` and `.env.example`, `MOC_OIDC_*` in
-- [ ] T008 [P] Stand-in provider for tests: `apps/api/accounts/tests/oidc_stub.py` (discovery, JWKS with a test key, token with a signed ID token, userinfo, picture; refresh answers ok / `invalid_grant` / unreachable)
+- [X] T004 `apps/api/accounts/oidc.py`: `provider_reachable()` (discovery, cached 1 h), `start_url(with_, next_, lang)`, `logout_url(lang)`, `safe_next(path)`
+- [X] T005 `AuthStartView` (`GET /api/v1/auth/start/`, OpenAPI schema) in `accounts/views.py`, URL in `accounts/urls.py`
+- [X] T006 `accounts/adapters.py`: `CommunitySocialAccountAdapter` makes the profile from the claims (empty fields only, photo copied once), copies the verified email on every sign-in, sends errors to `/{lang}/auth/login?error=…`; sets `moc_checked_at`
+- [X] T007 Remove Google from the CSP (`infra/docker/Caddyfile.prod`, `Caddyfile.dev`), add `https://malayonlineclasses.in` to `form-action`; `GOOGLE_*` out of `infra/docker/prod.env.example` and `.env.example`, `MOC_OIDC_*` in
+- [X] T008 [P] Stand-in provider for tests: `apps/api/accounts/tests/oidc_stub.py` (discovery, JWKS with a test key, token with a signed ID token, userinfo, picture; refresh answers ok / `invalid_grant` / unreachable)
 
 ## Phase 3: US1 + US2, Google and email (P1)
 
-- [ ] T009 [US1] [US2] `accounts/tests/test_sign_in.py`: start with Google carries `provider=google` and `ui_locales`, email doesn't; a foreign `next` falls back to `/me`; unreachable provider → `/auth/login?error=unavailable`; a cancelled sign-in at the main site (US2-2) → `/auth/login?error=cancelled`, not signed in
-- [ ] T010 [US1] [US2] `test_sign_in.py`: a new member through the stand-in gets a user, a `SocialAccount(moc, sub)` and a profile (privacy defaults, name, email, photo); signing in again finds the same user by `sub` even after the email changed; edited name kept; an email held by another user is not copied
+- [X] T009 [US1] [US2] `accounts/tests/test_sign_in.py`: start with Google carries `provider=google` and `ui_locales`, email doesn't; a foreign `next` falls back to `/me`; unreachable provider → `/auth/login?error=unavailable`; a cancelled sign-in at the main site (US2-2) → `/auth/login?error=cancelled`, not signed in
+- [X] T010 [US1] [US2] `test_sign_in.py`: a new member through the stand-in gets a user, a `SocialAccount(moc, sub)` and a profile (privacy defaults, name, email, photo); signing in again finds the same user by `sub` even after the email changed; edited name kept; an email held by another user is not copied
 
 ## Phase 4: US3, everything from slice 01 keeps working (P1)
 
-- [ ] T011 [US3] Slice 01's tests that signed in through OTP or Google use `force_login` or the stand-in
-- [ ] T012 [US3] A claim-code merge and `promote-admin` for a member who signed in through the stand-in (`test_sign_in.py`); privacy and role tests pass unchanged
+- [X] T011 [US3] Slice 01's tests that signed in through OTP or Google use `force_login` or the stand-in
+- [X] T012 [US3] A claim-code merge and `promote-admin` for a member who signed in through the stand-in (`test_sign_in.py`); privacy and role tests pass unchanged
 
 ## Phase 5: US4, sign-out, blocked accounts, offline (P2)
 
-- [ ] T013 [US4] `LogoutView` ends the session and answers `{"redirect": logout_url}`
-- [ ] T014 [US4] `accounts/middleware.py` `AccountCheckMiddleware` (research R5)
-- [ ] T015 [US4] `accounts/tests/test_account_check.py`: check due → ok keeps the session and stores the rotated token; `invalid_grant` ends it; unreachable keeps it and retries after 15 min; not due → no call; anonymous → no call
-- [ ] T016 [US4] Web: `auth-provider.tsx` logout follows `redirect`; test in the logout view for the URL
+- [X] T013 [US4] `LogoutView` ends the session and answers `{"redirect": logout_url}`
+- [X] T014 [US4] `accounts/middleware.py` `AccountCheckMiddleware` (research R5)
+- [X] T015 [US4] `accounts/tests/test_account_check.py`: check due → ok keeps the session and stores the rotated token; `invalid_grant` ends it; unreachable keeps it and retries after 15 min; not due → no call; anonymous → no call
+- [X] T016 [US4] Web: `auth-provider.tsx` logout follows `redirect`; test in the logout view for the URL
 
 ## Phase 6: Web
 
-- [ ] T017 `apps/web/src/app/[locale]/auth/login/page.tsx`: "Continue with Google" and "Continue with email" → `/api/v1/auth/start/…`; the `error` messages; no OTP form
-- [ ] T018 `apps/web/messages/en.json`, `hi.json`: new texts, OTP texts gone; regenerate `packages/api-client` (`just api-schema`)
+- [X] T017 `apps/web/src/app/[locale]/auth/login/page.tsx`: "Continue with Google" and "Continue with email" → `/api/v1/auth/start/…`; the `error` messages; no OTP form
+- [X] T018 `apps/web/messages/en.json`, `hi.json`: new texts, OTP texts gone; regenerate `packages/api-client` (`just api-schema`)
 
 ## Phase 7: Main site and server
 

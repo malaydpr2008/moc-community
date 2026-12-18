@@ -177,8 +177,10 @@ export default function ProfilePage() {
   };
 
   const handleSignOut = async () => {
-    await logout();
-    router.replace("/");
+    const redirect = await logout();
+    // the main site asks whether to sign out there too, then returns to our home page (spec 007)
+    if (redirect) window.location.assign(redirect);
+    else router.replace("/");
   };
 
   return (

@@ -456,6 +456,30 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/follows/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Followed players and teams of an event and their matches
+         * @description Followed players and teams of one event, with their matches (My event).
+         */
+        get: operations["getFestivalFollows"];
+        put?: never;
+        /**
+         * Follow or unfollow players and teams (signed-in members)
+         * @description Followed players and teams of one event, with their matches (My event).
+         */
+        post: operations["changeFestivalFollows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/info/": {
         parameters: {
             query?: never;
@@ -869,6 +893,57 @@ export interface paths {
         /** Create or update the signed-in Judge's own rubric score for a performance */
         put: operations["upsertJudgeScore"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/key/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public key phones need to turn alerts on */
+        get: operations["getPushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscribe/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn phone alerts on (or update the device's follows) for one event */
+        post: operations["subscribePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/unsubscribe/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn phone alerts off for one event on this device */
+        post: operations["unsubscribePush"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1444,6 +1519,16 @@ export interface components {
             /** @default false */
             confirm_replace: boolean;
         };
+        FollowChange: {
+            add?: string[];
+            remove?: string[];
+        };
+        FollowState: {
+            signed_in: boolean;
+            followed: string[];
+            own: string[];
+            items: components["schemas"]["LiveItem"][];
+        };
         /**
          * @description * `MANUAL` - Manual
          *     * `KNOCKOUT` - Knockout
@@ -1576,6 +1661,12 @@ export interface components {
             performances: components["schemas"]["PerformanceEntry"][];
             my_scores: components["schemas"]["JudgeScore"][];
         };
+        /**
+         * @description * `en` - en
+         *     * `hi` - hi
+         * @enum {string}
+         */
+        LanguageEnum: "en" | "hi";
         LiveCounts: {
             matches_live: number;
             performances_live: number;
@@ -2000,6 +2091,31 @@ export interface components {
         };
         PublishWinnersRequest: {
             rankings: components["schemas"]["PublishWinnerRankItem"][];
+        };
+        PushKey: {
+            enabled: boolean;
+            public_key: string;
+        };
+        PushKeys: {
+            p256dh: string;
+            auth: string;
+        };
+        PushResult: {
+            ok: boolean;
+        };
+        PushSubscribe: {
+            festival: string;
+            /** Format: uri */
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
+            /** @default en */
+            language: components["schemas"]["LanguageEnum"];
+            follows?: string[];
+        };
+        PushUnsubscribe: {
+            festival: string;
+            /** Format: uri */
+            endpoint: string;
         };
         RankingRow: {
             position: number;
@@ -3034,6 +3150,57 @@ export interface operations {
             };
         };
     };
+    getFestivalFollows: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated ids followed on the device */
+                ids?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowState"];
+                };
+            };
+        };
+    };
+    changeFestivalFollows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FollowChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["FollowChange"];
+                "multipart/form-data": components["schemas"]["FollowChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowState"];
+                };
+            };
+        };
+    };
     getFestivalInfo: {
         parameters: {
             query?: never;
@@ -3774,6 +3941,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JudgeScore"];
+                };
+            };
+        };
+    };
+    getPushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKey"];
+                };
+            };
+        };
+    };
+    subscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscribe"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushSubscribe"];
+                "multipart/form-data": components["schemas"]["PushSubscribe"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushResult"];
+                };
+            };
+        };
+    };
+    unsubscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushUnsubscribe"];
+                "application/x-www-form-urlencoded": components["schemas"]["PushUnsubscribe"];
+                "multipart/form-data": components["schemas"]["PushUnsubscribe"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushResult"];
                 };
             };
         };

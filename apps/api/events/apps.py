@@ -7,4 +7,4 @@ class EventsConfig(AppConfig):
     verbose_name = "Festivals, Games & Brackets"
 
     def ready(self) -> None:
-        from events.services import current  # noqa: F401  (signal receivers)
+        from events.services import current, push  # noqa: F401  (signal receivers)

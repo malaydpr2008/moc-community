@@ -37,3 +37,39 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+// Phone alerts (spec 019, Part C): show what the server sent and open the event when tapped.
+type AlertPayload = { title?: string; body?: string; url?: string; tag?: string };
+
+self.addEventListener("push", (event: PushEvent) => {
+  let data: AlertPayload = {};
+  try {
+    data = (event.data?.json() as AlertPayload) ?? {};
+  } catch {
+    data = { body: event.data?.text() };
+  }
+  const url = data.url && data.url.startsWith("/") ? data.url : "/";
+  event.waitUntil(
+    self.registration.showNotification(data.title || self.location.hostname, {
+      body: data.body ?? "",
+      tag: data.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event: NotificationEvent) => {
+  event.notification.close();
+  const url = new URL((event.notification.data as { url?: string } | null)?.url ?? "/", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) {
+        if (client.url === url && "focus" in client) return client.focus();
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});

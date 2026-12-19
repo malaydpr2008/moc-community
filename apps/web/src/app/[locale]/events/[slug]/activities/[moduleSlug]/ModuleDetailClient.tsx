@@ -10,6 +10,8 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
+import { FollowStar } from "@/components/domain/live/follow-star";
+import { useFollows } from "@/components/domain/live/use-follows";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { Link } from "@/i18n/routing";
@@ -37,6 +39,7 @@ export function ModuleDetailClient() {
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const { session } = useAuth();
+  const follows = useFollows(slug);
 
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
@@ -628,9 +631,12 @@ export function ModuleDetailClient() {
                       </div>
                     )}
                   </div>
-                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold">
-                    {reg.status}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold">
+                      {reg.status}
+                    </span>
+                    <FollowStar follows={follows} id={reg.id} name={reg.display_name} />
+                  </div>
                 </div>
               ))}
             </div>

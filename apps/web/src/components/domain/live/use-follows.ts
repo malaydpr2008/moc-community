@@ -1,0 +1,212 @@
+"use client";
+
+import * as React from "react";
+import type { LiveItem } from "@moc-community/api-client";
+
+import { ALERTS_KEY, FOLLOWS_KEY, alertSupport, keyBytes, parseIds, toggleId, type AlertSupport } from "@/lib/alerts";
+import { changeFollows, fetchFollows, fetchPushKey, subscribePush, unsubscribePush } from "@/lib/events/api";
+
+/**
+ * Follows for one event, shared by every star on the page (spec 019, Part C).
+ * Signed-in members' follows are saved on the server (device follows are merged on sign-in);
+ * visitors' follows stay on the device. Members' own entries always count.
+ */
+type FollowsState = {
+  loaded: boolean;
+  signedIn: boolean;
+  followed: string[];
+  own: string[];
+  items: LiveItem[];
+};
+
+const EMPTY: FollowsState = { loaded: false, signedIn: false, followed: [], own: [], items: [] };
+
+function storage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function deviceIds(slug: string): string[] {
+  return parseIds(storage()?.getItem(FOLLOWS_KEY(slug)));
+}
+
+function saveDeviceIds(slug: string, ids: string[]) {
+  const store = storage();
+  if (!store) return;
+  if (ids.length) store.setItem(FOLLOWS_KEY(slug), JSON.stringify(ids));
+  else store.removeItem(FOLLOWS_KEY(slug));
+}
+
+class FollowsStore {
+  state: FollowsState = EMPTY;
+  private listeners = new Set<() => void>();
+  private loading: Promise<void> | null = null;
+
+  constructor(private slug: string) {}
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = () => this.state;
+
+  private set(next: FollowsState) {
+    this.state = next;
+    this.listeners.forEach((l) => l());
+  }
+
+  private apply(data: { signed_in: boolean; followed: string[]; own: string[]; items: LiveItem[] }) {
+    this.set({ loaded: true, signedIn: data.signed_in, followed: data.followed, own: data.own, items: data.items });
+  }
+
+  load(force = false): Promise<void> {
+    if (this.loading && !force) return this.loading;
+    this.loading = (async () => {
+      const local = deviceIds(this.slug);
+      const res = await fetchFollows(this.slug, local);
+      if (!res.ok || !res.data) {
+        this.set({ ...this.state, loaded: true, followed: Array.from(new Set([...this.state.followed, ...local])) });
+        return;
+      }
+      if (res.data.signed_in && local.length) {
+        // Signed in now: move the device's follows to the member's saved list.
+        const merged = await changeFollows(this.slug, { add: local });
+        if (merged.ok && merged.data) {
+          saveDeviceIds(this.slug, []);
+          this.apply(merged.data);
+          return;
+        }
+      }
+      this.apply(res.data);
+    })();
+    return this.loading;
+  }
+
+  async toggle(id: string) {
+    const following = this.state.followed.includes(id);
+    // Show the change at once; the server reply then settles it.
+    this.set({ ...this.state, followed: toggleId(this.state.followed, id) });
+    if (this.state.signedIn) {
+      const res = await changeFollows(this.slug, following ? { remove: [id] } : { add: [id] });
+      if (res.ok && res.data) this.apply(res.data);
+    } else {
+      saveDeviceIds(this.slug, toggleId(deviceIds(this.slug), id));
+      await this.load(true);
+    }
+    void syncAlerts(this.slug, this.state.signedIn ? [] : deviceIds(this.slug));
+  }
+}
+
+const stores = new Map<string, FollowsStore>();
+
+function storeFor(slug: string): FollowsStore {
+  let store = stores.get(slug);
+  if (!store) {
+    store = new FollowsStore(slug);
+    stores.set(slug, store);
+  }
+  return store;
+}
+
+export function useFollows(slug: string) {
+  const store = storeFor(slug);
+  const state = React.useSyncExternalStore(store.subscribe, store.getSnapshot, () => EMPTY);
+  React.useEffect(() => {
+    void store.load();
+  }, [store]);
+  return {
+    ...state,
+    isFollowed: (id: string) => state.followed.includes(id),
+    isOwn: (id: string) => state.own.includes(id),
+    toggle: (id: string) => void store.toggle(id),
+    reload: () => void store.load(true),
+  };
+}
+
+export type Follows = ReturnType<typeof useFollows>;
+
+// --- phone alerts --------------------------------------------------------------------------------
+
+export function currentAlertSupport(): AlertSupport {
+  if (typeof window === "undefined") return "unsupported";
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return alertSupport({
+    userAgent: nav.userAgent,
+    maxTouchPoints: nav.maxTouchPoints ?? 0,
+    standalone: Boolean(nav.standalone) || window.matchMedia?.("(display-mode: standalone)").matches,
+    hasPush: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window,
+  });
+}
+
+export function alertsWanted(slug: string): boolean {
+  return storage()?.getItem(ALERTS_KEY(slug)) === "1";
+}
+
+async function registration(): Promise<ServiceWorkerRegistration | null> {
+  if (!("serviceWorker" in navigator)) return null;
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (!existing) return null;
+  return navigator.serviceWorker.ready;
+}
+
+function locale(): "en" | "hi" {
+  return document.documentElement.lang === "hi" ? "hi" : "en";
+}
+
+export type TurnOnResult = "on" | "denied" | "unavailable" | "failed";
+
+/** Ask permission, subscribe this browser and register it for the event. */
+export async function turnAlertsOn(slug: string): Promise<TurnOnResult> {
+  const key = await fetchPushKey();
+  if (!key.ok || !key.data?.enabled || !key.data.public_key) return "unavailable";
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return "denied";
+  const reg = await registration();
+  if (!reg) return "unavailable";
+  try {
+    const sub =
+      (await reg.pushManager.getSubscription()) ??
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.data.public_key) }));
+    const ok = await sendSubscription(slug, sub, deviceIds(slug));
+    if (!ok) return "failed";
+    storage()?.setItem(ALERTS_KEY(slug), "1");
+    return "on";
+  } catch {
+    return "failed";
+  }
+}
+
+async function sendSubscription(slug: string, sub: PushSubscription, follows: string[]): Promise<boolean> {
+  const json = sub.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
+  const res = await subscribePush({
+    festival: slug,
+    endpoint: json.endpoint,
+    keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+    language: locale(),
+    follows,
+  });
+  return res.ok;
+}
+
+/** Keep the server's copy of this device's follows (and language) current while alerts are on. */
+export async function syncAlerts(slug: string, follows: string[]) {
+  if (!alertsWanted(slug) || Notification.permission !== "granted") return;
+  const sub = await (await registration())?.pushManager.getSubscription();
+  if (sub) await sendSubscription(slug, sub, follows);
+}
+
+/** Stop alerts for this event; the browser subscription goes too when no other event uses it. */
+export async function turnAlertsOff(slug: string) {
+  storage()?.removeItem(ALERTS_KEY(slug));
+  const sub = await (await registration())?.pushManager.getSubscription();
+  if (!sub) return;
+  await unsubscribePush({ festival: slug, endpoint: sub.endpoint });
+  const store = storage();
+  const others = store ? Object.keys(store).some((k) => k.startsWith("moc:alerts:")) : true;
+  if (!others) await sub.unsubscribe();
+}

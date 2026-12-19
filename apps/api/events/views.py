@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -26,9 +28,11 @@ from events.models import (
     EventNotice,
     EventRegistration,
     Festival,
+    Follow,
     JudgeScore,
     Match,
     PerformanceEntry,
+    PushSubscription,
     Team,
     TeamMember,
 )
@@ -60,6 +64,8 @@ from events.serializers import (
     FestivalListSerializer,
     FestivalSectionsSerializer,
     FixtureGenerateRequestSerializer,
+    FollowChangeSerializer,
+    FollowStateSerializer,
     GameRankingSerializer,
     HomeSerializer,
     JudgeScoreSerializer,
@@ -76,11 +82,16 @@ from events.serializers import (
     PerformanceEntryWriteSerializer,
     PopulateLineupResponseSerializer,
     PublishWinnersRequestSerializer,
+    PushKeySerializer,
+    PushResultSerializer,
+    PushSubscribeSerializer,
+    PushUnsubscribeSerializer,
     RankingsSerializer,
     StandingsRowSerializer,
     UnpublishWinnersResponseSerializer,
     WorkAssignmentsResponseSerializer,
 )
+from events.services import push
 from events.services.brackets import (
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
@@ -105,7 +116,7 @@ from events.services.current import (
     set_current,
     today,
 )
-from events.services.live import cached_feed, notice_item
+from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
@@ -1853,6 +1864,7 @@ class FestivalLiveFeedView(APIView):
         if festival is None:
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         feed = cached_feed(festival)
+        push.check_soon(festival)
         if request.query_params.get("v") == feed["version"]:
             return Response({"version": feed["version"], "unchanged": True})
         return Response(feed)
@@ -1909,6 +1921,7 @@ class FestivalNoticeListCreateView(APIView):
             author=profile,
         )
         _forget_feed(festival)
+        push.notify_notice(notice)
         return Response(notice_item(notice), status=status.HTTP_201_CREATED)
 
 
@@ -1962,6 +1975,7 @@ class NoticeDetailView(APIView):
         notice.edited_at = timezone.now()
         notice.save()
         _forget_feed(notice.festival)
+        push.notify_notice(notice)
         return Response(notice_item(notice))
 
     @extend_schema(
@@ -2049,3 +2063,181 @@ class FestivalInfoView(APIView):
             setattr(info, field, serializer.validated_data.get(field, getattr(info, field)))
         info.save()
         return Response(_info_payload(info, True))
+
+
+# --- follows and phone alerts (spec 019, Part C) --------------------------------------------------
+
+
+def _follow_items(festival: Festival, ids: set[str]) -> list[dict[str, Any]]:
+    """Followed players' matches: live and coming ones first, then the last few results."""
+    if not ids:
+        return []
+    now = timezone.now()
+    mine = (
+        Match.objects.filter(category__module__festival=festival)
+        .filter(Q(side_a_registration_id__in=ids) | Q(side_b_registration_id__in=ids))
+        .select_related(*_MATCH_RELATED)
+    )
+    coming = list(
+        mine.filter(status__in=[Match.Status.IN_PROGRESS, Match.Status.SCHEDULED]).order_by(
+            "-status", "scheduled_at", "round_number"
+        )[:8]
+    )
+    coming.sort(key=lambda m: (m.status != Match.Status.IN_PROGRESS, m.scheduled_at or now))
+    done = list(
+        mine.filter(status__in=[Match.Status.COMPLETED, Match.Status.WALKOVER])
+        .exclude(side_a_registration__isnull=True)
+        .exclude(side_b_registration__isnull=True)
+        .order_by("-updated_at")[:4]
+    )
+    return [match_item(m, now) for m in coming + done]
+
+
+def _festival_registration_ids(festival: Festival, ids: list[Any]) -> list[Any]:
+    return list(
+        EventRegistration.objects.filter(
+            id__in=ids, category__module__festival=festival
+        ).values_list("id", flat=True)
+    )
+
+
+class FestivalFollowsView(APIView):
+    """Followed players and teams of one event, with their matches (My event)."""
+
+    permission_classes = [AllowAny]
+
+    def _state(self, request: Request, festival: Festival, device: set[str]) -> dict[str, Any]:
+        profile = _request_profile(request)
+        followed = push.member_follow_ids(profile, festival) | device
+        own = push.own_registration_ids(profile, festival)
+        return {
+            "signed_in": profile is not None,
+            "followed": sorted(followed),
+            "own": sorted(own),
+            "items": _follow_items(festival, followed | own),
+        }
+
+    @extend_schema(
+        operation_id="getFestivalFollows",
+        summary="Followed players and teams of an event and their matches",
+        tags=["Events"],
+        parameters=[
+            OpenApiParameter("ids", str, description="Comma-separated ids followed on the device")
+        ],
+        responses={200: FollowStateSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _published_event(request, slug)
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        raw = [i.strip() for i in request.query_params.get("ids", "").split(",") if i.strip()]
+        valid = []
+        for value in raw[:200]:
+            try:
+                valid.append(uuid.UUID(value))
+            except ValueError:
+                continue
+        device = {str(i) for i in _festival_registration_ids(festival, valid)}
+        return Response(self._state(request, festival, device))
+
+    @extend_schema(
+        operation_id="changeFestivalFollows",
+        summary="Follow or unfollow players and teams (signed-in members)",
+        tags=["Events"],
+        request=FollowChangeSerializer,
+        responses={200: FollowStateSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = _published_event(request, slug)
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        profile = _request_profile(request)
+        if profile is None:
+            return Response(
+                {"detail": "Sign in to save follows."}, status=status.HTTP_403_FORBIDDEN
+            )
+        serializer = FollowChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        for reg_id in _festival_registration_ids(festival, data["add"]):
+            Follow.objects.get_or_create(member=profile, registration_id=reg_id)
+        if data["remove"]:
+            Follow.objects.filter(
+                member=profile,
+                registration_id__in=data["remove"],
+                registration__category__module__festival=festival,
+            ).delete()
+        return Response(self._state(request, festival, set()))
+
+
+class PushKeyView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getPushKey",
+        summary="The public key phones need to turn alerts on",
+        tags=["Events"],
+        responses={200: PushKeySerializer},
+    )
+    def get(self, request: Request) -> Response:
+        on = push.enabled()
+        return Response(
+            {"enabled": on, "public_key": settings.WEBPUSH_VAPID_PUBLIC_KEY if on else ""}
+        )
+
+
+class PushSubscribeView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="subscribePush",
+        summary="Turn phone alerts on (or update the device's follows) for one event",
+        tags=["Events"],
+        request=PushSubscribeSerializer,
+        responses={200: PushResultSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        if not push.enabled():
+            return Response(
+                {"detail": "Alerts are off."}, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        serializer = PushSubscribeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        festival = _published_event(request, data["festival"])
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        follows = [str(i) for i in _festival_registration_ids(festival, data["follows"])]
+        defaults: dict[str, Any] = {
+            "p256dh": data["keys"]["p256dh"],
+            "auth": data["keys"]["auth"],
+            "language": data["language"],
+            "follows": follows,
+        }
+        profile = _request_profile(request)
+        if profile is not None:
+            defaults["member"] = profile
+        PushSubscription.objects.update_or_create(
+            festival=festival, endpoint=data["endpoint"], defaults=defaults
+        )
+        return Response({"ok": True})
+
+
+class PushUnsubscribeView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="unsubscribePush",
+        summary="Turn phone alerts off for one event on this device",
+        tags=["Events"],
+        request=PushUnsubscribeSerializer,
+        responses={200: PushResultSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = PushUnsubscribeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        PushSubscription.objects.filter(
+            festival__slug=data["festival"], endpoint=data["endpoint"]
+        ).delete()
+        return Response({"ok": True})

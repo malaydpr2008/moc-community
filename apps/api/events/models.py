@@ -559,3 +559,66 @@ class EventInfo(models.Model):
         texts = [self.how_to_reach, self.how_to_reach_hi, self.map_link, self.timings]
         texts += [self.timings_hi, self.facilities, self.facilities_hi]
         return any(t.strip() for t in texts) or bool(self.places or self.qa or self.contacts)
+
+
+class Follow(models.Model):
+    """A member following a player or team (one registration) to see them in My event (spec 019)."""
+
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="follows"
+    )
+    registration = models.ForeignKey(
+        EventRegistration, on_delete=models.CASCADE, related_name="followers"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["member", "registration"], name="unique_follow")
+        ]
+
+
+class PushSubscription(models.Model):
+    """One browser that turned on phone alerts for one event (Web Push, spec 019).
+
+    `follows` holds the registration ids followed on that device; a signed-in member's follows and
+    own entries are added when alerts are sent.
+    """
+
+    festival = models.ForeignKey(
+        Festival, on_delete=models.CASCADE, related_name="push_subscriptions"
+    )
+    endpoint = models.URLField(max_length=1000)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    language = models.CharField(max_length=5, default="en")
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="push_subscriptions",
+    )
+    follows = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["festival", "endpoint"], name="unique_push_per_event")
+        ]
+
+
+class PushSent(models.Model):
+    """One alert sent to one subscription; the key (e.g. "live:<match>") keeps it to one each."""
+
+    subscription = models.ForeignKey(
+        PushSubscription, on_delete=models.CASCADE, related_name="sent"
+    )
+    key = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["subscription", "key"], name="unique_push_sent")
+        ]

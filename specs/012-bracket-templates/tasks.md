@@ -25,15 +25,15 @@
 - [x] T009 Public trees: round names in the reader's language, the 3rd-place match
 - [x] T010 `/events/[slug]/bracket/[categoryId]` with a preview image (`opengraph-image.tsx`) and Share
 - [x] T011 Print view: 16 places on A4, 32 on A3 (SC-003)
-- [ ] T012 `just ci`; local run; PR, merge, deploy check
+- [x] T012 `just ci`; local run; PR, merge, deploy check
 
 ## Part C — groups, then knockout (US3) · branch `012-bracket-templates-c`
 
-- [ ] T013 `Format.GROUPS_KNOCKOUT`; group placement (hand, snake seeding, lots); lock: group leagues + knockout
+- [x] T013 `Format.GROUPS_KNOCKOUT`; group placement (hand, snake seeding, lots); lock: group leagues + knockout
   skeleton with labels
-- [ ] T014 Group tables (activity tie rules); **Move to the knockout** with confirm, by crossover; tests (8 players in
+- [x] T014 Group tables (activity tie rules); **Move to the knockout** with confirm, by crossover; tests (8 players in
   2 groups: 12 matches, right semi-finals, tie broken and shown)
-- [ ] T015 Web: groups in the draw editor; group tables on the public page and in Workspace; messages
+- [x] T015 Web: groups in the draw editor; group tables on the public page and in Workspace; messages
 - [ ] T016 `just ci`; local run; PR, merge, deploy check
 
 ## Part D — own templates (US4) · branch `012-bracket-templates-d`

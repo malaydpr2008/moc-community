@@ -128,3 +128,13 @@ Plain words ("Make the draw", "Draw lots", "Lock the draw"), English and Hindi, 
 - Changing the bracket after play starts: limited to unplayed first-round swaps; everything else needs unlock (only
   before any match starts).
 - Offline: the draw editor needs the network (it is done once, before play); matches still sync for scoring.
+
+## Part C notes (as built)
+
+- Group places = groups × ceil(entries / groups); filling goes in snake order (A B, B A, ...) so seeds spread
+  evenly. Empty places are allowed; each group needs at least max(2, advance) players to lock.
+- Lock makes each group's league (stage GROUP, `group_label`, "Group A · Round r" / "समूह A · राउंड r") and an
+  empty knockout whose first-round sides carry the crossover codes ("A1", "B2") until **Move to the knockout**.
+- Moving fills the first round from the group tables (current tie order: points, score difference, wins, name);
+  the row placed above another on equal points carries `tie_break` so the table shows why.
+- Group matches may end level; knockout matches need a winner (`needs_winner`).

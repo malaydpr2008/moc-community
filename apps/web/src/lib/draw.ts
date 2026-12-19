@@ -69,3 +69,35 @@ export function revealOrder(
   const rest = [...fresh].filter((i) => !byEntry.includes(i));
   return [...byEntry, ...rest];
 }
+
+export const GROUP_LETTERS = "ABCDEFGHIJKLMNOP";
+
+/** Groups-then-knockout: the slots split into groups of `size`, lettered A, B, ... */
+export function groupChunks(
+  slots: Slot[],
+  size: number,
+): Array<{ letter: string; indexes: number[] }> {
+  if (size <= 0) return [];
+  const out: Array<{ letter: string; indexes: number[] }> = [];
+  for (let start = 0; start < slots.length; start += size) {
+    const indexes: number[] = [];
+    for (let i = start; i < Math.min(start + size, slots.length); i++)
+      indexes.push(i);
+    out.push({ letter: GROUP_LETTERS[out.length] ?? "?", indexes });
+  }
+  return out;
+}
+
+/** Groups with fewer than `least` players: these stop the lock. */
+export function smallGroups(
+  slots: Slot[],
+  size: number,
+  least: number,
+): string[] {
+  return groupChunks(slots, size)
+    .filter(
+      (g) =>
+        g.indexes.filter((i) => slots[i] && slots[i] !== BYE).length < least,
+    )
+    .map((g) => g.letter);
+}

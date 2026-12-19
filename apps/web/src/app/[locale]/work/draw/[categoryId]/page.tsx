@@ -31,10 +31,12 @@ import { Link } from "@/i18n/routing";
 import {
   BYE,
   clearSlot,
+  groupChunks,
   lockProblems,
   pairs,
   place,
   revealOrder,
+  smallGroups,
   swap,
   unplaced,
   type Slot,
@@ -52,14 +54,14 @@ import { cn } from "@/lib/utils";
 
 type Entry = DrawState["entries"][number];
 type Confirm = {
-  kind: "lock" | "unlock" | "restart";
+  kind: "lock" | "unlock" | "restart" | "advance";
   template?: DrawTemplateOption;
 } | null;
 
 const btn =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary disabled:opacity-50";
 
-/** Spec 012 Part A: choose a template, place entries, fill by seeding or lots, lock. */
+/** Spec 012: choose a template, place entries (or groups), fill by seeding or lots, lock. */
 export default function DrawPage() {
   const params = useParams<{ categoryId: string }>();
   const categoryId = String(params?.categoryId ?? "");
@@ -124,9 +126,16 @@ export default function DrawPage() {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const slots: Slot[] = useMemo(() => (draw?.slots ?? []) as Slot[], [draw]);
   const knockout = draw?.kind === "KNOCKOUT";
+  const grouped = draw?.kind === "GROUPS_KNOCKOUT";
+  const groupSize = state?.group_size ?? 0;
   const locked = draw?.state === "LOCKED";
   const waiting = useMemo(() => unplaced(entries, slots), [entries, slots]);
   const blockers = lockProblems(slots, knockout);
+  // Groups may keep empty places; each group needs enough players to send some through.
+  const tooSmall = grouped
+    ? smallGroups(slots, groupSize, Math.max(2, draw?.advance ?? 2))
+    : [];
+  const emptyStops = grouped ? 0 : blockers.empty;
   const byesWanted =
     knockout && draw ? Math.max(0, draw.places - entries.length) : 0;
   const lastFill = draw?.fills?.length
@@ -252,6 +261,8 @@ export default function DrawPage() {
       await act(() => drawAction(categoryId, "lock"), t("lockedNotice"));
     if (c.kind === "unlock")
       await act(() => drawAction(categoryId, "unlock"), t("unlockedNotice"));
+    if (c.kind === "advance")
+      await act(() => drawAction(categoryId, "advance"), t("advancedNotice"));
     if (c.kind === "restart" && c.template) {
       const data = await act(() => startDraw(categoryId, c.template!.id));
       if (data) setChoosing(false);
@@ -339,13 +350,19 @@ export default function DrawPage() {
                   {pickField(locale, tpl, "name")}
                 </span>
                 <span className="text-sm text-muted-foreground">
-                  {tpl.kind === "KNOCKOUT"
-                    ? t("knockoutFacts", {
-                        places: tpl.places,
-                        byes: tpl.byes,
+                  {tpl.kind === "GROUPS_KNOCKOUT"
+                    ? t("groupsFacts", {
+                        groups: tpl.groups ?? 0,
+                        advance: tpl.advance ?? 0,
                         matches: tpl.matches,
                       })
-                    : t("matchesFact", { matches: tpl.matches })}
+                    : tpl.kind === "KNOCKOUT"
+                      ? t("knockoutFacts", {
+                          places: tpl.places,
+                          byes: tpl.byes,
+                          matches: tpl.matches,
+                        })
+                      : t("matchesFact", { matches: tpl.matches })}
                 </span>
                 {!tpl.fits && (
                   <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
@@ -388,9 +405,15 @@ export default function DrawPage() {
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              {knockout
-                ? t("placesFact", { places: draw.places, byes: byesWanted })
-                : t("leagueFact", { count: draw.places })}
+              {grouped
+                ? t("groupsFact", {
+                    groups: groupSize ? Math.round(draw.places / groupSize) : 0,
+                    size: groupSize,
+                    advance: draw.advance,
+                  })
+                : knockout
+                  ? t("placesFact", { places: draw.places, byes: byesWanted })
+                  : t("leagueFact", { count: draw.places })}
               {draw.third_place ? ` · ${t("withThird")}` : ""}
             </p>
             {locked && draw.locked_by_name && (
@@ -523,8 +546,29 @@ export default function DrawPage() {
               {swapFrom === null ? t("swapPickFirst") : t("swapPickSecond")}
             </p>
           )}
-          {locked && state?.started && (
+          {locked && state?.started && !grouped && (
             <p className="text-sm text-muted-foreground">{t("startedHint")}</p>
+          )}
+          {locked && grouped && (
+            <section className="space-y-2 rounded-xl border border-border bg-card p-4">
+              <p className="text-base font-semibold">
+                {state?.knockout_filled
+                  ? t("knockoutReady")
+                  : state?.groups_done
+                    ? t("groupsDone")
+                    : t("groupsPlaying")}
+              </p>
+              {state?.groups_done && !state?.knockout_filled && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirm({ kind: "advance" })}
+                  className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+                >
+                  {t("advance")}
+                </button>
+              )}
+            </section>
           )}
 
           {!locked && waiting.length > 0 && (
@@ -546,52 +590,90 @@ export default function DrawPage() {
           )}
 
           <section className="space-y-2">
-            {knockout
-              ? pairs(slots).map(([a, b], i) => (
+            {grouped
+              ? groupChunks(slots, groupSize).map((g) => (
                   <div
-                    key={a}
+                    key={g.letter}
                     className="rounded-xl border border-border bg-card p-2"
                   >
-                    <p className="px-1 pb-1 text-xs font-semibold uppercase text-muted-foreground">
-                      {t("matchN", { n: i + 1 })}
+                    <p className="px-1 pb-1 text-sm font-bold">
+                      {t("groupN", { letter: g.letter })}
+                      {tooSmall.includes(g.letter) && (
+                        <span className="ml-2 text-sm font-semibold text-amber-700 dark:text-amber-400">
+                          {t("groupNeeds", {
+                            count: Math.max(2, draw.advance),
+                          })}
+                        </span>
+                      )}
                     </p>
                     <div className="grid gap-1.5">
-                      {[a, b].map((index) => (
+                      {g.indexes.map((index, i) => (
                         <SlotButton
                           key={index}
-                          n={index + 1}
+                          n={i + 1}
                           label={slotLabel(slots[index])}
                           empty={t("tapToPlace")}
                           drawing={hidden.has(index)}
                           selected={swapFrom === index}
-                          bye={slots[index] === BYE}
-                          disabled={locked && !swapMode}
+                          bye={false}
+                          disabled={locked}
                           onClick={() => void tapSlot(index)}
                         />
                       ))}
                     </div>
                   </div>
                 ))
-              : slots.map((value, index) => (
-                  <SlotButton
-                    key={index}
-                    n={index + 1}
-                    label={slotLabel(value)}
-                    empty={t("tapToPlace")}
-                    drawing={hidden.has(index)}
-                    selected={swapFrom === index}
-                    bye={false}
-                    disabled={locked && !swapMode}
-                    onClick={() => void tapSlot(index)}
-                  />
-                ))}
+              : knockout
+                ? pairs(slots).map(([a, b], i) => (
+                    <div
+                      key={a}
+                      className="rounded-xl border border-border bg-card p-2"
+                    >
+                      <p className="px-1 pb-1 text-xs font-semibold uppercase text-muted-foreground">
+                        {t("matchN", { n: i + 1 })}
+                      </p>
+                      <div className="grid gap-1.5">
+                        {[a, b].map((index) => (
+                          <SlotButton
+                            key={index}
+                            n={index + 1}
+                            label={slotLabel(slots[index])}
+                            empty={t("tapToPlace")}
+                            drawing={hidden.has(index)}
+                            selected={swapFrom === index}
+                            bye={slots[index] === BYE}
+                            disabled={locked && !swapMode}
+                            onClick={() => void tapSlot(index)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                : slots.map((value, index) => (
+                    <SlotButton
+                      key={index}
+                      n={index + 1}
+                      label={slotLabel(value)}
+                      empty={t("tapToPlace")}
+                      drawing={hidden.has(index)}
+                      selected={swapFrom === index}
+                      bye={false}
+                      disabled={locked && !swapMode}
+                      onClick={() => void tapSlot(index)}
+                    />
+                  ))}
           </section>
 
           {!locked && (
             <div className="sticky bottom-16 z-10 space-y-1 rounded-xl border border-border bg-card/95 p-3 backdrop-blur">
-              {blockers.empty > 0 && (
+              {emptyStops > 0 && (
                 <p className="text-sm">
                   {t("emptyLeft", { count: blockers.empty })}
+                </p>
+              )}
+              {grouped && blockers.empty > 0 && tooSmall.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {t("groupEmptyOk", { count: blockers.empty })}
                 </p>
               )}
               {blockers.twoByes.length > 0 && (
@@ -599,7 +681,7 @@ export default function DrawPage() {
                   {t("twoByes", { matches: blockers.twoByes.join(", ") })}
                 </p>
               )}
-              {blockers.empty === 0 && waiting.length > 0 && (
+              {(grouped || blockers.empty === 0) && waiting.length > 0 && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">
                   {t("leftOut", { count: waiting.length })}
                 </p>
@@ -609,7 +691,8 @@ export default function DrawPage() {
                 disabled={
                   busy ||
                   saving === "saving" ||
-                  blockers.empty > 0 ||
+                  emptyStops > 0 ||
+                  tooSmall.length > 0 ||
                   blockers.twoByes.length > 0
                 }
                 onClick={() => setConfirm({ kind: "lock" })}
@@ -642,7 +725,15 @@ export default function DrawPage() {
         >
           <SheetHeader>
             <SheetTitle>
-              {t("slotTitle", { n: (sheetSlot ?? 0) + 1 })}
+              {grouped && groupSize
+                ? t("groupSlotTitle", {
+                    letter:
+                      groupChunks(slots, groupSize)[
+                        Math.floor((sheetSlot ?? 0) / groupSize)
+                      ]?.letter ?? "",
+                    n: ((sheetSlot ?? 0) % groupSize) + 1,
+                  })
+                : t("slotTitle", { n: (sheetSlot ?? 0) + 1 })}
             </SheetTitle>
             <SheetDescription>{t("slotHint")}</SheetDescription>
           </SheetHeader>
@@ -728,11 +819,13 @@ export default function DrawPage() {
         >
           <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
             <p className="text-base font-semibold">
-              {confirm.kind === "lock"
-                ? t("confirmLock", { matches: state?.has_matches ? 1 : 0 })
-                : confirm.kind === "unlock"
-                  ? t("confirmUnlock")
-                  : t("confirmRestart")}
+              {confirm.kind === "advance"
+                ? t("confirmAdvance")
+                : confirm.kind === "lock"
+                  ? t("confirmLock", { matches: state?.has_matches ? 1 : 0 })
+                  : confirm.kind === "unlock"
+                    ? t("confirmUnlock")
+                    : t("confirmRestart")}
             </p>
             <div className="flex gap-2">
               <button
@@ -740,11 +833,13 @@ export default function DrawPage() {
                 onClick={() => void confirmYes()}
                 className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 font-bold text-primary-foreground"
               >
-                {confirm.kind === "lock"
-                  ? t("lock")
-                  : confirm.kind === "unlock"
-                    ? t("unlock")
-                    : t("restart")}
+                {confirm.kind === "advance"
+                  ? t("advance")
+                  : confirm.kind === "lock"
+                    ? t("lock")
+                    : confirm.kind === "unlock"
+                      ? t("unlock")
+                      : t("restart")}
               </button>
               <button
                 type="button"

@@ -103,7 +103,10 @@ def category_podium(category: EventCategory, request: Any = None) -> list[dict[s
         ActivityModule.TemplateType.PARTICIPATION,
     ):
         return _stage_places(category, request)
-    if category.format == EventCategory.Format.KNOCKOUT:
+    if category.format in (
+        EventCategory.Format.KNOCKOUT,
+        EventCategory.Format.GROUPS_KNOCKOUT,
+    ):
         return _knockout_places(category, request)
     if category.format == EventCategory.Format.ROUND_ROBIN:
         return _league_places(category, request)

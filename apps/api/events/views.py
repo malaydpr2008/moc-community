@@ -102,6 +102,7 @@ from events.services.brackets import (
     advance_knockout_winner,
     generate_knockout_bracket,
     generate_round_robin_schedule,
+    needs_winner,
 )
 from events.services.casual import create_casual_match, get_or_create_casual_festival
 from events.services.cultural import (
@@ -991,7 +992,7 @@ class MatchDetailUpdateView(APIView):
                 score_payload=raw_payload,
                 side_a_name=match.side_a_name,
                 side_b_name=match.side_b_name,
-                is_knockout=match.category.format == EventCategory.Format.KNOCKOUT,
+                is_knockout=needs_winner(match),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
             )

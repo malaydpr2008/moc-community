@@ -43,7 +43,10 @@ def _extract_score_for_against(
     return 0.0, 0.0
 
 
-def compute_category_standings(category: EventCategory) -> list[dict[str, Any]]:
+def compute_category_standings(
+    category: EventCategory, *, group: str = "", members: list[str] | None = None
+) -> list[dict[str, Any]]:
+    """The league table; with `group`, only that group's entries and matches (spec 012)."""
     module = category.module
     config = normalize_template_config(module.template_type, module.template_config)
     pts_win = float(config.get("points_win", 2.0))
@@ -61,6 +64,8 @@ def compute_category_standings(category: EventCategory) -> list[dict[str, Any]]:
         .select_related("member", "team")
         .order_by("seed_number", "created_at")
     )
+    if members is not None:
+        regs = regs.filter(pk__in=members)
 
     rows: dict[str, dict[str, Any]] = {}
     for reg in regs:
@@ -82,6 +87,8 @@ def compute_category_standings(category: EventCategory) -> list[dict[str, Any]]:
         category=category,
         status__in=[Match.Status.COMPLETED, Match.Status.WALKOVER],
     ).select_related("side_a_registration", "side_b_registration")
+    if group:
+        matches = matches.filter(stage="GROUP", group_label=group)
 
     for match in matches:
         if (match.score_payload or {}).get("bye"):

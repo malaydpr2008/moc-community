@@ -57,6 +57,7 @@ export default async function BracketRoute({
       groupName={data.groupName}
       format={data.category.format ?? "MANUAL"}
       matches={(data.category.matches ?? []) as unknown as LocalMatchRecord[]}
+      groups={data.category.group_standings ?? []}
       print={print === "1"}
     />
   );

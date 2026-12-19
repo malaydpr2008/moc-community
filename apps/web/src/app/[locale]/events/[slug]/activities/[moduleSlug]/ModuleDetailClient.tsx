@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
+import { apiFetch, type DirectoryMember, type GroupStandings } from "@moc-community/api-client";
 import { ArrowLeft, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -14,6 +14,7 @@ import { FollowStar } from "@/components/domain/live/follow-star";
 import { useFollows } from "@/components/domain/live/use-follows";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
+import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
 import { Link } from "@/i18n/routing";
 import {
   createCategoryRegistration,
@@ -30,6 +31,9 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+
+/** Formats whose page opens on the bracket tree (spec 012: groups then knockout too). */
+const TREE_FORMATS = new Set(["KNOCKOUT", "GROUPS_KNOCKOUT"]);
 
 export function ModuleDetailClient() {
   const params = useParams<{ slug: string; moduleSlug: string }>();
@@ -48,6 +52,7 @@ export function ModuleDetailClient() {
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [standings, setStandings] = useState<StandingsRowView[]>([]);
+  const [groupStandings, setGroupStandings] = useState<GroupStandings[]>([]);
   const [activeTab, setActiveTab] = useState<"bracket" | "standings" | "matches" | "participants">(
     "matches",
   );
@@ -93,6 +98,7 @@ export function ModuleDetailClient() {
         setRegistrations(regs);
         setMatches(ms);
         setPerformances(perfs);
+        setGroupStandings(res.data.group_standings ?? []);
         if (cat.format === "ROUND_ROBIN") {
           setStandings(
             (res.data.standings as unknown as StandingsRowView[]) ??
@@ -133,7 +139,7 @@ export function ModuleDetailClient() {
           if (localCats[0]) {
             setSelectedCatId(localCats[0].id);
             setActiveTab(
-              localCats[0].format === "KNOCKOUT"
+              TREE_FORMATS.has(localCats[0].format ?? "")
                 ? "bracket"
                 : localCats[0].format === "ROUND_ROBIN"
                   ? "standings"
@@ -155,7 +161,7 @@ export function ModuleDetailClient() {
         if (catRecs[0]) {
           setSelectedCatId((prev) => prev || catRecs[0].id);
           setActiveTab(
-            catRecs[0].format === "KNOCKOUT"
+            TREE_FORMATS.has(catRecs[0].format ?? "")
               ? "bracket"
               : catRecs[0].format === "ROUND_ROBIN"
                 ? "standings"
@@ -180,6 +186,7 @@ export function ModuleDetailClient() {
   }, [showRegForm, session?.authenticated]);
 
   const activeCategory = categories.find((c) => c.id === selectedCatId) ?? null;
+  const treeMatches = matches.filter((m) => m.stage !== "GROUP");
 
   const handleSelectCategory = (cat: LocalCategoryRecord) => {
     setSelectedCatId(cat.id);
@@ -187,7 +194,7 @@ export function ModuleDetailClient() {
     setRegError(null);
     setShowRegForm(false);
     setActiveTab(
-      cat.format === "KNOCKOUT"
+      TREE_FORMATS.has(cat.format ?? "")
         ? "bracket"
         : cat.format === "ROUND_ROBIN"
           ? "standings"
@@ -498,7 +505,7 @@ export function ModuleDetailClient() {
             <>
           {/* Sub-view Tabs */}
           <div className="flex gap-2 border-b border-border pb-2">
-            {activeCategory.format === "KNOCKOUT" && (
+            {TREE_FORMATS.has(activeCategory.format ?? "") && (
               <button
                 type="button"
                 onClick={() => setActiveTab("bracket")}
@@ -558,8 +565,12 @@ export function ModuleDetailClient() {
                   {t("openBracketPage")}
                 </Link>
               )}
-              <BracketTreeDesktop matches={matches} canScore={canScore} />
-              <BracketTabsMobile matches={matches} canScore={canScore} />
+              <GroupTables
+                groups={groupStandings}
+                advance={goingThrough(matches, groupStandings.length)}
+              />
+              <BracketTreeDesktop matches={treeMatches} canScore={canScore} />
+              <BracketTabsMobile matches={treeMatches} canScore={canScore} />
             </div>
           )}
 

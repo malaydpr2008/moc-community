@@ -4,10 +4,12 @@ import { test } from "node:test";
 import {
   BYE,
   clearSlot,
+  groupChunks,
   lockProblems,
   pairs,
   place,
   revealOrder,
+  smallGroups,
   swap,
   unplaced,
 } from "./draw.ts";
@@ -46,4 +48,18 @@ test("reveal order follows the drawn order, only for new slots", () => {
   const before = ["x", null, null, null];
   const after = ["x", "c", BYE, "a"];
   assert.deepEqual(revealOrder(before, after, ["a", "c"]), [3, 1, 2]);
+});
+
+test("group chunks and groups too small to lock", () => {
+  const slots = ["a", "b", null, null, "c", null, null, null];
+  const groups = groupChunks(slots, 4);
+  assert.deepEqual(
+    groups.map((g) => [g.letter, g.indexes]),
+    [
+      ["A", [0, 1, 2, 3]],
+      ["B", [4, 5, 6, 7]],
+    ],
+  );
+  assert.deepEqual(smallGroups(slots, 4, 2), ["B"]);
+  assert.deepEqual(groupChunks(slots, 0), []);
 });

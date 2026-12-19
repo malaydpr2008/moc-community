@@ -32,6 +32,7 @@ import {
   createFestival,
   createFestivalModule,
   createManualMatch,
+  deleteMatch,
   deleteModule,
   fetchCategoryDetail,
   fetchFestivalDetail,
@@ -82,6 +83,7 @@ export default function WorkspaceFestivalsPage() {
   const [membersPool, setMembersPool] = useState<AdminMemberProfile[]>([]);
   const [enterManyOpen, setEnterManyOpen] = useState(false);
   const [confirmDeleteGame, setConfirmDeleteGame] = useState(false);
+  const [confirmDeleteMatch, setConfirmDeleteMatch] = useState("");
   // Spec 021: come back to the same event, game and group after a reload.
   const saved = useRef<ReturnType<typeof readPick> | null>(null);
   const savedPick = () => (saved.current ??= readPick());
@@ -396,6 +398,27 @@ export default function WorkspaceFestivalsPage() {
       notify(t("gameDeleted", { name }));
     } else {
       notify(null, res.status === 409 ? t("gamePlayed", { name }) : res.error);
+    }
+  };
+
+  // Spec 021: hand-added matches that have not started can be deleted; drawn brackets are drawn again instead.
+  const fedMatchIds = useMemo(
+    () => new Set(matches.map((m) => m.next_match_id).filter((id): id is string => Boolean(id))),
+    [matches],
+  );
+  const canDeleteMatch = (m: LocalMatchRecord) =>
+    (m.status === "SCHEDULED" || m.status === "CANCELLED") &&
+    !m.next_match_id &&
+    !fedMatchIds.has(m.id);
+
+  const handleDeleteMatch = async (matchId: string) => {
+    setConfirmDeleteMatch("");
+    const res = await deleteMatch(matchId);
+    if (res.ok) {
+      if (activeCategory) await loadCategory(activeCategory.id);
+      notify(t("matchDeleted"));
+    } else {
+      notify(null, res.status === 409 ? t("matchCantDelete") : res.error);
     }
   };
 
@@ -1568,13 +1591,44 @@ export default function WorkspaceFestivalsPage() {
                           {String(m.score_payload?.summary ?? m.status)}
                         </div>
                       </div>
-                      {!m.score_payload?.bye && (
-                        <Link
-                          href={`/work/score/${m.id}`}
-                          className="shrink-0 rounded-md bg-primary/10 px-3 py-1.5 font-bold text-primary hover:bg-primary/20"
-                        >
-                          {t("scoreLink")}
-                        </Link>
+                      {confirmDeleteMatch === m.id ? (
+                        <div className="flex shrink-0 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMatch(m.id)}
+                            className="min-h-11 rounded-md bg-destructive px-3 font-bold text-destructive-foreground"
+                          >
+                            {t("deleteMatchYes")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMatch("")}
+                            className="min-h-11 rounded-md border border-border px-3 font-bold"
+                          >
+                            {t("deleteGameNo")}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex shrink-0 gap-1.5">
+                          {canDeleteMatch(m) && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMatch(m.id)}
+                              aria-label={t("deleteMatch")}
+                              className="min-h-11 rounded-md border border-destructive/40 px-3 font-bold text-destructive hover:bg-destructive/10"
+                            >
+                              {t("deleteMatch")}
+                            </button>
+                          )}
+                          {!m.score_payload?.bye && (
+                            <Link
+                              href={`/work/score/${m.id}`}
+                              className="inline-flex min-h-11 items-center rounded-md bg-primary/10 px-3 font-bold text-primary hover:bg-primary/20"
+                            >
+                              {t("scoreLink")}
+                            </Link>
+                          )}
+                        </div>
                       )}
                     </div>
                   ))}

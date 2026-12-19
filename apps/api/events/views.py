@@ -912,6 +912,15 @@ class CategoryMatchCreateView(APIView):
         )
 
 
+def match_delete_problem(match: Match) -> str | None:
+    """Spec 021: why a match cannot be deleted, or None. Only unplayed, hand-added matches go."""
+    if match.status not in (Match.Status.SCHEDULED, Match.Status.CANCELLED):
+        return "played"
+    if match.next_match_id or match.previous_matches.exists():
+        return "bracket"
+    return None
+
+
 class MatchDetailUpdateView(APIView):
     permission_classes = [AllowAny]
 
@@ -1030,6 +1039,28 @@ class MatchDetailUpdateView(APIView):
 
         return Response(MatchPublicSerializer(match, context={"request": request}).data)
 
+    @extend_schema(
+        operation_id="deleteMatch",
+        summary="Delete a match added by mistake (not started, not part of a drawn bracket)",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, match_id: str) -> Response:
+        match = get_object_or_404(Match.objects.select_related("category__module"), pk=match_id)
+        if not can_manage_festival(_request_profile(request), match.category.module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to delete this match."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        problem = match_delete_problem(match)
+        if problem:
+            return Response(
+                {"detail": "This match cannot be deleted.", "code": problem},
+                status=status.HTTP_409_CONFLICT,
+            )
+        match.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class CasualMatchListCreateView(APIView):
     permission_classes = [AllowAny]
@@ -1103,6 +1134,8 @@ class CasualMatchListCreateView(APIView):
 
 
 class CasualMatchDetailUpdateView(MatchDetailUpdateView):
+    http_method_names = ["get", "patch", "head", "options"]
+
     @extend_schema(
         operation_id="getCasualMatchDetail",
         summary="Retrieve casual match details",

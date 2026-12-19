@@ -417,7 +417,11 @@
     "deleteGameYes": "Yes, remove",
     "deleteGameNo": "Keep it",
     "gameDeleted": "{name} was removed.",
-    "gamePlayed": "{name} already has matches that were played, so it cannot be removed."
+    "gamePlayed": "{name} already has matches that were played, so it cannot be removed.",
+    "deleteMatch": "Delete",
+    "deleteMatchYes": "Yes, delete",
+    "matchDeleted": "The match was deleted.",
+    "matchCantDelete": "This match has started or is part of the drawn bracket, so it cannot be deleted. To change a bracket, draw it again."
   },
   "cultural": {
     "culturalBadge": "Cultural",

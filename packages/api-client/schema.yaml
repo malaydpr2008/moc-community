@@ -1644,6 +1644,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/MatchPublic'
           description: ''
+    delete:
+      operationId: deleteMatch
+      summary: Delete a match added by mistake (not started, not part of a drawn bracket)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/v1/me/:
     get:
       operationId: getMyProfile

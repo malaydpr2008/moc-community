@@ -24,11 +24,31 @@ export function FestivalSiteControls({
   onChanged: (message: string | null, error?: string | null) => Promise<void> | void;
 }) {
   const t = useTranslations("siteControls");
+  const [title, setTitle] = React.useState(festival.title);
+  const [venue, setVenue] = React.useState(festival.venue ?? "");
+  const [startDate, setStartDate] = React.useState(festival.start_date ?? "");
+  const [endDate, setEndDate] = React.useState(festival.end_date ?? "");
+  const [description, setDescription] = React.useState(festival.description ?? "");
   const [shortName, setShortName] = React.useState(festival.short_name ?? "");
   const [cover, setCover] = React.useState<File | null>(null);
   const [busy, setBusy] = React.useState(false);
 
-  React.useEffect(() => setShortName(festival.short_name ?? ""), [festival.slug, festival.short_name]);
+  React.useEffect(() => {
+    setTitle(festival.title);
+    setVenue(festival.venue ?? "");
+    setStartDate(festival.start_date ?? "");
+    setEndDate(festival.end_date ?? "");
+    setDescription(festival.description ?? "");
+    setShortName(festival.short_name ?? "");
+  }, [
+    festival.slug,
+    festival.title,
+    festival.venue,
+    festival.start_date,
+    festival.end_date,
+    festival.description,
+    festival.short_name,
+  ]);
 
   const toggleCurrent = async () => {
     setBusy(true);
@@ -39,11 +59,22 @@ export function FestivalSiteControls({
 
   const saveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!title.trim()) return;
     if (cover && cover.size > MAX_IMAGE_BYTES) {
       await onChanged(null, t("imageTooLarge"));
       return;
     }
+    if (startDate && endDate && endDate < startDate) {
+      await onChanged(null, t("endBeforeStart"));
+      return;
+    }
     const form = new FormData();
+    form.append("title", title.trim());
+    form.append("venue", venue.trim());
+    // An empty date is sent as "" and stored as no date.
+    form.append("start_date", startDate);
+    form.append("end_date", endDate);
+    form.append("description", description.trim());
     form.append("short_name", shortName.trim());
     if (cover) form.append("cover", cover);
     setBusy(true);
@@ -75,6 +106,55 @@ export function FestivalSiteControls({
       {!festival.is_published && <p className="text-xs text-muted-foreground">{t("publishFirst")}</p>}
 
       <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="fest-title">{t("title")}</Label>
+          <Input
+            id="fest-title"
+            required
+            maxLength={160}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="fest-start">{t("startDate")}</Label>
+          <Input
+            id="fest-start"
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="fest-end">{t("endDate")}</Label>
+          <Input
+            id="fest-end"
+            type="date"
+            min={startDate || undefined}
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">{t("endDateHint")}</p>
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="fest-venue">{t("venue")}</Label>
+          <Input
+            id="fest-venue"
+            maxLength={200}
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label htmlFor="fest-description">{t("description")}</Label>
+          <textarea
+            id="fest-description"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          />
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="fest-short-name">{t("shortName")}</Label>
           <Input

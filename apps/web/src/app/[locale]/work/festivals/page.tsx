@@ -75,6 +75,7 @@ export default function WorkspaceFestivalsPage() {
   const [newFestTitle, setNewFestTitle] = useState("");
   const [newFestVenue, setNewFestVenue] = useState("");
   const [newFestStart, setNewFestStart] = useState("");
+  const [newFestEnd, setNewFestEnd] = useState("");
   const [customGameName, setCustomGameName] = useState("");
   const [customScoreUnit, setCustomScoreUnit] = useState("Points");
   const [newCatName, setNewCatName] = useState("");
@@ -190,10 +191,15 @@ export default function WorkspaceFestivalsPage() {
   const handleCreateFestival = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFestTitle.trim()) return;
+    if (newFestStart && newFestEnd && newFestEnd < newFestStart) {
+      notify(null, t("endBeforeStart"));
+      return;
+    }
     const res = await createFestival({
       title: newFestTitle.trim(),
       venue: newFestVenue.trim(),
       start_date: newFestStart || null,
+      end_date: newFestEnd || null,
       status: "OPEN_FOR_REGISTRATION",
       is_published: false,
     });
@@ -204,6 +210,7 @@ export default function WorkspaceFestivalsPage() {
     setNewFestTitle("");
     setNewFestVenue("");
     setNewFestStart("");
+    setNewFestEnd("");
     await loadFestivals();
     setSelectedSlug(res.data.slug ?? "");
     notify(t("festivalCreated"));
@@ -448,7 +455,7 @@ export default function WorkspaceFestivalsPage() {
             onChange={(e) => setNewFestTitle(e.target.value)}
             className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
           />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2">
             <input
               type="text"
               placeholder={t("venuePlaceholder")}
@@ -456,12 +463,27 @@ export default function WorkspaceFestivalsPage() {
               onChange={(e) => setNewFestVenue(e.target.value)}
               className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
             />
-            <input
-              type="date"
-              value={newFestStart}
-              onChange={(e) => setNewFestStart(e.target.value)}
-              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
-            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              {t("startDateLabel")}
+              <input
+                type="date"
+                value={newFestStart}
+                onChange={(e) => setNewFestStart(e.target.value)}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-muted-foreground">
+              {t("endDateLabel")}
+              <input
+                type="date"
+                min={newFestStart || undefined}
+                value={newFestEnd}
+                onChange={(e) => setNewFestEnd(e.target.value)}
+                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              />
+            </label>
           </div>
           <button
             type="submit"

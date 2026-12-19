@@ -55,7 +55,14 @@ def test_preview_then_import_then_same_sheet_again():
     assert res.status_code == 200, res.content
     data = res.json()
     assert data["saved"] is False
-    assert data["counts"] == {"new": 48, "update": 0, "same": 0, "skip": 0, "problem": 2}
+    assert data["counts"] == {
+        "new": 48,
+        "update": 0,
+        "same": 0,
+        "skip": 0,
+        "problem": 2,
+        "entries_new": 0,
+    }
     assert data["columns"] == {
         "matched": ["full_name", "phone", "gender", "date_of_birth"],
         "unknown": ["Village"],
@@ -79,7 +86,7 @@ def test_preview_then_import_then_same_sheet_again():
     entry = HistoryEntry.objects.get(action="member.import")
     assert (entry.target_label, entry.changes) == (
         "members.xlsx",
-        {"added": 48, "updated": 0, "problems": 2},
+        {"added": 48, "updated": 0, "problems": 2, "entries": 0},
     )
 
     again = _upload(manager, content).json()

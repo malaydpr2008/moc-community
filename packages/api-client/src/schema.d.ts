@@ -444,6 +444,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/registrations/bulk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter many people into a singles group at once (staff) */
+        post: operations["enterManyInCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/standings/": {
         parameters: {
             query?: never;
@@ -1297,6 +1314,14 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        BulkEntryRequest: {
+            member_ids: string[];
+        };
+        BulkEntryResult: {
+            added: number;
+            already: number;
+            skipped: number;
+        };
         CasualMatchCreate: {
             /** @default carrom */
             game_preset: string;
@@ -1728,7 +1753,25 @@ export interface components {
             same: number;
             skip: number;
             problem: number;
+            entries_new: number;
         };
+        /** @description Spec 021: one game entry from the sheet and what happens to it. */
+        ImportEntry: {
+            text: string;
+            status: components["schemas"]["ImportEntryStatusEnum"];
+            game?: string;
+            group?: string;
+        };
+        /**
+         * @description * `new` - new
+         *     * `already` - already
+         *     * `not_found` - not_found
+         *     * `team_group` - team_group
+         *     * `not_allowed` - not_allowed
+         *     * `no_event` - no_event
+         * @enum {string}
+         */
+        ImportEntryStatusEnum: "new" | "already" | "not_found" | "team_group" | "not_allowed" | "no_event";
         ImportProblem: {
             code: string;
             value?: string;
@@ -1743,6 +1786,7 @@ export interface components {
             changes: string[];
             existing_id: string | null;
             existing_name: string;
+            entries: components["schemas"]["ImportEntry"][];
         };
         /**
          * @description * `new` - new
@@ -2735,6 +2779,8 @@ export interface operations {
                     mode?: "preview" | "import";
                     /** @enum {string} */
                     on_match?: "update" | "skip";
+                    /** @description Event slug for the Entries column */
+                    festival?: string;
                 };
             };
         };
@@ -2751,7 +2797,10 @@ export interface operations {
     };
     memberImportSample: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Event slug: adds the Entries column and entry names */
+                event?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3278,6 +3327,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
+    enterManyInCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkEntryRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BulkEntryRequest"];
+                "multipart/form-data": components["schemas"]["BulkEntryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEntryResult"];
                 };
             };
         };

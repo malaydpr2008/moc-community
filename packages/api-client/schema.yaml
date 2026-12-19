@@ -226,6 +226,9 @@ paths:
                   enum:
                   - update
                   - skip
+                festival:
+                  type: string
+                  description: Event slug for the Entries column
               required:
               - file
       security:
@@ -241,6 +244,12 @@ paths:
     get:
       operationId: memberImportSample
       summary: The sample sheet for importing members (.xlsx)
+      parameters:
+      - in: query
+        name: event
+        schema:
+          type: string
+        description: 'Event slug: adds the Entries column and entry names'
       tags:
       - Admin
       security:
@@ -844,6 +853,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+  /api/v1/categories/{category_id}/registrations/bulk/:
+    post:
+      operationId: enterManyInCategory
+      summary: Enter many people into a singles group at once (staff)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkEntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkEntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkEntryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkEntryResult'
           description: ''
   /api/v1/categories/{category_id}/standings/:
     get:
@@ -2493,6 +2537,31 @@ components:
     BlankEnum:
       enum:
       - ''
+    BulkEntryRequest:
+      type: object
+      properties:
+        member_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+          minItems: 1
+      required:
+      - member_ids
+    BulkEntryResult:
+      type: object
+      properties:
+        added:
+          type: integer
+        already:
+          type: integer
+        skipped:
+          type: integer
+      required:
+      - added
+      - already
+      - skipped
     CasualMatchCreate:
       type: object
       properties:
@@ -3604,12 +3673,46 @@ components:
           type: integer
         problem:
           type: integer
+        entries_new:
+          type: integer
       required:
+      - entries_new
       - new
       - problem
       - same
       - skip
       - update
+    ImportEntry:
+      type: object
+      description: 'Spec 021: one game entry from the sheet and what happens to it.'
+      properties:
+        text:
+          type: string
+        status:
+          $ref: '#/components/schemas/ImportEntryStatusEnum'
+        game:
+          type: string
+        group:
+          type: string
+      required:
+      - status
+      - text
+    ImportEntryStatusEnum:
+      enum:
+      - new
+      - already
+      - not_found
+      - team_group
+      - not_allowed
+      - no_event
+      type: string
+      description: |-
+        * `new` - new
+        * `already` - already
+        * `not_found` - not_found
+        * `team_group` - team_group
+        * `not_allowed` - not_allowed
+        * `no_event` - no_event
     ImportProblem:
       type: object
       properties:
@@ -3645,8 +3748,13 @@ components:
           nullable: true
         existing_name:
           type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportEntry'
       required:
       - changes
+      - entries
       - existing_id
       - existing_name
       - name

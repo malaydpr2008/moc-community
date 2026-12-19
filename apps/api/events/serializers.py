@@ -1084,3 +1084,13 @@ class FollowStateSerializer(serializers.Serializer):
     followed = serializers.ListField(child=serializers.CharField())
     own = serializers.ListField(child=serializers.CharField())
     items = LiveItemSerializer(many=True)
+
+
+class BulkEntryRequestSerializer(serializers.Serializer):
+    member_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=500)
+
+
+class BulkEntryResultSerializer(serializers.Serializer):
+    added = serializers.IntegerField()
+    already = serializers.IntegerField()
+    skipped = serializers.IntegerField()

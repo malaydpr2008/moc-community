@@ -2,16 +2,19 @@
 
 import * as React from "react";
 import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { apiFetch, type MemberImportResult } from "@moc-community/api-client";
+import { useLocale, useTranslations } from "next-intl";
+import { apiFetch, type FestivalList, type MemberImportResult } from "@moc-community/api-client";
 
 import { MemberStaffGate } from "@/components/domain/members/member-staff-gate";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
+import { fetchFestivals } from "@/lib/events/api";
+import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 type Row = MemberImportResult["rows"][number];
 type Problem = Row["problems"][number];
+type Entry = Row["entries"][number];
 
 function Step({ n, title, active, children }: { n: number; title: string; active: boolean; children?: React.ReactNode }) {
   return (
@@ -34,14 +37,27 @@ export default function ImportMembersPage() {
   const [result, setResult] = React.useState<MemberImportResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const locale = useLocale();
+  const [events, setEvents] = React.useState<FestivalList[]>([]);
+  const [eventSlug, setEventSlug] = React.useState("");
 
-  async function send(chosen: File, mode: "preview" | "import", match = onMatch) {
+  React.useEffect(() => {
+    void fetchFestivals(true).then((res) => {
+      if (!res.ok || !res.data) return;
+      const list = res.data.filter((f) => !f.is_casual_bucket && f.status !== "ARCHIVED");
+      setEvents(list);
+      setEventSlug((old) => old || list.find((f) => f.is_current)?.slug || "");
+    });
+  }, []);
+
+  async function send(chosen: File, mode: "preview" | "import", match = onMatch, event = eventSlug) {
     setBusy(true);
     setError(null);
     const body = new FormData();
     body.set("file", chosen);
     body.set("mode", mode);
     body.set("on_match", match);
+    if (event) body.set("festival", event);
     const res = await apiFetch<MemberImportResult & { code?: string }>("/api/v1/admin/members/import/", { method: "POST", body });
     setBusy(false);
     if (!res.ok || !res.data) {
@@ -74,9 +90,18 @@ export default function ImportMembersPage() {
   const saved = result?.saved;
   const counts = result?.counts;
   const willSave = counts ? counts.new + counts.update : 0;
+  const willDo = willSave + (counts?.entries_new ?? 0);
   const problems = result?.rows.filter((r) => r.status === "problem") ?? [];
   const updates = result?.rows.filter((r) => r.status === "update") ?? [];
   const existing = counts ? counts.update + counts.same + counts.skip : 0;
+  const hasEntries = result?.columns.matched.includes("entries") ?? false;
+  const entryIssues =
+    result?.rows
+      .filter((r) => r.status !== "problem")
+      .map((r) => ({ row: r, bad: r.entries.filter((e) => e.status !== "new" && e.status !== "already") }))
+      .filter((x) => x.bad.length > 0) ?? [];
+  const entryText = (e: Entry) =>
+    e.game ? t(`entry.${e.status}`, { name: `${e.game} - ${e.group ?? ""}` }) : t(`entry.${e.status}`, { name: e.text });
 
   return (
     <MemberStaffGate next="/work/members/import">
@@ -95,8 +120,29 @@ export default function ImportMembersPage() {
 
         <Step n={1} title={t("step1")} active={!file}>
           <p className="mb-3 text-base">{t("step1Body")}</p>
+          <label className="mb-3 block">
+            <span className="mb-1 block text-base font-semibold">{t("eventLabel")}</span>
+            <select
+              value={eventSlug}
+              onChange={(e) => {
+                const next = e.target.value;
+                setEventSlug(next);
+                setResult(null);
+                if (file) void send(file, "preview", onMatch, next);
+              }}
+              className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+            >
+              <option value="">{t("noEvent")}</option>
+              {events.map((f) => (
+                <option key={f.slug} value={f.slug ?? ""}>
+                  {pickField(locale, f, "title")}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-sm text-muted-foreground">{eventSlug ? t("eventHint") : t("noEventHint")}</span>
+          </label>
           <a
-            href="/api/v1/admin/members/import/sample/"
+            href={`/api/v1/admin/members/import/sample/${eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""}`}
             download="members-sample.xlsx"
             className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 font-semibold hover:border-primary"
           >
@@ -134,6 +180,11 @@ export default function ImportMembersPage() {
               <Tile label={t("countSame")} value={counts.same + counts.skip} tone="stone" />
               <Tile label={t("countProblem")} value={counts.problem} tone="rose" />
             </div>
+            {hasEntries && eventSlug && (
+              <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-base font-semibold text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+                {t("entriesNew", { count: counts.entries_new })}
+              </p>
+            )}
 
             {existing > 0 && (
               <fieldset className="mt-4 space-y-2">
@@ -180,6 +231,26 @@ export default function ImportMembersPage() {
               </div>
             )}
 
+            {entryIssues.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <h3 className="font-bold text-amber-700 dark:text-amber-400">{t("entryIssuesTitle")}</h3>
+                {entryIssues.slice(0, 50).map(({ row, bad }) => (
+                  <div key={row.row} className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
+                    <p className="font-semibold">
+                      {t("rowLabel", { row: row.row })}
+                      {row.name ? ` · ${row.name}` : ""}
+                    </p>
+                    <ul className="text-sm">
+                      {bad.map((e, i) => (
+                        <li key={i}>{entryText(e)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+                <p className="text-sm text-muted-foreground">{t("entryIssuesHint")}</p>
+              </div>
+            )}
+
             {updates.length > 0 && (
               <div className="mt-4 space-y-2">
                 <h3 className="font-bold">{t("updatesTitle")}</h3>
@@ -193,8 +264,12 @@ export default function ImportMembersPage() {
               </div>
             )}
 
-            <Button size="lg" className="mt-5" disabled={busy || willSave === 0} onClick={() => file && void send(file, "import")}>
-              {willSave === 0 ? t("nothingToImport") : t("importButton", { count: willSave })}
+            <Button size="lg" className="mt-5" disabled={busy || willDo === 0} onClick={() => file && void send(file, "import")}>
+              {willDo === 0
+                ? t("nothingToImport")
+                : willSave === 0
+                  ? t("importEntriesButton", { count: counts.entries_new })
+                  : t("importButton", { count: willSave })}
             </Button>
           </Step>
         )}
@@ -205,6 +280,7 @@ export default function ImportMembersPage() {
               <CheckCircle2 className="h-6 w-6" />
               {t("done", { added: counts.new, updated: counts.update })}
             </p>
+            {counts.entries_new > 0 && <p className="mt-2 text-base">{t("doneEntries", { count: counts.entries_new })}</p>}
             {counts.problem > 0 && <p className="mt-2 text-base">{t("doneProblems", { count: counts.problem })}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href="/work/members" className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground">

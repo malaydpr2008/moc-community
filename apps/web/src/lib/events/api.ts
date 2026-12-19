@@ -3,6 +3,7 @@
 import {
   apiFetch,
   type ActivityModule,
+  type BulkEntryResult,
   type CategoryCulturalResults,
   type CategoryWinners,
   type CategoryDetail,
@@ -169,6 +170,14 @@ export async function createCategoryRegistration(
   return apiFetch<EventRegistrationPublic>(`/api/v1/categories/${categoryId}/registrations/`, {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+/** Spec 021: enter many people into a singles group at once. */
+export async function enterManyPeople(categoryId: string, memberIds: string[]) {
+  return apiFetch<BulkEntryResult>(`/api/v1/categories/${categoryId}/registrations/bulk/`, {
+    method: "POST",
+    body: JSON.stringify({ member_ids: memberIds }),
   });
 }
 

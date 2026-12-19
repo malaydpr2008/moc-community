@@ -56,6 +56,7 @@ from accounts.services.guests import (
 from accounts.services.phones import normalize_phone
 from accounts.services.roles import (
     assign_role,
+    member_has_any_role,
     member_has_workspace_access,
     member_is_global_admin,
     revoke_role,
@@ -555,6 +556,23 @@ class HistoryListView(APIView):
         return Response(HistoryEntrySerializer(qs[:200], many=True).data)
 
 
+def _import_event(request: Request, slug: Any) -> tuple[Any, bool]:
+    """Spec 021: the event named for the Entries column, and whether this person may enter."""
+    from events.models import Festival
+    from events.permissions import can_manage_festival
+
+    if not slug:
+        return None, False
+    festival = Festival.objects.filter(slug=str(slug), is_casual_bucket=False).first()
+    if festival is None:
+        return None, False
+    profile = _profile(request)
+    allowed = can_manage_festival(profile, festival.id) or member_has_any_role(
+        profile, {RoleAssignment.Role.MEMBER_MANAGER}
+    )
+    return festival, allowed
+
+
 class MemberImportView(APIView):
     """Spec 010 US2: preview or import a sheet of members (nothing is saved on preview)."""
 
@@ -572,6 +590,10 @@ class MemberImportView(APIView):
                     "file": {"type": "string", "format": "binary"},
                     "mode": {"type": "string", "enum": ["preview", "import"]},
                     "on_match": {"type": "string", "enum": ["update", "skip"]},
+                    "festival": {
+                        "type": "string",
+                        "description": "Event slug for the Entries column",
+                    },
                 },
                 "required": ["file"],
             }
@@ -591,9 +613,10 @@ class MemberImportView(APIView):
                 {"detail": "The file is too big.", "code": "too_big"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        festival, entries_allowed = _import_event(request, request.data.get("festival"))
         try:
             sheet = member_import.read_sheet(upload.name, upload.read())
-            result = member_import.preview(sheet, on_match)
+            result = member_import.preview(sheet, on_match, festival, entries_allowed)
         except member_import.ImportFileError as exc:
             return Response(
                 {"detail": exc.code, "code": exc.code, **exc.params},
@@ -612,13 +635,19 @@ class MemberImportSampleView(APIView):
         operation_id="memberImportSample",
         summary="The sample sheet for importing members (.xlsx)",
         tags=["Admin"],
+        parameters=[
+            OpenApiParameter(
+                "event", str, description="Event slug: adds the Entries column and entry names"
+            )
+        ],
         responses={
             (200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): bytes
         },
     )
     def get(self, request: Request) -> HttpResponse:
+        festival, _ = _import_event(request, request.query_params.get("event"))
         response = HttpResponse(
-            member_import.sample_workbook(),
+            member_import.sample_workbook(festival),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         response["Content-Disposition"] = 'attachment; filename="members-sample.xlsx"'

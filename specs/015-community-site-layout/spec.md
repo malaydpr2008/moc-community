@@ -25,7 +25,8 @@ implementing."
   current event's item disappears when nothing is current. Sign in / My profile on the right; Workspace only for
   staff, inside the profile menu.
 - Q: What happens to Casual games and the Directory? → A: Not hidden: **give them meaning**. The Directory becomes
-  **"Find samaj people"** (signed-in members find each other). Casual games become **year-round rankings** per game.
+  **"Find samaj people"** (signed-in members find each other). Casual games become a **Stats & rankings** page (owner, later the same day: "we can use casual as stats and ranking page"),
+  filled by spec 016 (player records, rankings, game stats).
 - Q: How is the current event chosen? → A: **An Organizer marks one event as current**; if none is marked, the live
   event, else the next upcoming one.
 - Q: Which pages under About? → A: **About the samaj** only (written by an Admin, English and Hindi).
@@ -103,7 +104,7 @@ and grouping; each card opens its mini-site.
 Computer header: the samaj's logo and name (from site settings), the menu **Home · <current event> · Events · News ·
 Gallery · About**, the language switch (हिं / EN), and **Sign in** or the member's photo with a menu (**My profile, My
 entries, Find samaj people, Workspace** for staff, **Sign out**). Phone: a top bar (logo, short name, language, ☰) and
-a bottom bar **Home · <current event short name> · Events · Gallery · Me**; ☰ holds News, About, Rankings and Find samaj
+a bottom bar **Home · <current event short name> · Events · Gallery · Me**; ☰ holds News, About, Stats & rankings and Find samaj
 people. Without a current event the bottom bar is **Home · Events · News · Gallery · Me**. The "Synced" badge shows
 only to staff, and to anyone when something is waiting to be sent or the phone is offline. The dark-mode switch moves
 to the footer and the profile menu.
@@ -134,17 +135,18 @@ appears; a visitor is asked to sign in.
 
 ---
 
-### User Story 6 - Rankings instead of "Casual" (Priority: P2)
+### User Story 6 - Stats & rankings instead of "Casual" (Priority: P2)
 
-**Rankings** (in ☰, and as a Home section when there are results) shows, per game, who leads this year: position,
+**Stats & rankings** (`/stats`; in ☰, and as a Home section when there are results) shows, per game, who leads this year: position,
 photo, name, games played, points. Signed-in members tap **Log a friendly game** to record a game played outside an
-event (as "Casual" does today). The ranking rules (how points are counted, using rankings to seed event draws) come in
-spec 016; this spec moves the page, renames it and shows today's friendly leaderboard per game and year.
+event (as "Casual" does today). Player records, the ranking rules, game stats and
+seeding from rankings come in spec 016 (cricket figures in 018); this spec moves the page, renames it and shows today's
+friendly leaderboard per game and year.
 
 **Why this priority**: gives Casual a clear purpose; the full ranking rules come later.
 
-**Independent Test**: log 3 friendly carrom games: Rankings → Carrom → this year shows the players in order; the old
-`/casual` address moves permanently to `/rankings`.
+**Independent Test**: log 3 friendly carrom games: Stats & rankings → Carrom → this year shows the players in order; the
+old `/casual` address moves permanently to `/stats`.
 
 ---
 
@@ -176,7 +178,7 @@ Home, top to bottom on a phone (two columns on a computer: the main column and a
 4. **Latest winners** (from published results; photo cards).
 5. **Photos** (spec 014; hidden until it exists).
 6. **Upcoming events** (next three) and **Past events** (last three), with "All events".
-7. **Rankings** (top three per game this year, when there are results).
+7. **Stats & rankings** (top three per game this year, when there are results).
 8. **Footer**: About line, contact (if set), install the app, language, dark mode, © the samaj.
 
 **Independent Test**: with no events, the home page shows the cover card and the footer only (and the hint for Admins);
@@ -209,8 +211,8 @@ performance ≥ 90, accessibility ≥ 95, SEO ≥ 95.
   offline (constitution IV amended in 2.1.0).
 - **FR-006**: `/members` ("Find samaj people") MUST be for signed-in members, list only members who opted in, search by
   name, native village and city, and show only the details each member allowed; `/directory` MUST redirect.
-- **FR-007**: `/rankings` MUST show per game and year the friendly leaderboard of today's casual matches, with "Log a
-  friendly game" for signed-in members; `/casual` and `/casual/new` MUST redirect.
+- **FR-007**: `/stats` MUST show per game and year the friendly leaderboard of today's casual matches, with "Log a
+  friendly game" for signed-in members; `/casual` → `/stats` and `/casual/new` → `/stats/log` MUST redirect.
 - **FR-008**: A single SiteSettings record MUST hold name (en, hi), short name, tagline (en, hi, optional), logo, cover,
   about text (en, hi), contact phone and WhatsApp (optional); only Admins may change it; header, footer, metadata, share
   previews and a server-made web app manifest MUST read it.

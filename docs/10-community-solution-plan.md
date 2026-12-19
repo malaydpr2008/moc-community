@@ -20,7 +20,7 @@ age groups, bracket shapes and member details are all added and changed from the
 people who are not computer people: big buttons, Hindi everywhere, one job per screen, and a WhatsApp share button
 wherever something is worth sharing.
 
-It is built in **seven steps** (specs), each one useful on its own and live as soon as it is done:
+It is built in **nine steps** (specs), each one useful on its own and live as soon as it is done:
 
 | # | Spec | What you get | Needs |
 |---|---|---|---|
@@ -30,9 +30,11 @@ It is built in **seven steps** (specs), each one useful on its own and live as s
 | 4 | [013 News feed and sharing](../specs/013-news-feed-and-sharing/spec.md) | News posts with photos, announcements pinned on top, automatic posts when an event opens or winners are out; share to WhatsApp with a good preview | 011 for the automatic posts |
 | 5 | [014 Gallery](../specs/014-gallery/spec.md) | Albums for each event or occasion; upload many photos from the phone at once; members-only or public albums | — |
 | 6 | [015 The community site's layout](../specs/015-community-site-layout/spec.md) | **Built first.** The parent site: event-first menu, the current event in front, a mini-site per event, Events (upcoming, past), Find samaj people, Rankings, About, site settings, correct texts | — |
-| 7 | [016 Year-round rankings](../specs/016-year-round-rankings/spec.md) | Friendly games count toward a ranking per game and year; rankings can seed event draws | 015, 012 |
+| 7 | [016 Stats, rankings and player records](../specs/016-stats-and-rankings/spec.md) | A record page for every player (per game: played, won, lost, medals, ranking); rankings per game with your own points rules; friendly games confirmed by both players; game leaders and records; rankings seed draws | 015, 011 (cricket figures: 018) |
+| 8 | [017 Teams and team managers](../specs/017-teams-and-team-managers/spec.md) | Teams that last across events, squads, captain / vice-captain / wicket-keeper, a **team manager** role per team, playing XI per match, team pages | 010, 011 |
+| 9 | [018 Cricket scorecards](../specs/018-cricket-scorecards/spec.md) | Full batting and bowling cards, results worked out, points table with net run rate, cricket stats and tournament awards | 017 |
 
-**Order** (updated, § 1a): 015 first, then 010 → 011 → 012 → 013 → 014 → 016.
+**Order** (updated, § 1a): 015 first, then 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 1a. The parent site and its events (owner, 2026-12-19, spec 015 clarified)
 
@@ -44,11 +46,12 @@ It is built in **seven steps** (specs), each one useful on its own and live as s
 - **Main menu**: Home · *current event* · Events · News · Gallery · About; Sign in / My profile on the right;
   Workspace only for staff, inside the profile menu; the "Synced" badge only for staff (or when something waits to be
   sent).
-- **Directory → "Find samaj people"** (`/members`, signed-in members). **Casual → Rankings** (`/rankings`, year-round
-  per game; full rules in spec 016). **About** = About the samaj.
+- **Directory → "Find samaj people"** (`/members`, signed-in members). **Casual → Stats & rankings** (`/stats`: player
+  records, rankings and stats per game; spec 016). **Cricket** gets lasting teams with team managers (017) and full
+  scorecards with stats (018). **About** = About the samaj.
 - The earlier idea of many portals under a platform is **replaced** by this parent / event structure.
 
-**New order**: **015 site layout** (spec, plan and tasks ready) → 010 → 011 → 012 → 013 → 014 → 016.
+**New order**: **015 site layout** (spec, plan and tasks ready) → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 2. What I found on the live site (2026-12-19)
 
@@ -120,6 +123,7 @@ details, news and photos.
 | **Organizer** | Make and run events: activities, groups, entries, draws, schedule, publish winners | One event or all events |
 | **Scorer** | Enter match scores, check in players, add walk-ins | One event or one activity |
 | **Judge** | Score performances on their own sheet | One activity |
+| **Team manager** *(new, spec 017)* | Manage one team: squad, team roles (captain, wicket-keeper…), entries, playing lineups | One team |
 | **Member** | Own profile, join activities, see the member list (if they chose to be in it) | Self |
 | **Visitor** | See published events, results, winners, public news and public albums | — |
 
@@ -185,7 +189,7 @@ the list of roles, because each needs its own permission rules. Both are describ
 The constitution names the roles and the templates exactly, so this plan needs a **MINOR** amendment, made in its own
 commit with spec 010 once the owner says yes:
 
-- **II**: add the roles `MEMBER_MANAGER` and `EDITOR`; add photo privacy (location data removed, albums
+- **II**: add the roles `MEMBER_MANAGER`, `EDITOR` and `TEAM_MANAGER` (scoped to one team); add photo privacy (location data removed, albums
   members-only by default, children's photos never public without an Editor's choice); Admin-defined member details
   each carry a visibility (public, members, staff), and phone, email, address and date of birth stay never public.
 - **III**: the activity library, groups, event types and bracket templates are data managed from the site; no game,

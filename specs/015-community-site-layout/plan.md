@@ -6,8 +6,8 @@
 
 Reshape the site from an events tool into the samaj's own site: an event-first menu with the current event's name,
 a home page led by the current event, an events index (current, upcoming, past by year), and a mini-site per event
-with its own sub-pages. "Directory" becomes "Find samaj people" (`/members`), "Casual" becomes "Rankings"
-(`/rankings`). Site settings replace every fixed text. Visitors no longer see Workspace or the sync badge. Built first;
+with its own sub-pages. "Directory" becomes "Find samaj people" (`/members`), "Casual" becomes "Stats & rankings"
+(`/stats`). Site settings replace every fixed text. Visitors no longer see Workspace or the sync badge. Built first;
 specs 010–014 then fill the sections the layout already has room for.
 
 ## Technical Context
@@ -54,13 +54,13 @@ implementation, after the owner's yes.
 | `/events/[slug]/schedule`, `/draws`, `/results`, `/winners`, `/photos`, `/news` | Event sub-pages | each hidden from the event menu when empty; a direct visit to an empty one shows a friendly empty state |
 | `/events/[slug]/activities/[activity]` | An activity's draws and results | replaces `/events/[slug]/[moduleSlug]` |
 | `/members` | Find samaj people | signed in only |
-| `/rankings`, `/rankings/[activity]` | Rankings | `/rankings/log` for "Log a friendly game" |
+| `/stats`, `/stats/[activity]` | Stats & rankings | `/stats/log` for "Log a friendly game"; player pages `/stats/players/[id]` come in spec 016 |
 | `/about` | About the samaj | |
 | `/news`, `/gallery` | Placeholders | staff-only "coming soon" until specs 013 and 014; hidden from visitors' menus |
 | `/work/settings/site` | Site settings | Admins |
 
-Permanent redirects in `next.config` (`redirects()`): `/directory` → `/members`, `/casual` → `/rankings`,
-`/casual/new` → `/rankings/log`, `/events/:slug/:activity` → `/events/:slug/activities/:activity` (with the reserved
+Permanent redirects in `next.config` (`redirects()`): `/directory` → `/members`, `/casual` → `/stats`,
+`/casual/new` → `/stats/log`, `/events/:slug/:activity` → `/events/:slug/activities/:activity` (with the reserved
 words `schedule|draws|results|winners|photos|news|activities` excluded), and the same under `/hi`.
 
 ### API
@@ -73,7 +73,7 @@ words `schedule|draws|results|winners|photos|news|activities` excluded), and the
 | `GET /api/v1/festivals/current/` | everyone | the resolved current event (FR-001) |
 | `POST /api/v1/festivals/{slug}/make-current/` | Organizers, Admins | flag one event current (unflags the rest in one transaction) |
 | `GET /api/v1/festivals/{slug}/sections/` | everyone | which event sub-pages have content |
-| `GET /api/v1/rankings/` , `/rankings/{activity}/?year=` | everyone | friendly leaderboard per game and year (from casual matches, `compute_category_standings` with a year filter) |
+| `GET /api/v1/stats/rankings/` , `/stats/rankings/{activity}/?year=` | everyone | friendly leaderboard per game and year (from casual matches, `compute_category_standings` with a year filter) |
 | `GET /api/v1/members/?q=` | signed-in members | replaces `directory/` (kept as an alias for one release) |
 
 Current-event resolution lives in one service function (`events/services/current.py`) used by the home and the

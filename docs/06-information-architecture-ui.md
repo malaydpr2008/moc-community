@@ -71,7 +71,11 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/events/[slug]/{schedule,draws,results,winners,photos,news}` | Everyone | The event mini-site's sub-pages (each hidden when empty) | 015 |
 | `/events/[slug]/activities/[activity]` | Everyone | An activity's draws and results (was `/events/[slug]/[moduleSlug]`) | 015 |
 | `/winners` | Everyone | Winners by event, year, activity, group (linked from Events) | 011 |
-| `/rankings`, `/rankings/[activity]`, `/rankings/log` | Everyone (logging: members) | Year-round rankings per game (was `/casual`) | 015, 016 |
+| `/stats`, `/stats/[game]`, `/stats/log` | Everyone (logging: members) | Stats & rankings per game (was `/casual`) | 015, 016 |
+| `/stats/players/[id]` | Everyone (hidden stats: members) | A player's record per game, medals, ranking, cricket figures | 016, 018 |
+| `/teams`, `/teams/[slug]` | Everyone | Teams: squad, manager, results, titles | 017 |
+| `/work/teams/[slug]` | Team managers | Squad, team roles, entries, playing lineups | 017 |
+| `/events/[slug]/activities/[activity]/matches/[id]` | Everyone | Match page; full cricket scorecard | 018 |
 | `/gallery`, `/gallery/[slug]` | Everyone (members-only albums need sign-in) | Albums and photos | 014 |
 | `/about` | Everyone | About the samaj, contact, address | 015 |
 | `/members` (was `/directory`) | Members | Find samaj people (opt-in; search by name, village, city) | 015 |
@@ -85,4 +89,4 @@ A compact status indicator in the top bar communicates sync state at all times:
 **Menu (spec 015, clarified 2026-12-19)**: computer: Home · *current event* · Events · News · Gallery · About, with
 Sign in / the member's menu (My profile, My entries, Find samaj people, Workspace for staff, Sign out). Phone bottom
 bar: Home · *current event* · Events · Gallery · Me (without a current event: Home · Events · News · Gallery · Me);
-☰ holds News, About, Rankings, Find samaj people. The sync badge shows to staff, or when something waits to be sent. Every screen follows the ease rules in [plan 10 § 5](10-community-solution-plan.md).
+☰ holds News, About, Stats & rankings, Find samaj people. The sync badge shows to staff, or when something waits to be sent. Every screen follows the ease rules in [plan 10 § 5](10-community-solution-plan.md).

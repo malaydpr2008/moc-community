@@ -189,3 +189,16 @@ through, crossover order and round names in English and Hindi. An Organizer choo
 entries into slots by tapping (or fills the rest by seeding or by drawing lots, recorded), and locks the draw; locking
 creates the matches and advances BYEs with today's `Match` links. After a match starts, only unplayed matches can
 change, and every change is in the history.
+
+## Part F: Teams, cricket scorecards and player records (planned, specs 016–018)
+
+- **Teams (017)**: teams last across events with a squad, team roles (captain, vice-captain, wicket-keeper; a list per
+  game) and a **team manager**. An entry copies the squad at entry time; each match records each side's playing lineup
+  (batting order for cricket), editable offline.
+- **Cricket scorecards (018)**: `CRICKET_INNINGS` gains full cards per innings: batting (runs, balls, 4s, 6s, how out,
+  bowler, fielder), bowling (overs, maidens, runs, wickets, wides, no-balls), extras and fall of wickets, checked
+  against the innings total; the result is derived; league tables add net run rate. The totals-only entry above stays
+  as "Quick result" (counts for results, not for player figures). Ball-by-ball stays out of scope.
+- **Player records and rankings (016)**: every player's record per game (played, won, drawn, lost, medals, ranking,
+  and the result style's own numbers; cricket figures from 018), rankings with points rules per activity, friendly
+  games confirmed by both players, and "Fill by ranking" in draws.

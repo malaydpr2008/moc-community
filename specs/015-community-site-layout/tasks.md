@@ -45,10 +45,10 @@
 - [ ] T024 `GET /api/v1/members/?q=` (alias `directory/`); only opted-in; only allowed details; tests
 - [ ] T025 `/members` page (cards, Call / WhatsApp only when allowed, "Show me to samaj members" note); `/directory` redirect
 
-## Phase 7: US6 Rankings (P2)
+## Phase 7: US6 Stats & rankings (P2)
 
-- [ ] T026 Year filter in `compute_category_standings`; `GET /api/v1/rankings/`, `/rankings/{activity}/?year=`; tests
-- [ ] T027 `/rankings`, `/rankings/[activity]`, `/rankings/log` (the casual form moved); `/casual` redirects
+- [ ] T026 Year filter in `compute_category_standings`; `GET /api/v1/stats/rankings/`, `/stats/rankings/{activity}/?year=`; tests
+- [ ] T027 `/stats`, `/stats/[activity]`, `/stats/log` (the casual form moved); `/casual` redirects
 
 ## Phase 8: Polish
 

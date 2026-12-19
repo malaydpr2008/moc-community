@@ -168,7 +168,10 @@
     "oneEvent": "one event",
     "roleScope": "Which events",
     "allEvents": "All events",
-    "onlyEvent": "Only {name}"
+    "onlyEvent": "Only {name}",
+    "bracketsCardTitle": "Bracket shapes",
+    "bracketsCardDesc": "Copy a bracket shape and change its places, groups and round names.",
+    "openBrackets": "Open bracket shapes"
   },
   "conflicts": {
     "title": "Admin Sync Conflict Review Log",
@@ -1149,6 +1152,66 @@
       "score_diff": "Level on points: ahead on score difference",
       "won": "Level on points: ahead on wins",
       "name": "Level on everything: placed by name order"
+    }
+  },
+  "brackets": {
+    "back": "Back to Workspace",
+    "title": "Bracket shapes",
+    "hint": "Copy a shape to make your own: change its places, groups, 3rd place match and round names. The starter shapes stay as they are.",
+    "forbidden": "Only Admins can change bracket shapes.",
+    "starter": "Starter",
+    "hidden": "Hidden",
+    "kind": {
+      "KNOCKOUT": "Knockout",
+      "LEAGUE": "League (everyone plays everyone)",
+      "GROUPS_KNOCKOUT": "Groups, then knockout"
+    },
+    "entriesRange": "{low}–{high} entries",
+    "placesN": "{n} places",
+    "placesAny": "Fits any number",
+    "groupsShape": "{groups} groups, top {advance} go through",
+    "inUse": "{count, plural, one {Used by # draw} other {Used by # draws}}",
+    "copy": "Copy",
+    "change": "Change",
+    "hide": "Hide",
+    "show": "Show again",
+    "delete": "Delete",
+    "copied": "Copied. Change your copy below.",
+    "saved": "Saved. New draws use it; draws already made keep their shape.",
+    "hiddenInstead": "A draw was made from it, so it is hidden instead of deleted.",
+    "deleted": "Deleted.",
+    "editTitle": "Change the shape",
+    "nameEn": "Name (English)",
+    "nameHi": "Name (Hindi)",
+    "places": "Places",
+    "groups": "Groups",
+    "advance": "Go through from each",
+    "minEntries": "Fewest entries",
+    "maxEntries": "Most entries",
+    "rangeHint": "The shape is offered only to groups with this many entries. It is checked when you save.",
+    "thirdPlace": "Play a 3rd place match",
+    "roundNames": "Round names",
+    "roundNamesHint": "Counted back from the final. Left empty, a round is called \"Round 1\", \"Round 2\"…",
+    "roundFinal": "Final",
+    "roundBefore": "{n, plural, one {1 round before the final} other {# rounds before the final}}",
+    "roundEn": "Round name in English",
+    "roundHi": "Round name in Hindi",
+    "removeRound": "Remove this round name",
+    "addRound": "Add a round name",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete \"{name}\"? This cannot be undone.",
+    "confirmHide": "A draw was made from \"{name}\", so it will be hidden, not deleted. Hide it?",
+    "problem": {
+      "starter": "Starter shapes cannot be changed. Copy one instead.",
+      "name_needed": "Give the shape a name.",
+      "bad_places": "Places must be 4, 8, 16, 32 or 64.",
+      "bad_groups": "Choose 2, 4 or 8 groups and 1, 2 or 4 going through.",
+      "bad_range": "The fewest and most entries do not fit this shape.",
+      "bad_number": "Use whole numbers.",
+      "bad_round_names": "Check the round names.",
+      "forbidden": "Only Admins can change bracket shapes.",
+      "other": "Could not save. Please try again."
     }
   }
 }

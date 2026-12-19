@@ -235,6 +235,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bracket-templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All bracket templates, hidden ones too (Admin) */
+        get: operations["listBracketTemplates"];
+        put?: never;
+        /** Copy a template to make your own (Admin) */
+        post: operations["copyBracketTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bracket-templates/{template_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete your own template; one a draw came from is hidden instead (Admin) */
+        delete: operations["deleteBracketTemplate"];
+        options?: never;
+        head?: never;
+        /** Change your own template: names, shape, round names, hide (Admin) */
+        patch: operations["updateBracketTemplate"];
+        trace?: never;
+    };
     "/api/v1/casual/matches/": {
         parameters: {
             query?: never;
@@ -1460,6 +1496,31 @@ export interface components {
          * @enum {string}
          */
         BracketKindEnum: "KNOCKOUT" | "LEAGUE" | "GROUPS_KNOCKOUT";
+        BracketTemplate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            kind: components["schemas"]["BracketKindEnum"];
+            is_starter: boolean;
+            active: boolean;
+            /** @description Knockout: fixed places, or null. */
+            places: number | null;
+            min_entries: number;
+            max_entries: number;
+            third_place: boolean;
+            groups: number;
+            advance: number;
+            crossover: string[][];
+            /** @description Counted back from the final. */
+            round_names: components["schemas"]["RoundName"][];
+            /** @description Draws made from this template. */
+            in_use: number;
+        };
+        BracketTemplateCopy: {
+            /** Format: uuid */
+            copy_from: string;
+        };
         BulkEntryRequest: {
             member_ids: string[];
         };
@@ -2372,6 +2433,18 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        PatchedBracketTemplateUpdate: {
+            name?: string;
+            name_hi?: string;
+            active?: boolean;
+            places?: number | null;
+            min_entries?: number;
+            max_entries?: number;
+            third_place?: boolean;
+            groups?: number;
+            advance?: number;
+            round_names?: components["schemas"]["RoundName"][];
+        };
         PatchedDrawSave: {
             slots?: (string | null)[];
             version?: number;
@@ -2674,6 +2747,10 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "MEMBER";
+        RoundName: {
+            en: string;
+            hi: string;
+        };
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
             /** Format: uuid */
@@ -3191,6 +3268,161 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listBracketTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketTemplate"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    copyBracketTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BracketTemplateCopy"];
+                "application/x-www-form-urlencoded": components["schemas"]["BracketTemplateCopy"];
+                "multipart/form-data": components["schemas"]["BracketTemplateCopy"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketTemplate"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    deleteBracketTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketTemplate"];
+                };
+            };
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    updateBracketTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBracketTemplateUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBracketTemplateUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedBracketTemplateUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketTemplate"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
             };
         };
     };

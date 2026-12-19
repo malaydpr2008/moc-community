@@ -3,6 +3,7 @@
 import {
   apiFetch,
   type ActivityModule,
+  type BracketTemplate,
   type BulkEntryResult,
   type DrawState,
   type DrawTemplateList,
@@ -568,5 +569,47 @@ export async function drawAction(
   return apiFetch<DrawState>(drawUrl(categoryId, action), {
     method: "POST",
     body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+// --- Spec 012 Part D: the Admin's bracket templates ------------------------------------------
+
+export type BracketTemplateChange = Partial<
+  Pick<
+    BracketTemplate,
+    | "name"
+    | "name_hi"
+    | "active"
+    | "places"
+    | "min_entries"
+    | "max_entries"
+    | "third_place"
+    | "groups"
+    | "advance"
+    | "round_names"
+  >
+>;
+
+export async function fetchBracketTemplates() {
+  return apiFetch<BracketTemplate[]>("/api/v1/bracket-templates/");
+}
+
+export async function copyBracketTemplate(copyFrom: string) {
+  return apiFetch<BracketTemplate>("/api/v1/bracket-templates/", {
+    method: "POST",
+    body: JSON.stringify({ copy_from: copyFrom }),
+  });
+}
+
+export async function updateBracketTemplate(id: string, change: BracketTemplateChange) {
+  return apiFetch<BracketTemplate>(`/api/v1/bracket-templates/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(change),
+  });
+}
+
+export async function deleteBracketTemplate(id: string) {
+  return apiFetch<BracketTemplate | null>(`/api/v1/bracket-templates/${id}/`, {
+    method: "DELETE",
   });
 }

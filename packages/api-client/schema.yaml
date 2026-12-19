@@ -370,6 +370,151 @@ paths:
       responses:
         '302':
           description: No response body
+  /api/v1/bracket-templates/:
+    get:
+      operationId: listBracketTemplates
+      summary: All bracket templates, hidden ones too (Admin)
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BracketTemplate'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+    post:
+      operationId: copyBracketTemplate
+      summary: Copy a template to make your own (Admin)
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BracketTemplateCopy'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BracketTemplateCopy'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BracketTemplateCopy'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BracketTemplate'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/bracket-templates/{template_id}/:
+    patch:
+      operationId: updateBracketTemplate
+      summary: 'Change your own template: names, shape, round names, hide (Admin)'
+      parameters:
+      - in: path
+        name: template_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBracketTemplateUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBracketTemplateUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBracketTemplateUpdate'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BracketTemplate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+    delete:
+      operationId: deleteBracketTemplate
+      summary: Delete your own template; one a draw came from is hidden instead (Admin)
+      parameters:
+      - in: path
+        name: template_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BracketTemplate'
+          description: ''
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
   /api/v1/casual/matches/:
     get:
       operationId: listCasualMatches
@@ -2936,6 +3081,74 @@ components:
         * `KNOCKOUT` - Knockout
         * `LEAGUE` - League
         * `GROUPS_KNOCKOUT` - Groups, then knockout
+    BracketTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BracketKindEnum'
+        is_starter:
+          type: boolean
+        active:
+          type: boolean
+        places:
+          type: integer
+          nullable: true
+          description: 'Knockout: fixed places, or null.'
+        min_entries:
+          type: integer
+        max_entries:
+          type: integer
+        third_place:
+          type: boolean
+        groups:
+          type: integer
+        advance:
+          type: integer
+        crossover:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+        round_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoundName'
+          description: Counted back from the final.
+        in_use:
+          type: integer
+          description: Draws made from this template.
+      required:
+      - active
+      - advance
+      - crossover
+      - groups
+      - id
+      - in_use
+      - is_starter
+      - kind
+      - max_entries
+      - min_entries
+      - name
+      - name_hi
+      - places
+      - round_names
+      - third_place
+    BracketTemplateCopy:
+      type: object
+      properties:
+        copy_from:
+          type: string
+          format: uuid
+      required:
+      - copy_from
     BulkEntryRequest:
       type: object
       properties:
@@ -5255,6 +5468,32 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedBracketTemplateUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        active:
+          type: boolean
+        places:
+          type: integer
+          nullable: true
+        min_entries:
+          type: integer
+        max_entries:
+          type: integer
+        third_place:
+          type: boolean
+        groups:
+          type: integer
+        advance:
+          type: integer
+        round_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoundName'
     PatchedDrawSave:
       type: object
       properties:
@@ -5991,6 +6230,16 @@ components:
         * `EDITOR` - Editor
         * `MEMBER_MANAGER` - Member manager
         * `MEMBER` - Member
+    RoundName:
+      type: object
+      properties:
+        en:
+          type: string
+        hi:
+          type: string
+      required:
+      - en
+      - hi
     ScorerGuest:
       type: object
       description: Walk-in Guest serializer for Scorers — never exposes address or

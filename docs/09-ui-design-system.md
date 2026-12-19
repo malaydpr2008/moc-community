@@ -185,3 +185,22 @@ Built on **Tailwind CSS + `shadcn/ui` + `lucide-react`** (zero runtime lock-in, 
 | Festivals, Modules, Brackets, Touch Scorer, Casual | `GET/POST /api/v1/festivals/`, `GET/POST /api/v1/modules/`, `POST /api/v1/categories/{id}/generate-bracket/`, `GET/PATCH /api/v1/matches/{id}/` | Slice 03 |
 | Cultural Lineup, Judge Rubric Sheet, Winners | `GET/POST /api/v1/performances/`, `PUT /api/v1/performances/{id}/judge-score/`, `POST /api/v1/categories/{id}/publish-winners/` | Slice 04 |
 | Public Showcase & OG Sharing | Public read-only endpoints for published festivals, brackets, leaderboards, and OG metadata | Slice 05 |
+
+---
+
+## 7. Planned: the new home page and the ease rules (spec 015, plan 10)
+
+**Home page (phone, top to bottom; computer: feed left, the rest in a right column):** Now / Next card (live event
+with a red "Live" mark and today's schedule, or the next event with a countdown and Join, or a pinned announcement,
+or the cover photo with the samaj's name) → quick buttons (Events, Winners, Gallery, Members) → latest winners (photo
+cards with gold, silver, bronze marks) → news feed (photo first, title, two lines, date, Share) → latest albums →
+upcoming events → footer (about, call / WhatsApp, install, language). Empty sections hide themselves.
+
+**Visual additions:** a large cover photo with a soft dark gradient for white text; photo-first cards; status marks
+Live (rose), Upcoming (orange), Past (stone); medal colours gold `#D4A017`, silver `#A8A9AD`, bronze `#CD7F32` used
+with text labels (never colour alone); Hindi `leading-relaxed` everywhere.
+
+**Ease rules for every screen** (checked in each spec's validation): plain words; Hindi everywhere; one job per
+screen, longer jobs as step-by-step helpers; touch targets ≥ 48 px and text ≥ 16 px; cards, not tables, on phones;
+ask before delete and offer Undo; faces with names; Share on everything worth sharing; empty states that say the next
+step; light pages for cheap phones. Full list: [plan 10 § 5](10-community-solution-plan.md).

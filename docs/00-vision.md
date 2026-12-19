@@ -12,7 +12,7 @@ Communities run regular sports tournaments, casual games, and cultural programs 
 
 1. **Zero Extra Domain or Store Cost:** Hosted on the subdomain `community.malayonlineclasses.in` on the existing home server. Distributed as an installable PWA (no Google Play / Apple App Store fees or review bottlenecks).
 2. **Offline-First by Design:** At community grounds, halls, or schools, mobile data is often patchy. Every scoring, judging, and walk-in registration action saves locally first and syncs reliably to the server database once connectivity returns.
-3. **Extensible Modules, Not Hardcoded One-Offs:** Today's core games (Carrom, Chess, Badminton, Table Tennis, Cricket) and cultural events (Singing, Poetry, Speech) are built on reusable templates so Admins can add new games or cultural categories directly from the UI without writing new code.
+3. **Extensible Modules, Not Hardcoded One-Offs:** Games, programmes, age and gender groups, event types, bracket shapes and member details are data the Admins manage from the site; the code names none of them (plan [10](10-community-solution-plan.md), specs 011–012). The examples in these docs (Carrom, Chess, Singing, …) are examples, not a fixed list.
 4. **Inclusive Participation:** Children, elders, and walk-in guests without smartphones or accounts can still be registered by Organizers as Guest/Offline profiles and later claim their history if they sign up.
 5. **Privacy by Default, Public Celebration:** Published schedules, brackets, leaderboards, and winners are publicly viewable and easy to share on WhatsApp. Personal details (phone number, address, work/occupation, date of birth) remain private to the member and Admins/Organizers unless the member explicitly opts into the Community Directory.
 6. **Bilingual Interface (`en` / `hi`):** Follows the same English and Hindi UI toggle pattern as `malay-online-classes`, while user-entered names, event titles, and remarks remain exactly as typed.
@@ -24,3 +24,11 @@ Communities run regular sports tournaments, casual games, and cultural programs 
 - Online payment gateway integration or paid ticketing (community events are free or tracked offline).
 - Automated PDF certificate generation (can be added as a post-v1 slice).
 - Native iOS/Android App Store binaries (PWA covers mobile installation; TWA/Capacitor remains a future option if ever needed).
+
+## Next: the complete community site (plan 10, specs 010–015)
+
+The site grows from an events tool into the samaj's own place: **news on the home page** with WhatsApp sharing, a
+**photo gallery**, a **member register** that staff fill by hand or from Excel with helpers given plain roles, an
+**activity library** instead of fixed games, **bracket templates** with players placed by hand or by drawing lots,
+and a **Winners** page. Every screen follows the ease rules for members who are not computer people. Details:
+[10-community-solution-plan.md](10-community-solution-plan.md).

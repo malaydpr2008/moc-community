@@ -40,10 +40,12 @@ def get_or_create_casual_festival() -> Festival:
             slug=preset["key"].replace("_", "-"),
             defaults={
                 "name": preset["name"],
+                "name_hi": preset["name_hi"],
                 "kind": ActivityModule.Kind.GAME,
                 "template_type": preset["template_type"],
                 "template_config": dict(preset["template_config"]),
                 "rules_summary": preset["rules_summary"],
+                "rules_summary_hi": preset["rules_summary_hi"],
                 "display_order": order,
             },
         )

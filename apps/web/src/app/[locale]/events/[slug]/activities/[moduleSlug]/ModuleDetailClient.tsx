@@ -3,7 +3,7 @@
 import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
 import { ArrowLeft, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -27,12 +27,14 @@ import {
   type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 export function ModuleDetailClient() {
   const params = useParams<{ slug: string; moduleSlug: string }>();
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
   const t = useTranslations("events");
+  const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const { session } = useAuth();
 
@@ -272,15 +274,17 @@ export function ModuleDetailClient() {
                     })}
             </span>
             <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
-              {moduleData.name}
+              {pickField(locale, moduleData, "name")}
             </h1>
-            {moduleData.rules_summary && (
-              <p className="mt-1.5 text-sm text-muted-foreground">{moduleData.rules_summary}</p>
+            {pickField(locale, moduleData, "rules_summary") && (
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {pickField(locale, moduleData, "rules_summary")}
+              </p>
             )}
           </div>
           <ShareButton
-            title={moduleData.name}
-            text={moduleData.rules_summary || undefined}
+            title={pickField(locale, moduleData, "name")}
+            text={pickField(locale, moduleData, "rules_summary") || undefined}
           />
         </div>
       </div>
@@ -299,7 +303,7 @@ export function ModuleDetailClient() {
                   : "border border-border bg-card text-foreground hover:border-orange-300"
               }`}
             >
-              {cat.name}
+              {pickField(locale, cat, "name")}
             </button>
           ))}
         </div>

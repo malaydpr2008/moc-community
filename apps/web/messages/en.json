@@ -393,7 +393,17 @@
     "moduleConfigSaved": "Module scoring rules updated.",
     "startDateLabel": "Start date",
     "endDateLabel": "End date (last day)",
-    "endBeforeStart": "The end date cannot be before the start date."
+    "endBeforeStart": "The end date cannot be before the start date.",
+    "eventNameLabel": "Event name",
+    "venueLabel": "Place",
+    "customGameLabel": "Your own game (e.g. Tug of War)",
+    "categoryNameLabel": "New group (e.g. Open men's singles)",
+    "namesAndRulesTitle": "Game name and rules",
+    "gameNameLabel": "Game name",
+    "gameRulesLabel": "Rules in short",
+    "groupNameLabel": "Group name",
+    "saveNamesBtn": "Save names",
+    "namesSaved": "Names saved."
   },
   "cultural": {
     "culturalBadge": "Cultural",
@@ -608,18 +618,19 @@
       "cover": "Cover photo"
     },
     "hints": {
-      "name_en": "As it should appear in the header and in shared links.",
-      "name_hi": "In Devanagari, for the Hindi pages.",
+      "name_en": "Fill English, Hindi or both. The English pages show this, else the Hindi name.",
+      "name_hi": "In Devanagari. The Hindi pages show this, else the English name.",
       "short_name": "For the phone's top bar and the installed app; optional.",
       "tagline_en": "Shown in the footer and in shared links; optional.",
       "tagline_hi": "Optional.",
-      "about_en": "Shown on the About page. Leave a blank line between paragraphs.",
+      "about_en": "Shown on the About page; the Hindi text is shown when empty. Leave a blank line between paragraphs.",
       "about_hi": "Optional; the English text is shown when empty.",
       "contact_phone": "Shown in the footer and on About; optional.",
       "whatsapp": "With country code, e.g. +91…; optional.",
       "logo": "A square picture, up to 5 MB.",
       "cover": "A wide picture, up to 5 MB."
-    }
+    },
+    "needOneName": "Fill the samaj's name in English, Hindi or both."
   },
   "siteControls": {
     "currentRemoved": "This event is no longer the current event.",
@@ -643,5 +654,11 @@
     "venue": "Place",
     "description": "About this event",
     "endBeforeStart": "The end date cannot be before the start date."
+  },
+  "bilingual": {
+    "english": "English",
+    "hindi": "हिंदी (Hindi)",
+    "hint": "Fill one or both. Readers see their language, else the other one.",
+    "needOne": "Fill at least one: English or Hindi."
   }
 }

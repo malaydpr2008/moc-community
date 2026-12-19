@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { MatchPublic, PerformanceEntry } from "@moc-community/api-client";
 
 import { Link } from "@/i18n/routing";
+import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import {
   isBye,
@@ -68,7 +69,8 @@ function MatchRow({ match, slug }: { match: MatchPublic; slug: string }) {
     >
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted-foreground">
-          {match.module_name} · {match.category_name} · {match.round_label}
+          {pickField(locale, match, "module_name")} · {pickField(locale, match, "category_name")} ·{" "}
+          {match.round_label}
         </p>
         <p className="mt-1 font-semibold">
           <span className={match.winner_side === "A" ? "font-extrabold" : undefined}>{match.side_a_name || t("tbd")}</span>
@@ -97,6 +99,7 @@ function MatchRow({ match, slug }: { match: MatchPublic; slug: string }) {
 /** What is on: live first, then the coming matches and performances in time order (spec 015 FR-002). */
 export function ScheduleView({ slug }: { slug: string }) {
   const t = useTranslations("site.schedule");
+  const locale = useLocale();
   const { bundle, loading } = useFestivalBundle(slug);
   if (!bundle) return loading ? <Loading /> : <Empty text={t("empty")} />;
   const lookup = names(bundle);
@@ -148,7 +151,8 @@ export function ScheduleView({ slug }: { slug: string }) {
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-muted-foreground">
-                    {mod?.name} · {lookup.category(p.category_id)?.name}
+                    {pickField(locale, mod, "name")} ·{" "}
+                    {pickField(locale, lookup.category(p.category_id), "name")}
                   </p>
                   <p className="mt-1 font-semibold">
                     <span className="mr-2 font-mono text-xs text-muted-foreground">#{p.order_number}</span>
@@ -174,6 +178,7 @@ export function ScheduleView({ slug }: { slug: string }) {
 /** Every bracket and league of the event, each opening its activity page (spec 015 FR-002). */
 export function DrawsView({ slug }: { slug: string }) {
   const t = useTranslations("site.draws");
+  const locale = useLocale();
   const { bundle, loading } = useFestivalBundle(slug, 60_000);
   if (!bundle) return loading ? <Loading /> : <Empty text={t("empty")} />;
   const lookup = names(bundle);
@@ -201,8 +206,10 @@ export function DrawsView({ slug }: { slug: string }) {
             href={mod ? `/events/${slug}/activities/${mod.slug}` : `/events/${slug}`}
             className="rounded-xl border border-border bg-card p-4 shadow-xs hover:border-orange-300"
           >
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{mod?.name}</p>
-            <p className="mt-1 font-heading text-base font-bold">{c.name}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {pickField(locale, mod, "name")}
+            </p>
+            <p className="mt-1 font-heading text-base font-bold">{pickField(locale, c, "name")}</p>
             <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
               {c.format === "KNOCKOUT" ? <GitBranch className="h-4 w-4" /> : <ListOrdered className="h-4 w-4" />}
               {c.format === "KNOCKOUT" ? t("knockout") : t("league")}
@@ -219,6 +226,7 @@ export function DrawsView({ slug }: { slug: string }) {
 /** Results as they come in: finished matches newest first, and published stage results. */
 export function ResultsView({ slug }: { slug: string }) {
   const t = useTranslations("site.results");
+  const locale = useLocale();
   const { bundle, loading } = useFestivalBundle(slug);
   if (!bundle) return loading ? <Loading /> : <Empty text={t("empty")} />;
   const lookup = names(bundle);
@@ -244,7 +252,8 @@ export function ResultsView({ slug }: { slug: string }) {
             {[...staged.entries()].map(([categoryId, entries]) => (
               <div key={categoryId} className="rounded-xl border border-border bg-card p-4 shadow-xs">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  {lookup.moduleOf(categoryId)?.name} · {lookup.category(categoryId)?.name}
+                  {pickField(locale, lookup.moduleOf(categoryId), "name")} ·{" "}
+                  {pickField(locale, lookup.category(categoryId), "name")}
                 </p>
                 <ol className="mt-2 space-y-1.5">
                   {entries

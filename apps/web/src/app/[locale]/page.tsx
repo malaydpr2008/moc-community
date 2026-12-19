@@ -18,6 +18,7 @@ import { Link } from "@/i18n/routing";
 import { buildPageMetadata, getBrand } from "@/lib/seo/metadata";
 import { fetchPublicJson, getSite } from "@/lib/site/server";
 import { mediaPath, siteAbout, siteName, siteTagline } from "@/lib/site/shared";
+import { pickField } from "@/lib/pick";
 
 export const revalidate = 30;
 
@@ -62,6 +63,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const name = siteName(site, locale);
   const aboutLine = siteTagline(site, locale) || siteAbout(site, locale);
   const cover = current ? mediaPath(current.cover_url) : site.coverUrl;
+  const currentTitle = pickField(locale, current, "title");
+  const currentDescription = pickField(locale, current, "description");
+  const currentVenue = pickField(locale, current, "venue");
   const liveCount = (live?.matches_live ?? 0) + (live?.performances_live ?? 0);
 
   return (
@@ -93,12 +97,12 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   )}
                 </div>
                 <h1 id="home-hero-title" className="mt-3 font-heading text-2xl font-extrabold leading-tight sm:text-4xl">
-                  {current.title}
+                  {currentTitle}
                 </h1>
                 <EventMeta festival={current} className="mt-2 text-white/90" />
-                {current.description && (
+                {currentDescription && (
                   <p className="mt-3 line-clamp-3 max-w-2xl text-sm text-white/90 sm:text-base">
-                    {current.description}
+                    {currentDescription}
                   </p>
                 )}
                 <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -110,8 +114,8 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <ShareButton
-                    title={current.title}
-                    text={current.description || current.venue || undefined}
+                    title={currentTitle}
+                    text={currentDescription || currentVenue || undefined}
                     path={`/events/${current.slug}`}
                     className="[&_button]:border-white/40 [&_button]:bg-black/20 [&_button]:text-white [&_button]:hover:bg-black/30"
                   />

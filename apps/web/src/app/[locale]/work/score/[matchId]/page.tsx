@@ -2,7 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
@@ -11,11 +11,13 @@ import { Link } from "@/i18n/routing";
 import { fetchMatchDetail } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { enqueueMatchMutation } from "@/lib/offline/sync-client";
+import { pickField } from "@/lib/pick";
 
 export default function MatchScorerPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const t = useTranslations("scorer");
+  const locale = useLocale();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
@@ -141,7 +143,8 @@ export default function MatchScorerPage() {
 
       <div>
         <div className="text-xs font-semibold text-primary uppercase">
-          {match.module_name} • {match.category_name} • {match.round_label}
+          {pickField(locale, match, "module_name")} • {pickField(locale, match, "category_name")} •{" "}
+          {match.round_label}
         </div>
         <h1 className="mt-1 font-heading text-2xl font-extrabold text-foreground">
           {match.side_a_name} vs {match.side_b_name}

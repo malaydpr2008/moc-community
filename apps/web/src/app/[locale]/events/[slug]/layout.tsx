@@ -9,6 +9,7 @@ import { EventMeta, EventStateBadge } from "@/components/domain/site/event-bits"
 import { Link } from "@/i18n/routing";
 import { fetchPublicJson } from "@/lib/site/server";
 import { mediaPath } from "@/lib/site/shared";
+import { pickField } from "@/lib/pick";
 
 /**
  * The event mini-site (spec 015 US2): the event's header and its own menu over every sub-page.
@@ -21,7 +22,7 @@ export default async function EventLayout({
   children: React.ReactNode;
   params: Promise<{ locale: string; slug: string }>;
 }) {
-  const { slug } = await params;
+  const { locale, slug } = await params;
   const t = await getTranslations("site.event");
   const path = `/api/v1/festivals/${encodeURIComponent(slug)}`;
   const [festival, sections] = await Promise.all([
@@ -32,6 +33,9 @@ export default async function EventLayout({
   if (!festival || festival.is_published === false) return <>{children}</>;
 
   const cover = mediaPath(festival.cover_url);
+  const title = pickField(locale, festival, "title");
+  const shareText =
+    pickField(locale, festival, "description") || pickField(locale, festival, "venue") || undefined;
 
   return (
     <div className="space-y-5">
@@ -52,14 +56,14 @@ export default async function EventLayout({
           <div className="min-w-0">
             <EventStateBadge festival={festival} />
             <h1 className="mt-2 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">
-              {festival.title}
+              {title}
             </h1>
             <EventMeta festival={festival} className="mt-2 text-muted-foreground" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ShareButton
-              title={festival.title}
-              text={festival.description || festival.venue || undefined}
+              title={title}
+              text={shareText}
               path={`/events/${festival.slug}`}
             />
             <OfflineFestivalButton slug={festival.slug ?? slug} />

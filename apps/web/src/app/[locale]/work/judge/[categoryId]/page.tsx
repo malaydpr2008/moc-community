@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { JudgeRubricSheet } from "@/components/domain/JudgeRubricSheet";
@@ -12,6 +12,7 @@ import {
   type LocalJudgeScoreRecord,
   type LocalPerformanceRecord,
 } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 interface PageProps {
   params: Promise<{ categoryId: string; locale: string }>;
@@ -20,6 +21,7 @@ interface PageProps {
 export default function JudgeCategoryPage({ params }: PageProps) {
   const { categoryId } = use(params);
   const t = useTranslations("cultural");
+  const locale = useLocale();
   const tWork = useTranslations("workFestivals");
   const { session, isLoading: authLoading } = useAuth();
 
@@ -44,17 +46,17 @@ export default function JudgeCategoryPage({ params }: PageProps) {
       // 1. Load instantly from Dexie for offline-first resilience
       const localCat = await localDb.categories.get(categoryId);
       if (localCat && active) {
-        setCategoryName(localCat.name);
+        setCategoryName(pickField(locale, localCat, "name"));
         setWinnersPublished(Boolean(localCat.winners_published));
         const localMod = await localDb.modules.get(localCat.module_id);
         if (localMod) {
-          setModuleName(localMod.name);
+          setModuleName(pickField(locale, localMod, "name"));
           setTemplateConfig(localMod.template_config || {});
           if (localMod.template_type !== "JUDGE_RUBRIC") {
             setErrorCode("NOT_RUBRIC");
           }
           const localFest = await localDb.festivals.get(localMod.festival_id);
-          if (localFest) setFestivalTitle(localFest.title);
+          if (localFest) setFestivalTitle(pickField(locale, localFest, "title"));
         }
         const localPerfs = await localDb.performances
           .where("category_id")
@@ -95,11 +97,11 @@ export default function JudgeCategoryPage({ params }: PageProps) {
         if (res.ok && res.data) {
           const sheet = res.data;
           setErrorCode(null);
-          setCategoryName(sheet.category.name);
+          setCategoryName(pickField(locale, sheet.category, "name"));
           setWinnersPublished(Boolean(sheet.category.winners_published));
-          setModuleName(sheet.module.name);
+          setModuleName(pickField(locale, sheet.module, "name"));
           setTemplateConfig((sheet.module.template_config as Record<string, unknown>) || {});
-          setFestivalTitle(sheet.festival.title);
+          setFestivalTitle(pickField(locale, sheet.festival, "title"));
 
           const perfList = (sheet.performances || []) as unknown as LocalPerformanceRecord[];
           setPerformances(perfList);
@@ -169,7 +171,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     return () => {
       active = false;
     };
-  }, [categoryId, authLoading, judgeMemberId]);
+  }, [categoryId, authLoading, judgeMemberId, locale]);
 
   const rubricConfig = useMemo(() => parseRubricConfig(templateConfig), [templateConfig]);
 

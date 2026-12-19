@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, CalendarRange, Mic2, Settings, ShieldAlert, Trophy, Users } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -13,9 +13,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 export default function WorkspacePage() {
   const t = useTranslations("work");
+  const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const router = useRouter();
   const { session, isLoading } = useAuth();
@@ -164,10 +166,10 @@ export default function WorkspacePage() {
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                    {cc.festival_title} • {cc.module_name}
+                    {pickField(locale, cc, "festival_title")} • {pickField(locale, cc, "module_name")}
                   </div>
                   <div className="mt-1 truncate text-sm font-bold text-foreground">
-                    {cc.category_name}
+                    {pickField(locale, cc, "category_name")}
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
                     <span>
@@ -212,7 +214,8 @@ export default function WorkspacePage() {
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-muted-foreground">
-                    {m.module_name} • {m.category_name} • {m.round_label}
+                    {pickField(locale, m, "module_name")} • {pickField(locale, m, "category_name")} •{" "}
+                    {m.round_label}
                   </div>
                   <div className="mt-1 truncate text-sm font-bold text-foreground">
                     {m.side_a_name} vs {m.side_b_name}

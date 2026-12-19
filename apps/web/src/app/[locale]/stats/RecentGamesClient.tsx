@@ -1,16 +1,18 @@
 "use client";
 
 import { Trophy } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { fetchCasualMatches } from "@/lib/events/api";
 import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 /** Recent friendly games, filtered by game (formerly the Casual page). */
 export function RecentGamesClient() {
   const t = useTranslations("casual");
+  const locale = useLocale();
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [selectedGame, setSelectedGame] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -72,7 +74,7 @@ export function RecentGamesClient() {
                   : "border border-border bg-card text-muted-foreground"
               }`}
             >
-              {preset.name}
+              {pickField(locale, preset, "name")}
             </button>
           );
         })}
@@ -98,7 +100,7 @@ export function RecentGamesClient() {
               <div key={m.id} className="rounded-xl border border-border bg-card p-5 shadow-xs">
                 <div className="mb-2 flex items-center justify-between text-xs">
                   <span className="rounded-full bg-orange-50 px-2.5 py-0.5 font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
-                    {m.module_name || t("casualBadge")}
+                    {pickField(locale, m, "module_name") || t("casualBadge")}
                   </span>
                   <span className="text-muted-foreground">{m.status}</span>
                 </div>

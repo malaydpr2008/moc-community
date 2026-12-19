@@ -15,7 +15,7 @@ import {
   Swords,
   UserCheck,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -35,6 +35,7 @@ import {
   fetchFestivals,
   generateBracket,
   generateRoundRobin,
+  updateCategory,
   updateFestival,
   updateModule,
   updateRegistration,
@@ -53,10 +54,14 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { enqueueRegistrationMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import { pickField } from "@/lib/pick";
+import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 
 export default function WorkspaceFestivalsPage() {
   const t = useTranslations("workFestivals");
   const tCultural = useTranslations("cultural");
+  const tBi = useTranslations("bilingual");
+  const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
@@ -73,12 +78,22 @@ export default function WorkspaceFestivalsPage() {
 
   // Forms
   const [newFestTitle, setNewFestTitle] = useState("");
+  const [newFestTitleHi, setNewFestTitleHi] = useState("");
   const [newFestVenue, setNewFestVenue] = useState("");
+  const [newFestVenueHi, setNewFestVenueHi] = useState("");
   const [newFestStart, setNewFestStart] = useState("");
   const [newFestEnd, setNewFestEnd] = useState("");
   const [customGameName, setCustomGameName] = useState("");
+  const [customGameNameHi, setCustomGameNameHi] = useState("");
+  const [modName, setModName] = useState("");
+  const [modNameHi, setModNameHi] = useState("");
+  const [modRules, setModRules] = useState("");
+  const [modRulesHi, setModRulesHi] = useState("");
+  const [catName, setCatName] = useState("");
+  const [catNameHi, setCatNameHi] = useState("");
   const [customScoreUnit, setCustomScoreUnit] = useState("Points");
   const [newCatName, setNewCatName] = useState("");
+  const [newCatNameHi, setNewCatNameHi] = useState("");
   const [newCatEntry, setNewCatEntry] = useState("SOLO");
   const [newCatFormat, setNewCatFormat] = useState("KNOCKOUT");
 
@@ -169,6 +184,64 @@ export default function WorkspaceFestivalsPage() {
   const activeModule = modules.find((m) => m.id === selectedModuleId) ?? null;
   const activeCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
 
+  // Spec 020: the names editors follow the selected game and group.
+  useEffect(() => {
+    setModName(activeModule?.name ?? "");
+    setModNameHi(activeModule?.name_hi ?? "");
+    setModRules(activeModule?.rules_summary ?? "");
+    setModRulesHi(activeModule?.rules_summary_hi ?? "");
+  }, [
+    activeModule?.id,
+    activeModule?.name,
+    activeModule?.name_hi,
+    activeModule?.rules_summary,
+    activeModule?.rules_summary_hi,
+  ]);
+  useEffect(() => {
+    setCatName(activeCategory?.name ?? "");
+    setCatNameHi(activeCategory?.name_hi ?? "");
+  }, [activeCategory?.id, activeCategory?.name, activeCategory?.name_hi]);
+
+  const handleSaveModuleNames = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeModule || !activeFestival) return;
+    if (!hasOneOfTwo(modName, modNameHi)) {
+      notify(null, tBi("needOne"));
+      return;
+    }
+    const res = await updateModule(activeModule.id, {
+      name: modName.trim(),
+      name_hi: modNameHi.trim(),
+      rules_summary: modRules.trim(),
+      rules_summary_hi: modRulesHi.trim(),
+    });
+    if (res.ok) {
+      await loadFestivalTree(activeFestival.slug);
+      notify(t("namesSaved"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
+  const handleSaveCategoryNames = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCategory || !activeFestival) return;
+    if (!hasOneOfTwo(catName, catNameHi)) {
+      notify(null, tBi("needOne"));
+      return;
+    }
+    const res = await updateCategory(activeCategory.id, {
+      name: catName.trim(),
+      name_hi: catNameHi.trim(),
+    });
+    if (res.ok) {
+      await loadFestivalTree(activeFestival.slug);
+      notify(t("namesSaved"));
+    } else {
+      notify(null, res.error);
+    }
+  };
+
   const handleSaveModuleConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeModule || !activeFestival) return;
@@ -190,14 +263,19 @@ export default function WorkspaceFestivalsPage() {
 
   const handleCreateFestival = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFestTitle.trim()) return;
+    if (!hasOneOfTwo(newFestTitle, newFestTitleHi)) {
+      notify(null, tBi("needOne"));
+      return;
+    }
     if (newFestStart && newFestEnd && newFestEnd < newFestStart) {
       notify(null, t("endBeforeStart"));
       return;
     }
     const res = await createFestival({
       title: newFestTitle.trim(),
+      title_hi: newFestTitleHi.trim(),
       venue: newFestVenue.trim(),
+      venue_hi: newFestVenueHi.trim(),
       start_date: newFestStart || null,
       end_date: newFestEnd || null,
       status: "OPEN_FOR_REGISTRATION",
@@ -208,7 +286,9 @@ export default function WorkspaceFestivalsPage() {
       return;
     }
     setNewFestTitle("");
+    setNewFestTitleHi("");
     setNewFestVenue("");
+    setNewFestVenueHi("");
     setNewFestStart("");
     setNewFestEnd("");
     await loadFestivals();
@@ -244,9 +324,14 @@ export default function WorkspaceFestivalsPage() {
 
   const handleAddCustomModule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeFestival || !customGameName.trim()) return;
+    if (!activeFestival) return;
+    if (!hasOneOfTwo(customGameName, customGameNameHi)) {
+      notify(null, tBi("needOne"));
+      return;
+    }
     const res = await createFestivalModule(activeFestival.slug, {
       name: customGameName.trim(),
+      name_hi: customGameNameHi.trim(),
       kind: "GAME",
       template_type: "GENERIC_SCORE",
       template_config: {
@@ -257,6 +342,7 @@ export default function WorkspaceFestivalsPage() {
     });
     if (res.ok && res.data) {
       setCustomGameName("");
+      setCustomGameNameHi("");
       await loadFestivalTree(activeFestival.slug);
       setSelectedModuleId(res.data.id);
       notify(t("moduleAdded"));
@@ -267,15 +353,21 @@ export default function WorkspaceFestivalsPage() {
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedModuleId || !newCatName.trim() || !activeFestival) return;
+    if (!selectedModuleId || !activeFestival) return;
+    if (!hasOneOfTwo(newCatName, newCatNameHi)) {
+      notify(null, tBi("needOne"));
+      return;
+    }
     const res = await createEventCategory(selectedModuleId, {
       name: newCatName.trim(),
+      name_hi: newCatNameHi.trim(),
       entry_type: newCatEntry,
       format: newCatFormat,
       registration_open: true,
     });
     if (res.ok && res.data) {
       setNewCatName("");
+      setNewCatNameHi("");
       await loadFestivalTree(activeFestival.slug);
       setSelectedCategoryId(res.data.id);
       notify(t("categoryCreated"));
@@ -447,23 +539,24 @@ export default function WorkspaceFestivalsPage() {
           className="space-y-3 rounded-xl border border-border bg-card p-5"
         >
           <h2 className="font-heading text-base font-bold">{t("createFestivalTitle")}</h2>
-          <input
-            type="text"
-            required
-            placeholder={t("festivalTitlePlaceholder")}
-            value={newFestTitle}
-            onChange={(e) => setNewFestTitle(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+          <BilingualField
+            id="new-fest-title"
+            label={t("eventNameLabel")}
+            maxLength={160}
+            en={newFestTitle}
+            hi={newFestTitleHi}
+            onEn={setNewFestTitle}
+            onHi={setNewFestTitleHi}
           />
-          <div className="grid gap-2">
-            <input
-              type="text"
-              placeholder={t("venuePlaceholder")}
-              value={newFestVenue}
-              onChange={(e) => setNewFestVenue(e.target.value)}
-              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
-            />
-          </div>
+          <BilingualField
+            id="new-fest-venue"
+            label={t("venueLabel")}
+            maxLength={200}
+            en={newFestVenue}
+            hi={newFestVenueHi}
+            onEn={setNewFestVenue}
+            onHi={setNewFestVenueHi}
+          />
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="space-y-1 text-xs font-medium text-muted-foreground">
               {t("startDateLabel")}
@@ -504,7 +597,7 @@ export default function WorkspaceFestivalsPage() {
             <option value="">—</option>
             {festivals.map((f) => (
               <option key={f.id} value={f.slug}>
-                {f.title} ({f.is_published ? "Published" : "Draft"})
+                {pickField(locale, f, "title")} ({f.is_published ? "Published" : "Draft"})
               </option>
             ))}
           </select>
@@ -567,7 +660,7 @@ export default function WorkspaceFestivalsPage() {
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50/70 px-3.5 text-xs font-bold text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {preset.name}
+                {pickField(locale, preset, "name")}
               </button>
             ))}
           </div>
@@ -578,11 +671,15 @@ export default function WorkspaceFestivalsPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               {[
-                { key: "singing", label: "Singing" },
-                { key: "poetry", label: "Poetry" },
-                { key: "speech", label: "Speech" },
-                { key: "custom_cultural", label: "Custom Cultural" },
-                { key: "participation", label: "Showcase / Participation" },
+                { key: "singing", label: "Singing", label_hi: "गायन" },
+                { key: "poetry", label: "Poetry", label_hi: "कविता पाठ" },
+                { key: "speech", label: "Speech", label_hi: "भाषण" },
+                { key: "custom_cultural", label: "Custom Cultural", label_hi: "अन्य सांस्कृतिक" },
+                {
+                  key: "participation",
+                  label: "Showcase / Participation",
+                  label_hi: "प्रस्तुति / भागीदारी",
+                },
               ].map((cp) => (
                 <button
                   key={cp.key}
@@ -591,19 +688,22 @@ export default function WorkspaceFestivalsPage() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50/80 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  {cp.label}
+                  {pickField(locale, cp, "label")}
                 </button>
               ))}
             </div>
           </div>
 
-          <form onSubmit={handleAddCustomModule} className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              placeholder={t("customGamePlaceholder")}
-              value={customGameName}
-              onChange={(e) => setCustomGameName(e.target.value)}
-              className="min-h-11 flex-1 rounded-lg border border-border bg-background px-3 text-sm"
+          <form onSubmit={handleAddCustomModule} className="flex flex-wrap items-end gap-2">
+            <BilingualField
+              id="custom-game-name"
+              className="w-full"
+              label={t("customGameLabel")}
+              maxLength={120}
+              en={customGameName}
+              hi={customGameNameHi}
+              onEn={setCustomGameName}
+              onHi={setCustomGameNameHi}
             />
             <input
               type="text"
@@ -633,10 +733,45 @@ export default function WorkspaceFestivalsPage() {
                       : "border border-border bg-background text-foreground"
                   }`}
                 >
-                  {m.name}
+                  {pickField(locale, m, "name")}
                 </button>
               ))}
             </div>
+          )}
+
+          {activeModule && (
+            <form
+              onSubmit={handleSaveModuleNames}
+              className="space-y-3 rounded-lg border border-border bg-background p-4"
+            >
+              <div className="text-xs font-bold uppercase text-muted-foreground">
+                {t("namesAndRulesTitle")}
+              </div>
+              <BilingualField
+                id="module-name"
+                label={t("gameNameLabel")}
+                maxLength={120}
+                en={modName}
+                hi={modNameHi}
+                onEn={setModName}
+                onHi={setModNameHi}
+              />
+              <BilingualField
+                id="module-rules"
+                label={t("gameRulesLabel")}
+                multiline
+                en={modRules}
+                hi={modRulesHi}
+                onEn={setModRules}
+                onHi={setModRulesHi}
+              />
+              <button
+                type="submit"
+                className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+              >
+                {t("saveNamesBtn")}
+              </button>
+            </form>
           )}
 
           {activeModule && (
@@ -645,7 +780,7 @@ export default function WorkspaceFestivalsPage() {
               className="space-y-3 rounded-lg border border-border bg-background p-4"
             >
               <div className="text-xs font-bold text-muted-foreground uppercase">
-                {t("moduleRulesTitle", { name: activeModule.name })} ({activeModule.template_type})
+                {t("moduleRulesTitle", { name: pickField(locale, activeModule, "name") })} ({activeModule.template_type})
               </div>
 
               {activeModule.template_type === "SETS_POINTS" && (
@@ -987,14 +1122,16 @@ export default function WorkspaceFestivalsPage() {
         <div className="space-y-5 rounded-xl border border-border bg-card p-5">
           <h2 className="font-heading text-lg font-bold">{t("categoriesSectionTitle")}</h2>
 
-          <form onSubmit={handleCreateCategory} className="grid gap-2 sm:grid-cols-4">
-            <input
-              type="text"
-              required
-              placeholder={t("categoryNamePlaceholder")}
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+          <form onSubmit={handleCreateCategory} className="grid gap-2 sm:grid-cols-3">
+            <BilingualField
+              id="new-category-name"
+              className="sm:col-span-3"
+              label={t("categoryNameLabel")}
+              maxLength={120}
+              en={newCatName}
+              hi={newCatNameHi}
+              onEn={setNewCatName}
+              onHi={setNewCatNameHi}
             />
             <select
               value={newCatEntry}
@@ -1036,10 +1173,34 @@ export default function WorkspaceFestivalsPage() {
                       : "border border-border bg-background text-muted-foreground"
                   }`}
                 >
-                  {c.name} ({c.format})
+                  {pickField(locale, c, "name")} ({c.format})
                 </button>
               ))}
             </div>
+          )}
+
+          {activeCategory && (
+            <form
+              onSubmit={handleSaveCategoryNames}
+              className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-background p-4"
+            >
+              <BilingualField
+                id="category-name"
+                className="min-w-0 flex-1"
+                label={t("groupNameLabel")}
+                maxLength={120}
+                en={catName}
+                hi={catNameHi}
+                onEn={setCatName}
+                onHi={setCatNameHi}
+              />
+              <button
+                type="submit"
+                className="min-h-11 rounded-lg border border-border bg-muted px-4 text-sm font-semibold hover:border-primary"
+              >
+                {t("saveNamesBtn")}
+              </button>
+            </form>
           )}
 
           {activeCategory && (

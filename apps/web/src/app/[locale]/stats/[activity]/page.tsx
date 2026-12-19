@@ -8,6 +8,7 @@ import { RankingTable, YearPicker } from "@/components/domain/site/stats-bits";
 import { Link } from "@/i18n/routing";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
+import { pickField } from "@/lib/pick";
 
 function yearOf(value: string | string[] | undefined): number | null {
   const n = Number(Array.isArray(value) ? value[0] : value);
@@ -27,7 +28,7 @@ export async function generateMetadata({
   return buildPageMetadata({
     locale,
     path: `/stats/${activity}`,
-    title: `${game?.module_name ?? t("title")} — ${t("title")}`,
+    title: `${(game && pickField(locale, game, "module_name")) || t("title")} — ${t("title")}`,
     description: t("subtitle"),
   });
 }
@@ -62,7 +63,7 @@ export default async function GameRankingPage({
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">
-          {game.module_name} · {game.year}
+          {pickField(locale, game, "module_name")} · {game.year}
         </h1>
         {all && <YearPicker years={all.years} year={game.year} basePath={`/stats/${activity}`} />}
       </div>

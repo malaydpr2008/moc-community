@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { RefreshCw, Wifi, WifiOff, HardDrive, Clock, Trash2, AlertTriangle, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { HealthStatusResponse } from "@moc-community/api-client";
 
 import { Link } from "@/i18n/routing";
@@ -23,6 +23,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { pickField } from "@/lib/pick";
 
 interface SyncDrawerProps {
   open: boolean;
@@ -32,6 +33,7 @@ interface SyncDrawerProps {
 
 export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
   const t = useTranslations("sync");
+  const locale = useLocale();
   const {
     isOnline,
     shellCached,
@@ -231,7 +233,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                     className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-semibold">{fest.title}</div>
+                      <div className="truncate font-semibold">{pickField(locale, fest, "title")}</div>
                       <div className="text-[11px] text-muted-foreground tabular-nums">
                         {fest.modules_count}M • {fest.matches_count}G
                       </div>

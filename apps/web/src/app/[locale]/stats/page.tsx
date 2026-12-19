@@ -8,6 +8,7 @@ import { Link } from "@/i18n/routing";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
 import { RecentGamesClient } from "./RecentGamesClient";
+import { pickField } from "@/lib/pick";
 
 export async function generateMetadata({
   params,
@@ -77,7 +78,7 @@ export default async function StatsPage({
                   </Link>
                 }
               >
-                {g.module_name}
+                {pickField(locale, g, "module_name")}
               </SectionTitle>
               <RankingTable game={g} limit={10} />
             </section>

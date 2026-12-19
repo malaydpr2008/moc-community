@@ -4,6 +4,7 @@ import * as React from "react";
 import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { makeFestivalCurrent, updateFestivalForm } from "@/lib/events/api";
@@ -24,30 +25,43 @@ export function FestivalSiteControls({
   onChanged: (message: string | null, error?: string | null) => Promise<void> | void;
 }) {
   const t = useTranslations("siteControls");
+  const tBi = useTranslations("bilingual");
   const [title, setTitle] = React.useState(festival.title);
+  const [titleHi, setTitleHi] = React.useState(festival.title_hi ?? "");
   const [venue, setVenue] = React.useState(festival.venue ?? "");
+  const [venueHi, setVenueHi] = React.useState(festival.venue_hi ?? "");
   const [startDate, setStartDate] = React.useState(festival.start_date ?? "");
   const [endDate, setEndDate] = React.useState(festival.end_date ?? "");
   const [description, setDescription] = React.useState(festival.description ?? "");
+  const [descriptionHi, setDescriptionHi] = React.useState(festival.description_hi ?? "");
   const [shortName, setShortName] = React.useState(festival.short_name ?? "");
+  const [shortNameHi, setShortNameHi] = React.useState(festival.short_name_hi ?? "");
   const [cover, setCover] = React.useState<File | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     setTitle(festival.title);
+    setTitleHi(festival.title_hi ?? "");
     setVenue(festival.venue ?? "");
+    setVenueHi(festival.venue_hi ?? "");
     setStartDate(festival.start_date ?? "");
     setEndDate(festival.end_date ?? "");
     setDescription(festival.description ?? "");
+    setDescriptionHi(festival.description_hi ?? "");
     setShortName(festival.short_name ?? "");
+    setShortNameHi(festival.short_name_hi ?? "");
   }, [
     festival.slug,
     festival.title,
+    festival.title_hi,
     festival.venue,
+    festival.venue_hi,
     festival.start_date,
     festival.end_date,
     festival.description,
+    festival.description_hi,
     festival.short_name,
+    festival.short_name_hi,
   ]);
 
   const toggleCurrent = async () => {
@@ -59,7 +73,10 @@ export function FestivalSiteControls({
 
   const saveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!hasOneOfTwo(title, titleHi)) {
+      await onChanged(null, tBi("needOne"));
+      return;
+    }
     if (cover && cover.size > MAX_IMAGE_BYTES) {
       await onChanged(null, t("imageTooLarge"));
       return;
@@ -70,12 +87,16 @@ export function FestivalSiteControls({
     }
     const form = new FormData();
     form.append("title", title.trim());
+    form.append("title_hi", titleHi.trim());
     form.append("venue", venue.trim());
+    form.append("venue_hi", venueHi.trim());
     // An empty date is sent as "" and stored as no date.
     form.append("start_date", startDate);
     form.append("end_date", endDate);
     form.append("description", description.trim());
+    form.append("description_hi", descriptionHi.trim());
     form.append("short_name", shortName.trim());
+    form.append("short_name_hi", shortNameHi.trim());
     if (cover) form.append("cover", cover);
     setBusy(true);
     const res = await updateFestivalForm(festival.slug, form);
@@ -106,16 +127,16 @@ export function FestivalSiteControls({
       {!festival.is_published && <p className="text-xs text-muted-foreground">{t("publishFirst")}</p>}
 
       <form onSubmit={saveDetails} className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="fest-title">{t("title")}</Label>
-          <Input
-            id="fest-title"
-            required
-            maxLength={160}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
+        <BilingualField
+          id="fest-title"
+          className="sm:col-span-2"
+          label={t("title")}
+          maxLength={160}
+          en={title}
+          hi={titleHi}
+          onEn={setTitle}
+          onHi={setTitleHi}
+        />
         <div className="space-y-1.5">
           <Label htmlFor="fest-start">{t("startDate")}</Label>
           <Input
@@ -136,36 +157,38 @@ export function FestivalSiteControls({
           />
           <p className="text-xs text-muted-foreground">{t("endDateHint")}</p>
         </div>
+        <BilingualField
+          id="fest-venue"
+          className="sm:col-span-2"
+          label={t("venue")}
+          maxLength={200}
+          en={venue}
+          hi={venueHi}
+          onEn={setVenue}
+          onHi={setVenueHi}
+        />
+        <BilingualField
+          id="fest-description"
+          className="sm:col-span-2"
+          label={t("description")}
+          multiline
+          en={description}
+          hi={descriptionHi}
+          onEn={setDescription}
+          onHi={setDescriptionHi}
+        />
+        <BilingualField
+          id="fest-short-name"
+          className="sm:col-span-2"
+          label={t("shortName")}
+          hint={t("shortNameHint")}
+          maxLength={40}
+          en={shortName}
+          hi={shortNameHi}
+          onEn={setShortName}
+          onHi={setShortNameHi}
+        />
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="fest-venue">{t("venue")}</Label>
-          <Input
-            id="fest-venue"
-            maxLength={200}
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="fest-description">{t("description")}</Label>
-          <textarea
-            id="fest-description"
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="fest-short-name">{t("shortName")}</Label>
-          <Input
-            id="fest-short-name"
-            maxLength={40}
-            value={shortName}
-            onChange={(e) => setShortName(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">{t("shortNameHint")}</p>
-        </div>
-        <div className="space-y-1.5">
           <Label htmlFor="fest-cover">{t("cover")}</Label>
           {coverUrl && (
             // eslint-disable-next-line @next/next/no-img-element

@@ -1,11 +1,12 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { GameRanking } from "@moc-community/api-client";
 
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
+import { pickField } from "@/lib/pick";
 
 /** "Log a friendly game" for members; visitors are asked to sign in first (spec 015 US6). */
 export function LogGameButton() {
@@ -46,11 +47,12 @@ export function YearPicker({ years, year, basePath }: { years: number[]; year: n
 
 export function RankingTable({ game, limit }: { game: GameRanking; limit?: number }) {
   const t = useTranslations("site.stats");
+  const locale = useLocale();
   const rows = limit ? game.rows.slice(0, limit) : game.rows;
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
       <table className="w-full text-sm">
-        <caption className="sr-only">{game.module_name}</caption>
+        <caption className="sr-only">{pickField(locale, game, "module_name")}</caption>
         <thead className="bg-secondary/60 text-xs uppercase tracking-wide text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 text-left">#</th>

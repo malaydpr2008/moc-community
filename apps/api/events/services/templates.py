@@ -68,6 +68,7 @@ MODULE_PRESETS: list[dict[str, Any]] = [
     {
         "key": "carrom",
         "name": "Carrom",
+        "name_hi": "कैरम",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.SETS_POINTS,
         "template_config": {
@@ -81,10 +82,14 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "points_loss": 0.0,
         },
         "rules_summary": "Best of 3 boards to 25 points (Queen tracking enabled).",
+        "rules_summary_hi": (
+            "3 में से 2 बोर्ड जीतने वाला विजेता, हर बोर्ड 25 अंक तक (क्वीन का हिसाब रखा जाता है)।"
+        ),
     },
     {
         "key": "badminton",
         "name": "Badminton",
+        "name_hi": "बैडमिंटन",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.SETS_POINTS,
         "template_config": {
@@ -98,10 +103,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "points_loss": 0.0,
         },
         "rules_summary": "Best of 3 sets to 21 points (Singles & Doubles).",
+        "rules_summary_hi": "3 में से 2 सेट जीतने वाला विजेता, हर सेट 21 अंक तक (एकल और युगल)।",
     },
     {
         "key": "table_tennis",
         "name": "Table Tennis",
+        "name_hi": "टेबल टेनिस",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.SETS_POINTS,
         "template_config": {
@@ -115,10 +122,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "points_loss": 0.0,
         },
         "rules_summary": "Best of 5 games to 11 points.",
+        "rules_summary_hi": "5 में से 3 गेम जीतने वाला विजेता, हर गेम 11 अंक तक।",
     },
     {
         "key": "chess",
         "name": "Chess",
+        "name_hi": "शतरंज",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.WIN_DRAW_LOSS,
         "template_config": {
@@ -129,10 +138,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "default_time_control": "10+5",
         },
         "rules_summary": "Standard Chess scoring (1 Win, 0.5 Draw, 0 Loss).",
+        "rules_summary_hi": "शतरंज के सामान्य अंक (जीत 1, बराबरी 0.5, हार 0)।",
     },
     {
         "key": "cricket",
         "name": "Cricket",
+        "name_hi": "क्रिकेट",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.CRICKET_INNINGS,
         "template_config": {
@@ -143,10 +154,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "points_loss": 0.0,
         },
         "rules_summary": "10 overs per side community cricket innings summary.",
+        "rules_summary_hi": "हर टीम के 10 ओवर; पारी का सारांश।",
     },
     {
         "key": "generic",
         "name": "Custom Game",
+        "name_hi": "अन्य खेल",
         "kind": ActivityModule.Kind.GAME,
         "template_type": ActivityModule.TemplateType.GENERIC_SCORE,
         "template_config": {
@@ -158,10 +171,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "points_loss": 0.0,
         },
         "rules_summary": "Configurable score unit and win direction for any community game.",
+        "rules_summary_hi": "किसी भी खेल के लिए: अंक की इकाई और जीत का नियम खुद तय करें।",
     },
     {
         "key": "singing",
         "name": "Singing",
+        "name_hi": "गायन",
         "kind": ActivityModule.Kind.CULTURAL,
         "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
         "template_config": {
@@ -178,10 +193,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "show_individual_judge_scores_publicly": False,
         },
         "rules_summary": "Judged on Sur/Pitch (10), Taal/Rhythm (10), and Expression (10).",
+        "rules_summary_hi": "सुर (10), ताल (10) और भाव (10) पर निर्णय।",
     },
     {
         "key": "poetry",
         "name": "Poetry",
+        "name_hi": "कविता पाठ",
         "kind": ActivityModule.Kind.CULTURAL,
         "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
         "template_config": {
@@ -203,10 +220,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "show_individual_judge_scores_publicly": False,
         },
         "rules_summary": "Judged on Content & Originality, Delivery, and Expression.",
+        "rules_summary_hi": "विषय और मौलिकता, प्रस्तुति और भाव पर निर्णय।",
     },
     {
         "key": "speech",
         "name": "Speech",
+        "name_hi": "भाषण",
         "kind": ActivityModule.Kind.CULTURAL,
         "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
         "template_config": {
@@ -233,10 +252,12 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "show_individual_judge_scores_publicly": False,
         },
         "rules_summary": "Judged on Content & Structure, Clarity, and Stage Presence.",
+        "rules_summary_hi": "विषय और क्रम, स्पष्टता और मंच पर आत्मविश्वास पर निर्णय।",
     },
     {
         "key": "custom_cultural",
         "name": "Custom Cultural Event",
+        "name_hi": "अन्य सांस्कृतिक कार्यक्रम",
         "kind": ActivityModule.Kind.CULTURAL,
         "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
         "template_config": {
@@ -251,14 +272,17 @@ MODULE_PRESETS: list[dict[str, Any]] = [
             "show_individual_judge_scores_publicly": False,
         },
         "rules_summary": "Customizable judge rubric criteria for any cultural competition.",
+        "rules_summary_hi": "किसी भी सांस्कृतिक प्रतियोगिता के लिए: निर्णय के मापदंड खुद तय करें।",
     },
     {
         "key": "participation",
         "name": "Showcase / Participation",
+        "name_hi": "प्रस्तुति / भागीदारी",
         "kind": ActivityModule.Kind.OTHER,
         "template_type": ActivityModule.TemplateType.PARTICIPATION,
         "template_config": {},
         "rules_summary": "Non-scored showcase, open mic, or felicitation session.",
+        "rules_summary_hi": "बिना अंक की प्रस्तुति, खुला मंच या सम्मान समारोह।",
     },
 ]
 

@@ -23,12 +23,17 @@ class Festival(models.Model):
         ARCHIVED = "ARCHIVED", "Archived"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    title = models.CharField(max_length=160)
+    # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is
+    # required (checked by the serializers), and readers see their language, else the other one.
+    title = models.CharField(max_length=160, blank=True)
+    title_hi = models.CharField(max_length=160, blank=True, default="")
     slug = models.SlugField(max_length=160, unique=True)
     description = models.TextField(blank=True)
+    description_hi = models.TextField(blank=True, default="")
     start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
     venue = models.CharField(max_length=200, blank=True)
+    venue_hi = models.CharField(max_length=200, blank=True, default="")
     is_published = models.BooleanField(default=False)
     is_casual_bucket = models.BooleanField(default=False)
     # Spec 015: one event at a time is the "current" one shown in front; its cover and short name
@@ -36,6 +41,7 @@ class Festival(models.Model):
     is_current = models.BooleanField(default=False)
     cover = models.ImageField(upload_to="festivals/", null=True, blank=True)
     short_name = models.CharField(max_length=40, blank=True, default="")
+    short_name_hi = models.CharField(max_length=40, blank=True, default="")
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.DRAFT)
     created_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -70,7 +76,7 @@ class Festival(models.Model):
 
     def save(self, *args, **kwargs) -> None:
         if not self.slug:
-            base = slugify(self.title)[:140] or "festival"
+            base = slugify(self.title)[:140] or "event"
             if base in RESERVED_FESTIVAL_SLUGS:
                 base = f"{base}-event"
             candidate = base
@@ -81,8 +87,12 @@ class Festival(models.Model):
             self.slug = candidate
         super().save(*args, **kwargs)
 
+    @property
+    def display_title(self) -> str:
+        return self.title or self.title_hi
+
     def __str__(self) -> str:
-        return self.title
+        return self.display_title
 
 
 class ActivityModule(models.Model):
@@ -101,7 +111,8 @@ class ActivityModule(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="modules")
-    name = models.CharField(max_length=120)
+    name = models.CharField(max_length=120, blank=True)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     slug = models.SlugField(max_length=120)
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.GAME)
     template_type = models.CharField(
@@ -109,6 +120,7 @@ class ActivityModule(models.Model):
     )
     template_config = models.JSONField(default=dict, blank=True)
     rules_summary = models.TextField(blank=True)
+    rules_summary_hi = models.TextField(blank=True, default="")
     display_order = models.PositiveIntegerField(default=0)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
@@ -125,7 +137,7 @@ class ActivityModule(models.Model):
 
     def save(self, *args, **kwargs) -> None:
         if not self.slug:
-            base = slugify(self.name)[:100] or "module"
+            base = slugify(self.name)[:100] or "game"
             candidate = base
             counter = 2
             while (
@@ -138,8 +150,12 @@ class ActivityModule(models.Model):
             self.slug = candidate
         super().save(*args, **kwargs)
 
+    @property
+    def display_name(self) -> str:
+        return self.name or self.name_hi
+
     def __str__(self) -> str:
-        return f"{self.festival.title} — {self.name}"
+        return f"{self.festival.display_title} — {self.display_name}"
 
 
 class EventCategory(models.Model):
@@ -156,7 +172,8 @@ class EventCategory(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     module = models.ForeignKey(ActivityModule, on_delete=models.CASCADE, related_name="categories")
-    name = models.CharField(max_length=120)
+    name = models.CharField(max_length=120, blank=True)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     entry_type = models.CharField(max_length=16, choices=EntryType.choices, default=EntryType.SOLO)
     format = models.CharField(max_length=16, choices=Format.choices, default=Format.MANUAL)
     age_group_filter = models.CharField(max_length=32, blank=True)
@@ -173,8 +190,12 @@ class EventCategory(models.Model):
     class Meta:
         ordering = ["created_at", "name"]
 
+    @property
+    def display_name(self) -> str:
+        return self.name or self.name_hi
+
     def __str__(self) -> str:
-        return f"{self.module.name} — {self.name}"
+        return f"{self.module.display_name} — {self.display_name}"
 
 
 class Team(models.Model):
@@ -298,7 +319,7 @@ class EventRegistration(models.Model):
         return "TBD"
 
     def __str__(self) -> str:
-        return f"{self.category.name}: {self.display_name}"
+        return f"{self.category.display_name}: {self.display_name}"
 
 
 class Match(models.Model):
@@ -391,9 +412,8 @@ class Match(models.Model):
         return self.side_b_label or "TBD"
 
     def __str__(self) -> str:
-        return (
-            f"{self.category.name} [{self.round_label}]: {self.side_a_name} vs {self.side_b_name}"
-        )
+        sides = f"{self.side_a_name} vs {self.side_b_name}"
+        return f"{self.category.display_name} [{self.round_label}]: {sides}"
 
 
 class PerformanceEntry(models.Model):
@@ -445,7 +465,7 @@ class PerformanceEntry(models.Model):
         return self.registration.display_name
 
     def __str__(self) -> str:
-        return f"#{self.order_number} {self.performer_name} ({self.category.name})"
+        return f"#{self.order_number} {self.performer_name} ({self.category.display_name})"
 
 
 class JudgeScore(models.Model):

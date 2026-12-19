@@ -21,6 +21,18 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.services.templates import normalize_template_config
 
+ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
+
+
+def require_one_of(attrs: dict[str, Any], instance: Any, en: str, hi: str) -> None:
+    """Spec 020: a required text may be given in English, Hindi or both, but not left empty."""
+    values = [
+        str(attrs.get(key, getattr(instance, key, "") if instance is not None else "") or "")
+        for key in (en, hi)
+    ]
+    if not any(v.strip() for v in values):
+        raise serializers.ValidationError({en: ONE_OF_TWO_MESSAGE, hi: ONE_OF_TWO_MESSAGE})
+
 
 def _member_avatar_url(member: MemberProfile | None, request: Any = None) -> str | None:
     if member is None or not member.avatar:
@@ -34,10 +46,12 @@ def _member_avatar_url(member: MemberProfile | None, request: Any = None) -> str
 class ModulePresetSerializer(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
+    name_hi = serializers.CharField()
     kind = serializers.CharField()
     template_type = serializers.CharField()
     template_config = serializers.JSONField()
     rules_summary = serializers.CharField()
+    rules_summary_hi = serializers.CharField()
 
 
 class EventCategorySerializer(serializers.ModelSerializer):
@@ -52,6 +66,7 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "id",
             "module_id",
             "name",
+            "name_hi",
             "entry_type",
             "format",
             "age_group_filter",
@@ -74,6 +89,10 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "version",
             "updated_at",
         ]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        require_one_of(attrs, self.instance, "name", "name_hi")
+        return attrs
 
     def get_registrations_count(self, obj: EventCategory) -> int:
         return obj.registrations.filter(
@@ -103,11 +122,13 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "id",
             "festival_id",
             "name",
+            "name_hi",
             "slug",
             "kind",
             "template_type",
             "template_config",
             "rules_summary",
+            "rules_summary_hi",
             "display_order",
             "categories_count",
             "has_existing_scores",
@@ -130,6 +151,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         return JudgeScore.objects.filter(entry__category__module=obj).exists()
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        require_one_of(attrs, self.instance, "name", "name_hi")
         template_type = attrs.get(
             "template_type",
             self.instance.template_type
@@ -158,12 +180,16 @@ class FestivalListSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "title",
+            "title_hi",
             "slug",
             "short_name",
+            "short_name_hi",
             "description",
+            "description_hi",
             "start_date",
             "end_date",
             "venue",
+            "venue_hi",
             "cover",
             "cover_url",
             "is_published",
@@ -200,6 +226,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        require_one_of(attrs, self.instance, "title", "title_hi")
         start = attrs.get("start_date", self.instance.start_date if self.instance else None)
         end = attrs.get("end_date", self.instance.end_date if self.instance else None)
         if start and end and end < start:
@@ -330,8 +357,10 @@ class MatchPublicSerializer(serializers.ModelSerializer):
 
     category_id = serializers.UUIDField(read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
+    category_name_hi = serializers.CharField(source="category.name_hi", read_only=True)
     module_id = serializers.UUIDField(source="category.module_id", read_only=True)
     module_name = serializers.CharField(source="category.module.name", read_only=True)
+    module_name_hi = serializers.CharField(source="category.module.name_hi", read_only=True)
     module_slug = serializers.CharField(source="category.module.slug", read_only=True)
     module_template_type = serializers.CharField(
         source="category.module.template_type", read_only=True
@@ -342,6 +371,9 @@ class MatchPublicSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(source="category.module.festival_id", read_only=True)
     festival_slug = serializers.CharField(source="category.module.festival.slug", read_only=True)
     festival_title = serializers.CharField(source="category.module.festival.title", read_only=True)
+    festival_title_hi = serializers.CharField(
+        source="category.module.festival.title_hi", read_only=True
+    )
     is_casual = serializers.BooleanField(
         source="category.module.festival.is_casual_bucket", read_only=True
     )
@@ -362,15 +394,18 @@ class MatchPublicSerializer(serializers.ModelSerializer):
             "id",
             "category_id",
             "category_name",
+            "category_name_hi",
             "category_format",
             "module_id",
             "module_name",
+            "module_name_hi",
             "module_slug",
             "module_template_type",
             "module_template_config",
             "festival_id",
             "festival_slug",
             "festival_title",
+            "festival_title_hi",
             "is_casual",
             "round_label",
             "round_number",
@@ -672,12 +707,15 @@ class UnpublishWinnersResponseSerializer(serializers.Serializer):
 class AssignedCulturalCategorySerializer(serializers.Serializer):
     category_id = serializers.UUIDField()
     category_name = serializers.CharField()
+    category_name_hi = serializers.CharField()
     module_id = serializers.UUIDField()
     module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
     module_slug = serializers.CharField()
     festival_id = serializers.UUIDField()
     festival_slug = serializers.CharField()
     festival_title = serializers.CharField()
+    festival_title_hi = serializers.CharField()
     winners_published = serializers.BooleanField()
     scored_count = serializers.IntegerField()
     total_performances_count = serializers.IntegerField()
@@ -808,10 +846,13 @@ class PodiumPlaceSerializer(serializers.Serializer):
 class CategoryWinnersSerializer(serializers.Serializer):
     category_id = serializers.CharField()
     category_name = serializers.CharField()
+    category_name_hi = serializers.CharField()
     module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
     module_slug = serializers.CharField()
     festival_slug = serializers.CharField()
     festival_title = serializers.CharField()
+    festival_title_hi = serializers.CharField()
     decided_at = serializers.DateTimeField()
     places = PodiumPlaceSerializer(many=True)
 
@@ -830,6 +871,7 @@ class RankingRowSerializer(serializers.Serializer):
 class GameRankingSerializer(serializers.Serializer):
     module_slug = serializers.CharField()
     module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
     template_type = serializers.CharField()
     year = serializers.IntegerField()
     rows = RankingRowSerializer(many=True)

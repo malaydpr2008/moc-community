@@ -17,6 +17,7 @@ export interface OfflineFestivalMeta {
   festival_id: string;
   slug: string;
   title: string;
+  title_hi?: string;
   downloaded_at: string;
   modules_count: number;
   matches_count: number;
@@ -73,6 +74,7 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
     festival_id: festival.id,
     slug: festival.slug,
     title: festival.title,
+    title_hi: festival.title_hi,
     downloaded_at: bundle.downloaded_at,
     modules_count: modules.length,
     matches_count: matches.length,

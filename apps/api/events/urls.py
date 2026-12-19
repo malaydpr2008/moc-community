@@ -47,6 +47,15 @@ from events.views import (
     StatsRankingsView,
     WorkAssignmentsView,
 )
+from events.views_draws import (
+    DrawFillView,
+    DrawLockView,
+    DrawQuickView,
+    DrawSwapView,
+    DrawTemplatesView,
+    DrawUnlockView,
+    DrawView,
+)
 
 urlpatterns = [
     path("module-presets/", ModulePresetListView.as_view(), name="module-presets"),
@@ -201,4 +210,18 @@ urlpatterns = [
         CategoryUnpublishWinnersView.as_view(),
         name="category-unpublish-winners",
     ),
+    # Spec 012: draws
+    path(
+        "categories/<uuid:category_id>/draw/templates/",
+        DrawTemplatesView.as_view(),
+        name="draw-templates",
+    ),
+    path("categories/<uuid:category_id>/draw/", DrawView.as_view(), name="draw"),
+    path("categories/<uuid:category_id>/draw/fill/", DrawFillView.as_view(), name="draw-fill"),
+    path("categories/<uuid:category_id>/draw/lock/", DrawLockView.as_view(), name="draw-lock"),
+    path(
+        "categories/<uuid:category_id>/draw/unlock/", DrawUnlockView.as_view(), name="draw-unlock"
+    ),
+    path("categories/<uuid:category_id>/draw/swap/", DrawSwapView.as_view(), name="draw-swap"),
+    path("categories/<uuid:category_id>/draw/quick/", DrawQuickView.as_view(), name="draw-quick"),
 ]

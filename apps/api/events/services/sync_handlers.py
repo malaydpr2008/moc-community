@@ -270,7 +270,10 @@ class MatchSyncHandler:
         instance.field_updated_at = timestamps
         instance.save()
 
-        if instance.category.format == EventCategory.Format.KNOCKOUT:
+        if instance.category.format in (
+            EventCategory.Format.KNOCKOUT,
+            EventCategory.Format.GROUPS_KNOCKOUT,
+        ):
             advance_knockout_winner(instance)
 
         return instance

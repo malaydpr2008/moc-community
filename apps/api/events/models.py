@@ -169,6 +169,7 @@ class EventCategory(models.Model):
         MANUAL = "MANUAL", "Manual"
         KNOCKOUT = "KNOCKOUT", "Knockout"
         ROUND_ROBIN = "ROUND_ROBIN", "Round-Robin"
+        GROUPS_KNOCKOUT = "GROUPS_KNOCKOUT", "Groups, then knockout"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     module = models.ForeignKey(ActivityModule, on_delete=models.CASCADE, related_name="categories")
@@ -322,6 +323,81 @@ class EventRegistration(models.Model):
         return f"{self.category.display_name}: {self.display_name}"
 
 
+class BracketTemplate(models.Model):
+    """Spec 012: a bracket shape kept as data (starter templates come from a data migration)."""
+
+    class Kind(models.TextChoices):
+        KNOCKOUT = "KNOCKOUT", "Knockout"
+        LEAGUE = "LEAGUE", "League"
+        GROUPS_KNOCKOUT = "GROUPS_KNOCKOUT", "Groups, then knockout"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    # places (null = fits any number), min_entries, max_entries, third_place, groups, advance,
+    # crossover [["A1", "B2"], ...],
+    # round_names [{"en": "Final", "hi": "फ़ाइनल"}, ...] counted back from the final.
+    structure = models.JSONField(default=dict, blank=True)
+    is_starter = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bracket_templates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return self.name or self.name_hi
+
+
+class Draw(models.Model):
+    """Spec 012: a group's draw: a copy of the template, slot placements, then locked matches."""
+
+    class State(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        LOCKED = "LOCKED", "Locked"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.OneToOneField(EventCategory, on_delete=models.CASCADE, related_name="draw")
+    template = models.ForeignKey(
+        BracketTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name="draws"
+    )
+    kind = models.CharField(max_length=16, choices=BracketTemplate.Kind.choices)
+    template_name = models.CharField(max_length=120, blank=True, default="")
+    template_name_hi = models.CharField(max_length=120, blank=True, default="")
+    structure = models.JSONField(default=dict, blank=True)
+    places = models.PositiveIntegerField(default=0)
+    # Each slot: a registration id (str), "BYE", or None (empty).
+    slots = models.JSONField(default=list, blank=True)
+    groups = models.JSONField(default=dict, blank=True)
+    # Log of fills: {"how": "hand" | "seeding" | "lots", "by": name, "at": iso, "order": [ids]}.
+    fills = models.JSONField(default=list, blank=True)
+    state = models.CharField(max_length=8, choices=State.choices, default=State.DRAFT)
+    locked_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="locked_draws",
+    )
+    locked_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Draw: {self.category}"
+
+
 class Match(models.Model):
     class Status(models.TextChoices):
         SCHEDULED = "SCHEDULED", "Scheduled"
@@ -337,7 +413,14 @@ class Match(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(EventCategory, on_delete=models.CASCADE, related_name="matches")
+    draw = models.ForeignKey(
+        Draw, on_delete=models.SET_NULL, null=True, blank=True, related_name="matches"
+    )
+    # Spec 012: "" (plain), GROUP, KNOCKOUT, THIRD (the 3rd-place match).
+    stage = models.CharField(max_length=10, blank=True, default="")
+    group_label = models.CharField(max_length=8, blank=True, default="")
     round_label = models.CharField(max_length=64, default="Match")
+    round_label_hi = models.CharField(max_length=64, blank=True, default="")
     round_number = models.PositiveIntegerField(default=1)
     bracket_position = models.PositiveIntegerField(null=True, blank=True)
     next_match = models.ForeignKey(

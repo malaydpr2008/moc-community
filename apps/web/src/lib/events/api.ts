@@ -4,6 +4,8 @@ import {
   apiFetch,
   type ActivityModule,
   type BulkEntryResult,
+  type DrawState,
+  type DrawTemplateList,
   type CategoryCulturalResults,
   type CategoryWinners,
   type CategoryDetail,
@@ -529,4 +531,42 @@ export async function subscribePush(payload: {
 
 export async function unsubscribePush(payload: { festival: string; endpoint: string }) {
   return apiFetch<{ ok: boolean }>("/api/v1/push/unsubscribe/", { method: "POST", body: JSON.stringify(payload) });
+}
+
+// --- Spec 012: draws ---------------------------------------------------------------------------
+
+const drawUrl = (categoryId: string, action = "") =>
+  `/api/v1/categories/${categoryId}/draw/${action ? `${action}/` : ""}`;
+
+export async function fetchDrawTemplates(categoryId: string) {
+  return apiFetch<DrawTemplateList>(drawUrl(categoryId, "templates"));
+}
+
+export async function fetchDraw(categoryId: string) {
+  return apiFetch<DrawState>(drawUrl(categoryId));
+}
+
+export async function startDraw(categoryId: string, templateId: string) {
+  return apiFetch<DrawState>(drawUrl(categoryId), {
+    method: "POST",
+    body: JSON.stringify({ template_id: templateId }),
+  });
+}
+
+export async function saveDraw(categoryId: string, slots: Array<string | null>, version: number) {
+  return apiFetch<DrawState>(drawUrl(categoryId), {
+    method: "PATCH",
+    body: JSON.stringify({ slots, version }),
+  });
+}
+
+export async function drawAction(
+  categoryId: string,
+  action: "fill" | "lock" | "unlock" | "swap" | "quick",
+  body?: Record<string, unknown>,
+) {
+  return apiFetch<DrawState>(drawUrl(categoryId, action), {
+    method: "POST",
+    body: body ? JSON.stringify(body) : undefined,
+  });
 }

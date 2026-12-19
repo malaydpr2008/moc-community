@@ -49,14 +49,23 @@ def _knockout_places(category: EventCategory, request: Any) -> list[dict[str, An
     )
     if not matches:
         return []
-    last_round = max(m.round_number for m in matches)
-    finals = [m for m in matches if m.round_number == last_round and m.next_match_id is None]
+    third = next((m for m in matches if m.stage == "THIRD"), None)
+    tree = [m for m in matches if m.stage not in ("THIRD", "GROUP")]
+    if not tree:
+        return []
+    last_round = max(m.round_number for m in tree)
+    finals = [m for m in tree if m.round_number == last_round and m.next_match_id is None]
     if len(finals) != 1 or finals[0].status not in DONE or finals[0].winner_registration is None:
         return []
     final = finals[0]
     places = [_place(1, final.winner_registration, request), _place(2, _loser(final), request)]
-    for semi in (m for m in matches if m.next_match_id == final.id and m.status in DONE):
-        places.append(_place(3, _loser(semi), request))
+    if third is not None:
+        # Spec 012: with a 3rd-place match, only its winner is third.
+        if third.status in DONE and third.winner_registration is not None:
+            places.append(_place(3, third.winner_registration, request))
+    else:
+        for semi in (m for m in tree if m.next_match_id == final.id and m.status in DONE):
+            places.append(_place(3, _loser(semi), request))
     return [p for p in places if p is not None]
 
 

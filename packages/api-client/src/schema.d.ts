@@ -306,6 +306,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/draw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The group's draw (draft or locked) and its entries (Organizers) */
+        get: operations["getDraw"];
+        put?: never;
+        /** Start (or restart) a draft draw with a template */
+        post: operations["startDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save the draft's slots (place, swap, clear, BYE) */
+        patch: operations["saveDraw"];
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/fill/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fill the empty slots by seeding or by drawing lots */
+        post: operations["fillDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/lock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock the draw: create the matches and advance BYEs */
+        post: operations["lockDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/quick/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fill all by seeding and lock (the plain template) */
+        post: operations["quickDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/swap/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Swap two first-round entries after the lock (unplayed matches only) */
+        post: operations["swapDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bracket templates for this group, with what fits its number of entries */
+        get: operations["listDrawTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/unlock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock the draw while no match has started */
+        post: operations["unlockDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/generate-bracket/": {
         parameters: {
             query?: never;
@@ -1315,6 +1436,13 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        /**
+         * @description * `KNOCKOUT` - Knockout
+         *     * `LEAGUE` - League
+         *     * `GROUPS_KNOCKOUT` - Groups, then knockout
+         * @enum {string}
+         */
+        BracketKindEnum: "KNOCKOUT" | "LEAGUE" | "GROUPS_KNOCKOUT";
         BulkEntryRequest: {
             member_ids: string[];
         };
@@ -1443,6 +1571,82 @@ export interface components {
             readonly skills_interests: unknown;
             readonly work_occupation: string;
             readonly phone: string;
+        };
+        Draw: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            template_id: string | null;
+            kind: components["schemas"]["BracketKindEnum"];
+            template_name: string;
+            template_name_hi: string;
+            third_place: boolean;
+            places: number;
+            /** @description Entry id, "BYE", or null. */
+            slots: (string | null)[];
+            fills: components["schemas"]["DrawFill"][];
+            state: components["schemas"]["DrawStateEnum"];
+            locked_by_name: string;
+            /** Format: date-time */
+            locked_at: string | null;
+            version: number;
+        };
+        DrawFill: {
+            how: string;
+            by: string;
+            at: string;
+            order: string[];
+        };
+        DrawFillRequest: {
+            how: components["schemas"]["HowEnum"];
+        };
+        DrawProblem: {
+            detail: string;
+            code: string;
+            value?: number | null;
+        };
+        DrawStart: {
+            /** Format: uuid */
+            template_id: string;
+        };
+        DrawState: {
+            draw: components["schemas"]["Draw"] | null;
+            entries: components["schemas"]["EventRegistrationPublic"][];
+            /** @description A match of this group has started. */
+            started: boolean;
+            has_matches: boolean;
+        };
+        /**
+         * @description * `DRAFT` - Draft
+         *     * `LOCKED` - Locked
+         * @enum {string}
+         */
+        DrawStateEnum: "DRAFT" | "LOCKED";
+        DrawSwap: {
+            a: number;
+            b: number;
+        };
+        DrawTemplateList: {
+            entries: number;
+            /** @description False for judged and taking-part activities. */
+            bracket: boolean;
+            templates: components["schemas"]["DrawTemplateOption"][];
+        };
+        DrawTemplateOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            kind: components["schemas"]["BracketKindEnum"];
+            is_starter: boolean;
+            third_place: boolean;
+            groups: number;
+            fits: boolean;
+            reason: string;
+            value: number | null;
+            places: number;
+            byes: number;
+            matches: number;
         };
         /**
          * @description * `SOLO` - Solo
@@ -1672,9 +1876,10 @@ export interface components {
          * @description * `MANUAL` - Manual
          *     * `KNOCKOUT` - Knockout
          *     * `ROUND_ROBIN` - Round-Robin
+         *     * `GROUPS_KNOCKOUT` - Groups, then knockout
          * @enum {string}
          */
-        FormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN";
+        FormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN" | "GROUPS_KNOCKOUT";
         GameRanking: {
             module_slug: string;
             module_name: string;
@@ -1744,6 +1949,12 @@ export interface components {
             rankings: components["schemas"]["GameRanking"][];
             live_counts: components["schemas"]["EventLiveCount"][];
         };
+        /**
+         * @description * `seeding` - seeding
+         *     * `lots` - lots
+         * @enum {string}
+         */
+        HowEnum: "seeding" | "lots";
         ImportColumns: {
             matched: string[];
             unknown: string[];
@@ -2104,6 +2315,10 @@ export interface components {
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
+        };
+        PatchedDrawSave: {
+            slots?: (string | null)[];
+            version?: number;
         };
         PatchedEventCategory: {
             /** Format: uuid */
@@ -3082,6 +3297,331 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryCulturalResults"];
+                };
+            };
+        };
+    };
+    getDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+        };
+    };
+    startDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawStart"];
+                "application/x-www-form-urlencoded": components["schemas"]["DrawStart"];
+                "multipart/form-data": components["schemas"]["DrawStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    saveDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDrawSave"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDrawSave"];
+                "multipart/form-data": components["schemas"]["PatchedDrawSave"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    fillDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawFillRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DrawFillRequest"];
+                "multipart/form-data": components["schemas"]["DrawFillRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    lockDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    quickDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    swapDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawSwap"];
+                "application/x-www-form-urlencoded": components["schemas"]["DrawSwap"];
+                "multipart/form-data": components["schemas"]["DrawSwap"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    listDrawTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawTemplateList"];
+                };
+            };
+        };
+    };
+    unlockDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
                 };
             };
         };

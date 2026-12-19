@@ -1034,7 +1034,10 @@ class MatchDetailUpdateView(APIView):
             match.field_updated_at = timestamps
             match.save()
 
-            if match.category.format == EventCategory.Format.KNOCKOUT:
+            if match.category.format in (
+                EventCategory.Format.KNOCKOUT,
+                EventCategory.Format.GROUPS_KNOCKOUT,
+            ):
                 advance_knockout_winner(match)
 
         return Response(MatchPublicSerializer(match, context={"request": request}).data)

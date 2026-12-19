@@ -844,7 +844,8 @@ export interface paths {
         get: operations["getMatchDetail"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a match added by mistake (not started, not part of a drawn bracket) */
+        delete: operations["deleteMatch"];
         options?: never;
         head?: never;
         /** Update match scores, status, or metadata (with Knockout winner auto-advance) */
@@ -4001,6 +4002,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MatchPublic"];
                 };
+            };
+        };
+    };
+    deleteMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

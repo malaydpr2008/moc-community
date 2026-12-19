@@ -105,6 +105,11 @@ export async function deleteModule(moduleId: string) {
   return apiFetch<null>(`/api/v1/modules/${moduleId}/`, { method: "DELETE" });
 }
 
+/** Spec 021: delete a match added by mistake (not started, not part of a drawn bracket). */
+export async function deleteMatch(matchId: string) {
+  return apiFetch<null>(`/api/v1/matches/${matchId}/`, { method: "DELETE" });
+}
+
 export async function updateModule(
   moduleId: string,
   payload: {

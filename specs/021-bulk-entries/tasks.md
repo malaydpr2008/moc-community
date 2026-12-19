@@ -18,3 +18,5 @@ first game (Badminton, no groups), and the orange "+ Carrom" pill made a second 
 - [x] T008 "+ Game" opens a game that is already in the event instead of adding it twice; "Games in this event"
   is listed above "Add a game"
 - [x] T009 Remove a game (with a confirm step) unless a match was played; a drawn bracket goes with it; tests
+- [x] T010 Delete a hand-added match (confirm step) while it has not started and is not part of a drawn bracket;
+  tests. The owner had added the same match three times and could not remove the copies.

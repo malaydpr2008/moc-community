@@ -183,3 +183,33 @@ def test_spare_game_with_only_a_drawn_bracket_can_be_deleted():
     assert org.delete(f"/api/v1/modules/{carrom.id}/").status_code == 204
     assert not ActivityModule.objects.filter(pk=carrom.id).exists()
     assert not EventRegistration.objects.filter(pk=ra.pk).exists()
+
+
+@pytest.mark.django_db
+def test_hand_added_match_can_be_deleted_until_it_starts():
+    fest, groups = _event()
+    org, org_profile = _person("org@samaj.test", "Org")
+    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    a, b = _cards(2)
+    ra = EventRegistration.objects.create(category=groups["open"], member=a)
+    rb = EventRegistration.objects.create(category=groups["open"], member=b)
+    extra = [
+        Match.objects.create(
+            category=groups["open"], side_a_registration=ra, side_b_registration=rb
+        )
+        for _ in range(3)
+    ]
+    editor, _ = _person("ed@samaj.test", "Ed", RoleAssignment.Role.EDITOR)
+    assert editor.delete(f"/api/v1/matches/{extra[0].id}/").status_code == 403
+    assert org.delete(f"/api/v1/matches/{extra[0].id}/").status_code == 204
+
+    extra[1].status = Match.Status.COMPLETED
+    extra[1].save()
+    assert org.delete(f"/api/v1/matches/{extra[1].id}/").json()["code"] == "played"
+
+    final = Match.objects.create(category=groups["open"])
+    extra[2].next_match = final
+    extra[2].save()
+    assert org.delete(f"/api/v1/matches/{extra[2].id}/").json()["code"] == "bracket"
+    assert org.delete(f"/api/v1/matches/{final.id}/").json()["code"] == "bracket"
+    assert Match.objects.filter(category=groups["open"]).count() == 3

@@ -2111,6 +2111,7 @@ export interface components {
             category_format: string;
             template_type: string;
             round_label: string;
+            round_label_hi: string;
             place: string;
             scheduled_at: string | null;
             status: string;
@@ -2184,6 +2185,9 @@ export interface components {
             readonly festival_title_hi: string;
             readonly is_casual: boolean;
             round_label?: string;
+            round_label_hi?: string;
+            stage?: string;
+            group_label?: string;
             /** Format: int64 */
             round_number?: number;
             /** Format: int64 */

@@ -422,6 +422,9 @@ class MatchPublicSerializer(serializers.ModelSerializer):
             "festival_title_hi",
             "is_casual",
             "round_label",
+            "round_label_hi",
+            "stage",
+            "group_label",
             "round_number",
             "bracket_position",
             "next_match_id",
@@ -928,6 +931,7 @@ class LiveItemSerializer(serializers.Serializer):
     category_format = serializers.CharField()
     template_type = serializers.CharField()
     round_label = serializers.CharField()
+    round_label_hi = serializers.CharField(allow_blank=True)
     place = serializers.CharField()
     scheduled_at = serializers.CharField(allow_null=True)
     status = serializers.CharField()

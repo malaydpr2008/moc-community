@@ -70,7 +70,7 @@ function MatchRow({ match, slug }: { match: MatchPublic; slug: string }) {
       <div className="min-w-0">
         <p className="text-xs font-semibold text-muted-foreground">
           {pickField(locale, match, "module_name")} · {pickField(locale, match, "category_name")} ·{" "}
-          {match.round_label}
+          {pickField(locale, match, "round_label")}
         </p>
         <p className="mt-1 font-semibold">
           <span className={match.winner_side === "A" ? "font-extrabold" : undefined}>{match.side_a_name || t("tbd")}</span>
@@ -124,7 +124,7 @@ export function DrawsView({ slug }: { slug: string }) {
         return (
           <Link
             key={c.id}
-            href={mod ? `/events/${slug}/activities/${mod.slug}` : `/events/${slug}`}
+            href={`/events/${slug}/bracket/${c.id}`}
             className="rounded-xl border border-border bg-card p-4 shadow-xs hover:border-orange-300"
           >
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

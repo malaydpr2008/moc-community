@@ -99,6 +99,9 @@ league `n(n-1)/2`; groups: group leagues + knockout). Judges' marks and taking-p
 - `/events/[slug]/bracket/[categoryId]`: one group's bracket, with `opengraph-image.tsx` (event, game, group, the
   bracket's top rounds) for WhatsApp previews, and a **Print** view (`?print=1`): 16 places on A4 landscape, 32 on A3,
   black on white.
+- Found while building: the preview-image renderer (Next.js `ImageResponse`) cannot shape Devanagari (matras and
+  conjuncts break), so the picture uses English text only and leaves Hindi-only lines out; the link's title and
+  description stay in the reader's language. Inter is kept as static TTFs in `public/og-fonts/` for the renderer.
 
 ### Groups, then knockout (Part C)
 

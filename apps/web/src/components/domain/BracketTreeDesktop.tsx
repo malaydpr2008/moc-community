@@ -1,8 +1,9 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/routing";
+import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 
 interface BracketTreeDesktopProps {
@@ -13,20 +14,8 @@ interface BracketTreeDesktopProps {
 export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDesktopProps) {
   const t = useTranslations("events");
 
-  const roundsMap = new Map<number, { label: string; matches: LocalMatchRecord[] }>();
-  for (const m of matches) {
-    const r = m.round_number || 1;
-    if (!roundsMap.has(r)) {
-      roundsMap.set(r, { label: m.round_label || `Round ${r}`, matches: [] });
-    }
-    roundsMap.get(r)!.matches.push(m);
-  }
-  const rounds = Array.from(roundsMap.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([, group]) => ({
-      ...group,
-      matches: group.matches.sort((a, b) => (a.bracket_position ?? 0) - (b.bracket_position ?? 0)),
-    }));
+  const locale = useLocale();
+  const rounds = bracketRounds(matches, locale, (n) => t("roundN", { n }));
 
   if (rounds.length === 0) {
     return (
@@ -39,8 +28,8 @@ export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDes
   return (
     <div className="hidden overflow-x-auto pb-4 lg:block">
       <div className="flex min-w-max items-stretch gap-8">
-        {rounds.map((round, roundIdx) => (
-          <div key={roundIdx} className="flex w-72 flex-col">
+        {rounds.map((round) => (
+          <div key={round.key} className="flex w-72 flex-col">
             <div className="mb-3 rounded-lg bg-muted/60 px-3 py-1.5 text-center text-xs font-bold tracking-wide text-muted-foreground uppercase">
               {round.label}
             </div>

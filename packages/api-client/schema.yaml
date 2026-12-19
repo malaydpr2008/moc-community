@@ -4577,6 +4577,8 @@ components:
           type: string
         round_label:
           type: string
+        round_label_hi:
+          type: string
         place:
           type: string
         scheduled_at:
@@ -4640,6 +4642,7 @@ components:
       - performer_name
       - place
       - round_label
+      - round_label_hi
       - scheduled_at
       - score_payload
       - score_summary
@@ -4769,6 +4772,15 @@ components:
         round_label:
           type: string
           maxLength: 64
+        round_label_hi:
+          type: string
+          maxLength: 64
+        stage:
+          type: string
+          maxLength: 10
+        group_label:
+          type: string
+          maxLength: 8
         round_number:
           type: integer
           maximum: 9223372036854775807

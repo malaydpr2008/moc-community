@@ -549,7 +549,15 @@ export function ModuleDetailClient() {
           </div>
 
           {activeTab === "bracket" && (
-            <div>
+            <div className="space-y-3">
+              {activeCategory && matches.length > 0 && (
+                <Link
+                  href={`/events/${slug}/bracket/${activeCategory.id}`}
+                  className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                >
+                  {t("openBracketPage")}
+                </Link>
+              )}
               <BracketTreeDesktop matches={matches} canScore={canScore} />
               <BracketTabsMobile matches={matches} canScore={canScore} />
             </div>
@@ -573,7 +581,7 @@ export function ModuleDetailClient() {
                     >
                       <div>
                         <div className="text-xs font-semibold text-muted-foreground">
-                          {m.round_label}
+                          {pickField(locale, m, "round_label")}
                           {m.court_or_table ? ` • ${m.court_or_table}` : ""} •{" "}
                           {t(`matchStatus.${m.status}`, { defaultValue: m.status })}
                         </div>

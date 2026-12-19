@@ -1,9 +1,10 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Link } from "@/i18n/routing";
+import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 
 interface BracketTabsMobileProps {
@@ -14,23 +15,11 @@ interface BracketTabsMobileProps {
 export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobileProps) {
   const t = useTranslations("events");
 
-  const roundsMap = new Map<number, { round: number; label: string; matches: LocalMatchRecord[] }>();
-  for (const m of matches) {
-    const r = m.round_number || 1;
-    if (!roundsMap.has(r)) {
-      roundsMap.set(r, { round: r, label: m.round_label || `Round ${r}`, matches: [] });
-    }
-    roundsMap.get(r)!.matches.push(m);
-  }
-  const rounds = Array.from(roundsMap.values())
-    .sort((a, b) => a.round - b.round)
-    .map((group) => ({
-      ...group,
-      matches: group.matches.sort((a, b) => (a.bracket_position ?? 0) - (b.bracket_position ?? 0)),
-    }));
+  const locale = useLocale();
+  const rounds = bracketRounds(matches, locale, (n) => t("roundN", { n }));
 
-  const [selectedRound, setSelectedRound] = useState<number>(rounds[0]?.round ?? 1);
-  const activeGroup = rounds.find((r) => r.round === selectedRound) ?? rounds[0];
+  const [selectedRound, setSelectedRound] = useState<string>(rounds[0]?.key ?? "r1");
+  const activeGroup = rounds.find((r) => r.key === selectedRound) ?? rounds[0];
 
   if (!activeGroup) {
     return (
@@ -45,11 +34,11 @@ export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobi
       <div className="flex gap-2 overflow-x-auto pb-1">
         {rounds.map((r) => (
           <button
-            key={r.round}
+            key={r.key}
             type="button"
-            onClick={() => setSelectedRound(r.round)}
+            onClick={() => setSelectedRound(r.key)}
             className={`min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              r.round === activeGroup.round
+              r.key === activeGroup.key
                 ? "bg-primary text-primary-foreground"
                 : "border border-border bg-card text-muted-foreground"
             }`}
@@ -74,7 +63,7 @@ export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobi
               }`}
             >
               <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                <span>{match.court_or_table || match.round_label}</span>
+                <span>{match.court_or_table || activeGroup.label}</span>
                 <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
                   {isBye ? "BYE" : t(`matchStatus.${match.status}`, { defaultValue: match.status })}
                 </span>

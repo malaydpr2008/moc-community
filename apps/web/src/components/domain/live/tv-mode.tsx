@@ -85,7 +85,7 @@ function TvItem({ item }: { item: LiveItem }) {
     >
       <p className="truncate text-[28px] font-semibold text-white/70">
         {pickField(locale, item, "module_name")} · {pickField(locale, item, "category_name")}
-        {item.round_label ? ` · ${item.round_label}` : ""}
+        {item.round_label ? ` · ${pickField(locale, item, "round_label")}` : ""}
       </p>
       <div className="mt-4 flex items-center justify-between gap-6">
         <div className="min-w-0 space-y-2">

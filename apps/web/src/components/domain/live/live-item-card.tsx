@@ -104,7 +104,7 @@ export function LiveItemCard({
           className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground after:absolute after:inset-0 after:rounded-xl after:content-['']"
         >
           {activity}
-          {item.round_label ? ` · ${item.round_label}` : ""}
+          {item.round_label ? ` · ${pickField(locale, item, "round_label")}` : ""}
         </Link>
         <StateBadge state={state} />
       </div>

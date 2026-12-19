@@ -70,6 +70,7 @@ HEADERS: dict[str, list[str]] = {
         "काम या व्यवसाय",
         "पेशा",
     ],
+    "entries": ["entries", "entry", "games", "events", "प्रविष्टियाँ", "प्रविष्टि", "खेल"],
 }
 SAMPLE_HEADERS = {
     "full_name": "Name / नाम",
@@ -79,6 +80,7 @@ SAMPLE_HEADERS = {
     "date_of_birth": "Date of birth / जन्म तिथि",
     "address": "Address / पता",
     "work_occupation": "Occupation / व्यवसाय",
+    "entries": "Entries / प्रविष्टियाँ",
 }
 GENDERS = {
     "male": "MALE",
@@ -184,6 +186,8 @@ class Row:
     status: str = "new"
     existing: MemberProfile | None = None
     changes: list[str] = field(default_factory=list)
+    entry_text: str = ""
+    entries: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -195,6 +199,7 @@ class Row:
             "changes": self.changes,
             "existing_id": str(self.existing.pk) if self.existing else None,
             "existing_name": self.existing.full_name if self.existing else "",
+            "entries": [{k: v for k, v in e.items() if k != "category"} for e in self.entries],
         }
 
 
@@ -258,9 +263,11 @@ class ImportResult:
 
     @property
     def counts(self) -> dict[str, int]:
-        out = {"new": 0, "update": 0, "same": 0, "skip": 0, "problem": 0}
+        out = {"new": 0, "update": 0, "same": 0, "skip": 0, "problem": 0, "entries_new": 0}
         for row in self.rows:
             out[row.status] += 1
+            if row.status != "problem":
+                out["entries_new"] += sum(1 for e in row.entries if e["status"] == "new")
         return out
 
     def as_dict(self, saved: bool) -> dict[str, Any]:
@@ -272,7 +279,12 @@ class ImportResult:
         }
 
 
-def preview(sheet: list[list[Any]], on_match: str = "update") -> ImportResult:
+def preview(
+    sheet: list[list[Any]],
+    on_match: str = "update",
+    festival: Any = None,
+    entries_allowed: bool = True,
+) -> ImportResult:
     rows = [r for r in sheet if any(not _blank(c) for c in r)]
     if not rows:
         raise ImportFileError("empty")
@@ -293,7 +305,9 @@ def preview(sheet: list[list[Any]], on_match: str = "update") -> ImportResult:
     parsed: list[Row] = []
     for offset, cells in enumerate(body, start=2):
         raw = {columns[i]: cells[i] for i in columns if i < len(cells)}
-        parsed.append(_clean(offset, raw))
+        row = _clean(offset, raw)
+        row.entry_text = str(raw.get("entries") or "").strip()
+        parsed.append(row)
 
     phones = {r.values["phone"] for r in parsed if r.values["phone"]}
     emails = {r.values["email"] for r in parsed if r.values["email"]}
@@ -331,7 +345,89 @@ def preview(sheet: list[list[Any]], on_match: str = "update") -> ImportResult:
             row.status = "skip"
         else:
             row.status = "update" if row.changes else "same"
-    return ImportResult(parsed, sorted(set(columns.values()), key=FIELDS.index), unknown)
+    _match_entries(parsed, festival, entries_allowed)
+    order = [*FIELDS, "entries"]
+    return ImportResult(parsed, sorted(set(columns.values()), key=order.index), unknown)
+
+
+ENTRY_SPLIT = re.compile(r"[;,\n]+")
+GAME_GROUP_SPLIT = re.compile(r"\s*[-–—/:]\s*")
+
+
+def entry_index(festival: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """`game|group` keys (English and Hindi names) → group, and `game` → its only group."""
+    from events.models import EventCategory
+
+    pairs: dict[str, Any] = {}
+    single: dict[str, Any] = {}
+    categories = EventCategory.objects.filter(module__festival=festival).select_related("module")
+    by_module: dict[Any, list[Any]] = {}
+    for category in categories:
+        by_module.setdefault(category.module, []).append(category)
+    for module, groups in by_module.items():
+        games = {_key(n) for n in (module.name, module.name_hi) if n}
+        for game in games:
+            if len(groups) == 1:
+                single[game] = groups[0]
+            for group in groups:
+                for name in {_key(n) for n in (group.name, group.name_hi) if n}:
+                    pairs[f"{game}|{name}"] = group
+    return pairs, single
+
+
+def find_group(text: str, pairs: dict[str, Any], single: dict[str, Any]) -> Any:
+    key = _key(text)
+    if key in single:
+        return single[key]
+    for match in GAME_GROUP_SPLIT.finditer(key):
+        game, group = key[: match.start()].strip(), key[match.end() :].strip()
+        if f"{game}|{group}" in pairs:
+            return pairs[f"{game}|{group}"]
+    return None
+
+
+def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
+    from events.models import EventCategory, EventRegistration
+
+    texts = [r for r in rows if r.entry_text]
+    if not texts:
+        return
+    if festival is None:
+        for row in texts:
+            row.entries = [{"text": row.entry_text[:120], "status": "no_event"}]
+        return
+    pairs, single = entry_index(festival)
+    existing_ids = [r.existing.pk for r in rows if r.existing is not None]
+    already = set(
+        EventRegistration.objects.filter(
+            member_id__in=existing_ids,
+            category__module__festival=festival,
+            status__in=[EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN],
+        ).values_list("member_id", "category_id")
+    )
+    for row in texts:
+        seen: set[Any] = set()
+        for part in ENTRY_SPLIT.split(row.entry_text):
+            text = part.strip()
+            if not text:
+                continue
+            group = find_group(text, pairs, single)
+            entry: dict[str, Any] = {"text": text[:120], "status": "not_found"}
+            if group is not None:
+                if group.id in seen:
+                    continue
+                seen.add(group.id)
+                entry.update(game=group.module.display_name, group=group.display_name)
+                if not allowed:
+                    entry["status"] = "not_allowed"
+                elif group.entry_type != EventCategory.EntryType.SOLO:
+                    entry["status"] = "team_group"
+                elif row.existing is not None and (row.existing.pk, group.id) in already:
+                    entry["status"] = "already"
+                else:
+                    entry["status"] = "new"
+                    entry["category"] = group
+            row.entries.append(entry)
 
 
 def _stamp() -> str:
@@ -340,11 +436,14 @@ def _stamp() -> str:
 
 @transaction.atomic
 def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> None:
+    from events.models import EventRegistration
+
     now = _stamp()
     for row in result.rows:
+        card = row.existing
         if row.status == "new":
             values = {k: v for k, v in row.values.items() if v not in (None, "")}
-            MemberProfile.objects.create(
+            card = MemberProfile.objects.create(
                 **values,
                 is_guest_profile=True,
                 directory_opt_in=False,
@@ -353,7 +452,6 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
                 field_updated_at=dict.fromkeys(values, now),
             )
         elif row.status == "update" and row.existing is not None:
-            card = row.existing
             stamps = dict(card.field_updated_at or {})
             for name in row.changes:
                 setattr(card, name, row.values[name])
@@ -361,6 +459,18 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
             card.field_updated_at = stamps
             card.version += 1
             card.save()
+        if row.status == "problem" or card is None:
+            continue
+        for entry in row.entries:
+            if entry["status"] == "new":
+                EventRegistration.objects.create(
+                    category=entry["category"],
+                    member=card,
+                    status=EventRegistration.Status.REGISTERED,
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at={"status": now},
+                )
     counts = result.counts
     record(
         actor,
@@ -368,24 +478,54 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
         "file",
         "",
         file_name,
-        {"added": counts["new"], "updated": counts["update"], "problems": counts["problem"]},
+        {
+            "added": counts["new"],
+            "updated": counts["update"],
+            "problems": counts["problem"],
+            "entries": counts["entries_new"],
+        },
     )
 
 
-def sample_workbook() -> bytes:
+def sample_workbook(festival: Any = None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
     book = Workbook()
     sheet = book.active
     sheet.title = "Members"
-    sheet.append([SAMPLE_HEADERS[f] for f in FIELDS])
-    sheet.append(["Ramesh Kumar", "98765 43210", "", "Male", "15-08-1985", "Main road", "Farmer"])
+    names: list[tuple[str, str]] = []
+    if festival is not None:
+        from events.models import EventCategory
+
+        for group in EventCategory.objects.filter(
+            module__festival=festival, entry_type=EventCategory.EntryType.SOLO
+        ).select_related("module"):
+            module = group.module
+            en = " - ".join(n for n in (module.name, group.name) if n)
+            hi = " - ".join(n for n in (module.name_hi, group.name_hi) if n)
+            names.append((en, hi if module.name_hi and group.name_hi else ""))
+    headers = [SAMPLE_HEADERS[f] for f in FIELDS]
+    example = ["Ramesh Kumar", "98765 43210", "", "Male", "15-08-1985", "Main road", "Farmer"]
+    if festival is not None:
+        headers.append(SAMPLE_HEADERS["entries"])
+        example.append("; ".join(n[0] for n in names[:2]))
+    sheet.append(headers)
+    sheet.append(example)
     for cell in sheet[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="FDE68A")
-    for column, width in zip("ABCDEFG", [24, 16, 26, 12, 18, 30, 20], strict=True):
+    for column, width in zip("ABCDEFGH", [24, 16, 26, 12, 18, 30, 20, 40], strict=True):
         sheet.column_dimensions[column].width = width
+    if festival is not None:
+        names_sheet = book.create_sheet("Entry names")
+        names_sheet.append(["Entry name (English)", "प्रविष्टि का नाम (हिंदी)"])
+        for cell in names_sheet[1]:
+            cell.font = Font(bold=True)
+        for en, hi in names:
+            names_sheet.append([en, hi])
+        names_sheet.column_dimensions["A"].width = 40
+        names_sheet.column_dimensions["B"].width = 40
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

@@ -54,6 +54,8 @@ export type InfoContact = components["schemas"]["InfoContact"];
 export type FollowState = components["schemas"]["FollowState"];
 export type PushKey = components["schemas"]["PushKey"];
 export type MemberImportResult = components["schemas"]["MemberImportResult"];
+export type BulkEntryResult = components["schemas"]["BulkEntryResult"];
+export type ImportEntry = components["schemas"]["ImportEntry"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

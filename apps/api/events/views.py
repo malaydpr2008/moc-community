@@ -39,6 +39,7 @@ from events.models import (
 from events.permissions import (
     can_edit_event_info,
     can_edit_match,
+    can_enter_people,
     can_judge_module,
     can_manage_festival,
     can_post_notice,
@@ -48,6 +49,8 @@ from events.permissions import (
 )
 from events.serializers import (
     ActivityModuleSerializer,
+    BulkEntryRequestSerializer,
+    BulkEntryResultSerializer,
     CasualMatchCreateSerializer,
     CategoryCulturalResultsSerializer,
     CategoryDetailSerializer,
@@ -2242,3 +2245,74 @@ class PushUnsubscribeView(APIView):
             festival__slug=data["festival"], endpoint=data["endpoint"]
         ).delete()
         return Response({"ok": True})
+
+
+# --- spec 021: enter many people into a group ---------------------------------------------------
+
+ACTIVE_ENTRY = [EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN]
+
+
+def enter_people(category: EventCategory, member_ids: list[Any], actor: Any) -> dict[str, int]:
+    """Solo entries for the given cards; people already in (or deleted cards) are not added."""
+    wanted = list(dict.fromkeys(str(i) for i in member_ids))
+    cards = {
+        str(m.pk): m for m in MemberProfile.objects.filter(pk__in=wanted, deleted_at__isnull=True)
+    }
+    already = {
+        str(i)
+        for i in category.registrations.filter(
+            member_id__in=list(cards), status__in=ACTIVE_ENTRY
+        ).values_list("member_id", flat=True)
+    }
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    added = 0
+    with transaction.atomic():
+        for member_id in wanted:
+            card = cards.get(member_id)
+            if card is None or member_id in already:
+                continue
+            EventRegistration.objects.create(
+                category=category,
+                member=card,
+                status=EventRegistration.Status.REGISTERED,
+                registered_by=actor,
+                version=1,
+                field_updated_at={"status": now_iso},
+            )
+            added += 1
+    return {
+        "added": added,
+        "already": len([i for i in wanted if i in already]),
+        "skipped": len([i for i in wanted if i not in cards]),
+    }
+
+
+class CategoryBulkEntryView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="enterManyInCategory",
+        summary="Enter many people into a singles group at once (staff)",
+        tags=["Events"],
+        request=BulkEntryRequestSerializer,
+        responses={200: BulkEntryResultSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        profile = _request_profile(request)
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        if not can_enter_people(profile, category.module):
+            return Response(
+                {"detail": "Only the event's staff can enter people."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if category.entry_type != EventCategory.EntryType.SOLO:
+            return Response(
+                {"detail": "Pairs and teams are entered one by one with their players."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = BulkEntryRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = enter_people(category, serializer.validated_data["member_ids"], profile)
+        return Response(result)

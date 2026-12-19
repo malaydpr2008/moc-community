@@ -80,6 +80,17 @@ def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bo
     )
 
 
+def can_enter_people(member: MemberProfile | None, module: ActivityModule) -> bool:
+    """Spec 021: who may put people into a game's groups (staff paths, ignoring capacity)."""
+    if member is None:
+        return False
+    if can_score_module(member, module):
+        return True
+    return RoleAssignment.objects.filter(
+        member=member, role=RoleAssignment.Role.MEMBER_MANAGER
+    ).exists()
+
+
 def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
     if festival.is_published:
         return True

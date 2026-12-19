@@ -271,6 +271,17 @@ class ImportProblemSerializer(serializers.Serializer):
     row = serializers.IntegerField(required=False)
 
 
+class ImportEntrySerializer(serializers.Serializer):
+    """Spec 021: one game entry from the sheet and what happens to it."""
+
+    text = serializers.CharField()
+    status = serializers.ChoiceField(
+        choices=["new", "already", "not_found", "team_group", "not_allowed", "no_event"]
+    )
+    game = serializers.CharField(required=False)
+    group = serializers.CharField(required=False)
+
+
 class ImportRowSerializer(serializers.Serializer):
     row = serializers.IntegerField()
     name = serializers.CharField()
@@ -280,6 +291,7 @@ class ImportRowSerializer(serializers.Serializer):
     changes = serializers.ListField(child=serializers.CharField())
     existing_id = serializers.CharField(allow_null=True)
     existing_name = serializers.CharField()
+    entries = ImportEntrySerializer(many=True)
 
 
 class ImportColumnsSerializer(serializers.Serializer):
@@ -293,6 +305,7 @@ class ImportCountsSerializer(serializers.Serializer):
     same = serializers.IntegerField()
     skip = serializers.IntegerField()
     problem = serializers.IntegerField()
+    entries_new = serializers.IntegerField()
 
 
 class MemberImportResultSerializer(serializers.Serializer):

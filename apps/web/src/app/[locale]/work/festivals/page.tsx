@@ -14,14 +14,16 @@ import {
   Plus,
   Swords,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { CulturalLineupManager } from "@/components/domain/CulturalLineupManager";
 import { CulturalResultsPanel } from "@/components/domain/CulturalResultsPanel";
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
+import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import {
@@ -76,6 +78,7 @@ export default function WorkspaceFestivalsPage() {
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [performances, setPerformances] = useState<PerformanceEntry[]>([]);
   const [membersPool, setMembersPool] = useState<AdminMemberProfile[]>([]);
+  const [enterManyOpen, setEnterManyOpen] = useState(false);
 
   // Forms
   const [newFestTitle, setNewFestTitle] = useState("");
@@ -192,6 +195,10 @@ export default function WorkspaceFestivalsPage() {
   const activeFestival = festivals.find((f) => f.slug === selectedSlug) ?? null;
   const activeModule = modules.find((m) => m.id === selectedModuleId) ?? null;
   const activeCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
+  const enteredIds = useMemo(
+    () => new Set(registrations.map((r) => r.member_id).filter((id): id is string => Boolean(id))),
+    [registrations],
+  );
 
   // Spec 020: the names editors follow the selected game and group.
   useEffect(() => {
@@ -1265,6 +1272,29 @@ export default function WorkspaceFestivalsPage() {
                     </button>
                   </div>
                 </form>
+
+                {activeCategory.entry_type === "SOLO" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEnterManyOpen(true)}
+                      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 text-sm font-semibold text-primary hover:bg-primary/10"
+                    >
+                      <Users className="h-4 w-4" />
+                      {t("enterManyBtn")}
+                    </button>
+                    <EnterManySheet
+                      open={enterManyOpen}
+                      onOpenChange={setEnterManyOpen}
+                      categoryId={activeCategory.id}
+                      groupName={pickField(locale, activeCategory, "name")}
+                      group={activeCategory}
+                      people={membersPool}
+                      enteredIds={enteredIds}
+                      onDone={() => loadCategory(activeCategory.id)}
+                    />
+                  </>
+                )}
 
                 <div className="max-h-72 space-y-2 overflow-y-auto">
                   {registrations.map((reg) => (

@@ -407,7 +407,8 @@
     "gameRulesLabel": "Rules in short",
     "groupNameLabel": "Group name",
     "saveNamesBtn": "Save names",
-    "namesSaved": "Names saved."
+    "namesSaved": "Names saved.",
+    "enterManyBtn": "Enter many people"
   },
   "cultural": {
     "culturalBadge": "Cultural",
@@ -924,6 +925,23 @@
         "empty": "The sheet is empty.",
         "unreadable": "The file could not be read. Save it again as .xlsx or .csv and try again.",
         "no_file": "Please choose a file."
+      },
+      "eventLabel": "Event for the Entries column",
+      "noEvent": "No event (people only)",
+      "eventHint": "If your sheet has an Entries column, people are entered into these games too. The sample lists the entry names.",
+      "noEventHint": "Only the people are saved. Choose an event to also enter them into games.",
+      "entriesNew": "{count, plural, =0 {No new entries into games} one {# new entry into a game} other {# new entries into games}}",
+      "entryIssuesTitle": "Entries that will not be made",
+      "entryIssuesHint": "Write the entry names as on the sample's \"Entry names\" sheet, like \"Carrom - Open\". The people are still saved.",
+      "importEntriesButton": "{count, plural, one {Make # entry} other {Make # entries}}",
+      "doneEntries": "{count, plural, one {# entry into a game was made.} other {# entries into games were made.}}",
+      "entry": {
+        "new": "{name}: will be entered",
+        "already": "{name}: already entered",
+        "not_found": "\"{name}\": no such game or group in this event",
+        "team_group": "{name}: this group plays in pairs or teams; enter them on the event page",
+        "not_allowed": "\"{name}\": you cannot enter people into this event",
+        "no_event": "\"{name}\": choose an event above to use the Entries column"
       }
     }
   },
@@ -981,5 +999,21 @@
       }
     },
     "wholeSite": "Whole site"
+  },
+  "enterMany": {
+    "title": "Enter many people",
+    "intro": "Tick everyone who plays in {group}, then press Enter.",
+    "search": "Search by name or phone",
+    "onlyFits": "Only people who fit this group",
+    "shown": "{count, plural, =0 {Nobody to show} one {# person} other {# people}}",
+    "tickAll": "Tick all shown",
+    "untickAll": "Untick all shown",
+    "notFit": "Does not fit",
+    "nobody": "Everyone shown is already entered, or nobody matches.",
+    "enter": "{count, plural, =0 {Tick people to enter} one {Enter # person} other {Enter # people}}",
+    "saving": "Saving…",
+    "done": "{added, plural, one {# person entered.} other {# people entered.}} {already, plural, =0 {} one {# was already in.} other {# were already in.}}",
+    "noRights": "You cannot enter people into this game.",
+    "failed": "Could not save. Please try again."
   }
 }

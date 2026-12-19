@@ -5,6 +5,7 @@ from django.urls import path
 from events.views import (
     CasualMatchDetailUpdateView,
     CasualMatchListCreateView,
+    CategoryBulkEntryView,
     CategoryCulturalResultsView,
     CategoryDetailView,
     CategoryGenerateBracketView,
@@ -120,6 +121,11 @@ urlpatterns = [
         "categories/<uuid:category_id>/registrations/",
         CategoryRegistrationListCreateView.as_view(),
         name="category-registration-list-create",
+    ),
+    path(
+        "categories/<uuid:category_id>/registrations/bulk/",
+        CategoryBulkEntryView.as_view(),
+        name="category-bulk-entry",
     ),
     path(
         "registrations/<uuid:registration_id>/",

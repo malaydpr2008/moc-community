@@ -9,6 +9,12 @@
 **Input**: owner, 2026-12-19: "I have to feed member data manually this time and i would like to assign roles to
 people so they can do it. keep things easy since our members are not a computer geek."
 
+## Owner decision (2026-12-19): participants and members
+
+People added or imported by staff are **event participants**. **Members** join by signing in themselves (and can
+then link a participant card with its claim code). Staff screens therefore say "Participants and members", "Add
+participant", "Import participants" and "Participant manager" (the role `MEMBER_MANAGER`, unchanged in code).
+
 ## Why
 
 Today staff can add a person with a name only (a "guest"), nobody can edit another member's details, there is no way

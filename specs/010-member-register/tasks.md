@@ -45,3 +45,7 @@
 - `/work/people` ("People and roles"): search signed-in people, open one, and see six role cards (Member manager, Editor, Organizer, Scorer, Judge, Admin), each with one plain sentence. Admins give a role (with "Which events" for Organizer, Scorer and Judge) or remove it. Others see the cards read-only. The last-Admin refusal shows a plain message.
 - The members page no longer has the role picker: role badges show plain names and the event, with a "Change roles" link to People and roles. Workspace home has a People and roles card for member staff.
 - Checked locally (412 px): an Admin viewing a person with Member manager, an event-only Organizer and Admin.
+
+## Wording (owner decision, 2026-12-19)
+
+- Staff screens say participants for staff-added people and members for signed-in people: "Participants and members", "Add participant", "Import participants from Excel", filters "Signed-in members" / "Participants (not signed in)", role "Participant manager". Texts only; no code or data change.

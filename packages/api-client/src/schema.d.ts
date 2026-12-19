@@ -456,6 +456,24 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/info/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's info desk: how to reach, places, timings, facilities, Q&A, contacts */
+        get: operations["getFestivalInfo"];
+        /** Save the event's info desk (the event's Organizers) */
+        put: operations["updateFestivalInfo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/live/": {
         parameters: {
             query?: never;
@@ -1244,6 +1262,30 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /** @description Spec 019 US7. Read: a contact's phone only when they agreed to show it. Write: Organizers. */
+        EventInfo: {
+            /** @default  */
+            how_to_reach: string;
+            /** @default  */
+            how_to_reach_hi: string;
+            /**
+             * Format: uri
+             * @default
+             */
+            map_link: string;
+            /** @default  */
+            timings: string;
+            /** @default  */
+            timings_hi: string;
+            /** @default  */
+            facilities: string;
+            /** @default  */
+            facilities_hi: string;
+            places?: components["schemas"]["InfoPlace"][];
+            qa?: components["schemas"]["InfoQa"][];
+            contacts?: components["schemas"]["InfoContact"][];
+            readonly can_edit: boolean;
+        };
         EventLiveCount: {
             slug: string;
             matches_live: number;
@@ -1465,6 +1507,37 @@ export interface components {
             rankings: components["schemas"]["GameRanking"][];
             live_counts: components["schemas"]["EventLiveCount"][];
         };
+        InfoContact: {
+            name: string;
+            /** @default  */
+            role: string;
+            /** @default  */
+            role_hi: string;
+            /** @default  */
+            phone: string;
+            /** @default false */
+            show_phone: boolean;
+        };
+        InfoPlace: {
+            /** @default  */
+            name: string;
+            /** @default  */
+            name_hi: string;
+            /** @default  */
+            where: string;
+            /** @default  */
+            where_hi: string;
+        };
+        InfoQa: {
+            /** @default  */
+            q: string;
+            /** @default  */
+            q_hi: string;
+            /** @default  */
+            a: string;
+            /** @default  */
+            a_hi: string;
+        };
         /** @description Judge's own rubric score (strictly isolated to judge_member == actor). */
         JudgeScore: {
             /** Format: uuid */
@@ -1527,6 +1600,7 @@ export interface components {
             category_id: string;
             category_name: string;
             category_name_hi: string;
+            category_format: string;
             template_type: string;
             round_label: string;
             place: string;
@@ -2956,6 +3030,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalDetail"];
+                };
+            };
+        };
+    };
+    getFestivalInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventInfo"];
+                };
+            };
+        };
+    };
+    updateFestivalInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventInfo"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventInfo"];
+                "multipart/form-data": components["schemas"]["EventInfo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventInfo"];
                 };
             };
         };

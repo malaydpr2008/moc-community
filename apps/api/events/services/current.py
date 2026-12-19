@@ -109,8 +109,15 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         "winners": festival_has_winners(festival),
         "photos": False,  # spec 014
         "news": False,  # spec 013
-        "info": False,  # spec 019
+        "info": _has_info(festival),
     }
+
+
+def _has_info(festival: Festival) -> bool:
+    from events.models import EventInfo
+
+    info = EventInfo.objects.filter(festival=festival).first()
+    return bool(info and info.has_content)
 
 
 def live_counts(festival: Festival) -> dict[str, Any]:

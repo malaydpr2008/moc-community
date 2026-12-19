@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, CheckCircle2, ListOrdered, Medal, Radio, Trophy, WifiOff } from "lucide-react";
+import { CalendarClock, CheckCircle2, Info, ListOrdered, Medal, Radio, Trophy, Tv, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { CategoryWinners, FestivalSections, LiveItem } from "@moc-community/api-client";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { WinnersGrid } from "@/components/domain/site/event-bits";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalSections, fetchFestivalWinners } from "@/lib/events/api";
@@ -76,6 +77,7 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
   const t = useTranslations("live");
   const locale = useLocale();
   const { feed, checkedAt, offline, refresh } = useLiveFeed(slug);
+  const { session } = useAuth();
   const [winners, setWinners] = React.useState<CategoryWinners[]>([]);
   const [sections, setSections] = React.useState<FestivalSections | null>(null);
   const phase = feed?.phase ?? "undated";
@@ -108,7 +110,7 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
   const nothing = !live.length && !upNext.length && !finished.length && !notices.length;
   const next = upNext[0];
 
-  const links = (["schedule", "draws", "results", "winners"] as const).filter((s) => sections?.[s]);
+  const links = (["schedule", "draws", "results", "winners", "info"] as const).filter((s) => sections?.[s]);
 
   const upNextBlock = upNext.length > 0 && (
     <Block id="hub-up-next" icon={<CalendarClock className="h-5 w-5 text-primary" />} title={t("upNext")}>
@@ -178,6 +180,28 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
             </Link>
           ))}
         </nav>
+      )}
+
+      {session.has_workspace_access && (
+        <div className="flex flex-wrap gap-2 rounded-xl border border-dashed border-border p-3">
+          <span className="w-full text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("staffTools")}
+          </span>
+          <Link
+            href={`/events/${slug}/tv`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:border-primary"
+          >
+            <Tv className="h-4 w-4" />
+            {t("openTv")}
+          </Link>
+          <Link
+            href={`/events/${slug}/info`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:border-primary"
+          >
+            <Info className="h-4 w-4" />
+            {t("editInfo")}
+          </Link>
+        </div>
       )}
 
       <NoticesPanel slug={slug} notices={notices} modules={modules} onChanged={() => void refresh()} />

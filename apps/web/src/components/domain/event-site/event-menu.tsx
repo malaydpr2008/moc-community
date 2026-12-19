@@ -6,7 +6,7 @@ import type { FestivalSections } from "@moc-community/api-client";
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
-export const EVENT_SECTIONS = ["schedule", "draws", "results", "winners"] as const;
+export const EVENT_SECTIONS = ["schedule", "draws", "results", "winners", "info"] as const;
 export type EventSection = (typeof EVENT_SECTIONS)[number];
 
 /** The event mini-site's own menu; a sub-page shows only when it has something (spec 015 FR-002). */

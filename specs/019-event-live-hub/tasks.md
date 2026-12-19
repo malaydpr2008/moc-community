@@ -20,10 +20,10 @@
 
 ## Part B (P2)
 
-- [ ] T014 `EventInfo` model + endpoints (public read, Organizer edit); contacts' phone only with consent; tests
-- [ ] T015 Info sub-page (view + Organizer edit form, bilingual) and menu entry; places feed the Move form's place picker
-- [ ] T016 TV mode page: screens, 12 s cycle, important notice interrupt (30 s), clock, logo, settings on the computer, pin
-- [ ] T017 "Open TV mode" for staff on the event page; messages; `just ci`; PR, merge, deploy check
+- [x] T014 `EventInfo` model + endpoints (public read, Organizer edit); contacts' phone only with consent; tests
+- [x] T015 Info sub-page (view + Organizer edit form, bilingual) and menu entry; places feed the Move form's place picker
+- [x] T016 TV mode page: screens, 12 s cycle, important notice interrupt (30 s), clock, logo, settings on the computer, pin
+- [x] T017 "Open TV mode" for staff on the event page; messages; `just ci`; PR, merge, deploy check
 
 ## Part C (P2)
 
@@ -49,3 +49,10 @@
   day with states and place filter; events index Live now with "1 live", search, year and activity filters.
   Posting notices and moving matches from the page are covered by API tests, not clicked locally (no
   sign-in in the local run).
+
+## Build notes (Part B)
+
+- `EventInfo` is one row per event (migration `events/0006_event_info`). Places, contacts and Q&A are JSON lists; empty rows are dropped on save. A contact's phone reaches the public only when "agreed to show" is ticked; Organizers always see it.
+- `GET/PUT /api/v1/festivals/<slug>/info/`. The current-event menu shows "Info" only when it has content.
+- TV mode lives at `/events/<slug>/tv` (noindex). Settings (screens, pin, seconds 5–60, default 12) stay in the computer's browser storage. A new important notice takes over the screen for 30 s. The screen stays awake (wake lock) and a double-click toggles full screen. The standings screen uses the first round-robin group.
+- Checked locally at 412 px (Info) and 1920×1080 (TV, English and Hindi). The clock and scores use the normal font for legibility from far away.

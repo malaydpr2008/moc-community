@@ -22,6 +22,7 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import (
     ActivityModule,
     EventCategory,
+    EventInfo,
     EventNotice,
     EventRegistration,
     Festival,
@@ -48,6 +49,7 @@ from events.serializers import (
     CategoryWinnersSerializer,
     CurrentFestivalSerializer,
     EventCategorySerializer,
+    EventInfoSerializer,
     EventNoticeListSerializer,
     EventNoticeSerializer,
     EventNoticeWriteSerializer,
@@ -1976,3 +1978,74 @@ class NoticeDetailView(APIView):
         notice.save(update_fields=["is_removed", "updated_at"])
         _forget_feed(notice.festival)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+INFO_FIELDS = (
+    "how_to_reach",
+    "how_to_reach_hi",
+    "map_link",
+    "timings",
+    "timings_hi",
+    "facilities",
+    "facilities_hi",
+    "places",
+    "qa",
+    "contacts",
+)
+
+
+def _info_payload(info: EventInfo | None, can_edit: bool) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        f: getattr(info, f) if info else ([] if f in ("places", "qa", "contacts") else "")
+        for f in INFO_FIELDS
+    }
+    contacts = []
+    for c in data["contacts"]:
+        contact = dict(c)
+        # Constitution II: a phone is public only when the person agreed to show it.
+        if not can_edit and not contact.get("show_phone"):
+            contact["phone"] = ""
+        contacts.append(contact)
+    data["contacts"] = contacts
+    data["can_edit"] = can_edit
+    return data
+
+
+class FestivalInfoView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalInfo",
+        summary="The event's info desk: how to reach, places, timings, facilities, Q&A, contacts",
+        tags=["Events"],
+        responses={200: EventInfoSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _published_event(request, slug)
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        info = EventInfo.objects.filter(festival=festival).first()
+        can_edit = can_manage_festival(_request_profile(request), festival.id)
+        return Response(_info_payload(info, can_edit))
+
+    @extend_schema(
+        operation_id="updateFestivalInfo",
+        summary="Save the event's info desk (the event's Organizers)",
+        tags=["Events"],
+        request=EventInfoSerializer,
+        responses={200: EventInfoSerializer},
+    )
+    def put(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not can_manage_festival(_request_profile(request), festival.id):
+            return Response(
+                {"detail": "Only the event's Organizers can change its info."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = EventInfoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        info, _ = EventInfo.objects.get_or_create(festival=festival)
+        for field in INFO_FIELDS:
+            setattr(info, field, serializer.validated_data.get(field, getattr(info, field)))
+        info.save()
+        return Response(_info_payload(info, True))

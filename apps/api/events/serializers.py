@@ -925,6 +925,7 @@ class LiveItemSerializer(serializers.Serializer):
     category_id = serializers.CharField()
     category_name = serializers.CharField()
     category_name_hi = serializers.CharField()
+    category_format = serializers.CharField()
     template_type = serializers.CharField()
     round_label = serializers.CharField()
     place = serializers.CharField()
@@ -987,3 +988,54 @@ class LiveFeedSerializer(serializers.Serializer):
     up_next = LiveItemSerializer(many=True, required=False)
     just_finished = LiveItemSerializer(many=True, required=False)
     highlights = CategoryWinnersSerializer(many=True, required=False)
+
+
+class InfoPlaceSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    name_hi = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    where = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    where_hi = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+
+
+class InfoQaSerializer(serializers.Serializer):
+    q = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    q_hi = serializers.CharField(max_length=300, allow_blank=True, required=False, default="")
+    a = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
+    a_hi = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
+
+
+class InfoContactSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    role = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
+    role_hi = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
+    phone = serializers.CharField(max_length=20, allow_blank=True, required=False, default="")
+    show_phone = serializers.BooleanField(required=False, default=False)
+
+
+def _info_text() -> serializers.CharField:
+    return serializers.CharField(allow_blank=True, required=False, default="", max_length=3000)
+
+
+class EventInfoSerializer(serializers.Serializer):
+    """Spec 019 US7. Read: a contact's phone only when they agreed to show it. Write: Organizers."""
+
+    how_to_reach = _info_text()
+    how_to_reach_hi = _info_text()
+    map_link = serializers.URLField(allow_blank=True, required=False, default="", max_length=500)
+    timings = _info_text()
+    timings_hi = _info_text()
+    facilities = _info_text()
+    facilities_hi = _info_text()
+    places = InfoPlaceSerializer(many=True, required=False, default=list)
+    qa = InfoQaSerializer(many=True, required=False, default=list)
+    contacts = InfoContactSerializer(many=True, required=False, default=list)
+    can_edit = serializers.BooleanField(read_only=True)
+
+    def validate_places(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [p for p in value if (p.get("name") or p.get("name_hi") or "").strip()][:50]
+
+    def validate_qa(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [x for x in value if (x.get("q") or x.get("q_hi") or "").strip()][:50]
+
+    def validate_contacts(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return value[:20]

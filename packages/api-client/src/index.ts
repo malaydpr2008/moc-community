@@ -47,6 +47,10 @@ export type EventNotice = components["schemas"]["EventNotice"];
 export type EventNoticeList = components["schemas"]["EventNoticeList"];
 export type EventLiveCount = components["schemas"]["EventLiveCount"];
 export type FestivalActivity = components["schemas"]["FestivalActivity"];
+export type EventInfo = components["schemas"]["EventInfo"];
+export type InfoPlace = components["schemas"]["InfoPlace"];
+export type InfoQa = components["schemas"]["InfoQa"];
+export type InfoContact = components["schemas"]["InfoContact"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

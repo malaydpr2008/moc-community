@@ -528,3 +528,34 @@ class EventNotice(models.Model):
 
     def __str__(self) -> str:
         return (self.text or self.text_hi)[:60]
+
+
+class EventInfo(models.Model):
+    """Spec 019 US7: the event's help desk (reach, places, timings, facilities, Q&A, contacts).
+
+    Texts are bilingual (spec 020). Lists are JSON:
+    places [{name, name_hi, where, where_hi}], qa [{q, q_hi, a, a_hi}],
+    contacts [{name, role, role_hi, phone, show_phone}]; a phone is public only with show_phone.
+    """
+
+    festival = models.OneToOneField(Festival, on_delete=models.CASCADE, related_name="info")
+    how_to_reach = models.TextField(blank=True, default="")
+    how_to_reach_hi = models.TextField(blank=True, default="")
+    map_link = models.URLField(max_length=500, blank=True, default="")
+    timings = models.TextField(blank=True, default="")
+    timings_hi = models.TextField(blank=True, default="")
+    facilities = models.TextField(blank=True, default="")
+    facilities_hi = models.TextField(blank=True, default="")
+    places = models.JSONField(default=list, blank=True)
+    qa = models.JSONField(default=list, blank=True)
+    contacts = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Info: {self.festival.display_title}"
+
+    @property
+    def has_content(self) -> bool:
+        texts = [self.how_to_reach, self.how_to_reach_hi, self.map_link, self.timings]
+        texts += [self.timings_hi, self.facilities, self.facilities_hi]
+        return any(t.strip() for t in texts) or bool(self.places or self.qa or self.contacts)

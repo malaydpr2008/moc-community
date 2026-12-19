@@ -8,7 +8,7 @@ import type { MatchPublic } from "@moc-community/api-client";
 import { useAuth } from "@/components/domain/auth-provider";
 import { isBye, scoreSummary, useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { Link } from "@/i18n/routing";
-import { moveMatch } from "@/lib/events/api";
+import { fetchFestivalInfo, moveMatch } from "@/lib/events/api";
 import { clockTime, dayLabel, dayOf, fromLocalInput, itemState, toLocalInput } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -197,7 +197,22 @@ export function ScheduleView({ slug }: { slug: string }) {
   const [place, setPlace] = React.useState("");
   const [showFinished, setShowFinished] = React.useState(true);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const [namedPlaces, setNamedPlaces] = React.useState<string[]>([]);
   const now = Date.now();
+
+  // The info desk's named places (Part B) are offered in the Move form.
+  React.useEffect(() => {
+    if (!session.has_workspace_access) return;
+    let active = true;
+    void fetchFestivalInfo(slug).then((res) => {
+      if (active && res.ok && res.data) {
+        setNamedPlaces((res.data.places ?? []).map((p) => p.name || p.name_hi || "").filter(Boolean));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [slug, session.has_workspace_access]);
 
   const matches = React.useMemo(
     () =>
@@ -327,7 +342,7 @@ export function ScheduleView({ slug }: { slug: string }) {
                   slug={slug}
                   now={now}
                   canMove={session.has_workspace_access}
-                  places={places}
+                  places={Array.from(new Set([...namedPlaces, ...places]))}
                   onMoved={reload}
                 />
               ))}

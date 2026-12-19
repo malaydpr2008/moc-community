@@ -68,10 +68,18 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/news`, `/news/[slug]` | Everyone (members-only posts need sign-in) | News feed and a post, with Share | 013 |
 | `/events` | Everyone | Now / Upcoming / Past | 011 |
 | `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
-| `/winners` | Everyone | Winners by event, year, activity, group | 011 |
+| `/events/[slug]/{schedule,draws,results,winners,photos,news,info}` | Everyone | The event mini-site's sub-pages (each hidden when empty); the Overview is the live hub during the event | 015, 019 |
+| `/events/[slug]/tv` | Organizers (opens full screen) | TV mode for the venue | 019 |
+| `/events/[slug]/activities/[activity]` | Everyone | An activity's draws and results (was `/events/[slug]/[moduleSlug]`) | 015 |
+| `/winners` | Everyone | Winners by event, year, activity, group (linked from Events) | 011 |
+| `/stats`, `/stats/[game]`, `/stats/log` | Everyone (logging: members) | Stats & rankings per game (was `/casual`) | 015, 016 |
+| `/stats/players/[id]` | Everyone (hidden stats: members) | A player's record per game, medals, ranking, cricket figures | 016, 018 |
+| `/teams`, `/teams/[slug]` | Everyone | Teams: squad, manager, results, titles | 017 |
+| `/work/teams/[slug]` | Team managers | Squad, team roles, entries, playing lineups | 017 |
+| `/events/[slug]/activities/[activity]/matches/[id]` | Everyone | Match page; full cricket scorecard | 018 |
 | `/gallery`, `/gallery/[slug]` | Everyone (members-only albums need sign-in) | Albums and photos | 014 |
 | `/about` | Everyone | About the samaj, contact, address | 015 |
-| `/members` (was `/directory`) | Members | The member list (opt-in) | 015 |
+| `/members` (was `/directory`) | Members | Find samaj people (opt-in; search by name, village, city) | 015 |
 | `/work/members`, `/work/members/import` | Member managers | Member register, Excel import, families | 010 |
 | `/work/people` | Admins | People and roles | 010 |
 | `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
@@ -79,5 +87,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/news`, `/work/gallery` | Editors | Write news, manage albums | 013, 014 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
 
-**Phone bottom menu** becomes Home, Events, Winners, Gallery, Me; Members, Friendly games (casual) and Workspace move
-to the top menu and Me (spec 015). Every screen follows the ease rules in [plan 10 § 5](10-community-solution-plan.md).
+**Menu (spec 015, clarified 2026-12-19)**: computer: Home · *current event* · Events · News · Gallery · About, with
+Sign in / the member's menu (My profile, My entries, Find samaj people, Workspace for staff, Sign out). Phone bottom
+bar: Home · *current event* · Events · Gallery · Me (without a current event: Home · Events · News · Gallery · Me);
+☰ holds News, About, Stats & rankings, Find samaj people. The sync badge shows to staff, or when something waits to be sent. Every screen follows the ease rules in [plan 10 § 5](10-community-solution-plan.md).

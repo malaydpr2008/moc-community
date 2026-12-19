@@ -204,4 +204,12 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `Draw`, `DrawGroup`, `Match.draw` | 012 | A group's draw: placements, how filled (hand, seeding, lots), draft or locked |
 | `Post`, `PostImage` | 013 | News: title, text, photos, kind, visibility, state, pin, event link |
 | `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
-| `SiteSettings` | 015 | One record: name, short name, tagline, logo, covers, about, contact, address, links |
+| `SiteSettings` | 015 | One record: name, short name, tagline, logo, cover, about, contact |
+| `Festival.is_current`, `cover`, `short_name` | 015 | The current event (one at a time) and its mini-site header |
+| `RankingRule`, `PlayerGameStats` | 016 | Points rules per activity; computed player records per game and season |
+| `Team` (lasting), `TeamPlayer`, `EntrySquad`, `MatchLineup` | 017 | Teams across events, squads with team roles, squad at entry, playing lineup per match |
+| `RoleAssignment.Role` + `TEAM_MANAGER` (team scope) | 017 | Manages one team (constitution 2.1.0) |
+| `Match.score_payload` cricket: `batting`, `bowling`, `extras`, `fall_of_wickets` | 018 | Full scorecards; quick totals stay possible |
+| `EventNotice`, `EventPlace`, `EventInfo` | 019 | Live notices, courts / stages / grounds, the event's info desk |
+| `Follow`, `PushSubscription`, `TvScreenSetting` | 019 | Follow players and teams, opt-in web push alerts, TV mode screens |
+| `CricketPlayerStats`, `EventAward` | 018 | Computed cricket figures; tournament awards |

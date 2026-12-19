@@ -1,6 +1,7 @@
 # 10 — The complete community site: plan (specs 010–015)
 
-**Status**: Draft, waiting for the owner's yes (2026-12-19).
+**Status**: Draft, waiting for the owner's yes (2026-12-19). **Updated the same day**: the community site is the
+**parent**, each event a **child mini-site**; the layout (spec 015) is designed and built **first** (see § 1a).
 **Owner's request (2026-12-19)**: "analyze the site and develop site workflow for a complete community solution. I dont
 want to hardcode event naming, games or anything but want to keep things modular. we also need to develop tournament
 bracket templates in which we can place players. we want to make our home page a news feed for community and allow
@@ -19,7 +20,7 @@ age groups, bracket shapes and member details are all added and changed from the
 people who are not computer people: big buttons, Hindi everywhere, one job per screen, and a WhatsApp share button
 wherever something is worth sharing.
 
-It is built in **six steps** (specs), each one useful on its own and live as soon as it is done:
+It is built in **ten steps** (specs), each one useful on its own and live as soon as it is done:
 
 | # | Spec | What you get | Needs |
 |---|---|---|---|
@@ -28,10 +29,32 @@ It is built in **six steps** (specs), each one useful on its own and live as soo
 | 3 | [012 Bracket templates](../specs/012-bracket-templates/spec.md) | Ready bracket shapes (knockout of 8, 16 …, league, groups then knockout) that you can copy and change; place players by tapping a slot, or fill by seeding or by drawing lots | 011 |
 | 4 | [013 News feed and sharing](../specs/013-news-feed-and-sharing/spec.md) | News posts with photos, announcements pinned on top, automatic posts when an event opens or winners are out; share to WhatsApp with a good preview | 011 for the automatic posts |
 | 5 | [014 Gallery](../specs/014-gallery/spec.md) | Albums for each event or occasion; upload many photos from the phone at once; members-only or public albums | — |
-| 6 | [015 Home page and site content](../specs/015-home-page-and-site-content/spec.md) | The new home page: what is happening now, latest winners, news, photos, upcoming events; the samaj's name, logo, about text and contact set from the site; correct texts everywhere | 011, 013, 014 |
+| 6 | [015 The community site's layout](../specs/015-community-site-layout/spec.md) | **Built first.** The parent site: event-first menu, the current event in front, a mini-site per event, Events (upcoming, past), Find samaj people, Rankings, About, site settings, correct texts | — |
+| 6a | [019 The event page as the live hub](../specs/019-event-live-hub/spec.md) | **Right after 015.** During an event: Live now with live scores, Up next, Just finished, organizer notices, a pro schedule, follow a player or team, opt-in phone alerts, TV mode for the venue, an Info desk; Events page with Live now / Upcoming / Finished, search and filters | 015 |
+| 7 | [016 Stats, rankings and player records](../specs/016-stats-and-rankings/spec.md) | A record page for every player (per game: played, won, lost, medals, ranking); rankings per game with your own points rules; friendly games confirmed by both players; game leaders and records; rankings seed draws | 015, 011 (cricket figures: 018) |
+| 8 | [017 Teams and team managers](../specs/017-teams-and-team-managers/spec.md) | Teams that last across events, squads, captain / vice-captain / wicket-keeper, a **team manager** role per team, playing XI per match, team pages | 010, 011 |
+| 9 | [018 Cricket scorecards](../specs/018-cricket-scorecards/spec.md) | Full batting and bowling cards, results worked out, points table with net run rate, cricket stats and tournament awards | 017 |
 
-**Order**: 010 first (you want to start feeding members now), then 011 → 012, then 013 → 014 → 015. 013 and 014 can
-be built while 012 waits for your checks.
+**Order** (updated, § 1a): 015 first, then 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
+
+## 1a. The parent site and its events (owner, 2026-12-19, spec 015 clarified)
+
+- The community site is the **parent**: the samaj's news, photos, people and all its events. Each **event** is a
+  child with the same blueprint: its own mini-site at `/events/<name>` with Overview, Schedule, Draws, Results,
+  Winners, Photos and News.
+- During an event, the **event page is the main page** (spec 019): live scores, up next, results, notices, schedule,
+  alerts and a TV mode for the venue.
+- The **current event** is in front: on the home page and as a menu item with its own name. An Organizer chooses it;
+  if none is chosen, the live event, else the next upcoming one. Past and upcoming events are under **Events**.
+- **Main menu**: Home · *current event* · Events · News · Gallery · About; Sign in / My profile on the right;
+  Workspace only for staff, inside the profile menu; the "Synced" badge only for staff (or when something waits to be
+  sent).
+- **Directory → "Find samaj people"** (`/members`, signed-in members). **Casual → Stats & rankings** (`/stats`: player
+  records, rankings and stats per game; spec 016). **Cricket** gets lasting teams with team managers (017) and full
+  scorecards with stats (018). **About** = About the samaj.
+- The earlier idea of many portals under a platform is **replaced** by this parent / event structure.
+
+**New order**: **015 site layout** (spec, plan and tasks ready) → 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 2. What I found on the live site (2026-12-19)
 
@@ -103,6 +126,7 @@ details, news and photos.
 | **Organizer** | Make and run events: activities, groups, entries, draws, schedule, publish winners | One event or all events |
 | **Scorer** | Enter match scores, check in players, add walk-ins | One event or one activity |
 | **Judge** | Score performances on their own sheet | One activity |
+| **Team manager** *(new, spec 017)* | Manage one team: squad, team roles (captain, wicket-keeper…), entries, playing lineups | One team |
 | **Member** | Own profile, join activities, see the member list (if they chose to be in it) | Self |
 | **Visitor** | See published events, results, winners, public news and public albums | — |
 
@@ -168,11 +192,13 @@ the list of roles, because each needs its own permission rules. Both are describ
 The constitution names the roles and the templates exactly, so this plan needs a **MINOR** amendment, made in its own
 commit with spec 010 once the owner says yes:
 
-- **II**: add the roles `MEMBER_MANAGER` and `EDITOR`; add photo privacy (location data removed, albums
+- **II**: add the roles `MEMBER_MANAGER`, `EDITOR` and `TEAM_MANAGER` (scoped to one team); add photo privacy (location data removed, albums
   members-only by default, children's photos never public without an Editor's choice); Admin-defined member details
   each carry a visibility (public, members, staff), and phone, email, address and date of birth stay never public.
 - **III**: the activity library, groups, event types and bracket templates are data managed from the site; no game,
   event or group name in code (starter lists are data that can be deleted).
+- **IV**: the sync badge shows to staff always, and to others only when changes are waiting or the device is offline
+  (spec 015).
 - **V**: "easy for everyone": plain words, step-by-step helpers, 48 px targets, 16 px text (the rules in § 5).
 - **VI** (correction, already true since spec 008): own Docker network, not `shared_data_net`; media on the server's
   HDD folder, not the `moc_community_media` volume; no Mailpit (sign-in emails are the main site's).

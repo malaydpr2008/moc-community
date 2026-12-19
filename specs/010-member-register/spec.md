@@ -172,6 +172,8 @@ shared address on the family page.
 - **FR-009**: Admins MUST be able to export members to Excel; each export MUST be recorded in the history.
 - **FR-010**: Families (P3): family, head, shared address, relation labels (editable list).
 - **FR-011**: All screens MUST follow the plan's ease rules (§ 5) and be in English and Hindi.
+- **FR-012**: "Find samaj people" (`/members`, spec 015) MUST search by the native village and city details once they
+  exist, showing only details each member allowed.
 
 ### Key Entities
 

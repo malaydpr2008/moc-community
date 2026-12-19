@@ -5,8 +5,8 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 ---
 
 **Status (2026-12-19)**: slices 00–05 are done (specs 001–006); then 007 (sign in through the main site), 008
-(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–11 below are the plan for the complete
-community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes.
+(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–15 below are the plan for the complete
+community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes. **Order (owner, 2026-12-19): slice 11 (spec 015, the site layout) first, then slice 15 (spec 019, the live event page)**, then 06, 07, 13, 08, 14, 12, 09, 10.
 
 ---
 
@@ -103,8 +103,37 @@ community site ([10-community-solution-plan.md](10-community-solution-plan.md)),
 - Albums (members-only by default), many-photo upload with retry, resize, location data removed; YouTube links.
 - **Done when:** 50 phone photos upload on 4G in under 5 minutes and no members-only photo is reachable signed out.
 
-## Slice 11 — Home page and site content (spec 015, draft)
-**Goal:** A great home page and correct texts, all from the site.
-- Site settings (name, logo, covers, about, contact); manifest and previews from settings.
-- Home: Now / Next, quick buttons, winners, news, photos, upcoming; menu Home, Events, Winners, Gallery, Me; About.
-- **Done when:** Lighthouse phone ≥ 90 / 95 / 95 and the owner approves the look in both languages.
+## Slice 11 — The community site's layout (spec 015, clarified; built first)
+**Goal:** The parent site: the current event in front, a mini-site per event, every other event in its place.
+- Event-first menu with the current event's name; current event chosen by an Organizer (fallback: live, then next).
+- Event mini-site `/events/<name>` with Overview, Schedule, Draws, Results, Winners, Photos, News sub-pages.
+- Events index (current, upcoming, past by year); Find samaj people (`/members`); Stats & rankings (`/stats`); About.
+- Site settings; no fixed texts; sync badge only for staff or when pending.
+- **Done when:** Lighthouse phone ≥ 90 / 95 / 95 and the owner approves the layout in both languages.
+
+## Slice 12 — Stats, rankings and player records (spec 016, draft)
+**Goal:** Every player's record per game, rankings with the samaj's own points rules, game leaders and records.
+- Player pages (played, won, drawn, lost, medals, ranking; game numbers from each result style; cricket from 018).
+- Ranking rules per activity (points, event weight, minimum games, season reset); friendly games confirmed by both players.
+- Game stats pages with filters; "Fill by ranking" in the draw.
+- **Done when:** records match a hand count over a test event and ranking tests pass for every rule combination.
+
+## Slice 13 — Teams and team managers (spec 017, draft)
+**Goal:** Lasting teams for cricket and every team game.
+- Teams with squads and team roles; `TEAM_MANAGER` role per team; entry squads copied at entry; playing lineups per match (offline).
+- Team pages.
+- **Done when:** a team manager builds a squad, enters an event and picks a playing XI offline, and can't touch other teams.
+
+## Slice 14 — Cricket scorecards and stats (spec 018, draft)
+**Goal:** A proper cricket record.
+- Full batting, bowling, extras and fall-of-wickets cards (offline), checked totals; results from the card; net run rate tables.
+- Player and team cricket figures, tournament leaders, awards.
+- **Done when:** tables, net run rates and player figures equal hand calculations over a sample tournament.
+
+## Slice 15 — The event page as the live hub (spec 019, clarified; right after slice 11)
+**Goal:** During an event everyone gets everything from the event page.
+- Live now (live scores), Up next, Just finished, highlights; refresh every 15 s with small replies.
+- Organizer and Editor notices (important = red band); a pro schedule by day, time and place, movable by Organizers.
+- Follow a player or team; opt-in web push alerts (VAPID key in the server's secrets); TV mode for the venue; Info desk.
+- Events page: Live now (with live counts), Upcoming, Finished, search and filters.
+- **Done when:** scores reach other phones within 20 s, TV mode runs 8 hours, and the owner calls it "pro" at the first event.

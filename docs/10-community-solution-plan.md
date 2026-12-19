@@ -1,6 +1,7 @@
 # 10 — The complete community site: plan (specs 010–015)
 
-**Status**: Draft, waiting for the owner's yes (2026-12-19).
+**Status**: Draft, waiting for the owner's yes (2026-12-19). **Updated the same day**: the community site is the
+**parent**, each event a **child mini-site**; the layout (spec 015) is designed and built **first** (see § 1a).
 **Owner's request (2026-12-19)**: "analyze the site and develop site workflow for a complete community solution. I dont
 want to hardcode event naming, games or anything but want to keep things modular. we also need to develop tournament
 bracket templates in which we can place players. we want to make our home page a news feed for community and allow
@@ -19,7 +20,7 @@ age groups, bracket shapes and member details are all added and changed from the
 people who are not computer people: big buttons, Hindi everywhere, one job per screen, and a WhatsApp share button
 wherever something is worth sharing.
 
-It is built in **six steps** (specs), each one useful on its own and live as soon as it is done:
+It is built in **seven steps** (specs), each one useful on its own and live as soon as it is done:
 
 | # | Spec | What you get | Needs |
 |---|---|---|---|
@@ -28,10 +29,26 @@ It is built in **six steps** (specs), each one useful on its own and live as soo
 | 3 | [012 Bracket templates](../specs/012-bracket-templates/spec.md) | Ready bracket shapes (knockout of 8, 16 …, league, groups then knockout) that you can copy and change; place players by tapping a slot, or fill by seeding or by drawing lots | 011 |
 | 4 | [013 News feed and sharing](../specs/013-news-feed-and-sharing/spec.md) | News posts with photos, announcements pinned on top, automatic posts when an event opens or winners are out; share to WhatsApp with a good preview | 011 for the automatic posts |
 | 5 | [014 Gallery](../specs/014-gallery/spec.md) | Albums for each event or occasion; upload many photos from the phone at once; members-only or public albums | — |
-| 6 | [015 Home page and site content](../specs/015-home-page-and-site-content/spec.md) | The new home page: what is happening now, latest winners, news, photos, upcoming events; the samaj's name, logo, about text and contact set from the site; correct texts everywhere | 011, 013, 014 |
+| 6 | [015 The community site's layout](../specs/015-community-site-layout/spec.md) | **Built first.** The parent site: event-first menu, the current event in front, a mini-site per event, Events (upcoming, past), Find samaj people, Rankings, About, site settings, correct texts | — |
+| 7 | [016 Year-round rankings](../specs/016-year-round-rankings/spec.md) | Friendly games count toward a ranking per game and year; rankings can seed event draws | 015, 012 |
 
-**Order**: 010 first (you want to start feeding members now), then 011 → 012, then 013 → 014 → 015. 013 and 014 can
-be built while 012 waits for your checks.
+**Order** (updated, § 1a): 015 first, then 010 → 011 → 012 → 013 → 014 → 016.
+
+## 1a. The parent site and its events (owner, 2026-12-19, spec 015 clarified)
+
+- The community site is the **parent**: the samaj's news, photos, people and all its events. Each **event** is a
+  child with the same blueprint: its own mini-site at `/events/<name>` with Overview, Schedule, Draws, Results,
+  Winners, Photos and News.
+- The **current event** is in front: on the home page and as a menu item with its own name. An Organizer chooses it;
+  if none is chosen, the live event, else the next upcoming one. Past and upcoming events are under **Events**.
+- **Main menu**: Home · *current event* · Events · News · Gallery · About; Sign in / My profile on the right;
+  Workspace only for staff, inside the profile menu; the "Synced" badge only for staff (or when something waits to be
+  sent).
+- **Directory → "Find samaj people"** (`/members`, signed-in members). **Casual → Rankings** (`/rankings`, year-round
+  per game; full rules in spec 016). **About** = About the samaj.
+- The earlier idea of many portals under a platform is **replaced** by this parent / event structure.
+
+**New order**: **015 site layout** (spec, plan and tasks ready) → 010 → 011 → 012 → 013 → 014 → 016.
 
 ## 2. What I found on the live site (2026-12-19)
 
@@ -173,6 +190,8 @@ commit with spec 010 once the owner says yes:
   each carry a visibility (public, members, staff), and phone, email, address and date of birth stay never public.
 - **III**: the activity library, groups, event types and bracket templates are data managed from the site; no game,
   event or group name in code (starter lists are data that can be deleted).
+- **IV**: the sync badge shows to staff always, and to others only when changes are waiting or the device is offline
+  (spec 015).
 - **V**: "easy for everyone": plain words, step-by-step helpers, 48 px targets, 16 px text (the rules in § 5).
 - **VI** (correction, already true since spec 008): own Docker network, not `shared_data_net`; media on the server's
   HDD folder, not the `moc_community_media` volume; no Mailpit (sign-in emails are the main site's).

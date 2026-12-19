@@ -89,7 +89,7 @@ under 5 minutes, without help (owner's check).
 
 **Events** shows three tabs: **Now** (events happening today, with a red "Live" mark), **Upcoming** and **Past**. An
 event page has: Overview (date, place, map, contact, about), Schedule (today first), Draws and results, Winners,
-Photos, News — each tab only when it has something. **Winners** (a main menu item) lists winners by event and year,
+Photos, News — each tab only when it has something. **Winners** (linked from Events and each event's Winners page; spec 015's menu) lists winners by event and year,
 with photos, filterable by activity and group. A member's profile shows their medals.
 
 **Why this priority**: the owner's explicit wish.

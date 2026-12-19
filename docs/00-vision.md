@@ -25,7 +25,10 @@ Communities run regular sports tournaments, casual games, and cultural programs 
 - Automated PDF certificate generation (can be added as a post-v1 slice).
 - Native iOS/Android App Store binaries (PWA covers mobile installation; TWA/Capacitor remains a future option if ever needed).
 
-## Next: the complete community site (plan 10, specs 010–015)
+## Next: the complete community site (plan 10, specs 010–016)
+
+The community site is the **parent**; each event is a **child mini-site** with the same blueprint, and the current
+event is in front (spec 015, built first).
 
 The site grows from an events tool into the samaj's own place: **news on the home page** with WhatsApp sharing, a
 **photo gallery**, a **member register** that staff fill by hand or from Excel with helpers given plain roles, an

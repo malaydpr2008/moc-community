@@ -5,8 +5,8 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 ---
 
 **Status (2026-12-19)**: slices 00–05 are done (specs 001–006); then 007 (sign in through the main site), 008
-(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–11 below are the plan for the complete
-community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes.
+(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–12 below are the plan for the complete
+community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes. **Order (owner, 2026-12-19): slice 11 (spec 015, the site layout) first**, then 06, 07, 08, 09, 10, 12.
 
 ---
 
@@ -103,8 +103,16 @@ community site ([10-community-solution-plan.md](10-community-solution-plan.md)),
 - Albums (members-only by default), many-photo upload with retry, resize, location data removed; YouTube links.
 - **Done when:** 50 phone photos upload on 4G in under 5 minutes and no members-only photo is reachable signed out.
 
-## Slice 11 — Home page and site content (spec 015, draft)
-**Goal:** A great home page and correct texts, all from the site.
-- Site settings (name, logo, covers, about, contact); manifest and previews from settings.
-- Home: Now / Next, quick buttons, winners, news, photos, upcoming; menu Home, Events, Winners, Gallery, Me; About.
-- **Done when:** Lighthouse phone ≥ 90 / 95 / 95 and the owner approves the look in both languages.
+## Slice 11 — The community site's layout (spec 015, clarified; built first)
+**Goal:** The parent site: the current event in front, a mini-site per event, every other event in its place.
+- Event-first menu with the current event's name; current event chosen by an Organizer (fallback: live, then next).
+- Event mini-site `/events/<name>` with Overview, Schedule, Draws, Results, Winners, Photos, News sub-pages.
+- Events index (current, upcoming, past by year); Find samaj people (`/members`); Rankings (`/rankings`); About.
+- Site settings; no fixed texts; sync badge only for staff or when pending.
+- **Done when:** Lighthouse phone ≥ 90 / 95 / 95 and the owner approves the layout in both languages.
+
+## Slice 12 — Year-round rankings (spec 016, draft)
+**Goal:** Friendly games count all year and help seed event draws.
+- Ranking rules per activity (points, event weight, minimum games, yearly reset); results confirmed by both players.
+- "Fill by ranking" in the draw; rankings on member profiles.
+- **Done when:** ranking tests pass for every rule combination and a draw can be filled by ranking.

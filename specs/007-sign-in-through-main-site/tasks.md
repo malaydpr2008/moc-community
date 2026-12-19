@@ -40,15 +40,15 @@ Paths are from the repo root. [P] = can run in parallel.
 
 ## Phase 7: Main site and server
 
-- [ ] T019 home-cloud R35 (PR): the community env template gets `MOC_OIDC_ISSUER`, `MOC_OIDC_CLIENT_ID`, `MOC_OIDC_CLIENT_SECRET=@secret`; `GOOGLE_*` out; `SECRETS.md`
-- [ ] T020 `malay-online-classes`: `oidc_site add` also grants `refresh_token` (test), PR, merge on green
-- [ ] T021 Server: register `community` on the main site with a new secret and put the same secret in the community secrets (never printed); render the env
-- [ ] T022 Check the community API can call the main site's token endpoint from the VM (through Cloudflare)
+- [X] T019 home-cloud R35 (PR): the community env template gets `MOC_OIDC_ISSUER`, `MOC_OIDC_CLIENT_ID`, `MOC_OIDC_CLIENT_SECRET=@secret`; `GOOGLE_*` out; `SECRETS.md`
+- [X] T020 `malay-online-classes`: `oidc_site add` also grants `refresh_token` (test), PR, merge on green
+- [X] T021 Server: register `community` on the main site with a new secret and put the same secret in the community secrets (never printed); render the env
+- [X] T022 Check the community API can call the main site's token endpoint from the VM (through Cloudflare)
 
 ## Phase 8: Polish
 
-- [ ] T023 `just ci`; PR; merge on green; after the deploy run `quickstart.md` § Live check 1, 2, 4, 5
-- [ ] T024 `specs/007-sign-in-through-main-site/validation.md`; SC-001 (owner's phone) noted for the owner; docs (README sign-in section, `docs/` roadmap row)
+- [X] T023 `just ci`; PR; merge on green; after the deploy run `quickstart.md` § Live check 1, 2, 4, 5
+- [X] T024 `specs/007-sign-in-through-main-site/validation.md`; SC-001 (owner's phone) noted for the owner; docs (README sign-in section, `docs/` roadmap row)
 
 ## Dependencies
 

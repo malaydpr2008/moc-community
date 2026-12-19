@@ -34,16 +34,16 @@
 - [x] T014 Group tables (activity tie rules); **Move to the knockout** with confirm, by crossover; tests (8 players in
   2 groups: 12 matches, right semi-finals, tie broken and shown)
 - [x] T015 Web: groups in the draw editor; group tables on the public page and in Workspace; messages
-- [ ] T016 `just ci`; local run; PR, merge, deploy check
+- [x] T016 `just ci`; local run; PR, merge, deploy check
 
 ## Part D — own templates (US4) · branch `012-bracket-templates-d`
 
-- [ ] T017 API: template list / copy / edit / hide (Admin); starters only copyable; tests (renamed final shows in both
+- [x] T017 API: template list / copy / edit / hide (Admin); starters only copyable; tests (renamed final shows in both
   languages)
-- [ ] T018 Web: `/work/brackets` (list, copy, edit form with round names en/hi); messages
+- [x] T018 Web: `/work/brackets` (list, copy, edit form with round names en/hi); messages
 - [ ] T019 `just ci`; local run; PR, merge, deploy check
 
 ## Validation
 
-- [ ] T020 `validation.md`; owner's checks: SC-001 (16 players placed and locked on a phone in under 3 minutes),
+- [ ] T020 `validation.md` (written, 2026-12-20); owner's checks: SC-001 (16 players placed and locked on a phone in under 3 minutes),
   SC-003 (print), a draw by lots shown to people

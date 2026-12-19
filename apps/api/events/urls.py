@@ -47,6 +47,7 @@ from events.views import (
     StatsRankingsView,
     WorkAssignmentsView,
 )
+from events.views_brackets import BracketTemplateDetailView, BracketTemplateListView
 from events.views_draws import (
     DrawAdvanceView,
     DrawFillView,
@@ -212,6 +213,12 @@ urlpatterns = [
         name="category-unpublish-winners",
     ),
     # Spec 012: draws
+    path("bracket-templates/", BracketTemplateListView.as_view(), name="bracket-templates"),
+    path(
+        "bracket-templates/<uuid:template_id>/",
+        BracketTemplateDetailView.as_view(),
+        name="bracket-template",
+    ),
     path(
         "categories/<uuid:category_id>/draw/templates/",
         DrawTemplatesView.as_view(),

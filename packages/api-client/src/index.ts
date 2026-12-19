@@ -58,6 +58,7 @@ export type MemberImportResult = components["schemas"]["MemberImportResult"];
 export type BulkEntryResult = components["schemas"]["BulkEntryResult"];
 export type ImportEntry = components["schemas"]["ImportEntry"];
 export type DrawState = components["schemas"]["DrawState"];
+export type BracketTemplate = components["schemas"]["BracketTemplate"];
 export type DrawInfo = components["schemas"]["Draw"];
 export type DrawTemplateList = components["schemas"]["DrawTemplateList"];
 export type DrawTemplateOption = components["schemas"]["DrawTemplateOption"];

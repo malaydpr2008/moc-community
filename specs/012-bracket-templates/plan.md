@@ -138,3 +138,13 @@ Plain words ("Make the draw", "Draw lots", "Lock the draw"), English and Hindi, 
 - Moving fills the first round from the group tables (current tie order: points, score difference, wins, name);
   the row placed above another on equal points carries `tie_break` so the table shows why.
 - Group matches may end level; knockout matches need a winner (`needs_winner`).
+
+## Part D notes (as built)
+
+- API: `GET/POST /api/v1/bracket-templates/` (list all, copy with `copy_from`), `PATCH/DELETE /{id}/` — global Admin
+  only. Starters answer 409 `starter` to change or delete. Delete of a copy a draw came from hides it instead.
+- Editable: names (en/hi), hidden or not, places (knockout: any, 4–64), fewest/most entries (tightened to what the
+  shape can hold), 3rd place, groups (2/4/8) and how many go through (1/2/4) — the crossover is made again so two
+  players from one group never meet in the first round — and up to six round names counted back from the final.
+- A draw keeps its own copy of the shape, so changing a template never changes a draw already made.
+- Web: `/work/brackets` (card on the Workspace page for Admins).

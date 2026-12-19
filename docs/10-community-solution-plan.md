@@ -54,7 +54,7 @@ It is built in **ten steps** (specs), each one useful on its own and live as soo
   scorecards with stats (018). **About** = About the samaj.
 - The earlier idea of many portals under a platform is **replaced** by this parent / event structure.
 
-**New order**: **015 site layout** (spec, plan and tasks ready)  → 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
+**New order**: **015 site layout** (spec, plan and tasks ready) → 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 2. What I found on the live site (2026-12-19)
 

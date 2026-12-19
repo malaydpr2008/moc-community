@@ -98,6 +98,7 @@ def game_ranking(category: EventCategory, year: int, limit: int | None = None) -
     return {
         "module_slug": category.module.slug,
         "module_name": category.module.name,
+        "module_name_hi": category.module.name_hi,
         "template_type": category.module.template_type,
         "year": year,
         "rows": [

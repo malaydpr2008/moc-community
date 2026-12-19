@@ -37,6 +37,8 @@ export async function fetchFestivals(includeDrafts = false) {
 
 export async function createFestival(payload: {
   title: string;
+  title_hi?: string;
+  venue_hi?: string;
   description?: string;
   start_date?: string | null;
   end_date?: string | null;
@@ -77,6 +79,7 @@ export async function createFestivalModule(
   payload: {
     preset_key?: string;
     name?: string;
+    name_hi?: string;
     kind?: string;
     template_type?: string;
     template_config?: Record<string, unknown>;
@@ -94,8 +97,10 @@ export async function updateModule(
   moduleId: string,
   payload: {
     name?: string;
+    name_hi?: string;
     template_config?: Record<string, unknown>;
     rules_summary?: string;
+    rules_summary_hi?: string;
     display_order?: number;
   },
 ) {
@@ -115,6 +120,7 @@ export async function createEventCategory(
   moduleId: string,
   payload: {
     name: string;
+    name_hi?: string;
     entry_type: string;
     format: string;
     age_group_filter?: string;
@@ -125,6 +131,16 @@ export async function createEventCategory(
 ) {
   return apiFetch<EventCategory>(`/api/v1/modules/${moduleId}/categories/`, {
     method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCategory(
+  categoryId: string,
+  payload: Partial<{ name: string; name_hi: string; registration_open: boolean }>,
+) {
+  return apiFetch<EventCategory>(`/api/v1/categories/${categoryId}/`, {
+    method: "PATCH",
     body: JSON.stringify(payload),
   });
 }

@@ -85,6 +85,7 @@ export interface CricketTopPerformer {
 export interface GamePresetDef {
   key: string;
   name: string;
+  name_hi: string;
   template_type: GameTemplateType;
   template_config: Record<string, unknown>;
   rules_summary: string;
@@ -94,6 +95,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "carrom",
     name: "Carrom",
+    name_hi: "कैरम",
     template_type: "SETS_POINTS",
     template_config: {
       unit_label: "Board",
@@ -107,6 +109,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "badminton",
     name: "Badminton",
+    name_hi: "बैडमिंटन",
     template_type: "SETS_POINTS",
     template_config: {
       unit_label: "Set",
@@ -120,6 +123,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "table_tennis",
     name: "Table Tennis",
+    name_hi: "टेबल टेनिस",
     template_type: "SETS_POINTS",
     template_config: {
       unit_label: "Game",
@@ -133,6 +137,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "chess",
     name: "Chess",
+    name_hi: "शतरंज",
     template_type: "WIN_DRAW_LOSS",
     template_config: {
       allow_draw: true,
@@ -146,6 +151,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "cricket",
     name: "Cricket",
+    name_hi: "क्रिकेट",
     template_type: "CRICKET_INNINGS",
     template_config: {
       overs_per_side: 10,
@@ -156,6 +162,7 @@ export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
   {
     key: "generic",
     name: "Custom Game",
+    name_hi: "अन्य खेल",
     template_type: "GENERIC_SCORE",
     template_config: {
       score_unit: "Points",

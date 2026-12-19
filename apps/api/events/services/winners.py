@@ -116,10 +116,13 @@ def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, 
                 {
                     "category_id": str(category.id),
                     "category_name": category.name,
+                    "category_name_hi": category.name_hi,
                     "module_name": category.module.name,
+                    "module_name_hi": category.module.name_hi,
                     "module_slug": category.module.slug,
                     "festival_slug": festival.slug,
                     "festival_title": festival.title,
+                    "festival_title_hi": festival.title_hi,
                     "decided_at": category.winners_published_at or category.updated_at,
                     "places": places,
                 }

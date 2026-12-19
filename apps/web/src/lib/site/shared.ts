@@ -1,6 +1,8 @@
 /** Site settings as the pages use them, safe on the server and in the browser (spec 015 FR-008). */
 import type { SiteSettings } from "@moc-community/api-client";
 
+import { pick } from "@/lib/pick";
+
 export interface SiteInfo {
   nameEn: string;
   nameHi: string;
@@ -48,8 +50,9 @@ export function mediaPath(url: string | null | undefined): string | null {
 
 export function toSiteInfo(data: SiteSettings): SiteInfo {
   return {
-    nameEn: data.name_en || DEFAULT_SITE.nameEn,
-    nameHi: data.name_hi || data.name_en || DEFAULT_SITE.nameHi,
+    // Spec 020: either name may be empty; each falls back to the other, then to the neutral default.
+    nameEn: data.name_en?.trim() || data.name_hi?.trim() || DEFAULT_SITE.nameEn,
+    nameHi: data.name_hi?.trim() || data.name_en?.trim() || DEFAULT_SITE.nameHi,
     shortName: data.short_name ?? "",
     taglineEn: data.tagline_en ?? "",
     taglineHi: data.tagline_hi ?? "",
@@ -72,11 +75,11 @@ export function siteShortName(site: SiteInfo, locale: string): string {
 }
 
 export function siteTagline(site: SiteInfo, locale: string): string {
-  return locale === "hi" ? site.taglineHi || site.taglineEn : site.taglineEn;
+  return pick(locale, site.taglineEn, site.taglineHi);
 }
 
 export function siteAbout(site: SiteInfo, locale: string): string {
-  return locale === "hi" ? site.aboutHi || site.aboutEn : site.aboutEn;
+  return pick(locale, site.aboutEn, site.aboutHi);
 }
 
 /** Two letters for the logo spot when no logo is set. */

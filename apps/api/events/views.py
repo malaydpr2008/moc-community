@@ -336,6 +336,8 @@ class FestivalModuleCreateView(APIView):
                 merged_cfg.update(data["template_config"])
             data["template_config"] = merged_cfg
             data.setdefault("rules_summary", preset["rules_summary"])
+            data.setdefault("name_hi", preset["name_hi"])
+            data.setdefault("rules_summary_hi", preset["rules_summary_hi"])
 
         serializer = ActivityModuleSerializer(data=data)
         serializer.is_valid(raise_exception=True)
@@ -1212,12 +1214,15 @@ class WorkAssignmentsView(APIView):
                 {
                     "category_id": cat.id,
                     "category_name": cat.name,
+                    "category_name_hi": cat.name_hi,
                     "module_id": cat.module_id,
                     "module_name": cat.module.name,
+                    "module_name_hi": cat.module.name_hi,
                     "module_slug": cat.module.slug,
                     "festival_id": cat.module.festival_id,
                     "festival_slug": cat.module.festival.slug,
                     "festival_title": cat.module.festival.title,
+                    "festival_title_hi": cat.module.festival.title_hi,
                     "winners_published": cat.winners_published,
                     "scored_count": scored_count,
                     "total_performances_count": total_perfs,

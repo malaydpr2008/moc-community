@@ -324,7 +324,11 @@ def test_site_settings_read_by_all_changed_by_admin_only():
     assert SiteSettings.objects.count() == 1
     assert _client().get("/api/v1/site/").data["name_hi"] == "टेस्ट समाज"
 
-    blank = admin.patch("/api/v1/site/", {"name_en": "  "}, format="json")
+    # Spec 020: one name may be empty, not both.
+    only_hi = admin.patch("/api/v1/site/", {"name_en": "  "}, format="json")
+    assert only_hi.status_code == 200
+    assert (only_hi.data["name_en"], only_hi.data["name_hi"]) == ("", "टेस्ट समाज")
+    blank = admin.patch("/api/v1/site/", {"name_hi": ""}, format="json")
     assert blank.status_code == 400
 
 

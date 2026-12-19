@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Calendar, MapPin, Sparkles, Trophy } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { ModuleCard } from "@/components/domain/ModuleCard";
@@ -11,12 +11,14 @@ import { ShareButton } from "@/components/domain/ShareButton";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 /** The event's activities; its own header only when the event mini-site's header is not shown (drafts). */
 export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean }) {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug ?? "");
   const t = useTranslations("events");
+  const locale = useLocale();
 
   const [festival, setFestival] = useState<LocalFestivalRecord | null>(null);
   const [modules, setModules] = useState<LocalModuleRecord[]>([]);
@@ -101,11 +103,11 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               {t(`festivalStatus.${festival.status}`, { defaultValue: festival.status })}
             </span>
             <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
-              {festival.title}
+              {pickField(locale, festival, "title")}
             </h1>
-            {festival.description && (
+            {pickField(locale, festival, "description") && (
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                {festival.description}
+                {pickField(locale, festival, "description")}
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -116,17 +118,24 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                   {festival.end_date ? ` – ${festival.end_date}` : ""}
                 </span>
               )}
-              {festival.venue && (
+              {pickField(locale, festival, "venue") && (
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-4 w-4" />
-                  {festival.venue}
+                  {pickField(locale, festival, "venue")}
                 </span>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ShareButton title={festival.title} text={festival.description || festival.venue || undefined} />
+            <ShareButton
+              title={pickField(locale, festival, "title")}
+              text={
+                pickField(locale, festival, "description") ||
+                pickField(locale, festival, "venue") ||
+                undefined
+              }
+            />
             <OfflineFestivalButton slug={festival.slug} />
           </div>
         </div>

@@ -2,7 +2,7 @@
 
 import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
 import { ArrowLeft } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -13,9 +13,11 @@ import { createCasualMatchApi } from "@/lib/events/api";
 import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { enqueueMatchMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import { pickField } from "@/lib/pick";
 
 export default function NewCasualMatchPage() {
   const t = useTranslations("casual");
+  const locale = useLocale();
   const router = useRouter();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -107,6 +109,7 @@ export default function NewCasualMatchPage() {
         id: matchId,
         category_id: "",
         module_name: activePreset.name,
+        module_name_hi: activePreset.name_hi,
         module_slug: activePreset.key.replace("_", "-"),
         module_template_type: activePreset.template_type,
         module_template_config: activePreset.template_config,
@@ -182,7 +185,7 @@ export default function NewCasualMatchPage() {
                     : "border border-border bg-background text-muted-foreground"
                 }`}
               >
-                {p.name}
+                {pickField(locale, p, "name")}
               </button>
             ))}
           </div>

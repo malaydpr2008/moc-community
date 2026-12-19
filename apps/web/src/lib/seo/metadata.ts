@@ -4,6 +4,7 @@ import type { FestivalList } from "@moc-community/api-client";
 
 import { absoluteUrl, fetchPublicJson, getSite, SITE_URL } from "@/lib/site/server";
 import { mediaPath, siteAbout, siteName, siteTagline } from "@/lib/site/shared";
+import { pickField } from "@/lib/pick";
 
 const DEFAULT_OG_IMAGE = {
   url: "/og-default.png",
@@ -98,16 +99,20 @@ export async function buildPageMetadata(options: {
 
 interface PublicModuleSummary {
   name?: string;
+  name_hi?: string;
+  rules_summary?: string;
+  rules_summary_hi?: string;
   description?: string;
   kind?: string;
 }
 
-function eventSummary(data: FestivalList): string {
+function eventSummary(locale: string, data: FestivalList): string {
   const parts: string[] = [];
   if (data.start_date) {
     parts.push(data.end_date ? `${data.start_date} – ${data.end_date}` : data.start_date);
   }
-  if (data.venue) parts.push(data.venue);
+  const venue = pickField(locale, data, "venue");
+  if (venue) parts.push(venue);
   return parts.join(" · ");
 }
 
@@ -121,16 +126,17 @@ export async function buildFestivalMetadata(
   const path = `/events/${slug}${section ? `/${section.path}` : ""}`;
   const data = await fetchPublicJson<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/`);
 
-  if (!data || !data.title || data.is_published === false) {
+  const eventTitle = pickField(locale, data, "title");
+  if (!data || !eventTitle || data.is_published === false) {
     return buildPageMetadata({ locale, path, title: isHindi ? "कार्यक्रम" : "Event" });
   }
 
-  const head = section ? `${section.title} — ${data.title}` : data.title;
+  const head = section ? `${section.title} — ${eventTitle}` : eventTitle;
   return buildPageMetadata({
     locale,
     path,
     title: head,
-    description: data.description?.trim() || eventSummary(data) || undefined,
+    description: pickField(locale, data, "description") || eventSummary(locale, data) || undefined,
     image: absoluteUrl(mediaPath(data.cover_url)),
   });
 }
@@ -149,7 +155,9 @@ export async function buildModuleMetadata(
     ),
   ]);
 
-  if (!fest || !fest.title || fest.is_published === false || !mod || !mod.name) {
+  const festTitle = pickField(locale, fest, "title");
+  const modName = pickField(locale, mod, "name");
+  if (!fest || !festTitle || fest.is_published === false || !mod || !modName) {
     return buildPageMetadata({ locale, path, title: isHindi ? "कार्यक्रम" : "Event" });
   }
 
@@ -165,8 +173,11 @@ export async function buildModuleMetadata(
   return buildPageMetadata({
     locale,
     path,
-    title: `${mod.name} — ${fest.title}`,
-    description: mod.description?.trim() || `${mod.name} · ${fest.title} · ${kindLabel}`,
+    title: `${modName} — ${festTitle}`,
+    description:
+      pickField(locale, mod, "rules_summary") ||
+      mod.description?.trim() ||
+      `${modName} · ${festTitle} · ${kindLabel}`,
     image: absoluteUrl(mediaPath(fest.cover_url)),
   });
 }

@@ -5,6 +5,7 @@ import type { CategoryWinners, FestivalList, GameRanking } from "@moc-community/
 import { Link } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { eventState, formatDateRange } from "@/lib/events/dates";
+import { pickField } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 
 /** "Starts in 3 days", "Live now · day 1 of 2", "Finished" (spec 015 US1). */
@@ -58,12 +59,13 @@ export function EventMeta({
   festival,
   className,
 }: {
-  festival: Pick<FestivalList, "start_date" | "end_date" | "venue">;
+  festival: Pick<FestivalList, "start_date" | "end_date" | "venue" | "venue_hi">;
   className?: string;
 }) {
   const locale = useLocale();
   const dates = formatDateRange(locale, festival.start_date, festival.end_date);
-  if (!dates && !festival.venue) return null;
+  const venue = pickField(locale, festival, "venue");
+  if (!dates && !venue) return null;
   return (
     <div className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm", className)}>
       {dates && (
@@ -72,10 +74,10 @@ export function EventMeta({
           {dates}
         </span>
       )}
-      {festival.venue && (
+      {venue && (
         <span className="inline-flex items-center gap-1.5">
           <MapPin className="h-4 w-4" />
-          {festival.venue}
+          {venue}
         </span>
       )}
     </div>
@@ -83,6 +85,7 @@ export function EventMeta({
 }
 
 export function EventCard({ festival }: { festival: FestivalList }) {
+  const locale = useLocale();
   const cover = mediaPath(festival.cover_url);
   return (
     <Link
@@ -103,7 +106,7 @@ export function EventCard({ festival }: { festival: FestivalList }) {
       <div className="flex flex-1 flex-col gap-2 p-4">
         <EventStateBadge festival={festival} className="w-fit" />
         <h3 className="font-heading text-base font-bold leading-snug group-hover:text-primary">
-          {festival.title}
+          {pickField(locale, festival, "title")}
         </h3>
         <EventMeta festival={festival} className="text-xs text-muted-foreground" />
       </div>
@@ -121,19 +124,20 @@ export function WinnersGrid({
   showEvent?: boolean;
 }) {
   const t = useTranslations("site.winners");
+  const locale = useLocale();
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {winners.map((w) => (
         <div key={w.category_id} className="rounded-xl border border-border bg-card p-4 shadow-xs">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {w.module_name}
-            {showEvent ? ` · ${w.festival_title}` : ""}
+            {pickField(locale, w, "module_name")}
+            {showEvent ? ` · ${pickField(locale, w, "festival_title")}` : ""}
           </p>
           <Link
             href={`/events/${w.festival_slug}/activities/${w.module_slug}`}
             className="font-heading text-base font-bold hover:text-primary"
           >
-            {w.category_name}
+            {pickField(locale, w, "category_name")}
           </Link>
           <ol className="mt-3 space-y-2">
             {w.places.map((p) => {
@@ -165,6 +169,7 @@ export function WinnersGrid({
 
 export function RankingsMini({ games }: { games: GameRanking[] }) {
   const t = useTranslations("site.stats");
+  const locale = useLocale();
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {games.map((g) => (
@@ -173,7 +178,7 @@ export function RankingsMini({ games }: { games: GameRanking[] }) {
           href={`/stats/${g.module_slug}`}
           className="rounded-xl border border-border bg-card p-4 shadow-xs hover:border-orange-300"
         >
-          <p className="font-heading text-base font-bold">{g.module_name}</p>
+          <p className="font-heading text-base font-bold">{pickField(locale, g, "module_name")}</p>
           <ol className="mt-2 space-y-1.5">
             {g.rows.map((r) => (
               <li key={r.registration_id} className="flex items-center justify-between gap-2 text-sm">

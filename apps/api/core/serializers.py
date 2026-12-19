@@ -76,11 +76,17 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
         return self._check_image(value)
 
     def validate_name_en(self, value: str) -> str:
-        if not value.strip():
-            raise serializers.ValidationError("The name can't be empty.")
         return value.strip()
 
     def validate_name_hi(self, value: str) -> str:
-        if not value.strip():
-            raise serializers.ValidationError("The name can't be empty.")
         return value.strip()
+
+    def validate(self, attrs):  # noqa: ANN001, ANN201
+        # Spec 020: English, Hindi or both, but not neither (once the Admin touches a name).
+        if "name_en" in attrs or "name_hi" in attrs:
+            en = attrs.get("name_en", self.instance.name_en if self.instance else "")
+            hi = attrs.get("name_hi", self.instance.name_hi if self.instance else "")
+            if not (en or hi):
+                message = "Fill at least one: English or Hindi."
+                raise serializers.ValidationError({"name_en": message, "name_hi": message})
+        return attrs

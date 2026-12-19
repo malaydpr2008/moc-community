@@ -26,8 +26,9 @@ type TextField =
   | "whatsapp";
 
 const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boolean }[] = [
-  { key: "name_en", max: 120, required: true },
-  { key: "name_hi", max: 120, required: true },
+  // Spec 020: English, Hindi or both; at least one name (checked on save).
+  { key: "name_en", max: 120 },
+  { key: "name_hi", max: 120 },
   { key: "short_name", max: 40 },
   { key: "tagline_en", max: 160 },
   { key: "tagline_hi", max: 160 },
@@ -89,6 +90,10 @@ export default function SiteSettingsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!values.name_en.trim() && !values.name_hi.trim()) {
+      setMessage({ ok: false, text: t("needOneName") });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     const form = new FormData();

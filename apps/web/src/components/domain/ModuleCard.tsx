@@ -1,10 +1,11 @@
 "use client";
 
 import { ChevronRight, Mic2, Sparkles, Trophy } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/routing";
 import type { LocalModuleRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 interface ModuleCardProps {
   festivalSlug: string;
@@ -13,6 +14,8 @@ interface ModuleCardProps {
 
 export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
   const t = useTranslations("events");
+  const locale = useLocale();
+  const rules = pickField(locale, module, "rules_summary");
   const tCultural = useTranslations("cultural");
   const isCultural = module.kind === "CULTURAL" || module.kind === "OTHER";
 
@@ -56,11 +59,11 @@ export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
         </div>
 
         <h3 className="font-heading text-lg font-bold text-foreground group-hover:text-primary">
-          {module.name}
+          {pickField(locale, module, "name")}
         </h3>
-        {module.rules_summary && (
+        {rules && (
           <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
-            {module.rules_summary}
+            {rules}
           </p>
         )}
       </div>

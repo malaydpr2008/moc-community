@@ -946,12 +946,14 @@ export interface components {
             readonly id: string;
             /** Format: uuid */
             readonly festival_id: string;
-            name: string;
+            name?: string;
+            name_hi?: string;
             slug?: string;
             kind?: components["schemas"]["KindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
+            rules_summary_hi?: string;
             /** Format: int64 */
             display_order?: number;
             readonly categories_count: number;
@@ -1002,14 +1004,17 @@ export interface components {
             /** Format: uuid */
             category_id: string;
             category_name: string;
+            category_name_hi: string;
             /** Format: uuid */
             module_id: string;
             module_name: string;
+            module_name_hi: string;
             module_slug: string;
             /** Format: uuid */
             festival_id: string;
             festival_slug: string;
             festival_title: string;
+            festival_title_hi: string;
             winners_published: boolean;
             scored_count: number;
             total_performances_count: number;
@@ -1061,7 +1066,8 @@ export interface components {
             readonly id: string;
             /** Format: uuid */
             readonly module_id: string;
-            name: string;
+            name?: string;
+            name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
@@ -1094,10 +1100,13 @@ export interface components {
         CategoryWinners: {
             category_id: string;
             category_name: string;
+            category_name_hi: string;
             module_name: string;
+            module_name_hi: string;
             module_slug: string;
             festival_slug: string;
             festival_title: string;
+            festival_title_hi: string;
             /** Format: date-time */
             decided_at: string;
             places: components["schemas"]["PodiumPlace"][];
@@ -1156,7 +1165,8 @@ export interface components {
             readonly id: string;
             /** Format: uuid */
             readonly module_id: string;
-            name: string;
+            name?: string;
+            name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
@@ -1217,15 +1227,19 @@ export interface components {
         FestivalDetail: {
             /** Format: uuid */
             readonly id: string;
-            title: string;
+            title?: string;
+            title_hi?: string;
             slug?: string;
             short_name?: string;
+            short_name_hi?: string;
             description?: string;
+            description_hi?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            venue_hi?: string;
             /** Format: uri */
             cover?: string | null;
             readonly cover_url: string | null;
@@ -1243,15 +1257,19 @@ export interface components {
         FestivalList: {
             /** Format: uuid */
             readonly id: string;
-            title: string;
+            title?: string;
+            title_hi?: string;
             slug?: string;
             short_name?: string;
+            short_name_hi?: string;
             description?: string;
+            description_hi?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            venue_hi?: string;
             /** Format: uri */
             cover?: string | null;
             readonly cover_url: string | null;
@@ -1300,6 +1318,7 @@ export interface components {
         GameRanking: {
             module_slug: string;
             module_name: string;
+            module_name_hi: string;
             template_type: string;
             year: number;
             rows: components["schemas"]["RankingRow"][];
@@ -1430,10 +1449,12 @@ export interface components {
             /** Format: uuid */
             readonly category_id: string;
             readonly category_name: string;
+            readonly category_name_hi: string;
             readonly category_format: string;
             /** Format: uuid */
             readonly module_id: string;
             readonly module_name: string;
+            readonly module_name_hi: string;
             readonly module_slug: string;
             readonly module_template_type: string;
             readonly module_template_config: unknown;
@@ -1441,6 +1462,7 @@ export interface components {
             readonly festival_id: string;
             readonly festival_slug: string;
             readonly festival_title: string;
+            readonly festival_title_hi: string;
             readonly is_casual: boolean;
             round_label?: string;
             /** Format: int64 */
@@ -1494,10 +1516,12 @@ export interface components {
         ModulePreset: {
             key: string;
             name: string;
+            name_hi: string;
             kind: string;
             template_type: string;
             template_config: unknown;
             rules_summary: string;
+            rules_summary_hi: string;
         };
         OfflineBundle: {
             /** Format: date-time */
@@ -1539,11 +1563,13 @@ export interface components {
             /** Format: uuid */
             readonly festival_id?: string;
             name?: string;
+            name_hi?: string;
             slug?: string;
             kind?: components["schemas"]["KindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
+            rules_summary_hi?: string;
             /** Format: int64 */
             display_order?: number;
             readonly categories_count?: number;
@@ -1560,6 +1586,7 @@ export interface components {
             /** Format: uuid */
             readonly module_id?: string;
             name?: string;
+            name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
@@ -1588,14 +1615,18 @@ export interface components {
             /** Format: uuid */
             readonly id?: string;
             title?: string;
+            title_hi?: string;
             slug?: string;
             short_name?: string;
+            short_name_hi?: string;
             description?: string;
+            description_hi?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            venue_hi?: string;
             /** Format: uri */
             cover?: string | null;
             readonly cover_url?: string | null;
@@ -2717,7 +2748,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["FestivalList"];
                 "application/x-www-form-urlencoded": components["schemas"]["FestivalList"];
@@ -2819,7 +2850,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ActivityModule"];
                 "application/x-www-form-urlencoded": components["schemas"]["ActivityModule"];
@@ -3268,7 +3299,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["EventCategory"];
                 "application/x-www-form-urlencoded": components["schemas"]["EventCategory"];

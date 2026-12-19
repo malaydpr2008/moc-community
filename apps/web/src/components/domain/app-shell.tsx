@@ -34,6 +34,7 @@ import { ThemeToggle } from "@/components/domain/theme-toggle";
 import { SiteFooter } from "@/components/domain/site-footer";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { pickField, pickShortName } from "@/lib/pick";
 
 const ICONS: Record<NavKey, LucideIcon> = {
   home: Home,
@@ -185,7 +186,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const event = current?.festival ?? null;
   const nav = buildNavigation({
     currentEvent: event
-      ? { slug: event.slug ?? "", title: event.title, shortName: event.short_name }
+      ? {
+          slug: event.slug ?? "",
+          title: pickField(locale, event, "title"),
+          shortName: pickShortName(locale, event),
+        }
       : null,
     signedIn: session.authenticated,
     isStaff: session.has_workspace_access,

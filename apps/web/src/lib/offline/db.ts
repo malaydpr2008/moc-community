@@ -24,15 +24,19 @@ export interface LocalMemberRecord {
 export interface LocalFestivalRecord {
   id: string;
   title: string;
+  title_hi?: string;
   slug: string;
   description?: string;
+  description_hi?: string;
   start_date?: string | null;
   end_date?: string | null;
   venue?: string;
+  venue_hi?: string;
   is_published: boolean;
   is_casual_bucket?: boolean;
   is_current?: boolean;
   short_name?: string;
+  short_name_hi?: string;
   cover_url?: string | null;
   status: string;
   modules_count?: number;
@@ -44,11 +48,13 @@ export interface LocalModuleRecord {
   id: string;
   festival_id: string;
   name: string;
+  name_hi?: string;
   slug: string;
   kind: string;
   template_type: string;
   template_config: Record<string, unknown>;
   rules_summary?: string;
+  rules_summary_hi?: string;
   display_order?: number;
   categories_count?: number;
   version?: number;
@@ -59,6 +65,7 @@ export interface LocalCategoryRecord {
   id: string;
   module_id: string;
   name: string;
+  name_hi?: string;
   entry_type: string;
   format: string;
   age_group_filter?: string;
@@ -101,9 +108,11 @@ export interface LocalMatchRecord {
   id: string;
   category_id: string;
   category_name?: string;
+  category_name_hi?: string;
   category_format?: string;
   module_id?: string;
   module_name?: string;
+  module_name_hi?: string;
   module_slug?: string;
   module_template_type?: string;
   module_template_config?: Record<string, unknown>;

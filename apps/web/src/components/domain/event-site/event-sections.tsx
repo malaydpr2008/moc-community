@@ -112,7 +112,9 @@ export function DrawsView({ slug }: { slug: string }) {
     counts.set(m.category_id, c);
   }
   const draws = bundle.categories.filter(
-    (c) => (c.format === "KNOCKOUT" || c.format === "ROUND_ROBIN") && counts.get(c.id)?.total,
+    (c) =>
+      (c.format === "KNOCKOUT" || c.format === "ROUND_ROBIN" || c.format === "GROUPS_KNOCKOUT") &&
+      counts.get(c.id)?.total,
   );
   if (!draws.length) return <Empty text={t("empty")} />;
 
@@ -132,8 +134,8 @@ export function DrawsView({ slug }: { slug: string }) {
             </p>
             <p className="mt-1 font-heading text-base font-bold">{pickField(locale, c, "name")}</p>
             <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-              {c.format === "KNOCKOUT" ? <GitBranch className="h-4 w-4" /> : <ListOrdered className="h-4 w-4" />}
-              {c.format === "KNOCKOUT" ? t("knockout") : t("league")}
+              {c.format !== "ROUND_ROBIN" ? <GitBranch className="h-4 w-4" /> : <ListOrdered className="h-4 w-4" />}
+              {c.format === "GROUPS_KNOCKOUT" ? t("groupsKnockout") : c.format === "KNOCKOUT" ? t("knockout") : t("league")}
               {" · "}
               {t("played", { done: count.done, total: count.total })}
             </p>

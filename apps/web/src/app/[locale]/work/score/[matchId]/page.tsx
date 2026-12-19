@@ -164,7 +164,10 @@ export default function MatchScorerPage() {
         sideBName={match.side_b_name}
         initialPayload={match.score_payload || {}}
         initialNotes={match.notes || ""}
-        isKnockout={match.category_format === "KNOCKOUT"}
+        isKnockout={
+          match.category_format === "KNOCKOUT" ||
+          (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
+        }
         saving={saving}
         onSave={handleSave}
       />

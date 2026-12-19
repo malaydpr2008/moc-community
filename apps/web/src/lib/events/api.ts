@@ -562,7 +562,7 @@ export async function saveDraw(categoryId: string, slots: Array<string | null>, 
 
 export async function drawAction(
   categoryId: string,
-  action: "fill" | "lock" | "unlock" | "swap" | "quick",
+  action: "fill" | "lock" | "unlock" | "swap" | "quick" | "advance",
   body?: Record<string, unknown>,
 ) {
   return apiFetch<DrawState>(drawUrl(categoryId, action), {

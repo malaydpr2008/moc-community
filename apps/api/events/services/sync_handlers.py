@@ -23,7 +23,7 @@ from events.permissions import (
     can_manage_festival,
     can_score_module,
 )
-from events.services.brackets import advance_knockout_winner
+from events.services.brackets import advance_knockout_winner, needs_winner
 from events.services.casual import create_casual_match
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
@@ -244,7 +244,7 @@ class MatchSyncHandler:
                 score_payload=raw_payload,
                 side_a_name=instance.side_a_name,
                 side_b_name=instance.side_b_name,
-                is_knockout=instance.category.format == EventCategory.Format.KNOCKOUT,
+                is_knockout=needs_winner(instance),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
             )

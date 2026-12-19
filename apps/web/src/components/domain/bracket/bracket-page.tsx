@@ -11,6 +11,9 @@ import { ShareButton } from "@/components/domain/ShareButton";
 import { Link } from "@/i18n/routing";
 import { bracketRounds, printSize } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import type { GroupStandings } from "@moc-community/api-client";
+
+import { GroupTables, goingThrough } from "./group-tables";
 
 const DONE = new Set(["COMPLETED", "WALKOVER"]);
 
@@ -23,6 +26,7 @@ export function BracketPage({
   groupName,
   format,
   matches,
+  groups = [],
   print,
 }: {
   slug: string;
@@ -32,6 +36,7 @@ export function BracketPage({
   groupName: string;
   format: string;
   matches: LocalMatchRecord[];
+  groups?: GroupStandings[];
   print: boolean;
 }) {
   const t = useTranslations("bracketPage");
@@ -41,13 +46,15 @@ export function BracketPage({
   const played = real.filter((m) => DONE.has(m.status)).length;
   const path = `/events/${slug}/bracket/${categoryId}`;
   const title = `${gameName} — ${groupName}`;
+  // Groups then knockout: the group matches show as tables, the tree shows the knockout.
+  const tree = matches.filter((m) => m.stage !== "GROUP");
 
   if (print) {
     return (
       <PrintBracket
         title={title}
         eventTitle={eventTitle}
-        matches={matches}
+        matches={tree}
         backHref={path}
       />
     );
@@ -100,8 +107,15 @@ export function BracketPage({
         />
       ) : (
         <>
-          <BracketTreeDesktop matches={matches} />
-          <BracketTabsMobile matches={matches} />
+          <GroupTables
+            groups={groups}
+            advance={goingThrough(matches, groups.length)}
+          />
+          {groups.length > 0 && (
+            <h2 className="pt-2 text-lg font-bold">{t("knockoutTitle")}</h2>
+          )}
+          <BracketTreeDesktop matches={tree} />
+          <BracketTabsMobile matches={tree} />
         </>
       )}
     </div>

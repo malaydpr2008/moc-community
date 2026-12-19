@@ -598,7 +598,8 @@
       "empty": "Draws appear here once brackets or leagues are made.",
       "knockout": "Knockout",
       "league": "League",
-      "played": "{done} of {total} played"
+      "played": "{done} of {total} played",
+      "groupsKnockout": "Groups, then knockout"
     },
     "results": {
       "empty": "Results appear here as soon as the first match or performance is finished.",
@@ -1111,8 +1112,22 @@
       "no_draw": "Choose a shape first.",
       "coming_soon": "This shape is coming soon.",
       "forbidden": "Only the event's Organizers can make the draw.",
-      "other": "Could not save. Please try again."
-    }
+      "other": "Could not save. Please try again.",
+      "groups_not_done": "Some group matches are not finished yet.",
+      "group_too_small": "Each group needs enough players to send some through."
+    },
+    "groupsFacts": "{groups} groups · top {advance} of each go through · {matches} matches",
+    "groupsFact": "{groups} groups of {size} · top {advance} of each go through",
+    "groupN": "Group {letter}",
+    "groupNeeds": "Needs at least {count} players",
+    "groupEmptyOk": "{count, plural, one {# place is empty. That is fine: that group just has fewer players.} other {# places are empty. That is fine: those groups just have fewer players.}}",
+    "groupSlotTitle": "Group {letter}, place {n}",
+    "groupsPlaying": "The groups are playing. When every group match is finished, you can move the top players to the knockout.",
+    "groupsDone": "Every group match is finished.",
+    "knockoutReady": "The knockout has its players. Play on!",
+    "advance": "Move to the knockout",
+    "confirmAdvance": "Move the top players of each group into the knockout? The group tables decide who goes through.",
+    "advancedNotice": "The knockout now has its players."
   },
   "bracketPage": {
     "allDraws": "All draws",
@@ -1122,6 +1137,18 @@
     "notYet": "The draw has not been made yet.",
     "backToBracket": "Back to the bracket",
     "printNow": "Print ({size}, landscape)",
-    "bye": "BYE"
+    "bye": "BYE",
+    "groupsTitle": "Groups",
+    "groupN": "Group {letter}",
+    "goThrough": "The top {count} of each group go through (shaded).",
+    "groupEmpty": "No players yet.",
+    "points": "{points} pts",
+    "rowFacts": "Played {played} · Won {won} · Drawn {drawn} · Lost {lost} · Difference {diff}",
+    "knockoutTitle": "Knockout",
+    "tie": {
+      "score_diff": "Level on points: ahead on score difference",
+      "won": "Level on points: ahead on wins",
+      "name": "Level on everything: placed by name order"
+    }
   }
 }

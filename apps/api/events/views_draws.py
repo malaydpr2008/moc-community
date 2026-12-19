@@ -28,6 +28,7 @@ class DrawTemplateOptionSerializer(serializers.Serializer):
     is_starter = serializers.BooleanField()
     third_place = serializers.BooleanField()
     groups = serializers.IntegerField()
+    advance = serializers.IntegerField()
     fits = serializers.BooleanField()
     reason = serializers.CharField(allow_blank=True)
     value = serializers.IntegerField(allow_null=True)
@@ -56,6 +57,7 @@ class DrawSerializer(serializers.Serializer):
     template_name = serializers.CharField(allow_blank=True)
     template_name_hi = serializers.CharField(allow_blank=True)
     third_place = serializers.BooleanField()
+    advance = serializers.IntegerField(help_text="Groups kind: how many of each group go through.")
     places = serializers.IntegerField()
     slots = serializers.ListField(
         child=serializers.CharField(allow_null=True), help_text='Entry id, "BYE", or null.'
@@ -72,6 +74,9 @@ class DrawStateSerializer(serializers.Serializer):
     entries = EventRegistrationPublicSerializer(many=True)
     started = serializers.BooleanField(help_text="A match of this group has started.")
     has_matches = serializers.BooleanField()
+    group_size = serializers.IntegerField(help_text="Places in each group (groups kind only).")
+    groups_done = serializers.BooleanField(help_text="Every group match is finished.")
+    knockout_filled = serializers.BooleanField(help_text="The knockout's first round has players.")
 
 
 class DrawStartSerializer(serializers.Serializer):
@@ -120,7 +125,7 @@ def _category(request: Request, category_id: str) -> tuple[EventCategory | None,
 
 
 def _problem(exc: svc.DrawError) -> Response:
-    conflict = {"locked", "stale", "started", "not_locked", "swap_started"}
+    conflict = {"locked", "stale", "started", "not_locked", "swap_started", "groups_not_done"}
     return Response(
         {"detail": exc.code, "code": exc.code, "value": exc.params.get("value")},
         status=status.HTTP_409_CONFLICT if exc.code in conflict else status.HTTP_400_BAD_REQUEST,
@@ -137,6 +142,7 @@ def _draw_data(draw: Draw | None) -> dict[str, Any] | None:
         "template_name": draw.template_name,
         "template_name_hi": draw.template_name_hi,
         "third_place": bool((draw.structure or {}).get("third_place")),
+        "advance": int((draw.structure or {}).get("advance") or 0),
         "places": draw.places,
         "slots": draw.slots,
         "fills": draw.fills or [],
@@ -158,6 +164,8 @@ def _state(request: Request, category: EventCategory) -> Response:
             ).data,
             "started": svc._started(category),
             "has_matches": Match.objects.filter(category=category).exists(),
+            "group_size": svc.group_size(draw) if draw and draw.kind == "GROUPS_KNOCKOUT" else 0,
+            **svc.groups_progress(draw),
         }
     )
 
@@ -197,6 +205,7 @@ class DrawTemplatesView(APIView):
                     "is_starter": template.is_starter,
                     "third_place": bool(s.get("third_place")),
                     "groups": int(s.get("groups") or 0),
+                    "advance": int(s.get("advance") or 0),
                     "value": fit.get("value"),
                     **{k: fit[k] for k in ("fits", "reason", "places", "byes", "matches")},
                 }
@@ -301,6 +310,8 @@ def _action(name: str, summary: str, request_serializer: Any = None) -> type[API
                     body = DrawSwapSerializer(data=request.data)
                     body.is_valid(raise_exception=True)
                     svc.swap_locked(draw, body.validated_data["a"], body.validated_data["b"], actor)
+                elif name == "advanceDraw":
+                    svc.advance_groups(draw, actor)
             except svc.DrawError as exc:
                 return _problem(exc)
             return _state(request, category)
@@ -318,5 +329,8 @@ DrawSwapView = _action(
     "swapDraw",
     "Swap two first-round entries after the lock (unplayed matches only)",
     DrawSwapSerializer,
+)
+DrawAdvanceView = _action(
+    "advanceDraw", "Groups are done: put the top of each group into the knockout"
 )
 DrawQuickView = _action("quickDraw", "Fill all by seeding and lock (the plain template)")

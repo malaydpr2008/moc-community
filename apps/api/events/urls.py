@@ -48,6 +48,7 @@ from events.views import (
     WorkAssignmentsView,
 )
 from events.views_draws import (
+    DrawAdvanceView,
     DrawFillView,
     DrawLockView,
     DrawQuickView,
@@ -224,4 +225,9 @@ urlpatterns = [
     ),
     path("categories/<uuid:category_id>/draw/swap/", DrawSwapView.as_view(), name="draw-swap"),
     path("categories/<uuid:category_id>/draw/quick/", DrawQuickView.as_view(), name="draw-quick"),
+    path(
+        "categories/<uuid:category_id>/draw/advance/",
+        DrawAdvanceView.as_view(),
+        name="draw-advance",
+    ),
 ]

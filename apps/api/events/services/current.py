@@ -102,7 +102,11 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         "activities": festival.modules.exists(),
         "schedule": matches.exists() or performances.exists(),
         "draws": categories.filter(
-            format__in=[EventCategory.Format.KNOCKOUT, EventCategory.Format.ROUND_ROBIN]
+            format__in=[
+                EventCategory.Format.KNOCKOUT,
+                EventCategory.Format.ROUND_ROBIN,
+                EventCategory.Format.GROUPS_KNOCKOUT,
+            ]
         ).exists()
         and matches.exists(),
         "results": has_results,

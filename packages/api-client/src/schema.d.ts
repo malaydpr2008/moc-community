@@ -325,6 +325,23 @@ export interface paths {
         patch: operations["saveDraw"];
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/draw/advance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Groups are done: put the top of each group into the knockout */
+        post: operations["advanceDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/draw/fill/": {
         parameters: {
             query?: never;
@@ -1513,6 +1530,7 @@ export interface components {
             readonly standings: {
                 [key: string]: unknown;
             }[];
+            readonly group_standings: components["schemas"]["GroupStandings"][];
             readonly performances: {
                 [key: string]: unknown;
             }[];
@@ -1581,6 +1599,8 @@ export interface components {
             template_name: string;
             template_name_hi: string;
             third_place: boolean;
+            /** @description Groups kind: how many of each group go through. */
+            advance: number;
             places: number;
             /** @description Entry id, "BYE", or null. */
             slots: (string | null)[];
@@ -1615,6 +1635,12 @@ export interface components {
             /** @description A match of this group has started. */
             started: boolean;
             has_matches: boolean;
+            /** @description Places in each group (groups kind only). */
+            group_size: number;
+            /** @description Every group match is finished. */
+            groups_done: boolean;
+            /** @description The knockout's first round has players. */
+            knockout_filled: boolean;
         };
         /**
          * @description * `DRAFT` - Draft
@@ -1641,6 +1667,7 @@ export interface components {
             is_starter: boolean;
             third_place: boolean;
             groups: number;
+            advance: number;
             fits: boolean;
             reason: string;
             value: number | null;
@@ -1896,6 +1923,31 @@ export interface components {
          * @enum {string}
          */
         GenderEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+        GroupStandings: {
+            /** @description The group's letter: A, B, ... */
+            label: string;
+            rows: components["schemas"]["GroupStandingsRow"][];
+        };
+        GroupStandingsRow: {
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            age_group: string;
+            played: number;
+            won: number;
+            drawn: number;
+            lost: number;
+            /** Format: double */
+            score_for: number;
+            /** Format: double */
+            score_against: number;
+            /** Format: double */
+            score_diff: number;
+            /** Format: double */
+            points: number;
+            /** @description Why this row is above the next on equal points: score_diff, won, name or empty. */
+            tie_break: string;
+        };
         GuestCreate: {
             full_name: string;
             /** @default  */
@@ -3385,6 +3437,43 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["PatchedDrawSave"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    advanceDraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

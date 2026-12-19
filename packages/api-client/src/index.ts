@@ -20,6 +20,7 @@ export type CategoryDetail = components["schemas"]["CategoryDetail"];
 export type EventRegistrationPublic = components["schemas"]["EventRegistrationPublic"];
 export type MatchPublic = components["schemas"]["MatchPublic"];
 export type StandingsRow = components["schemas"]["StandingsRow"];
+export type GroupStandings = components["schemas"]["GroupStandings"];
 export type OfflineBundle = components["schemas"]["OfflineBundle"];
 export type WorkAssignmentsResponse = components["schemas"]["WorkAssignmentsResponse"];
 export type PerformanceEntry = components["schemas"]["PerformanceEntry"];

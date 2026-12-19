@@ -497,6 +497,17 @@ class StandingsRowSerializer(serializers.Serializer):
     points = serializers.FloatField()
 
 
+class GroupStandingsRowSerializer(StandingsRowSerializer):
+    tie_break = serializers.CharField(
+        help_text="Why this row is above the next on equal points: score_diff, won, name or empty."
+    )
+
+
+class GroupStandingsSerializer(serializers.Serializer):
+    label = serializers.CharField(help_text="The group's letter: A, B, ...")
+    rows = GroupStandingsRowSerializer(many=True)
+
+
 class PublicJudgeBreakdownSerializer(serializers.Serializer):
     judge_label = serializers.CharField()
     criterion_scores = serializers.DictField(child=serializers.FloatField())
@@ -742,6 +753,7 @@ class CategoryDetailSerializer(EventCategorySerializer):
     registrations = serializers.SerializerMethodField()
     matches = serializers.SerializerMethodField()
     standings = serializers.SerializerMethodField()
+    group_standings = serializers.SerializerMethodField()
     performances = serializers.SerializerMethodField()
 
     class Meta(EventCategorySerializer.Meta):
@@ -750,6 +762,7 @@ class CategoryDetailSerializer(EventCategorySerializer):
             "registrations",
             "matches",
             "standings",
+            "group_standings",
             "performances",
         ]
 
@@ -777,6 +790,19 @@ class CategoryDetailSerializer(EventCategorySerializer):
         from events.services.standings import compute_category_standings
 
         return compute_category_standings(obj)
+
+    @extend_schema_field(GroupStandingsSerializer(many=True))
+    def get_group_standings(self, obj: EventCategory) -> list[dict[str, Any]]:
+        """Spec 012: each group's league table, for groups-then-knockout."""
+        if obj.format != EventCategory.Format.GROUPS_KNOCKOUT:
+            return []
+        from events.models import Draw
+        from events.services.draws import group_tables
+
+        draw = Draw.objects.filter(category=obj).first()
+        if draw is None:
+            return []
+        return [{"label": k, "rows": v} for k, v in group_tables(draw).items()]
 
     def get_performances(self, obj: EventCategory) -> list[dict[str, Any]]:
         qs = (

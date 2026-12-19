@@ -189,6 +189,14 @@ def generate_knockout_bracket(
     )
 
 
+def needs_winner(match: Match) -> bool:
+    """A knockout match cannot end level; a group match (spec 012) can."""
+    fmt = match.category.format
+    if fmt == EventCategory.Format.GROUPS_KNOCKOUT:
+        return match.stage != "GROUP"
+    return fmt == EventCategory.Format.KNOCKOUT
+
+
 def advance_knockout_winner(match: Match) -> Match | None:
     """Propagate winner of a COMPLETED/WALKOVER Knockout match into next_match."""
     from events.services.draws import send_loser_to_third

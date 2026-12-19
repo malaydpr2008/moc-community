@@ -668,6 +668,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/DrawProblem'
           description: ''
+  /api/v1/categories/{category_id}/draw/advance/:
+    post:
+      operationId: advanceDraw
+      summary: 'Groups are done: put the top of each group into the knockout'
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
   /api/v1/categories/{category_id}/draw/fill/:
     post:
       operationId: fillDraw
@@ -3063,6 +3098,11 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        group_standings:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupStandings'
+          readOnly: true
         performances:
           type: array
           items:
@@ -3070,6 +3110,7 @@ components:
             additionalProperties: {}
           readOnly: true
       required:
+      - group_standings
       - id
       - matches
       - matches_count
@@ -3253,6 +3294,9 @@ components:
           type: string
         third_place:
           type: boolean
+        advance:
+          type: integer
+          description: 'Groups kind: how many of each group go through.'
         places:
           type: integer
         slots:
@@ -3276,6 +3320,7 @@ components:
         version:
           type: integer
       required:
+      - advance
       - fills
       - id
       - kind
@@ -3351,10 +3396,22 @@ components:
           description: A match of this group has started.
         has_matches:
           type: boolean
+        group_size:
+          type: integer
+          description: Places in each group (groups kind only).
+        groups_done:
+          type: boolean
+          description: Every group match is finished.
+        knockout_filled:
+          type: boolean
+          description: The knockout's first round has players.
       required:
       - draw
       - entries
+      - group_size
+      - groups_done
       - has_matches
+      - knockout_filled
       - started
     DrawStateEnum:
       enum:
@@ -3410,6 +3467,8 @@ components:
           type: boolean
         groups:
           type: integer
+        advance:
+          type: integer
         fits:
           type: boolean
         reason:
@@ -3424,6 +3483,7 @@ components:
         matches:
           type: integer
       required:
+      - advance
       - byes
       - fits
       - groups
@@ -4079,6 +4139,66 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GroupStandings:
+      type: object
+      properties:
+        label:
+          type: string
+          description: 'The group''s letter: A, B, ...'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupStandingsRow'
+      required:
+      - label
+      - rows
+    GroupStandingsRow:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        age_group:
+          type: string
+        played:
+          type: integer
+        won:
+          type: integer
+        drawn:
+          type: integer
+        lost:
+          type: integer
+        score_for:
+          type: number
+          format: double
+        score_against:
+          type: number
+          format: double
+        score_diff:
+          type: number
+          format: double
+        points:
+          type: number
+          format: double
+        tie_break:
+          type: string
+          description: 'Why this row is above the next on equal points: score_diff,
+            won, name or empty.'
+      required:
+      - age_group
+      - display_name
+      - drawn
+      - lost
+      - played
+      - points
+      - registration_id
+      - score_against
+      - score_diff
+      - score_for
+      - tie_break
+      - won
     GuestCreate:
       type: object
       properties:

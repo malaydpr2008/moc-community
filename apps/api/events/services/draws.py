@@ -24,7 +24,9 @@ ACTIVE = [EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_
 STARTED = [Match.Status.IN_PROGRESS, Match.Status.COMPLETED, Match.Status.WALKOVER]
 THIRD_NAME = {"en": "3rd place match", "hi": "तीसरे स्थान का मुकाबला"}
 # Kinds the draw editor can make today (groups come in Part C).
-READY_KINDS = {BracketTemplate.Kind.KNOCKOUT, BracketTemplate.Kind.LEAGUE}
+READY_KINDS = set(BracketTemplate.Kind)
+LETTERS = "ABCDEFGHIJKLMNOP"
+DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
 NO_BRACKET_TEMPLATES = {"JUDGE_RUBRIC", "PARTICIPATION"}
 
 
@@ -82,15 +84,46 @@ def template_fit(template: BracketTemplate, entries: int) -> dict[str, Any]:
         groups, advance = int(s.get("groups") or 2), int(s.get("advance") or 2)
         sizes = [entries // groups + (1 if i < entries % groups else 0) for i in range(groups)]
         knockout = groups * advance
-        out["places"] = entries
-        out["matches"] = sum(n * (n - 1) // 2 for n in sizes) + knockout - 1
-        if template.kind not in READY_KINDS:
-            out.update(fits=False, reason="coming_soon")
+        out["places"] = groups * math.ceil(max(entries, 1) / groups)
+        out["matches"] = (
+            sum(n * (n - 1) // 2 for n in sizes)
+            + knockout
+            - 1
+            + (1 if s.get("third_place") and knockout >= 4 else 0)
+        )
+        if min(sizes) < max(advance, 2):
+            out.update(fits=False, reason="too_few", value=groups * max(advance + 1, 2))
     if entries < low:
         out.update(fits=False, reason="too_few", value=low)
     elif entries > high:
         out.update(fits=False, reason="too_many", value=high)
     return out
+
+
+def group_size(draw: Draw) -> int:
+    groups = int((draw.structure or {}).get("groups") or 2)
+    return max(1, draw.places // groups)
+
+
+def group_members(draw: Draw) -> dict[str, list[str]]:
+    """Group letter → entry ids, from the draw's slots (each group is a run of slots)."""
+    if draw.kind != BracketTemplate.Kind.GROUPS_KNOCKOUT:
+        return {}
+    size = group_size(draw)
+    groups = int((draw.structure or {}).get("groups") or 2)
+    return {
+        LETTERS[g]: [x for x in draw.slots[g * size : (g + 1) * size] if x and x != BYE]
+        for g in range(groups)
+    }
+
+
+def _snake(groups: int, size: int) -> list[int]:
+    """Slot order for filling groups evenly: A B C D, then D C B A, ..."""
+    order: list[int] = []
+    for row in range(size):
+        cols = range(groups) if row % 2 == 0 else range(groups - 1, -1, -1)
+        order.extend(g * size + row for g in cols)
+    return order
 
 
 # --- entries and slots -----------------------------------------------------------------------
@@ -237,6 +270,9 @@ def fill_draw(draw: Draw, how: str, actor: Any) -> Draw:
         if how == "seeding":
             order = standard_seed_order(draw.places)
             empty.sort(key=lambda i: order[i])
+    elif draw.kind == BracketTemplate.Kind.GROUPS_KNOCKOUT:
+        groups = int((draw.structure or {}).get("groups") or 2)
+        empty = [i for i in _snake(groups, group_size(draw)) if slots[i] is None]
     else:
         empty = [i for i, s in enumerate(slots) if s is None]
 
@@ -263,9 +299,9 @@ def _clear_matches(category: EventCategory) -> None:
     Match.objects.filter(category=category).delete()
 
 
-def _lock_knockout(draw: Draw, regs: dict[str, EventRegistration]) -> None:
+def _make_tree(draw: Draw, places: int) -> dict[int, list[Match]]:
+    """The knockout's empty matches, linked onward, with round names; plus the 3rd-place match."""
     category, s = draw.category, draw.structure or {}
-    places = draw.places
     rounds = int(math.log2(places))
     now = _now_iso()
     by_round: dict[int, list[Match]] = {}
@@ -307,6 +343,12 @@ def _lock_knockout(draw: Draw, regs: dict[str, EventRegistration]) -> None:
             version=1,
             field_updated_at={"status": now},
         )
+    return by_round
+
+
+def _lock_knockout(draw: Draw, regs: dict[str, EventRegistration]) -> None:
+    category = draw.category
+    by_round = _make_tree(draw, draw.places)
 
     from events.services.brackets import advance_knockout_winner
 
@@ -331,8 +373,13 @@ def _lock_knockout(draw: Draw, regs: dict[str, EventRegistration]) -> None:
 
 
 def _lock_league(draw: Draw, regs: dict[str, EventRegistration]) -> None:
+    _round_robin(draw, [regs[s] for s in draw.slots if s in regs])
+    draw.category.format = EventCategory.Format.ROUND_ROBIN
+
+
+def _round_robin(draw: Draw, players: list[EventRegistration], group: str = "") -> None:
     category = draw.category
-    order: list[EventRegistration | None] = [regs[s] for s in draw.slots if s in regs]
+    order: list[EventRegistration | None] = list(players)
     if len(order) % 2 == 1:
         order.append(None)
     now = _now_iso()
@@ -346,8 +393,10 @@ def _lock_league(draw: Draw, regs: dict[str, EventRegistration]) -> None:
             Match.objects.create(
                 category=category,
                 draw=draw,
-                round_label=f"Round {r}",
-                round_label_hi=f"राउंड {r}",
+                stage="GROUP" if group else "",
+                group_label=group,
+                round_label=f"Group {group} · Round {r}" if group else f"Round {r}",
+                round_label_hi=f"समूह {group} · राउंड {r}" if group else f"राउंड {r}",
                 round_number=r,
                 bracket_position=pos,
                 side_a_registration=a,
@@ -358,7 +407,24 @@ def _lock_league(draw: Draw, regs: dict[str, EventRegistration]) -> None:
             )
             pos += 1
         order = [order[0], order[-1], *order[1:-1]]
-    category.format = EventCategory.Format.ROUND_ROBIN
+
+
+def _lock_groups(draw: Draw, regs: dict[str, EventRegistration]) -> None:
+    s = draw.structure or {}
+    advance = int(s.get("advance") or 2)
+    members = group_members(draw)
+    for ids in members.values():
+        if len(ids) < max(advance, 2):
+            raise DrawError("group_too_small", value=max(advance, 2))
+    for letter, ids in members.items():
+        _round_robin(draw, [regs[i] for i in ids if i in regs], letter)
+    crossover = s.get("crossover") or []
+    by_round = _make_tree(draw, len(crossover) * 2)
+    for match, (code_a, code_b) in zip(by_round[1], crossover, strict=False):
+        match.side_a_label = code_a
+        match.side_b_label = code_b
+        match.save(update_fields=["side_a_label", "side_b_label", "updated_at"])
+    draw.category.format = EventCategory.Format.GROUPS_KNOCKOUT
 
 
 @transaction.atomic
@@ -367,7 +433,8 @@ def lock_draw(draw: Draw, actor: Any) -> Draw:
         raise DrawError("locked")
     entries = active_entries(draw.category)
     slots = check_slots(draw, list(draw.slots), entries)
-    if any(s is None for s in slots):
+    groups = draw.kind == BracketTemplate.Kind.GROUPS_KNOCKOUT
+    if not groups and any(s is None for s in slots):
         raise DrawError("empty_slots", value=slots.count(None))
     regs = {str(e.pk): e for e in entries}
     if draw.kind == BracketTemplate.Kind.KNOCKOUT:
@@ -382,6 +449,8 @@ def lock_draw(draw: Draw, actor: Any) -> Draw:
     _clear_matches(draw.category)
     if draw.kind == BracketTemplate.Kind.KNOCKOUT:
         _lock_knockout(draw, regs)
+    elif groups:
+        _lock_groups(draw, regs)
     else:
         _lock_league(draw, regs)
     draw.category.save(update_fields=["format", "updated_at"])
@@ -474,6 +543,87 @@ def quick_draw(category: EventCategory, actor: Any) -> Draw:
     draw = start_draw(category, template, actor)
     draw = fill_draw(draw, "seeding", actor)
     return lock_draw(draw, actor)
+
+
+# --- groups, then knockout ---
+
+
+def group_tables(draw: Draw) -> dict[str, list[dict[str, Any]]]:
+    from events.services.standings import compute_category_standings
+
+    tables: dict[str, list[dict[str, Any]]] = {}
+    for letter, ids in group_members(draw).items():
+        rows = compute_category_standings(draw.category, group=letter, members=ids)
+        for row, below in zip(rows, [*rows[1:], None], strict=False):
+            row["tie_break"] = _tie_reason(row, below)
+        tables[letter] = rows
+    return tables
+
+
+def _tie_reason(row: dict[str, Any], below: dict[str, Any] | None) -> str:
+    """Why a row is above the next one on the same points: shown on the table (FR-005)."""
+    if below is None or row["played"] == 0 or row["points"] != below["points"]:
+        return ""
+    for key in ("score_diff", "won"):
+        if row[key] != below[key]:
+            return key
+    return "name"
+
+
+def groups_progress(draw: Draw | None) -> dict[str, bool]:
+    if draw is None or draw.kind != BracketTemplate.Kind.GROUPS_KNOCKOUT:
+        return {"groups_done": False, "knockout_filled": False}
+    if draw.state != Draw.State.LOCKED:
+        return {"groups_done": False, "knockout_filled": False}
+    group = Match.objects.filter(draw=draw, stage="GROUP")
+    done = group.exists() and not group.exclude(status__in=DONE).exists()
+    first = Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=1)
+    filled = first.exists() and not first.filter(side_a_registration=None).exists()
+    return {"groups_done": done, "knockout_filled": filled}
+
+
+@transaction.atomic
+def advance_groups(draw: Draw, actor: Any) -> Draw:
+    """FR-005: when every group match is done, the Organizer confirms; the top go through."""
+    if draw.kind != BracketTemplate.Kind.GROUPS_KNOCKOUT or draw.state != Draw.State.LOCKED:
+        raise DrawError("not_locked")
+    if not groups_progress(draw)["groups_done"]:
+        raise DrawError("groups_not_done")
+    first = list(
+        Match.objects.select_for_update()
+        .filter(draw=draw, stage="KNOCKOUT", round_number=1)
+        .order_by("bracket_position")
+    )
+    if any(m.status != Match.Status.SCHEDULED for m in first):
+        raise DrawError("started")
+    tables = group_tables(draw)
+
+    def pick(code: str) -> str | None:
+        letter, rank = code[:1], int(code[1:] or 1)
+        rows = tables.get(letter) or []
+        return rows[rank - 1]["registration_id"] if len(rows) >= rank else None
+
+    crossover = (draw.structure or {}).get("crossover") or []
+    wanted = [pick(code) for pair in crossover for code in pair]
+    regs = {str(r.pk): r for r in EventRegistration.objects.filter(pk__in=[w for w in wanted if w])}
+    now = _now_iso()
+    for match, (code_a, code_b) in zip(first, crossover, strict=False):
+        match.side_a_registration = regs.get(pick(code_a) or "")
+        match.side_b_registration = regs.get(pick(code_b) or "")
+        stamps = dict(match.field_updated_at or {})
+        stamps.update(side_a_registration=now, side_b_registration=now)
+        match.field_updated_at = stamps
+        match.version += 1
+        match.save()
+    draw.version += 1
+    draw.save(update_fields=["version", "updated_at"])
+    through = {
+        code: regs[w].display_name
+        for code, w in zip([c for pair in crossover for c in pair], wanted, strict=False)
+        if w and w in regs
+    }
+    record(actor, "draw.advance", "draw", draw.pk, str(draw.category), {"through": through})
+    return draw
 
 
 # --- 3rd place -------------------------------------------------------------------------------

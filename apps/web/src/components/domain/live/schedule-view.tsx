@@ -129,7 +129,7 @@ function Row({
         <Link href={`/events/${slug}/activities/${match.module_slug}`} className="min-w-0 flex-1 hover:text-primary">
           <p className="text-xs font-semibold text-muted-foreground">
             {pickField(locale, match, "module_name")} · {pickField(locale, match, "category_name")} ·{" "}
-            {match.round_label}
+            {pickField(locale, match, "round_label")}
           </p>
           <p className="mt-1 font-semibold">
             <span className={finished && match.winner_side === "A" ? "font-extrabold" : undefined}>

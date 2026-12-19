@@ -285,7 +285,9 @@
       "GENERIC_SCORE": "Custom Score",
       "JUDGE_RUBRIC": "Judge Rubric",
       "PARTICIPATION": "Participation"
-    }
+    },
+    "roundN": "Round {n}",
+    "openBracketPage": "Open the bracket page (share, print)"
   },
   "scorer": {
     "back": "Back",
@@ -1111,5 +1113,15 @@
       "forbidden": "Only the event's Organizers can make the draw.",
       "other": "Could not save. Please try again."
     }
+  },
+  "bracketPage": {
+    "allDraws": "All draws",
+    "played": "{done} of {total} matches played",
+    "shareText": "The bracket for {title}",
+    "print": "Print",
+    "notYet": "The draw has not been made yet.",
+    "backToBracket": "Back to the bracket",
+    "printNow": "Print ({size}, landscape)",
+    "bye": "BYE"
   }
 }

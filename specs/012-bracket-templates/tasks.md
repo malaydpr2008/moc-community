@@ -18,13 +18,13 @@
 - [x] T006 Web: `/work/draw/[categoryId]` (templates, slots, entry sheet, swap, clear, fill, lots animation, autosave,
   Undo, lock, unlock, locked swaps); slot helpers + tests
 - [x] T007 Web: group page buttons "Make the draw" and "Fill all by seeding and lock"; messages en + hi
-- [ ] T008 `just ci`; local run (phone size, en + hi); PR, merge, deploy check
+- [x] T008 `just ci`; local run (phone size, en + hi); PR, merge, deploy check
 
 ## Part B — show and share (US5) · branch `012-bracket-templates-b`
 
-- [ ] T009 Public trees: round names in the reader's language, the 3rd-place match
-- [ ] T010 `/events/[slug]/bracket/[categoryId]` with a preview image (`opengraph-image.tsx`) and Share
-- [ ] T011 Print view: 16 places on A4, 32 on A3 (SC-003)
+- [x] T009 Public trees: round names in the reader's language, the 3rd-place match
+- [x] T010 `/events/[slug]/bracket/[categoryId]` with a preview image (`opengraph-image.tsx`) and Share
+- [x] T011 Print view: 16 places on A4, 32 on A3 (SC-003)
 - [ ] T012 `just ci`; local run; PR, merge, deploy check
 
 ## Part C — groups, then knockout (US3) · branch `012-bracket-templates-c`

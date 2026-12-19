@@ -285,7 +285,9 @@
       "GENERIC_SCORE": "कस्टम स्कोर",
       "JUDGE_RUBRIC": "जज रूब्रिक",
       "PARTICIPATION": "सहभागिता"
-    }
+    },
+    "roundN": "राउंड {n}",
+    "openBracketPage": "ड्रॉ का पेज खोलें (साझा करें, प्रिंट करें)"
   },
   "scorer": {
     "back": "वापस",
@@ -1111,5 +1113,15 @@
       "forbidden": "ड्रॉ केवल कार्यक्रम के आयोजक बना सकते हैं।",
       "other": "सहेजा नहीं जा सका। फिर कोशिश करें।"
     }
+  },
+  "bracketPage": {
+    "allDraws": "सभी ड्रॉ",
+    "played": "{total} में से {done} मुकाबले हो चुके",
+    "shareText": "{title} का ड्रॉ",
+    "print": "प्रिंट करें",
+    "notYet": "ड्रॉ अभी बना नहीं है।",
+    "backToBracket": "ड्रॉ पर वापस",
+    "printNow": "प्रिंट करें ({size}, आड़ा)",
+    "bye": "BYE"
   }
 }

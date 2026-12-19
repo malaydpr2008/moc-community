@@ -121,6 +121,9 @@ export interface LocalMatchRecord {
   festival_title?: string;
   is_casual?: boolean;
   round_label: string;
+  round_label_hi?: string;
+  stage?: string;
+  group_label?: string;
   round_number: number;
   bracket_position?: number | null;
   next_match_id?: string | null;

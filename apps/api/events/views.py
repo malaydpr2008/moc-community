@@ -37,6 +37,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import (
+    can_edit_event_info,
     can_edit_match,
     can_judge_module,
     can_manage_festival,
@@ -2039,21 +2040,21 @@ class FestivalInfoView(APIView):
         if festival is None:
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         info = EventInfo.objects.filter(festival=festival).first()
-        can_edit = can_manage_festival(_request_profile(request), festival.id)
+        can_edit = can_edit_event_info(_request_profile(request), festival.id)
         return Response(_info_payload(info, can_edit))
 
     @extend_schema(
         operation_id="updateFestivalInfo",
-        summary="Save the event's info desk (the event's Organizers)",
+        summary="Save the event's info desk (the event's Organizers and the site's Editors)",
         tags=["Events"],
         request=EventInfoSerializer,
         responses={200: EventInfoSerializer},
     )
     def put(self, request: Request, slug: str) -> Response:
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        if not can_manage_festival(_request_profile(request), festival.id):
+        if not can_edit_event_info(_request_profile(request), festival.id):
             return Response(
-                {"detail": "Only the event's Organizers can change its info."},
+                {"detail": "Only the event's Organizers and Editors can change its info."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         serializer = EventInfoSerializer(data=request.data)

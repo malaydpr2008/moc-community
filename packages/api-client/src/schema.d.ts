@@ -489,7 +489,7 @@ export interface paths {
         };
         /** The event's info desk: how to reach, places, timings, facilities, Q&A, contacts */
         get: operations["getFestivalInfo"];
-        /** Save the event's info desk (the event's Organizers) */
+        /** Save the event's info desk (the event's Organizers and the site's Editors) */
         put: operations["updateFestivalInfo"];
         post?: never;
         delete?: never;

@@ -55,6 +55,11 @@ def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> b
     ).exists()
 
 
+def can_edit_event_info(member: MemberProfile | None, festival_id: UUID | None) -> bool:
+    """Spec 019: the info desk is kept by the people who post notices (incl. Editors)."""
+    return can_post_notice(member, festival_id)
+
+
 def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bool:
     """True for global Admin/Organizer, festival Organizer/Scorer, or module Scorer."""
     if member is None:

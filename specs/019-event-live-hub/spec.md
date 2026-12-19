@@ -130,6 +130,8 @@ keeps updating for 8 hours without reload, and an important notice interrupts th
 **Info** (an event sub-page) holds what people ask at the help desk: venue map link and how to reach, places (courts,
 tables, stages, ground) with where they are, timings, rules per activity, contact people (the Organizer's name and a
 call button if they allowed it), food and water, first aid, parking, and short Q&A written by the Organizer.
+The event's Organizers and the site's Editors keep it (owner decision 2026-12-19: a helper can fill the info without
+getting the right to change games and scores).
 
 **Independent Test**: fill Info with 3 places, 2 contacts and 4 Q&A: the Info page shows them; the hub's quick link
 opens it.
@@ -177,6 +179,9 @@ Each finished event card shows its winners' count and photos; each upcoming card
   type, year and activity.
 - **FR-011**: Everything public MUST keep constitution II (names, photos, results only).
 - **FR-012**: Scoring and judging stay offline-first; the hub only reads.
+- **FR-013** (added 2026-12-19, owner): Organizer, Scorer and Judge roles MAY be limited to one event when an Admin
+  gives them. An Organizer limited to one event sees and runs only that event in Workspace and cannot create events.
+  Admin and Editor stay site-wide.
 
 ### Key Entities
 

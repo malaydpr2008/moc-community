@@ -12,6 +12,7 @@ live first, all before the event on 2–3 January 2027:
 - **Part A (P1)**: live feed + hub (US1), notices (US2), schedule (US3), events index live now + search (US8).
 - **Part B (P2)**: TV mode (US6), Info desk with places (US7).
 - **Part C (P2)**: follow (US4), phone alerts (US5).
+- **Part D (owner request, 2026-12-19)**: Editors keep the Info desk (US7); event-only roles on the members page (FR-013).
 
 ## Technical Context
 
@@ -74,7 +75,7 @@ notices bilingual like spec 020).
   replaces the spec's `TvScreenSetting` table. Uses the same live feed; no memory growth (one timer, replaced data).
 - **Info** sub-page: `EventInfo` (one per event; bilingual texts): how to reach, map link, timings, facilities (food,
   water, first aid, parking), places list (name, where), Q&A list, contacts (name, role, phone only when "agreed to
-  show" is ticked). Edited by Organizers on the Info page. The places list feeds the schedule's place picker.
+  show" is ticked). Edited by Organizers and Editors on the Info page (`can_edit_event_info`). The places list feeds the schedule's place picker.
 
 ### Part C
 

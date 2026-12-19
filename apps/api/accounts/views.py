@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from django.contrib.auth import logout
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -316,6 +317,26 @@ class AdminMergeGuestView(APIView):
         return Response(AdminMemberProfileSerializer(merged).data)
 
 
+EVENT_SCOPED_ROLES = {
+    RoleAssignment.Role.ORGANIZER,
+    RoleAssignment.Role.SCORER,
+    RoleAssignment.Role.JUDGE,
+}
+
+
+def _scope_problem(role: str, festival_id: Any) -> str | None:
+    """Only Organizer, Scorer and Judge can be limited to one event, and the event must exist."""
+    if festival_id is None:
+        return None
+    if role not in EVENT_SCOPED_ROLES:
+        return "This role is for the whole site; it cannot be limited to one event."
+    from events.models import Festival
+
+    if not Festival.objects.filter(id=festival_id, is_casual_bucket=False).exists():
+        return "Event not found."
+    return None
+
+
 class AdminRoleAssignView(APIView):
     permission_classes = [IsGlobalAdmin]
 
@@ -330,6 +351,11 @@ class AdminRoleAssignView(APIView):
         serializer = RoleAssignRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         member = get_object_or_404(MemberProfile, pk=serializer.validated_data["member_id"])
+        problem = _scope_problem(
+            serializer.validated_data["role"], serializer.validated_data["scope_festival_id"]
+        )
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
         assignment = assign_role(
             member=member,
             role=serializer.validated_data["role"],

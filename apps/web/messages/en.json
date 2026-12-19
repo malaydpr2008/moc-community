@@ -164,7 +164,11 @@
     "mergeConfirm": "Merge Guest",
     "siteCardTitle": "Site settings",
     "siteCardDesc": "The samaj's name, logo, cover photo and About text.",
-    "openSite": "Open site settings"
+    "openSite": "Open site settings",
+    "oneEvent": "one event",
+    "roleScope": "Which events",
+    "allEvents": "All events",
+    "onlyEvent": "Only {name}"
   },
   "conflicts": {
     "title": "Admin Sync Conflict Review Log",

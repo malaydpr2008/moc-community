@@ -1,0 +1,5 @@
+# Names that must never be written into the code (constitution 2.1.0, spec 015 FR-011).
+# The site shows its own name from the site settings instead. One pattern per line, case ignored.
+Bhattmewara
+भट्टमेवाड़ा
+PB Samaj

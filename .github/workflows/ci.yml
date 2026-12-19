@@ -29,6 +29,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+      - name: No fixed samaj names in the code (spec 015 FR-011)
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/check-fixed-names.sh
       - run: uv sync --frozen
       - name: Ruff lint
         run: uv run ruff check .

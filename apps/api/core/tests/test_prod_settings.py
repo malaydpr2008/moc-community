@@ -67,7 +67,7 @@ def test_prod_settings_rejects_missing_or_dev_secret_key(monkeypatch):
 
 
 def test_prod_settings_rejects_empty_or_wildcard_allowed_hosts(monkeypatch):
-    strong_secret = "panch-bhattmewara-samaj-prod-secret-key-9876543210"
+    strong_secret = "community-site-prod-secret-key-for-tests-9876543210"
     with pytest.raises(ImproperlyConfigured):
         _import_prod_settings(
             monkeypatch,
@@ -88,7 +88,7 @@ def test_prod_settings_rejects_empty_or_wildcard_allowed_hosts(monkeypatch):
 
 
 def test_prod_settings_enforces_hardened_defaults(monkeypatch):
-    strong_secret = "panch-bhattmewara-samaj-prod-secret-key-9876543210"
+    strong_secret = "community-site-prod-secret-key-for-tests-9876543210"
     prod = _import_prod_settings(
         monkeypatch,
         {
@@ -112,7 +112,7 @@ def test_prod_settings_enforces_hardened_defaults(monkeypatch):
 
 
 def test_prod_settings_require_ssl_to_the_database(monkeypatch):
-    strong_secret = "panch-bhattmewara-samaj-prod-secret-key-9876543210"
+    strong_secret = "community-site-prod-secret-key-for-tests-9876543210"
     for mode in (None, "prefer", "disable"):
         with pytest.raises(ImproperlyConfigured):
             _import_prod_settings(

@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: Panch Bhattmewara Samaj API
+  title: Community site API
   version: 1.0.0
-  description: Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)
+  description: 'Community site REST API: events, games, results and members (moc-community)'
 paths:
   /api/v1/admin/guests/{guest_id}/merge/:
     post:
@@ -900,6 +900,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/make-current/:
+    post:
+      operationId: setFestivalCurrent
+      summary: Make this event the current one (or remove the flag); Organizers and
+        Admins
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MakeCurrent'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MakeCurrent'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MakeCurrent'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalList'
+          description: ''
   /api/v1/festivals/{slug}/modules/:
     post:
       operationId: createFestivalModule
@@ -983,6 +1017,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/OfflineBundle'
           description: ''
+  /api/v1/festivals/{slug}/sections/:
+    get:
+      operationId: getFestivalSections
+      summary: Which of the event mini-site's sub-pages have content
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalSections'
+          description: ''
+  /api/v1/festivals/{slug}/winners/:
+    get:
+      operationId: getFestivalWinners
+      summary: The event's winners per activity group
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryWinners'
+          description: ''
+  /api/v1/festivals/current/:
+    get:
+      operationId: getCurrentFestival
+      summary: The current event (flagged, else live today, else next upcoming) and
+        its sections
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentFestival'
+          description: ''
   /api/v1/guests/:
     get:
       operationId: listWalkInGuests
@@ -1048,6 +1145,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthStatus'
+          description: ''
+  /api/v1/home/:
+    get:
+      operationId: getHome
+      summary: Everything the home page shows, in one call
+      tags:
+      - Site
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Home'
           description: ''
   /api/v1/matches/{match_id}/:
     get:
@@ -1195,6 +1308,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+  /api/v1/members/:
+    get:
+      operationId: listCommunityDirectory_2
+      summary: Search opt-in Community Directory (excludes email, address, and DOB)
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      tags:
+      - Directory
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DirectoryMember'
           description: ''
   /api/v1/module-presets/:
     get:
@@ -1414,6 +1549,99 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+  /api/v1/site/:
+    get:
+      operationId: getSiteSettings
+      description: GET for everyone; PATCH (JSON or multipart with logo/cover) for
+        global Admins (spec 015).
+      summary: The samaj's name, logo, cover, about text and contact
+      tags:
+      - Site
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteSettings'
+          description: ''
+    patch:
+      operationId: updateSiteSettings
+      description: GET for everyone; PATCH (JSON or multipart with logo/cover) for
+        global Admins (spec 015).
+      summary: Change the site settings (global Admin)
+      tags:
+      - Site
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteSettings'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteSettings'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSiteSettings'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteSettings'
+          description: ''
+  /api/v1/stats/rankings/:
+    get:
+      operationId: getRankings
+      summary: Friendly leaderboards per game for a year
+      parameters:
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - Stats
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rankings'
+          description: ''
+  /api/v1/stats/rankings/{module_slug}/:
+    get:
+      operationId: getGameRanking
+      summary: One game's full friendly leaderboard for a year
+      parameters:
+      - in: path
+        name: module_slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - Stats
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameRanking'
           description: ''
   /api/v1/sync/pull/:
     get:
@@ -1882,6 +2110,37 @@ components:
       - version
       - winners_published
       - winners_published_at
+    CategoryWinners:
+      type: object
+      properties:
+        category_id:
+          type: string
+        category_name:
+          type: string
+        module_name:
+          type: string
+        module_slug:
+          type: string
+        festival_slug:
+          type: string
+        festival_title:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/PodiumPlace'
+      required:
+      - category_id
+      - category_name
+      - decided_at
+      - festival_slug
+      - festival_title
+      - module_name
+      - module_slug
+      - places
     ClaimCode:
       type: object
       properties:
@@ -1931,6 +2190,25 @@ components:
       - performance
       - submitted_judges_count
       - suggested_rank
+    CurrentFestival:
+      type: object
+      properties:
+        festival:
+          allOf:
+          - $ref: '#/components/schemas/FestivalList'
+          nullable: true
+        sections:
+          allOf:
+          - $ref: '#/components/schemas/FestivalSections'
+          nullable: true
+        live:
+          allOf:
+          - $ref: '#/components/schemas/LiveCounts'
+          nullable: true
+      required:
+      - festival
+      - live
+      - sections
     DependencyStatusEnum:
       enum:
       - ok
@@ -2174,6 +2452,9 @@ components:
           type: string
           maxLength: 160
           pattern: ^[-a-zA-Z0-9_]+$
+        short_name:
+          type: string
+          maxLength: 40
         description:
           type: string
         start_date:
@@ -2187,10 +2468,25 @@ components:
         venue:
           type: string
           maxLength: 200
+        cover:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        cover_url:
+          type: string
+          nullable: true
+          readOnly: true
         is_published:
           type: boolean
         is_casual_bucket:
           type: boolean
+          readOnly: true
+        is_current:
+          type: boolean
+          readOnly: true
+        phase:
+          type: string
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
@@ -2210,10 +2506,13 @@ components:
             $ref: '#/components/schemas/ActivityModule'
           readOnly: true
       required:
+      - cover_url
       - id
       - is_casual_bucket
+      - is_current
       - modules
       - modules_count
+      - phase
       - title
       - updated_at
       - version
@@ -2231,6 +2530,9 @@ components:
           type: string
           maxLength: 160
           pattern: ^[-a-zA-Z0-9_]+$
+        short_name:
+          type: string
+          maxLength: 40
         description:
           type: string
         start_date:
@@ -2244,10 +2546,25 @@ components:
         venue:
           type: string
           maxLength: 200
+        cover:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        cover_url:
+          type: string
+          nullable: true
+          readOnly: true
         is_published:
           type: boolean
         is_casual_bucket:
           type: boolean
+          readOnly: true
+        is_current:
+          type: boolean
+          readOnly: true
+        phase:
+          type: string
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
@@ -2262,12 +2579,43 @@ components:
           format: date-time
           readOnly: true
       required:
+      - cover_url
       - id
       - is_casual_bucket
+      - is_current
       - modules_count
+      - phase
       - title
       - updated_at
       - version
+    FestivalSections:
+      type: object
+      properties:
+        activities:
+          type: boolean
+        schedule:
+          type: boolean
+        draws:
+          type: boolean
+        results:
+          type: boolean
+        winners:
+          type: boolean
+        photos:
+          type: boolean
+        news:
+          type: boolean
+        info:
+          type: boolean
+      required:
+      - activities
+      - draws
+      - info
+      - news
+      - photos
+      - results
+      - schedule
+      - winners
     FestivalStatusEnum:
       enum:
       - DRAFT
@@ -2301,6 +2649,27 @@ components:
         * `MANUAL` - Manual
         * `KNOCKOUT` - Knockout
         * `ROUND_ROBIN` - Round-Robin
+    GameRanking:
+      type: object
+      properties:
+        module_slug:
+          type: string
+        module_name:
+          type: string
+        template_type:
+          type: string
+        year:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RankingRow'
+      required:
+      - module_name
+      - module_slug
+      - rows
+      - template_type
+      - year
     GenderEnum:
       enum:
       - MALE
@@ -2381,6 +2750,38 @@ components:
       description: |-
         * `healthy` - healthy
         * `unhealthy` - unhealthy
+    Home:
+      type: object
+      properties:
+        current:
+          $ref: '#/components/schemas/CurrentFestival'
+        live_now:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalList'
+        upcoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalList'
+        finished:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalList'
+        latest_winners:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryWinners'
+        rankings:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameRanking'
+      required:
+      - current
+      - finished
+      - latest_winners
+      - live_now
+      - rankings
+      - upcoming
     JudgeScore:
       type: object
       description: Judge's own rubric score (strictly isolated to judge_member ==
@@ -2478,6 +2879,16 @@ components:
         * `GAME` - Game
         * `CULTURAL` - Cultural
         * `OTHER` - Other
+    LiveCounts:
+      type: object
+      properties:
+        matches_live:
+          type: integer
+        performances_live:
+          type: integer
+      required:
+      - matches_live
+      - performances_live
     LogoutResponse:
       type: object
       properties:
@@ -2486,6 +2897,13 @@ components:
           description: The main site's sign-out page; the browser goes there next.
       required:
       - redirect
+    MakeCurrent:
+      type: object
+      properties:
+        is_current:
+          type: boolean
+      required:
+      - is_current
     ManualMatchCreate:
       type: object
       properties:
@@ -2947,6 +3365,9 @@ components:
           type: string
           maxLength: 160
           pattern: ^[-a-zA-Z0-9_]+$
+        short_name:
+          type: string
+          maxLength: 40
         description:
           type: string
         start_date:
@@ -2960,10 +3381,25 @@ components:
         venue:
           type: string
           maxLength: 200
+        cover:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        cover_url:
+          type: string
+          nullable: true
+          readOnly: true
         is_published:
           type: boolean
         is_casual_bucket:
           type: boolean
+          readOnly: true
+        is_current:
+          type: boolean
+          readOnly: true
+        phase:
+          type: string
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
@@ -3092,6 +3528,61 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedSiteSettings:
+      type: object
+      description: Public site settings (spec 015); Admins send the same fields to
+        change them.
+      properties:
+        name_en:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        short_name:
+          type: string
+          maxLength: 40
+        tagline_en:
+          type: string
+          maxLength: 160
+        tagline_hi:
+          type: string
+          maxLength: 160
+        logo:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        cover:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        logo_url:
+          type: string
+          nullable: true
+          readOnly: true
+        cover_url:
+          type: string
+          nullable: true
+          readOnly: true
+        about_en:
+          type: string
+        about_hi:
+          type: string
+        contact_phone:
+          type: string
+          maxLength: 20
+        whatsapp:
+          type: string
+          maxLength: 20
+        is_default:
+          type: boolean
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -3211,6 +3702,23 @@ components:
         remarks:
           type: string
           maxLength: 1000
+    PodiumPlace:
+      type: object
+      properties:
+        rank:
+          type: integer
+        registration_id:
+          type: string
+        name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+      required:
+      - avatar_url
+      - name
+      - rank
+      - registration_id
     PopulateLineupResponse:
       type: object
       properties:
@@ -3259,6 +3767,52 @@ components:
             $ref: '#/components/schemas/PublishWinnerRankItem'
       required:
       - rankings
+    RankingRow:
+      type: object
+      properties:
+        position:
+          type: integer
+        registration_id:
+          type: string
+        display_name:
+          type: string
+        played:
+          type: integer
+        won:
+          type: integer
+        drawn:
+          type: integer
+        lost:
+          type: integer
+        points:
+          type: number
+          format: double
+      required:
+      - display_name
+      - drawn
+      - lost
+      - played
+      - points
+      - position
+      - registration_id
+      - won
+    Rankings:
+      type: object
+      properties:
+        year:
+          type: integer
+        years:
+          type: array
+          items:
+            type: integer
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameRanking'
+      required:
+      - games
+      - year
+      - years
     RegistrationStatusEnum:
       enum:
       - REGISTERED
@@ -3457,6 +4011,66 @@ components:
       - roles
       - updated_at
       - version
+    SiteSettings:
+      type: object
+      description: Public site settings (spec 015); Admins send the same fields to
+        change them.
+      properties:
+        name_en:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        short_name:
+          type: string
+          maxLength: 40
+        tagline_en:
+          type: string
+          maxLength: 160
+        tagline_hi:
+          type: string
+          maxLength: 160
+        logo:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        cover:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        logo_url:
+          type: string
+          nullable: true
+          readOnly: true
+        cover_url:
+          type: string
+          nullable: true
+          readOnly: true
+        about_en:
+          type: string
+        about_hi:
+          type: string
+        contact_phone:
+          type: string
+          maxLength: 20
+        whatsapp:
+          type: string
+          maxLength: 20
+        is_default:
+          type: boolean
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - cover_url
+      - is_default
+      - logo_url
+      - updated_at
     StandingsRow:
       type: object
       properties:

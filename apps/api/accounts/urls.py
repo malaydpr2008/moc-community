@@ -25,6 +25,7 @@ urlpatterns = [
     path("me/avatar/", MyAvatarUploadView.as_view(), name="my-avatar"),
     path("me/claim-profile/", ClaimGuestProfileView.as_view(), name="claim-guest-profile"),
     path("directory/", DirectoryListView.as_view(), name="community-directory"),
+    path("members/", DirectoryListView.as_view(), name="find-samaj-people"),
     path("guests/", GuestListCreateView.as_view(), name="walkin-guests"),
     path("admin/members/", AdminMemberListView.as_view(), name="admin-members"),
     path(

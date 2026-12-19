@@ -187,8 +187,8 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Panch Bhattmewara Samaj API",
-    "DESCRIPTION": "Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)",
+    "TITLE": "Community site API",
+    "DESCRIPTION": "Community site REST API: events, games, results and members (moc-community)",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {

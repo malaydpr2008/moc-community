@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Clarified, waiting for the owner's yes (built right after spec 015)
+**Status**: Approved by the owner 2026-12-19; built right after spec 015, ready for the event on 2–3 January 2027
 
 **Input**: owner, 2026-12-19: "our event page should allow all our users to find all live ongoing events, finished and
 upcoming events. we want our event page as the most important page during whole event. when event will be going on,

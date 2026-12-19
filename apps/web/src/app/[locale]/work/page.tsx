@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarRange, Mic2, Settings, ShieldAlert, Trophy, Users } from "lucide-react";
+import { AlertTriangle, CalendarRange, Mic2, Settings, ShieldAlert, ShieldCheck, Trophy, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
@@ -14,11 +14,13 @@ import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { isMemberStaff } from "@/lib/roles";
 
 export default function WorkspacePage() {
   const t = useTranslations("work");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
+  const tp = useTranslations("people");
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { openConflictsCount } = useSync();
@@ -109,6 +111,23 @@ export default function WorkspacePage() {
             </Button>
           </CardContent>
         </Card>
+
+        {isMemberStaff(session.profile?.roles) && (
+          <Card>
+            <CardHeader>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <CardTitle className="pt-2">{tp("title")}</CardTitle>
+              <CardDescription>{tp("cardDesc")}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild variant="outline">
+                <Link href="/work/people">{tp("open")}</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

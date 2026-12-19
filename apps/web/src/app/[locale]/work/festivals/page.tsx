@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { CulturalLineupManager } from "@/components/domain/CulturalLineupManager";
@@ -32,6 +32,7 @@ import {
   createFestival,
   createFestivalModule,
   createManualMatch,
+  deleteModule,
   fetchCategoryDetail,
   fetchFestivalDetail,
   fetchFestivals,
@@ -57,6 +58,7 @@ import {
 } from "@/lib/offline/db";
 import { enqueueRegistrationMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { manageScope } from "@/lib/roles";
+import { choose, existingGame, readPick, writePick } from "@/lib/work-pick";
 import { pickField } from "@/lib/pick";
 import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 
@@ -79,6 +81,10 @@ export default function WorkspaceFestivalsPage() {
   const [performances, setPerformances] = useState<PerformanceEntry[]>([]);
   const [membersPool, setMembersPool] = useState<AdminMemberProfile[]>([]);
   const [enterManyOpen, setEnterManyOpen] = useState(false);
+  const [confirmDeleteGame, setConfirmDeleteGame] = useState(false);
+  // Spec 021: come back to the same event, game and group after a reload.
+  const saved = useRef<ReturnType<typeof readPick> | null>(null);
+  const savedPick = () => (saved.current ??= readPick());
 
   // Forms
   const [newFestTitle, setNewFestTitle] = useState("");
@@ -130,7 +136,17 @@ export default function WorkspaceFestivalsPage() {
         list = list.filter((f) => allowed.includes(f.id));
       }
       setFestivals(list);
-      if (list[0]) setSelectedSlug((prev) => (list.some((f) => f.slug === prev) ? prev : list[0].slug));
+      if (list[0]) {
+        const current = list.find((f) => (f as unknown as { is_current?: boolean }).is_current);
+        setSelectedSlug((prev) =>
+          choose(
+            list.map((f) => f.slug),
+            prev,
+            savedPick().event,
+            (current ?? list[0]).slug,
+          ),
+        );
+      }
     }
   }, [scopeKey]);
 
@@ -142,7 +158,12 @@ export default function WorkspaceFestivalsPage() {
       setModules(mods);
       if (mods[0]) {
         setSelectedModuleId((prev) =>
-          mods.some((m) => m.id === prev) ? prev : mods[0].id,
+          choose(
+            mods.map((m) => m.id),
+            prev,
+            savedPick().game,
+            mods[0].id,
+          ),
         );
       } else {
         setSelectedModuleId("");
@@ -180,7 +201,14 @@ export default function WorkspaceFestivalsPage() {
     const cats = ((mod as unknown as { categories?: LocalCategoryRecord[] })?.categories ?? []);
     setCategories(cats);
     if (cats[0]) {
-      setSelectedCategoryId((prev) => (cats.some((c) => c.id === prev) ? prev : cats[0].id));
+      setSelectedCategoryId((prev) =>
+        choose(
+          cats.map((c) => c.id),
+          prev,
+          savedPick().group,
+          cats[0].id,
+        ),
+      );
     } else {
       setSelectedCategoryId("");
       setRegistrations([]);
@@ -191,6 +219,14 @@ export default function WorkspaceFestivalsPage() {
   useEffect(() => {
     if (selectedCategoryId) void loadCategory(selectedCategoryId);
   }, [selectedCategoryId, loadCategory]);
+
+  useEffect(() => {
+    if (!selectedSlug) return;
+    const pick = { event: selectedSlug, game: selectedModuleId, group: selectedCategoryId };
+    saved.current = pick;
+    writePick(pick);
+    setConfirmDeleteGame(false);
+  }, [selectedSlug, selectedModuleId, selectedCategoryId]);
 
   const activeFestival = festivals.find((f) => f.slug === selectedSlug) ?? null;
   const activeModule = modules.find((m) => m.id === selectedModuleId) ?? null;
@@ -326,8 +362,18 @@ export default function WorkspaceFestivalsPage() {
     }
   };
 
-  const handleAddPresetModule = async (presetKey: string) => {
+  const handleAddPresetModule = async (presetKey: string, presetName: string) => {
     if (!activeFestival) return;
+    const already = existingGame(
+      modules as unknown as Array<{ id: string; name?: string; slug?: string }>,
+      presetKey,
+      presetName,
+    );
+    if (already) {
+      setSelectedModuleId(already.id);
+      notify(t("gameAlreadyAdded", { name: presetName }));
+      return;
+    }
     const res = await createFestivalModule(activeFestival.slug, { preset_key: presetKey });
     if (res.ok && res.data) {
       await loadFestivalTree(activeFestival.slug);
@@ -335,6 +381,21 @@ export default function WorkspaceFestivalsPage() {
       notify(t("moduleAdded"));
     } else {
       notify(null, res.error);
+    }
+  };
+
+  const handleDeleteGame = async () => {
+    if (!activeModule || !activeFestival) return;
+    const name = pickField(locale, activeModule, "name");
+    const res = await deleteModule(activeModule.id);
+    setConfirmDeleteGame(false);
+    if (res.ok) {
+      setSelectedModuleId("");
+      setSelectedCategoryId("");
+      await loadFestivalTree(activeFestival.slug);
+      notify(t("gameDeleted", { name }));
+    } else {
+      notify(null, res.status === 409 ? t("gamePlayed", { name }) : res.error);
     }
   };
 
@@ -669,12 +730,35 @@ export default function WorkspaceFestivalsPage() {
         <div className="space-y-4 rounded-xl border border-border bg-card p-5">
           <h2 className="font-heading text-lg font-bold">{t("modulesSectionTitle")}</h2>
 
+          {modules.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-sm font-semibold">{t("gamesInEvent")}</p>
+              <div className="flex flex-wrap gap-2">
+              {modules.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSelectedModuleId(m.id)}
+                  className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
+                    m.id === selectedModuleId
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-background text-foreground"
+                  }`}
+                >
+                  {pickField(locale, m, "name")}
+                </button>
+              ))}
+              </div>
+            </div>
+          )}
+
+          <p className="border-t border-border pt-3 text-sm font-semibold">{t("addGameTitle")}</p>
           <div className="flex flex-wrap gap-2">
             {LOCAL_GAME_PRESETS.filter((p) => p.key !== "generic").map((preset) => (
               <button
                 key={preset.key}
                 type="button"
-                onClick={() => void handleAddPresetModule(preset.key)}
+                onClick={() => void handleAddPresetModule(preset.key, preset.name)}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50/70 px-3.5 text-xs font-bold text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -702,7 +786,7 @@ export default function WorkspaceFestivalsPage() {
                 <button
                   key={cp.key}
                   type="button"
-                  onClick={() => void handleAddPresetModule(cp.key)}
+                  onClick={() => void handleAddPresetModule(cp.key, cp.label)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50/80 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -738,22 +822,37 @@ export default function WorkspaceFestivalsPage() {
             </button>
           </form>
 
-          {modules.length > 0 && (
-            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-              {modules.map((m) => (
+          {activeModule && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-3 text-sm">
+              {!confirmDeleteGame ? (
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => setSelectedModuleId(m.id)}
-                  className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
-                    m.id === selectedModuleId
-                      ? "bg-primary text-primary-foreground"
-                      : "border border-border bg-background text-foreground"
-                  }`}
+                  onClick={() => setConfirmDeleteGame(true)}
+                  className="min-h-11 rounded-lg border border-destructive/40 px-4 font-semibold text-destructive hover:bg-destructive/10"
                 >
-                  {pickField(locale, m, "name")}
+                  {t("deleteGame", { name: pickField(locale, activeModule, "name") })}
                 </button>
-              ))}
+              ) : (
+                <>
+                  <p className="w-full font-semibold">
+                    {t("deleteGameConfirm", { name: pickField(locale, activeModule, "name") })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteGame()}
+                    className="min-h-11 rounded-lg bg-destructive px-4 font-semibold text-destructive-foreground"
+                  >
+                    {t("deleteGameYes")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteGame(false)}
+                    className="min-h-11 rounded-lg border border-border px-4 font-semibold"
+                  >
+                    {t("deleteGameNo")}
+                  </button>
+                </>
+              )}
             </div>
           )}
 

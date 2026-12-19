@@ -554,6 +554,342 @@ paths:
               schema:
                 $ref: '#/components/schemas/CategoryCulturalResults'
           description: ''
+  /api/v1/categories/{category_id}/draw/:
+    get:
+      operationId: getDraw
+      summary: The group's draw (draft or locked) and its entries (Organizers)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+    post:
+      operationId: startDraw
+      summary: Start (or restart) a draft draw with a template
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrawStart'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DrawStart'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DrawStart'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+    patch:
+      operationId: saveDraw
+      summary: Save the draft's slots (place, swap, clear, BYE)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDrawSave'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDrawSave'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDrawSave'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/fill/:
+    post:
+      operationId: fillDraw
+      summary: Fill the empty slots by seeding or by drawing lots
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrawFillRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DrawFillRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DrawFillRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/lock/:
+    post:
+      operationId: lockDraw
+      summary: 'Lock the draw: create the matches and advance BYEs'
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/quick/:
+    post:
+      operationId: quickDraw
+      summary: Fill all by seeding and lock (the plain template)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/swap/:
+    post:
+      operationId: swapDraw
+      summary: Swap two first-round entries after the lock (unplayed matches only)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrawSwap'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DrawSwap'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DrawSwap'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/templates/:
+    get:
+      operationId: listDrawTemplates
+      summary: Bracket templates for this group, with what fits its number of entries
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawTemplateList'
+          description: ''
+  /api/v1/categories/{category_id}/draw/unlock/:
+    post:
+      operationId: unlockDraw
+      summary: Unlock the draw while no match has started
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
   /api/v1/categories/{category_id}/generate-bracket/:
     post:
       operationId: generateKnockoutBracket
@@ -2555,6 +2891,16 @@ components:
     BlankEnum:
       enum:
       - ''
+    BracketKindEnum:
+      enum:
+      - KNOCKOUT
+      - LEAGUE
+      - GROUPS_KNOCKOUT
+      type: string
+      description: |-
+        * `KNOCKOUT` - Knockout
+        * `LEAGUE` - League
+        * `GROUPS_KNOCKOUT` - Groups, then knockout
     BulkEntryRequest:
       type: object
       properties:
@@ -2889,6 +3235,208 @@ components:
       - phone
       - skills_interests
       - work_occupation
+    Draw:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_id:
+          type: string
+          format: uuid
+          nullable: true
+        kind:
+          $ref: '#/components/schemas/BracketKindEnum'
+        template_name:
+          type: string
+        template_name_hi:
+          type: string
+        third_place:
+          type: boolean
+        places:
+          type: integer
+        slots:
+          type: array
+          items:
+            type: string
+            nullable: true
+          description: Entry id, "BYE", or null.
+        fills:
+          type: array
+          items:
+            $ref: '#/components/schemas/DrawFill'
+        state:
+          $ref: '#/components/schemas/DrawStateEnum'
+        locked_by_name:
+          type: string
+        locked_at:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+      required:
+      - fills
+      - id
+      - kind
+      - locked_at
+      - locked_by_name
+      - places
+      - slots
+      - state
+      - template_id
+      - template_name
+      - template_name_hi
+      - third_place
+      - version
+    DrawFill:
+      type: object
+      properties:
+        how:
+          type: string
+        by:
+          type: string
+        at:
+          type: string
+        order:
+          type: array
+          items:
+            type: string
+      required:
+      - at
+      - by
+      - how
+      - order
+    DrawFillRequest:
+      type: object
+      properties:
+        how:
+          $ref: '#/components/schemas/HowEnum'
+      required:
+      - how
+    DrawProblem:
+      type: object
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+        value:
+          type: integer
+          nullable: true
+      required:
+      - code
+      - detail
+    DrawStart:
+      type: object
+      properties:
+        template_id:
+          type: string
+          format: uuid
+      required:
+      - template_id
+    DrawState:
+      type: object
+      properties:
+        draw:
+          allOf:
+          - $ref: '#/components/schemas/Draw'
+          nullable: true
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventRegistrationPublic'
+        started:
+          type: boolean
+          description: A match of this group has started.
+        has_matches:
+          type: boolean
+      required:
+      - draw
+      - entries
+      - has_matches
+      - started
+    DrawStateEnum:
+      enum:
+      - DRAFT
+      - LOCKED
+      type: string
+      description: |-
+        * `DRAFT` - Draft
+        * `LOCKED` - Locked
+    DrawSwap:
+      type: object
+      properties:
+        a:
+          type: integer
+          minimum: 0
+        b:
+          type: integer
+          minimum: 0
+      required:
+      - a
+      - b
+    DrawTemplateList:
+      type: object
+      properties:
+        entries:
+          type: integer
+        bracket:
+          type: boolean
+          description: False for judged and taking-part activities.
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/DrawTemplateOption'
+      required:
+      - bracket
+      - entries
+      - templates
+    DrawTemplateOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BracketKindEnum'
+        is_starter:
+          type: boolean
+        third_place:
+          type: boolean
+        groups:
+          type: integer
+        fits:
+          type: boolean
+        reason:
+          type: string
+        value:
+          type: integer
+          nullable: true
+        places:
+          type: integer
+        byes:
+          type: integer
+        matches:
+          type: integer
+      required:
+      - byes
+      - fits
+      - groups
+      - id
+      - is_starter
+      - kind
+      - matches
+      - name
+      - name_hi
+      - places
+      - reason
+      - third_place
+      - value
     EntryTypeEnum:
       enum:
       - SOLO
@@ -3488,11 +4036,13 @@ components:
       - MANUAL
       - KNOCKOUT
       - ROUND_ROBIN
+      - GROUPS_KNOCKOUT
       type: string
       description: |-
         * `MANUAL` - Manual
         * `KNOCKOUT` - Knockout
         * `ROUND_ROBIN` - Round-Robin
+        * `GROUPS_KNOCKOUT` - Groups, then knockout
     GameRanking:
       type: object
       properties:
@@ -3664,6 +4214,14 @@ components:
       - live_now
       - rankings
       - upcoming
+    HowEnum:
+      enum:
+      - seeding
+      - lots
+      type: string
+      description: |-
+        * `seeding` - seeding
+        * `lots` - lots
     ImportColumns:
       type: object
       properties:
@@ -4565,6 +5123,16 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedDrawSave:
+      type: object
+      properties:
+        slots:
+          type: array
+          items:
+            type: string
+            nullable: true
+        version:
+          type: integer
     PatchedEventCategory:
       type: object
       properties:

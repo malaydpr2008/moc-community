@@ -191,6 +191,9 @@ def generate_knockout_bracket(
 
 def advance_knockout_winner(match: Match) -> Match | None:
     """Propagate winner of a COMPLETED/WALKOVER Knockout match into next_match."""
+    from events.services.draws import send_loser_to_third
+
+    send_loser_to_third(match)  # spec 012: a semi-final's loser plays for 3rd place
     if match.next_match_id is None:
         return None
     if match.status not in {Match.Status.COMPLETED, Match.Status.WALKOVER}:

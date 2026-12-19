@@ -33,12 +33,11 @@ import {
   createFestivalModule,
   createManualMatch,
   deleteMatch,
+  drawAction,
   deleteModule,
   fetchCategoryDetail,
   fetchFestivalDetail,
   fetchFestivals,
-  generateBracket,
-  generateRoundRobin,
   updateCategory,
   updateFestival,
   updateModule,
@@ -67,6 +66,7 @@ export default function WorkspaceFestivalsPage() {
   const t = useTranslations("workFestivals");
   const tCultural = useTranslations("cultural");
   const tBi = useTranslations("bilingual");
+  const tDraw = useTranslations("draw");
   const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -113,7 +113,6 @@ export default function WorkspaceFestivalsPage() {
   const [regMemberId, setRegMemberId] = useState("");
   const [regTeamName, setRegTeamName] = useState("");
   const [regSeed, setRegSeed] = useState("");
-  const [checkedInOnly, setCheckedInOnly] = useState(false);
   const [confirmReplaceNeeded, setConfirmReplaceNeeded] = useState(false);
   const [manualSideA, setManualSideA] = useState("");
   const [manualSideB, setManualSideB] = useState("");
@@ -559,24 +558,22 @@ export default function WorkspaceFestivalsPage() {
     }
   };
 
-  const handleGenerateFixtures = async (confirmReplace = false) => {
+  // Spec 012 (FR-008): the plain template, filled by seeding and locked.
+  const handleQuickDraw = async (confirmed: boolean) => {
     if (!activeCategory) return;
+    if (!confirmed && matches.length > 0) {
+      setConfirmReplaceNeeded(true);
+      return;
+    }
     setConfirmReplaceNeeded(false);
-    const fn =
-      activeCategory.format === "KNOCKOUT" ? generateBracket : generateRoundRobin;
-    const res = await fn(activeCategory.id, {
-      checked_in_only: checkedInOnly,
-      confirm_replace: confirmReplace,
-    });
+    const res = await drawAction(activeCategory.id, "quick");
     if (res.ok) {
       await loadCategory(activeCategory.id);
       if (isOnline) void syncNow();
-      notify(t("fixturesGenerated"));
-    } else if (res.status === 409 && res.error?.toLowerCase().includes("confirm")) {
-      setConfirmReplaceNeeded(true);
-      notify(null, res.error);
+      notify(t("quickDone"));
     } else {
-      notify(null, res.error);
+      const key = `problem.${(res.error ?? "").trim()}`;
+      notify(null, tDraw.has(key) ? tDraw(key) : res.error);
     }
   };
 
@@ -1484,38 +1481,44 @@ export default function WorkspaceFestivalsPage() {
                   {t("fixturesTitle")} ({matches.length})
                 </h3>
 
-                {activeCategory.format !== "MANUAL" && (
-                  <div className="space-y-2 rounded-lg border border-border bg-background p-3">
-                    <label className="flex items-center gap-2 text-xs font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={checkedInOnly}
-                        onChange={(e) => setCheckedInOnly(e.target.checked)}
-                      />
-                      {t("checkedInOnlyToggle")}
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateFixtures(false)}
-                        className="min-h-10 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground"
-                      >
-                        {activeCategory.format === "KNOCKOUT"
-                          ? t("generateBracketBtn")
-                          : t("generateRoundRobinBtn")}
-                      </button>
-                      {confirmReplaceNeeded && (
+                {/* Spec 012: make the draw, or the quick bracket */}
+                <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+                  <Link
+                    href={`/work/draw/${activeCategory.id}`}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
+                  >
+                    <GitBranch className="h-4 w-4" />
+                    {t("makeDrawBtn")}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickDraw(false)}
+                    className="inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                  >
+                    {t("quickDrawBtn")}
+                  </button>
+                  {confirmReplaceNeeded && (
+                    <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm dark:bg-amber-950/40">
+                      <p className="font-semibold">{t("confirmQuick")}</p>
+                      <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleGenerateFixtures(true)}
-                          className="min-h-10 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white"
+                          onClick={() => void handleQuickDraw(true)}
+                          className="min-h-11 flex-1 rounded-lg bg-amber-600 px-3 font-bold text-white"
                         >
                           {t("confirmReplaceBtn")}
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReplaceNeeded(false)}
+                          className="min-h-11 flex-1 rounded-lg border border-border px-3 font-semibold"
+                        >
+                          {t("deleteGameNo")}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Add Manual Match */}
                 <form

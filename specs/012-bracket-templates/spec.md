@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft (waits for the owner's yes on [the plan](../../docs/10-community-solution-plan.md))
+**Status**: In progress (owner, 2026-12-20: "why only part a, why not full 12 ?": all four parts, A and B before the event)
 
 **Input**: owner, 2026-12-19: "we also need to develop tournament bracket templates in which we can place players."
 

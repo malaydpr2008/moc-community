@@ -209,6 +209,8 @@ SPECTACULAR_SETTINGS = {
         "RegistrationStatusEnum": "events.models.EventRegistration.Status",
         "MatchStatusEnum": "events.models.Match.Status",
         "MatchSideEnum": "events.models.Match.Side",
+        "BracketKindEnum": "events.models.BracketTemplate.Kind",
+        "DrawStateEnum": "events.models.Draw.State",
         "PerformanceEntryStatusEnum": "events.models.PerformanceEntry.Status",
         "CasualMatchStatusEnum": [
             ("IN_PROGRESS", "In Progress"),

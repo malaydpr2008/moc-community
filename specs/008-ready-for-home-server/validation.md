@@ -16,4 +16,4 @@ Recorded 2026-12-19 from CI, the server's status and home-cloud S23's validation
 - **The web build depends on Google Fonts at build time.** `next/font/google` downloads the fonts during
   `next build`; on 2026-12-19 one CI run (`a9b36c8`, docs only) failed with `An error occurred in next/font`, and passed
   on a re-run. The same failure happened once on a local build. Follow-up: serve the fonts from the repo
-  (`next/font/local`), so a build never needs the internet for fonts.
+  (`next/font/local`), so a build never needs the internet for fonts. **Done in spec 009** (`specs/009-self-hosted-fonts/`, PR #7).

@@ -408,7 +408,16 @@
     "groupNameLabel": "वर्ग का नाम",
     "saveNamesBtn": "नाम सहेजें",
     "namesSaved": "नाम सहेज लिए गए।",
-    "enterManyBtn": "कई लोगों को जोड़ें"
+    "enterManyBtn": "कई लोगों को जोड़ें",
+    "gamesInEvent": "इस कार्यक्रम के खेल (खोलने के लिए दबाएँ)",
+    "addGameTitle": "खेल जोड़ें",
+    "gameAlreadyAdded": "{name} पहले से इस कार्यक्रम में है, इसलिए दोबारा जोड़ने के बजाय उसे खोला गया।",
+    "deleteGame": "खेल {name} हटाएँ",
+    "deleteGameConfirm": "{name} को उसके समूहों, प्रविष्टियों और बने हुए ड्रॉ के साथ हटाएँ? यह वापस नहीं होगा।",
+    "deleteGameYes": "हाँ, हटाएँ",
+    "deleteGameNo": "रहने दें",
+    "gameDeleted": "{name} हटा दिया गया।",
+    "gamePlayed": "{name} के मुकाबले खेले जा चुके हैं, इसलिए इसे हटाया नहीं जा सकता।"
   },
   "cultural": {
     "culturalBadge": "सांस्कृतिक",

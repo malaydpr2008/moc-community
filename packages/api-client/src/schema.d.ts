@@ -947,7 +947,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a module if no recorded matches or performances exist */
+        /** Delete a game unless a match was played or a performance recorded */
         delete: operations["deleteModule"];
         options?: never;
         head?: never;

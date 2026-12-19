@@ -12,7 +12,7 @@ from openpyxl import Workbook, load_workbook
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.roles import assign_role
 from accounts.tests.test_member_register import _person
-from events.models import ActivityModule, EventCategory, EventRegistration, Festival
+from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
 from events.tests.test_site_layout import _days
 
 
@@ -157,3 +157,29 @@ def test_entries_need_rights_for_that_event_and_sample_lists_names():
     data = _import(manager, res.content, fest.slug)
     assert data["counts"]["new"] == 1
     assert data["counts"]["entries_new"] == 2
+
+
+@pytest.mark.django_db
+def test_spare_game_with_only_a_drawn_bracket_can_be_deleted():
+    fest, groups = _event()
+    org, org_profile = _person("org@samaj.test", "Org")
+    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    a, b = _cards(2)
+    ra = EventRegistration.objects.create(category=groups["open"], member=a)
+    rb = EventRegistration.objects.create(category=groups["open"], member=b)
+    match = Match.objects.create(
+        category=groups["open"], side_a_registration=ra, side_b_registration=rb
+    )
+    carrom = groups["open"].module
+
+    match.status = Match.Status.IN_PROGRESS
+    match.save()
+    res = org.delete(f"/api/v1/modules/{carrom.id}/")
+    assert res.status_code == 409
+    assert res.json()["code"] == "played"
+
+    match.status = Match.Status.SCHEDULED
+    match.save()
+    assert org.delete(f"/api/v1/modules/{carrom.id}/").status_code == 204
+    assert not ActivityModule.objects.filter(pk=carrom.id).exists()
+    assert not EventRegistration.objects.filter(pk=ra.pk).exists()

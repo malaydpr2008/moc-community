@@ -408,7 +408,16 @@
     "groupNameLabel": "Group name",
     "saveNamesBtn": "Save names",
     "namesSaved": "Names saved.",
-    "enterManyBtn": "Enter many people"
+    "enterManyBtn": "Enter many people",
+    "gamesInEvent": "Games in this event (tap one to open it)",
+    "addGameTitle": "Add a game",
+    "gameAlreadyAdded": "{name} is already in this event, so it was opened instead of added again.",
+    "deleteGame": "Remove the game {name}",
+    "deleteGameConfirm": "Remove {name} with its groups, entries and any bracket that was drawn? This cannot be undone.",
+    "deleteGameYes": "Yes, remove",
+    "deleteGameNo": "Keep it",
+    "gameDeleted": "{name} was removed.",
+    "gamePlayed": "{name} already has matches that were played, so it cannot be removed."
   },
   "cultural": {
     "culturalBadge": "Cultural",

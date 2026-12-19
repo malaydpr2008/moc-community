@@ -100,6 +100,11 @@ export async function createFestivalModule(
   });
 }
 
+/** Spec 021: remove a game added by mistake (refused once a match was played). */
+export async function deleteModule(moduleId: string) {
+  return apiFetch<null>(`/api/v1/modules/${moduleId}/`, { method: "DELETE" });
+}
+
 export async function updateModule(
   moduleId: string,
   payload: {

@@ -420,7 +420,7 @@ class ModuleDetailUpdateDeleteView(APIView):
 
     @extend_schema(
         operation_id="deleteModule",
-        summary="Delete a module if no recorded matches or performances exist",
+        summary="Delete a game unless a match was played or a performance recorded",
         tags=["Events"],
         responses={204: None},
     )
@@ -431,9 +431,16 @@ class ModuleDetailUpdateDeleteView(APIView):
                 {"detail": "You do not have permission to delete this module."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        if Match.objects.filter(category__module=module).exists():
+        # Spec 021: a bracket that was only drawn (no match started) goes with the game.
+        played = Match.objects.filter(category__module=module).exclude(
+            status__in=[Match.Status.SCHEDULED, Match.Status.CANCELLED]
+        )
+        if played.exists():
             return Response(
-                {"detail": "Cannot delete a module that already has matches."},
+                {
+                    "detail": "Cannot delete a game that already has played matches.",
+                    "code": "played",
+                },
                 status=status.HTTP_409_CONFLICT,
             )
         if PerformanceEntry.objects.filter(category__module=module).exists():

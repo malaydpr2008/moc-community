@@ -1810,7 +1810,7 @@ paths:
           description: ''
     delete:
       operationId: deleteModule
-      summary: Delete a module if no recorded matches or performances exist
+      summary: Delete a game unless a match was played or a performance recorded
       parameters:
       - in: path
         name: module_id

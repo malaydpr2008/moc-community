@@ -124,7 +124,7 @@ export default function MatchScorerPage() {
         <Link
           href={
             match.festival_slug && match.module_slug
-              ? `/events/${match.festival_slug}/${match.module_slug}`
+              ? `/events/${match.festival_slug}/activities/${match.module_slug}`
               : "/work"
           }
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"

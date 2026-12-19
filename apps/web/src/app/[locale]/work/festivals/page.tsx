@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { CulturalLineupManager } from "@/components/domain/CulturalLineupManager";
 import { CulturalResultsPanel } from "@/components/domain/CulturalResultsPanel";
+import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import {
@@ -517,6 +518,15 @@ export default function WorkspaceFestivalsPage() {
                 {t("previewPublicPage")}
               </Link>
             </div>
+          )}
+          {activeFestival && (
+            <FestivalSiteControls
+              festival={activeFestival}
+              onChanged={async (message, err) => {
+                await loadFestivals();
+                notify(message, err ?? null);
+              }}
+            />
           )}
         </div>
       </div>

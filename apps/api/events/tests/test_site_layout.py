@@ -14,7 +14,7 @@ from accounts.models import MemberProfile, RoleAssignment, User
 from accounts.services.roles import assign_role
 from core.models import SiteSettings
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
-from events.services.current import current_festival
+from events.services.current import current_festival, today
 
 PRIVATE_KEYS = {"phone", "email", "address", "date_of_birth", "claim_code"}
 
@@ -42,7 +42,7 @@ def _client(user: User | None = None) -> APIClient:
 
 
 def _days(n: int) -> datetime.date:
-    return timezone.localdate() + datetime.timedelta(days=n)
+    return today() + datetime.timedelta(days=n)
 
 
 def _no_private(obj: object) -> None:
@@ -334,3 +334,17 @@ def test_site_logo_too_large_is_refused():
     big = SimpleUploadedFile("logo.png", b"\x89PNG" + b"0" * (5 * 1024 * 1024 + 10), "image/png")
     res = _client(admin_user).patch("/api/v1/site/", {"logo": big}, format="multipart")
     assert res.status_code == 400
+
+
+@pytest.mark.django_db
+def test_organizer_sets_event_short_name_by_form():
+    admin_user, _ = _member("form-admin@samaj.test", "Form Admin", RoleAssignment.Role.ADMIN)
+    fest = Festival.objects.create(title="Form Fest", is_published=True)
+    res = _client(admin_user).patch(
+        f"/api/v1/festivals/{fest.slug}/", {"short_name": "Form 27"}, format="multipart"
+    )
+    assert res.status_code == 200
+    fest.refresh_from_db()
+    assert fest.short_name == "Form 27"
+    listed = _client().get("/api/v1/festivals/").data
+    assert next(f for f in listed if f["slug"] == fest.slug)["short_name"] == "Form 27"

@@ -1,10 +1,16 @@
 import type { MetadataRoute } from "next";
 
-export default function manifest(): MetadataRoute.Manifest {
+import { getSite } from "@/lib/site/server";
+
+// The installed app's name comes from the site settings (spec 015 FR-008).
+export const revalidate = 300;
+
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const site = await getSite();
   return {
-    name: "Panch Bhattmewara Samaj",
-    short_name: "PB Samaj",
-    description: "Offline-first sports & cultural portal for Panch Bhattmewara Samaj (English & Hindi).",
+    name: site.nameEn,
+    short_name: site.shortName || site.nameEn,
+    description: site.taglineEn || `${site.nameEn}: events, results and news (English & Hindi).`,
     start_url: "/",
     display: "standalone",
     background_color: "#FAFAF9",

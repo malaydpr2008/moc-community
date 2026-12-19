@@ -12,7 +12,8 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 
-export function FestivalHubClient() {
+/** The event's activities; its own header only when the event mini-site's header is not shown (drafts). */
+export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean }) {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug ?? "");
   const t = useTranslations("events");
@@ -83,6 +84,8 @@ export function FestivalHubClient() {
 
   return (
     <div className="space-y-6">
+      {withHeader && (
+        <>
       <Link
         href="/events"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
@@ -128,6 +131,9 @@ export function FestivalHubClient() {
           </div>
         </div>
       </div>
+
+        </>
+      )}
 
       {modules.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

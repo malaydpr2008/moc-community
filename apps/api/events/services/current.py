@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
@@ -19,7 +21,8 @@ CURRENT_CACHE_SECONDS = 60
 
 
 def today() -> date:
-    return timezone.localdate()
+    """Today in the samaj's own time zone (events happen on local dates, the server runs in UTC)."""
+    return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
 
 
 def _public_festivals():  # noqa: ANN202

@@ -25,7 +25,7 @@ export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
 
   return (
     <Link
-      href={`/events/${festivalSlug}/${module.slug}`}
+      href={`/events/${festivalSlug}/activities/${module.slug}`}
       className={`group flex flex-col justify-between rounded-xl border bg-card p-5 shadow-xs transition-all hover:shadow-sm ${
         isCultural
           ? "border-indigo-200 hover:border-indigo-400 dark:border-indigo-900/60"

@@ -9,6 +9,9 @@ import { ThemeProvider } from "@/components/domain/theme-provider";
 import { AuthProvider } from "@/components/domain/auth-provider";
 import { SyncProvider } from "@/components/domain/sync-provider";
 import { AppShell } from "@/components/domain/app-shell";
+import { SiteProvider } from "@/components/domain/site-provider";
+import { getBrand } from "@/lib/seo/metadata";
+import { getCurrentEvent, getSite, SITE_URL } from "@/lib/site/server";
 import "../globals.css";
 
 // Spec 009: the fonts live in the repo (src/fonts, SIL Open Font License), so a build never downloads them.
@@ -33,55 +36,43 @@ const devanagari = localFont({
   display: "swap",
 });
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
-  "https://community.malayonlineclasses.in";
-
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const isHindi = locale === "hi";
-  const siteName = isHindi ? "पंच भट्टमेवाड़ा समाज" : "Panch Bhattmewara Samaj";
-  const description = isHindi
-    ? "पंच भट्टमेवाड़ा समाज — खेल एवं सांस्कृतिक उत्सव, ब्रैकेट, स्कोरिंग और परिणाम (ऑफ़लाइन सपोर्ट सहित)।"
-    : "Panch Bhattmewara Samaj — Offline-first sports & cultural portal for festivals, brackets, match scoring, and judge rubrics.";
+  const brand = await getBrand(locale);
+  const images = brand.ogImage
+    ? [{ url: brand.ogImage, alt: brand.siteName }]
+    : [{ url: "/og-default.png", width: 1200, height: 630, alt: brand.siteName }];
 
   return {
     metadataBase: new URL(SITE_URL),
     title: {
-      default: siteName,
-      template: `%s | ${siteName}`,
+      default: brand.siteName,
+      template: `%s | ${brand.siteName}`,
     },
-    description,
+    description: brand.defaultDescription,
     manifest: "/manifest.webmanifest",
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
-      title: siteName,
+      title: brand.site.shortName || brand.siteName,
     },
     openGraph: {
       type: "website",
-      siteName,
-      locale: isHindi ? "hi_IN" : "en_IN",
-      title: siteName,
-      description,
-      images: [
-        {
-          url: "/og-default.png",
-          width: 1200,
-          height: 630,
-          alt: siteName,
-        },
-      ],
+      siteName: brand.siteName,
+      locale: brand.ogLocale,
+      title: brand.siteName,
+      description: brand.defaultDescription,
+      images,
     },
     twitter: {
       card: "summary_large_image",
-      title: siteName,
-      description,
-      images: ["/og-default.png"],
+      title: brand.siteName,
+      description: brand.defaultDescription,
+      images: images.map((i) => i.url),
     },
   };
 }
@@ -106,7 +97,7 @@ export default async function LocaleLayout({
     notFound();
   }
 
-  const messages = await getMessages();
+  const [messages, site, current] = await Promise.all([getMessages(), getSite(), getCurrentEvent()]);
 
   return (
     <html
@@ -117,11 +108,13 @@ export default async function LocaleLayout({
       <body className={locale === "hi" ? "leading-relaxed antialiased" : "antialiased"}>
         <ThemeProvider>
           <NextIntlClientProvider messages={messages}>
-            <AuthProvider>
-              <SyncProvider>
-                <AppShell>{children}</AppShell>
-              </SyncProvider>
-            </AuthProvider>
+            <SiteProvider site={site} current={current}>
+              <AuthProvider>
+                <SyncProvider>
+                  <AppShell>{children}</AppShell>
+                </SyncProvider>
+              </AuthProvider>
+            </SiteProvider>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>

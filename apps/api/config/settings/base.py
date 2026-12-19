@@ -109,6 +109,8 @@ CACHES = {
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
+# Event dates are local dates: "today" for events is taken in this zone (spec 015).
+COMMUNITY_TIME_ZONE = os.environ.get("COMMUNITY_TIME_ZONE", "Asia/Kolkata")
 USE_I18N = True
 USE_TZ = True
 

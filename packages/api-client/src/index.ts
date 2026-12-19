@@ -30,6 +30,16 @@ export type CulturalResultEntry = components["schemas"]["CulturalResultEntry"];
 export type OrganizerJudgeScoreDetail = components["schemas"]["OrganizerJudgeScoreDetail"];
 export type PopulateLineupResponse = components["schemas"]["PopulateLineupResponse"];
 export type AssignedCulturalCategory = components["schemas"]["AssignedCulturalCategory"];
+export type SiteSettings = components["schemas"]["SiteSettings"];
+export type CurrentFestival = components["schemas"]["CurrentFestival"];
+export type FestivalSections = components["schemas"]["FestivalSections"];
+export type LiveCounts = components["schemas"]["LiveCounts"];
+export type CategoryWinners = components["schemas"]["CategoryWinners"];
+export type PodiumPlace = components["schemas"]["PodiumPlace"];
+export type HomePayload = components["schemas"]["Home"];
+export type Rankings = components["schemas"]["Rankings"];
+export type GameRanking = components["schemas"]["GameRanking"];
+export type RankingRow = components["schemas"]["RankingRow"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

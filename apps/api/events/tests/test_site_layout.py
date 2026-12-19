@@ -348,3 +348,34 @@ def test_organizer_sets_event_short_name_by_form():
     assert fest.short_name == "Form 27"
     listed = _client().get("/api/v1/festivals/").data
     assert next(f for f in listed if f["slug"] == fest.slug)["short_name"] == "Form 27"
+
+
+@pytest.mark.django_db
+def test_event_details_edited_by_form_set_and_clear_dates():
+    admin_user, _ = _member("dates-admin@samaj.test", "Dates Admin", RoleAssignment.Role.ADMIN)
+    fest = Festival.objects.create(title="Dates Fest", start_date=_days(14), is_published=True)
+    slug = fest.slug
+    url = f"/api/v1/festivals/{slug}/"
+    form = {
+        "title": "Dates Fest Renamed",
+        "venue": "Hall",
+        "start_date": _days(14).isoformat(),
+        "end_date": _days(15).isoformat(),
+        "description": "Two days",
+    }
+    res = _client(admin_user).patch(url, form, format="multipart")
+    assert res.status_code == 200, res.data
+    fest.refresh_from_db()
+    assert (fest.title, fest.venue, fest.end_date) == ("Dates Fest Renamed", "Hall", _days(15))
+    assert fest.slug == slug  # renaming keeps the web address
+
+    res = _client(admin_user).patch(url, {**form, "end_date": ""}, format="multipart")
+    assert res.status_code == 200, res.data
+    fest.refresh_from_db()
+    assert fest.end_date is None
+
+    res = _client(admin_user).patch(
+        url, {**form, "end_date": _days(13).isoformat()}, format="multipart"
+    )
+    assert res.status_code == 400
+    assert "end_date" in res.data

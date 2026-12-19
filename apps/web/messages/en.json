@@ -390,7 +390,10 @@
     "cfgPlayersPerTeam": "Players per Team",
     "cfgHigherIsBetter": "Higher Score Wins",
     "saveModuleRulesBtn": "Save Scoring Rules",
-    "moduleConfigSaved": "Module scoring rules updated."
+    "moduleConfigSaved": "Module scoring rules updated.",
+    "startDateLabel": "Start date",
+    "endDateLabel": "End date (last day)",
+    "endBeforeStart": "The end date cannot be before the start date."
   },
   "cultural": {
     "culturalBadge": "Cultural",
@@ -632,6 +635,13 @@
     "shortName": "Short name",
     "shortNameHint": "For the phone's bottom bar, e.g. a single word; optional.",
     "cover": "Cover photo",
-    "save": "Save event details"
+    "save": "Save event details",
+    "title": "Event name",
+    "startDate": "Start date",
+    "endDate": "End date (last day)",
+    "endDateHint": "Leave empty for a one-day event.",
+    "venue": "Place",
+    "description": "About this event",
+    "endBeforeStart": "The end date cannot be before the start date."
   }
 }

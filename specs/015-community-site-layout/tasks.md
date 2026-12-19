@@ -71,3 +71,5 @@
 ## Order
 
 T001–T010 first; then Phases 3, 4, 5 (P1) in that order; Phases 6 and 7 (P2) can run in parallel; Phase 8 last.
+
+- **Fix after launch (2026-12-19):** the owner found no end date box. The Create event form now has start and end dates, and the event details card in Workspace → Festivals now edits the name, dates, place and description too (the server already accepted them). Renaming keeps the web address. Test: `test_event_details_edited_by_form_set_and_clear_dates`.

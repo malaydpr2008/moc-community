@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from django.contrib.auth import logout
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -23,9 +25,9 @@ from accounts import oidc
 from accounts.adapters import ensure_member_profile_for_user
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import (
-    IsAdminOrOrganizer,
     IsAuthenticatedMember,
     IsGlobalAdmin,
+    IsMemberStaff,
     IsScorerOrAbove,
 )
 from accounts.serializers import (
@@ -36,23 +38,30 @@ from accounts.serializers import (
     DirectoryMemberSerializer,
     GuestCreateSerializer,
     GuestMergeSerializer,
+    HistoryEntrySerializer,
     LogoutResponseSerializer,
+    MemberImportResultSerializer,
+    MemberMatchSerializer,
     RoleAssignmentSerializer,
     RoleAssignRequestSerializer,
     ScorerGuestSerializer,
     SelfMemberProfileSerializer,
 )
+from accounts.services import member_import
 from accounts.services.guests import (
     claim_guest_profile_by_code,
     create_guest_profile,
     merge_guest_into_profile,
 )
+from accounts.services.phones import normalize_phone
 from accounts.services.roles import (
     assign_role,
     member_has_workspace_access,
     member_is_global_admin,
     revoke_role,
 )
+from core.history import record
+from core.models import HistoryEntry
 
 
 def _build_session_payload(request: Request) -> dict[str, object]:
@@ -218,7 +227,9 @@ class DirectoryListView(APIView):
     )
     def get(self, request: Request) -> Response:
         q = (request.query_params.get("q") or "").strip()
-        qs = MemberProfile.objects.filter(directory_opt_in=True, is_guest_profile=False)
+        qs = MemberProfile.objects.filter(
+            directory_opt_in=True, is_guest_profile=False, deleted_at__isnull=True
+        )
         if q:
             q_lower = q.lower()
             matching_ids = [
@@ -242,7 +253,9 @@ class GuestListCreateView(APIView):
         responses={200: ScorerGuestSerializer(many=True)},
     )
     def get(self, request: Request) -> Response:
-        guests = MemberProfile.objects.filter(is_guest_profile=True, user__isnull=True)
+        guests = MemberProfile.objects.filter(
+            is_guest_profile=True, user__isnull=True, deleted_at__isnull=True
+        )
         return Response(ScorerGuestSerializer(guests, many=True).data)
 
     @extend_schema(
@@ -263,16 +276,19 @@ class GuestListCreateView(APIView):
 
 
 class AdminMemberListView(APIView):
-    permission_classes = [IsAdminOrOrganizer]
+    permission_classes = [IsMemberStaff]
 
     @extend_schema(
         operation_id="listAdminMembers",
-        summary="List and search all Member and Guest profiles (Admin/Organizer only)",
+        summary="List and search member cards (Admin, Organizer, Member manager)",
         tags=["Admin"],
         parameters=[
             OpenApiParameter(name="q", type=str, required=False),
             OpenApiParameter(
                 name="kind", type=str, required=False, enum=["all", "member", "guest"]
+            ),
+            OpenApiParameter(
+                name="deleted", type=bool, required=False, description="Recently deleted (Admin)"
             ),
         ],
         responses={200: AdminMemberProfileSerializer(many=True)},
@@ -281,6 +297,14 @@ class AdminMemberListView(APIView):
         q = (request.query_params.get("q") or "").strip()
         kind = (request.query_params.get("kind") or "all").strip().lower()
         qs = MemberProfile.objects.prefetch_related("role_assignments").all()
+        if request.query_params.get("deleted") in ("1", "true"):
+            if not member_is_global_admin(_profile(request)):
+                return Response(
+                    {"detail": "Only Admins see deleted cards."}, status=status.HTTP_403_FORBIDDEN
+                )
+            qs = qs.filter(deleted_at__gte=timezone.now() - RESTORE_WINDOW)
+        else:
+            qs = qs.filter(deleted_at__isnull=True)
         if kind == "member":
             qs = qs.filter(is_guest_profile=False)
         elif kind == "guest":
@@ -362,6 +386,14 @@ class AdminRoleAssignView(APIView):
             scope_festival_id=serializer.validated_data["scope_festival_id"],
             scope_module_id=serializer.validated_data["scope_module_id"],
         )
+        record(
+            _profile(request),
+            "role.add",
+            "member",
+            member.pk,
+            member.full_name,
+            {"role": assignment.role, "event": str(assignment.scope_festival_id or "")},
+        )
         return Response(RoleAssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
 
 
@@ -375,9 +407,219 @@ class AdminRoleRevokeView(APIView):
         responses={204: None},
     )
     def delete(self, request: Request, role_id: str) -> Response:
-        assignment = get_object_or_404(RoleAssignment, pk=role_id)
+        assignment = get_object_or_404(RoleAssignment.objects.select_related("member"), pk=role_id)
+        role, scope, member = assignment.role, assignment.scope_festival_id, assignment.member
         try:
             revoke_role(assignment)
+            record(
+                _profile(request),
+                "role.remove",
+                "member",
+                member.pk,
+                member.full_name,
+                {"role": role, "event": str(scope or "")},
+            )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- spec 010: member register --------------------------------------------------------------------
+
+RESTORE_WINDOW = timedelta(days=30)
+
+
+def _profile(request: Request) -> MemberProfile | None:
+    if not request.user or not request.user.is_authenticated:
+        return None
+    return getattr(request.user, "member_profile", None)
+
+
+class MemberCheckView(APIView):
+    """Cards that look like the one being typed: same phone, or same name and date of birth."""
+
+    permission_classes = [IsMemberStaff]
+
+    @extend_schema(
+        operation_id="checkMemberDuplicates",
+        summary="Find existing cards with the same phone, or the same name and date of birth",
+        tags=["Admin"],
+        parameters=[
+            OpenApiParameter(name="phone", type=str, required=False),
+            OpenApiParameter(name="name", type=str, required=False),
+            OpenApiParameter(name="date_of_birth", type=str, required=False),
+            OpenApiParameter(name="exclude", type=str, required=False),
+        ],
+        responses={200: MemberMatchSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        params = request.query_params
+        phone = normalize_phone(params.get("phone"))
+        name = (params.get("name") or "").strip()
+        dob = (params.get("date_of_birth") or "").strip()
+        match = Q(pk__in=[])
+        if phone:
+            match |= Q(phone=phone)
+        if name and dob:
+            try:
+                match |= Q(full_name__iexact=name, date_of_birth=date.fromisoformat(dob))
+            except ValueError:
+                pass
+        qs = MemberProfile.objects.filter(match, deleted_at__isnull=True)
+        exclude = params.get("exclude")
+        if exclude:
+            try:
+                qs = qs.exclude(pk=uuid.UUID(exclude))
+            except ValueError:
+                pass
+        return Response(MemberMatchSerializer(qs[:5], many=True).data)
+
+
+class AdminMemberDeleteView(APIView):
+    permission_classes = [IsMemberStaff]
+
+    @extend_schema(
+        operation_id="getMemberCard",
+        summary="One member card with its details (member staff)",
+        tags=["Admin"],
+        responses={200: AdminMemberProfileSerializer},
+    )
+    def get(self, request: Request, member_id: str) -> Response:
+        member = get_object_or_404(
+            MemberProfile.objects.prefetch_related("role_assignments"),
+            pk=member_id,
+            deleted_at__isnull=True,
+        )
+        return Response(AdminMemberProfileSerializer(member).data)
+
+    @extend_schema(
+        operation_id="deleteMemberCard",
+        summary="Delete a card not linked to an account (an Admin can restore it for 30 days)",
+        tags=["Admin"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, member_id: str) -> Response:
+        member = get_object_or_404(MemberProfile, pk=member_id, deleted_at__isnull=True)
+        if member.user_id is not None:
+            return Response(
+                {"detail": "This member has signed in; their card cannot be deleted by staff."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        member.deleted_at = timezone.now()
+        member.version += 1
+        member.save(update_fields=["deleted_at", "version", "updated_at"])
+        record(_profile(request), "member.delete", "member", member.pk, member.full_name)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminMemberRestoreView(APIView):
+    permission_classes = [IsGlobalAdmin]
+
+    @extend_schema(
+        operation_id="restoreMemberCard",
+        summary="Restore a card deleted in the last 30 days (Admin)",
+        tags=["Admin"],
+        request=None,
+        responses={200: AdminMemberProfileSerializer},
+    )
+    def post(self, request: Request, member_id: str) -> Response:
+        member = get_object_or_404(
+            MemberProfile, pk=member_id, deleted_at__gte=timezone.now() - RESTORE_WINDOW
+        )
+        member.deleted_at = None
+        member.version += 1
+        member.save(update_fields=["deleted_at", "version", "updated_at"])
+        record(_profile(request), "member.restore", "member", member.pk, member.full_name)
+        return Response(AdminMemberProfileSerializer(member).data)
+
+
+class HistoryListView(APIView):
+    permission_classes = [IsGlobalAdmin]
+
+    @extend_schema(
+        operation_id="listHistory",
+        summary="Change history, newest first (Admin)",
+        tags=["Admin"],
+        parameters=[
+            OpenApiParameter(name="target_id", type=str, required=False),
+            OpenApiParameter(name="action", type=str, required=False),
+        ],
+        responses={200: HistoryEntrySerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        qs = HistoryEntry.objects.all()
+        if request.query_params.get("target_id"):
+            qs = qs.filter(target_id=request.query_params["target_id"])
+        if request.query_params.get("action"):
+            qs = qs.filter(action__startswith=request.query_params["action"])
+        return Response(HistoryEntrySerializer(qs[:200], many=True).data)
+
+
+class MemberImportView(APIView):
+    """Spec 010 US2: preview or import a sheet of members (nothing is saved on preview)."""
+
+    permission_classes = [IsMemberStaff]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        operation_id="importMembers",
+        summary="Preview or import members from an .xlsx or .csv sheet (member staff)",
+        tags=["Admin"],
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "format": "binary"},
+                    "mode": {"type": "string", "enum": ["preview", "import"]},
+                    "on_match": {"type": "string", "enum": ["update", "skip"]},
+                },
+                "required": ["file"],
+            }
+        },
+        responses={200: MemberImportResultSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"detail": "Choose a file.", "code": "no_file"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        mode = request.data.get("mode", "preview")
+        on_match = "skip" if request.data.get("on_match") == "skip" else "update"
+        if upload.size and upload.size > member_import.MAX_BYTES:
+            return Response(
+                {"detail": "The file is too big.", "code": "too_big"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            sheet = member_import.read_sheet(upload.name, upload.read())
+            result = member_import.preview(sheet, on_match)
+        except member_import.ImportFileError as exc:
+            return Response(
+                {"detail": exc.code, "code": exc.code, **exc.params},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        saved = mode == "import"
+        if saved:
+            member_import.save(result, _profile(request), upload.name[:200])
+        return Response(result.as_dict(saved))
+
+
+class MemberImportSampleView(APIView):
+    permission_classes = [IsMemberStaff]
+
+    @extend_schema(
+        operation_id="memberImportSample",
+        summary="The sample sheet for importing members (.xlsx)",
+        tags=["Admin"],
+        responses={
+            (200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): bytes
+        },
+    )
+    def get(self, request: Request) -> HttpResponse:
+        response = HttpResponse(
+            member_import.sample_workbook(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = 'attachment; filename="members-sample.xlsx"'
+        return response

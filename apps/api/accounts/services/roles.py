@@ -15,6 +15,14 @@ ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.SCORER,
     RoleAssignment.Role.JUDGE,
     RoleAssignment.Role.EDITOR,
+    RoleAssignment.Role.MEMBER_MANAGER,
+}
+
+# Spec 010: who may see private member details and add, edit, delete or import member cards.
+MEMBER_STAFF_ROLES = {
+    RoleAssignment.Role.ADMIN,
+    RoleAssignment.Role.ORGANIZER,
+    RoleAssignment.Role.MEMBER_MANAGER,
 }
 
 
@@ -29,6 +37,10 @@ def member_is_global_admin(member: MemberProfile) -> bool:
 
 def member_has_any_role(member: MemberProfile, roles: set[str]) -> bool:
     return RoleAssignment.objects.filter(member=member, role__in=roles).exists()
+
+
+def member_is_member_staff(member: MemberProfile | None) -> bool:
+    return member is not None and member_has_any_role(member, MEMBER_STAFF_ROLES)
 
 
 def member_has_workspace_access(member: MemberProfile) -> bool:

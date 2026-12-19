@@ -117,10 +117,15 @@ class DirectoryMemberSerializer(serializers.ModelSerializer):
 
 
 class AdminMemberProfileSerializer(serializers.ModelSerializer):
-    """Full member & guest view restricted strictly to ADMIN and ORGANIZER roles."""
+    """Full member & guest view for member staff (Admin, Organizer, Member manager)."""
 
     avatar_url = serializers.SerializerMethodField()
     roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
+    signed_in = serializers.SerializerMethodField()
+
+    def get_signed_in(self, obj: MemberProfile) -> bool:
+        """Spec 010: False for cards typed in by staff ("Not yet signed in")."""
+        return obj.user_id is not None
 
     class Meta:
         model = MemberProfile
@@ -144,6 +149,8 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
             "roles",
             "created_at",
             "updated_at",
+            "deleted_at",
+            "signed_in",
         ]
         read_only_fields = fields
 
@@ -231,3 +238,65 @@ class RoleAssignRequestSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=RoleAssignment.Role.choices)
     scope_festival_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     scope_module_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class MemberMatchSerializer(serializers.ModelSerializer):
+    """Spec 010 duplicate warning: enough to recognise the card (staff only)."""
+
+    signed_in = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MemberProfile
+        fields = ["id", "full_name", "phone", "date_of_birth", "address", "signed_in"]
+        read_only_fields = fields
+
+    def get_signed_in(self, obj: MemberProfile) -> bool:
+        return obj.user_id is not None
+
+
+class HistoryEntrySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    actor_name = serializers.CharField()
+    action = serializers.CharField()
+    target_type = serializers.CharField()
+    target_id = serializers.CharField()
+    target_label = serializers.CharField()
+    changes = serializers.DictField()
+    created_at = serializers.DateTimeField()
+
+
+class ImportProblemSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    value = serializers.CharField(required=False)
+    row = serializers.IntegerField(required=False)
+
+
+class ImportRowSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    name = serializers.CharField()
+    phone = serializers.CharField()
+    status = serializers.ChoiceField(choices=["new", "update", "same", "skip", "problem"])
+    problems = ImportProblemSerializer(many=True)
+    changes = serializers.ListField(child=serializers.CharField())
+    existing_id = serializers.CharField(allow_null=True)
+    existing_name = serializers.CharField()
+
+
+class ImportColumnsSerializer(serializers.Serializer):
+    matched = serializers.ListField(child=serializers.CharField())
+    unknown = serializers.ListField(child=serializers.CharField())
+
+
+class ImportCountsSerializer(serializers.Serializer):
+    new = serializers.IntegerField()
+    update = serializers.IntegerField()
+    same = serializers.IntegerField()
+    skip = serializers.IntegerField()
+    problem = serializers.IntegerField()
+
+
+class MemberImportResultSerializer(serializers.Serializer):
+    saved = serializers.BooleanField()
+    columns = ImportColumnsSerializer()
+    counts = ImportCountsSerializer()
+    rows = ImportRowSerializer(many=True)

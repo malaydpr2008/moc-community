@@ -55,3 +55,26 @@ class SiteSettings(models.Model):
     def load(cls) -> SiteSettings:
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class HistoryEntry(models.Model):
+    """Spec 010 FR-008: who changed what and when. Private details show "changed", never values."""
+
+    actor = models.ForeignKey(
+        "accounts.MemberProfile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="history_entries",
+    )
+    actor_name = models.CharField(max_length=150, blank=True, default="")
+    action = models.CharField(max_length=40)
+    target_type = models.CharField(max_length=40)
+    target_id = models.CharField(max_length=64, blank=True, default="")
+    target_label = models.CharField(max_length=200, blank=True, default="")
+    changes = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["target_type", "target_id"])]

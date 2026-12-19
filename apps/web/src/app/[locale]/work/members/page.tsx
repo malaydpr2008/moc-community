@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ShieldAlert, UserPlus, Search, GitMerge } from "lucide-react";
+import { FileSpreadsheet, GitMerge, Pencil, RotateCcw, Search, ShieldAlert, Trash2, UserPlus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   apiFetch,
@@ -10,14 +10,14 @@ import {
   type ScorerGuest,
 } from "@moc-community/api-client";
 
-import { useRouter } from "@/i18n/routing";
+import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { generateLocalClaimCode } from "@/lib/offline/claim-code";
 import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { canBeLimitedToEvent } from "@/lib/roles";
+import { canBeLimitedToEvent, isMemberStaff } from "@/lib/roles";
 import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ROLES = ["ADMIN", "ORGANIZER", "SCORER", "JUDGE", "EDITOR", "MEMBER"] as const;
+const ROLES = ["ADMIN", "ORGANIZER", "SCORER", "JUDGE", "EDITOR", "MEMBER_MANAGER", "MEMBER"] as const;
 
 export default function WorkMembersPage() {
   const t = useTranslations("work");
@@ -55,6 +55,12 @@ export default function WorkMembersPage() {
   const [selectedScope, setSelectedScope] = React.useState<Record<string, string>>({});
   const [events, setEvents] = React.useState<FestivalList[]>([]);
   const locale = useLocale();
+  const tm = useTranslations("register");
+  // Spec 010: delete asks first, then waits a few seconds so it can be undone.
+  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = React.useState<{ id: string; name: string } | null>(null);
+  const deleteTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [deletedCards, setDeletedCards] = React.useState<AdminMemberProfile[]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -86,6 +92,10 @@ export default function WorkMembersPage() {
     if (adminRes.ok && adminRes.data) {
       setIsAdminOrOrg(true);
       setMembers(adminRes.data);
+      if (session.is_global_admin) {
+        const gone = await apiFetch<AdminMemberProfile[]>("/api/v1/admin/members/?deleted=1");
+        setDeletedCards(gone.ok && gone.data ? gone.data : []);
+      }
       return;
     }
     setIsAdminOrOrg(false);
@@ -93,11 +103,30 @@ export default function WorkMembersPage() {
     if (guestRes.ok && guestRes.data) {
       setGuestsOnly(guestRes.data);
     }
-  }, [session.authenticated, session.has_workspace_access, isOnline, query, kind]);
+  }, [session.authenticated, session.has_workspace_access, session.is_global_admin, isOnline, query, kind]);
 
   React.useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const sendDelete = React.useCallback(async (id: string) => {
+    const res = await apiFetch(`/api/v1/admin/members/${id}/`, { method: "DELETE" });
+    if (!res.ok) setError(res.error);
+    setPendingDelete((p) => (p?.id === id ? null : p));
+    await loadData();
+  }, [loadData]);
+
+  const pendingRef = React.useRef(pendingDelete);
+  pendingRef.current = pendingDelete;
+  React.useEffect(
+    () => () => {
+      // Leaving the page sends a waiting delete at once.
+      if (deleteTimer.current) clearTimeout(deleteTimer.current);
+      const waiting = pendingRef.current;
+      if (waiting) void apiFetch(`/api/v1/admin/members/${waiting.id}/`, { method: "DELETE" });
+    },
+    [],
+  );
 
   if (isLoading || !session.authenticated) return null;
 
@@ -177,6 +206,27 @@ export default function WorkMembersPage() {
     await loadData();
   };
 
+  const startDelete = (m: AdminMemberProfile) => {
+    setConfirmDelete(null);
+    if (deleteTimer.current) clearTimeout(deleteTimer.current);
+    if (pendingDelete) void sendDelete(pendingDelete.id);
+    setPendingDelete({ id: m.id, name: m.full_name });
+    deleteTimer.current = setTimeout(() => void sendDelete(m.id), 6000);
+  };
+
+  const undoDelete = () => {
+    if (deleteTimer.current) clearTimeout(deleteTimer.current);
+    setPendingDelete(null);
+  };
+
+  const handleRestore = async (id: string) => {
+    const res = await apiFetch(`/api/v1/admin/members/${id}/restore/`, { method: "POST" });
+    if (!res.ok) setError(res.error);
+    await loadData();
+  };
+
+  const memberStaff = isMemberStaff(session.profile?.roles);
+
   const handleRevokeRole = async (roleId: string) => {
     setError(null);
     const res = await apiFetch(`/api/v1/admin/roles/${roleId}/`, { method: "DELETE" });
@@ -220,7 +270,43 @@ export default function WorkMembersPage() {
         </div>
       )}
 
-      {/* Create Walk-In Guest Card (Admin, Organizer, or Scorer) */}
+      {memberStaff && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/work/members/new"
+            className="flex min-h-16 items-center gap-3 rounded-xl border border-primary bg-primary p-4 text-primary-foreground shadow-xs hover:opacity-95"
+          >
+            <UserPlus className="h-6 w-6" />
+            <span>
+              <span className="block text-lg font-bold">{tm("addTitle")}</span>
+              <span className="block text-sm opacity-90">{tm("addHint")}</span>
+            </span>
+          </Link>
+          <Link
+            href="/work/members/import"
+            className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-xs hover:border-primary"
+          >
+            <FileSpreadsheet className="h-6 w-6 text-emerald-600" />
+            <span>
+              <span className="block text-lg font-bold">{tm("importTitle")}</span>
+              <span className="block text-sm text-muted-foreground">{tm("importHint")}</span>
+            </span>
+          </Link>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+          <span className="text-base">{tm("deleted", { name: pendingDelete.name })}</span>
+          <Button type="button" variant="outline" onClick={undoDelete}>
+            <RotateCcw className="h-4 w-4" />
+            {tm("undo")}
+          </Button>
+        </div>
+      )}
+
+      {/* Create Walk-In Guest Card (Scorers; member staff use the full form) */}
+      {!memberStaff && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -296,6 +382,7 @@ export default function WorkMembersPage() {
           </form>
         </CardContent>
       </Card>
+      )}
 
       {/* Admin / Organizer Full Member & Role Manager */}
       {isAdminOrOrg ? (
@@ -330,13 +417,13 @@ export default function WorkMembersPage() {
           </div>
 
           <div className="space-y-3">
-            {members.map((m) => (
+            {members.filter((m) => m.id !== pendingDelete?.id).map((m) => (
               <Card key={m.id}>
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold">{m.full_name}</span>
-                      {m.is_guest_profile && <Badge variant="preview">{t("guestBadge")}</Badge>}
+                      {!m.signed_in && <Badge variant="preview">{tm("notSignedIn")}</Badge>}
                       {m.claim_code && (
                         <Badge variant="outline" className="font-mono">
                           {t("claimCodeLabel")}: {m.claim_code}
@@ -365,6 +452,34 @@ export default function WorkMembersPage() {
                       ))}
                     </div>
                   </div>
+
+                  {memberStaff && (
+                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                      <Link
+                        href={`/work/members/${m.id}`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
+                      >
+                        <Pencil className="h-4 w-4" />
+                        {tm("edit")}
+                      </Link>
+                      {!m.signed_in &&
+                        (confirmDelete === m.id ? (
+                          <>
+                            <Button type="button" variant="destructive" size="sm" onClick={() => startDelete(m)} disabled={!isOnline}>
+                              {tm("deleteYes", { name: m.full_name })}
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(null)}>
+                              {tm("cancel")}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(m.id)} disabled={!isOnline} title={isOnline ? undefined : tm("needsInternet")}>
+                            <Trash2 className="h-4 w-4" />
+                            {tm("delete")}
+                          </Button>
+                        ))}
+                    </div>
+                  )}
 
                   {session.is_global_admin && (
                     <div className="flex flex-wrap items-center gap-2">
@@ -443,6 +558,22 @@ export default function WorkMembersPage() {
               </Card>
             ))}
           </div>
+
+          {session.is_global_admin && deletedCards.length > 0 && (
+            <section className="space-y-2 rounded-xl border border-dashed border-border p-4">
+              <h2 className="font-bold">{tm("recentlyDeleted")}</h2>
+              <p className="text-sm text-muted-foreground">{tm("recentlyDeletedHint")}</p>
+              {deletedCards.map((d) => (
+                <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-card p-3">
+                  <span className="font-semibold">{d.full_name}</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void handleRestore(d.id)}>
+                    <RotateCcw className="h-4 w-4" />
+                    {tm("restore")}
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
       ) : (
         /* Scorer-only Guest list (zero PII) */

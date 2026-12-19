@@ -308,6 +308,11 @@ export async function pullDeltaFromServer(): Promise<{
         await upsertSafe(dm, "directory");
       }
       for (const g of data.guests || []) {
+        // Spec 010: a card deleted on another phone leaves this one too.
+        if ((g as { deleted_at?: string | null }).deleted_at) {
+          if (g.id) await localDb.members.delete(String(g.id));
+          continue;
+        }
         await upsertSafe(g, "guest");
       }
 

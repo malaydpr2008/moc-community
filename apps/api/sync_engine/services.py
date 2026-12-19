@@ -17,7 +17,7 @@ from accounts.serializers import (
     ScorerGuestSerializer,
     SelfMemberProfileSerializer,
 )
-from accounts.services.roles import member_has_any_role
+from accounts.services.roles import member_has_any_role, member_is_member_staff
 from sync_engine.handlers import (
     ForbiddenSyncError,
     InvalidSyncPayloadError,
@@ -140,6 +140,8 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             new_ts[field] = _parse_iso(field_timestamps.get(field) or now_iso)
         try:
             updated = handler.apply_fields(instance, validated_incoming, new_ts)
+            if hasattr(handler, "after_change"):
+                handler.after_change(actor, server_before, updated)
         except InvalidSyncPayloadError as exc:
             return {
                 "mutation_id": str(mutation_id),
@@ -185,6 +187,8 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
 
     try:
         updated = handler.apply_fields(instance, merged_fields, new_ts)
+        if hasattr(handler, "after_change"):
+            handler.after_change(actor, server_before, updated)
     except InvalidSyncPayloadError as exc:
         return {
             "mutation_id": str(mutation_id),
@@ -263,19 +267,24 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     # Privacy-enforced delta records
     self_profile = SelfMemberProfileSerializer(actor).data
 
-    dir_qs = MemberProfile.objects.filter(directory_opt_in=True, is_guest_profile=False)
+    dir_qs = MemberProfile.objects.filter(
+        directory_opt_in=True, is_guest_profile=False, deleted_at__isnull=True
+    )
     if since_dt is not None:
         dir_qs = dir_qs.filter(updated_at__gte=since_dt)
     directory_records = DirectoryMemberSerializer(dir_qs, many=True).data
 
     guests_records: list[dict[str, Any]] = []
-    if is_admin_or_org:
+    if member_is_member_staff(actor):
+        # Deleted cards are sent too (with deleted_at) so phones drop them from their lists.
         g_qs = MemberProfile.objects.filter(is_guest_profile=True)
         if since_dt is not None:
             g_qs = g_qs.filter(updated_at__gte=since_dt)
         guests_records = AdminMemberProfileSerializer(g_qs, many=True).data
     elif is_scorer_or_above:
-        g_qs = MemberProfile.objects.filter(is_guest_profile=True, user__isnull=True)
+        g_qs = MemberProfile.objects.filter(
+            is_guest_profile=True, user__isnull=True, deleted_at__isnull=True
+        )
         if since_dt is not None:
             g_qs = g_qs.filter(updated_at__gte=since_dt)
         guests_records = ScorerGuestSerializer(g_qs, many=True).data

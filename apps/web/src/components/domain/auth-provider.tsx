@@ -38,11 +38,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await apiFetch<AuthSession>("/api/v1/auth/session/");
       if (res.ok && res.data) {
         setSession(res.data);
-        if (res.data.authenticated) {
-          await setMeta(SESSION_META_KEY, res.data);
-        } else {
-          await setMeta(SESSION_META_KEY, null);
-        }
+        // The offline copy is written in the background; the page need not wait for it.
+        void setMeta(SESSION_META_KEY, res.data.authenticated ? res.data : null).catch(() => {});
         return;
       }
     } catch {

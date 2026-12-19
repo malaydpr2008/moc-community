@@ -16,3 +16,10 @@ export function manageScope(roles: readonly RoleLike[] | null | undefined): { al
 export function canBeLimitedToEvent(role: string): boolean {
   return (EVENT_SCOPED_ROLES as readonly string[]).includes(role);
 }
+
+const MEMBER_STAFF = new Set(["ADMIN", "ORGANIZER", "MEMBER_MANAGER"]);
+
+/** Spec 010: Admins, Organizers and Member managers add and edit member cards. */
+export function isMemberStaff(roles: readonly RoleLike[] | null | undefined): boolean {
+  return (roles ?? []).some((r) => MEMBER_STAFF.has(r.role));
+}

@@ -53,6 +53,7 @@ export type InfoQa = components["schemas"]["InfoQa"];
 export type InfoContact = components["schemas"]["InfoContact"];
 export type FollowState = components["schemas"]["FollowState"];
 export type PushKey = components["schemas"]["PushKey"];
+export type MemberImportResult = components["schemas"]["MemberImportResult"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

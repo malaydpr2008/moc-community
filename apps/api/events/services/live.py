@@ -1,0 +1,240 @@
+"""The event's live feed (spec 019 US1): what is on now, what comes next, what just finished.
+
+Public data only (constitution II): names, photos, results. A short version string lets a phone that
+polls every 15 seconds get a tiny "unchanged" reply when nothing moved.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db.models import Count, Max
+from django.utils import timezone
+
+from events.models import (
+    EventNotice,
+    EventRegistration,
+    Festival,
+    Match,
+    PerformanceEntry,
+)
+from events.services.current import phase_of, today
+
+DELAYED_AFTER = timedelta(minutes=10)
+STALE_AFTER = timedelta(minutes=20)
+LIST_SIZE = 8
+NOTICES_SIZE = 20
+CACHE_SECONDS = 5
+DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
+
+_MATCH_RELATED = (
+    "category__module",
+    "side_a_registration__member",
+    "side_a_registration__team",
+    "side_b_registration__member",
+    "side_b_registration__team",
+)
+
+
+def _avatar(reg: EventRegistration | None) -> str | None:
+    if reg is None or reg.member is None or not reg.member.avatar:
+        return None
+    return reg.member.avatar.url
+
+
+def _names(category: Any) -> dict[str, str]:
+    module = category.module
+    return {
+        "module_name": module.name,
+        "module_name_hi": module.name_hi,
+        "module_slug": module.slug,
+        "category_id": str(category.id),
+        "category_name": category.name,
+        "category_name_hi": category.name_hi,
+        "template_type": module.template_type,
+    }
+
+
+def match_item(match: Match, now: Any) -> dict[str, Any]:
+    payload = match.score_payload or {}
+    scheduled = match.scheduled_at
+    return {
+        "kind": "match",
+        "id": str(match.id),
+        **_names(match.category),
+        "round_label": match.round_label,
+        "place": match.court_or_table,
+        "scheduled_at": scheduled.isoformat() if scheduled else None,
+        "status": match.status,
+        "delayed": bool(
+            match.status == Match.Status.SCHEDULED
+            and scheduled
+            and now - scheduled >= DELAYED_AFTER
+        ),
+        "stale": bool(
+            match.status == Match.Status.IN_PROGRESS and now - match.updated_at >= STALE_AFTER
+        ),
+        "side_a_name": match.side_a_name,
+        "side_b_name": match.side_b_name,
+        "side_a_registration_id": (
+            str(match.side_a_registration_id) if match.side_a_registration_id else None
+        ),
+        "side_b_registration_id": (
+            str(match.side_b_registration_id) if match.side_b_registration_id else None
+        ),
+        "side_a_avatar_url": _avatar(match.side_a_registration),
+        "side_b_avatar_url": _avatar(match.side_b_registration),
+        "score_summary": str(payload.get("summary") or ""),
+        "score_payload": payload,
+        "winner_side": match.winner_side,
+        "is_draw": match.is_draw,
+        "performer_name": "",
+        "title_or_topic": "",
+        "order_number": None,
+        "final_rank": None,
+        "updated_at": match.updated_at.isoformat(),
+    }
+
+
+def performance_item(entry: PerformanceEntry) -> dict[str, Any]:
+    published = entry.category.winners_published
+    return {
+        "kind": "performance",
+        "id": str(entry.id),
+        **_names(entry.category),
+        "round_label": "",
+        "place": "",
+        "scheduled_at": None,
+        "status": entry.status,
+        "delayed": False,
+        "stale": False,
+        "side_a_name": "",
+        "side_b_name": "",
+        "side_a_registration_id": str(entry.registration_id),
+        "side_b_registration_id": None,
+        "side_a_avatar_url": _avatar(entry.registration),
+        "side_b_avatar_url": None,
+        "score_summary": "",
+        "score_payload": {},
+        "winner_side": "",
+        "is_draw": False,
+        "performer_name": entry.performer_name,
+        "title_or_topic": entry.title_or_topic,
+        "order_number": entry.order_number,
+        # Judges' totals stay private; the rank shows once the Organizer publishes the winners.
+        "final_rank": entry.final_rank if published else None,
+        "updated_at": entry.updated_at.isoformat(),
+    }
+
+
+def notice_item(notice: EventNotice) -> dict[str, Any]:
+    module = notice.module
+    return {
+        "id": str(notice.id),
+        "text": notice.text,
+        "text_hi": notice.text_hi,
+        "important": notice.important,
+        "module_slug": module.slug if module else None,
+        "module_name": module.name if module else "",
+        "module_name_hi": module.name_hi if module else "",
+        "created_at": notice.created_at.isoformat(),
+        "edited_at": notice.edited_at.isoformat() if notice.edited_at else None,
+    }
+
+
+def feed_version(festival: Festival) -> str:
+    """Changes whenever a match, performance or notice of the event changes, or the day turns."""
+    parts = [today().isoformat(), festival.updated_at.isoformat()]
+    for queryset in (
+        Match.objects.filter(category__module__festival=festival),
+        PerformanceEntry.objects.filter(category__module__festival=festival),
+        EventNotice.objects.filter(festival=festival),
+    ):
+        agg = queryset.aggregate(last=Max("updated_at"), n=Count("id"))
+        parts.append(f"{agg['last'].isoformat() if agg['last'] else '-'}:{agg['n']}")
+    # Delayed and stale flags depend on the clock: refresh them at least once a minute.
+    parts.append(timezone.now().strftime("%Y%m%d%H%M"))
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:16]
+
+
+def build_feed(festival: Festival) -> dict[str, Any]:
+    now = timezone.now()
+    matches = (
+        Match.objects.filter(category__module__festival=festival)
+        .exclude(score_payload__has_key="bye")
+        .select_related(*_MATCH_RELATED)
+    )
+    performances = PerformanceEntry.objects.filter(
+        category__module__festival=festival
+    ).select_related("category__module", "registration__member", "registration__team")
+
+    live = [match_item(m, now) for m in matches.filter(status=Match.Status.IN_PROGRESS)]
+    live += [
+        performance_item(p) for p in performances.filter(status=PerformanceEntry.Status.PERFORMING)
+    ]
+
+    scheduled = list(
+        matches.filter(status=Match.Status.SCHEDULED)
+        .exclude(side_a_registration__isnull=True, side_a_label="")
+        .exclude(side_b_registration__isnull=True, side_b_label="")
+    )
+    # Timed matches first by time, then the rest by round (spec 019 US1 "Up next").
+    scheduled.sort(
+        key=lambda m: (
+            m.scheduled_at is None,
+            m.scheduled_at or now,
+            m.round_number,
+            m.bracket_position or 0,
+        )
+    )
+    up_next = [match_item(m, now) for m in scheduled[:LIST_SIZE]]
+
+    finished = [
+        match_item(m, now)
+        for m in matches.filter(status__in=DONE).order_by("-updated_at")[:LIST_SIZE]
+    ]
+
+    from events.services.winners import festival_winners
+
+    on = today()
+    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
+    highlights = [
+        w
+        for w in festival_winners(festival, None)
+        if timezone.localtime(w["decided_at"], zone).date() == on
+    ]
+    for w in highlights:
+        w["decided_at"] = w["decided_at"].isoformat()
+
+    notices = [
+        notice_item(n)
+        for n in EventNotice.objects.filter(festival=festival, is_removed=False).select_related(
+            "module"
+        )[:NOTICES_SIZE]
+    ]
+
+    return {
+        "version": feed_version(festival),
+        "unchanged": False,
+        "phase": phase_of(festival),
+        "generated_at": now.isoformat(),
+        "notices": notices,
+        "live": live,
+        "up_next": up_next,
+        "just_finished": finished,
+        "highlights": highlights,
+    }
+
+
+def cached_feed(festival: Festival) -> dict[str, Any]:
+    key = f"moc_community:live:{festival.id}"
+    feed = cache.get(key)
+    if feed is None:
+        feed = build_feed(festival)
+        cache.set(key, feed, CACHE_SECONDS)
+    return feed

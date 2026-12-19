@@ -12,6 +12,7 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { LiveHub } from "@/components/domain/live/live-hub";
 
 /** The event's activities; its own header only when the event mini-site's header is not shown (drafts). */
 export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean }) {
@@ -26,25 +27,29 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
 
   useEffect(() => {
     let active = true;
-    async function load() {
+    let fromServer = false;
+    // The device copy and the server are asked at the same time: a device store that never answers
+    // (some private modes) must not keep the page waiting (spec 019).
+    async function fromDevice() {
       const cachedFest = await localDb.festivals.where("slug").equals(slug).first();
-      if (active && cachedFest) {
-        setFestival(cachedFest);
-        const cachedMods = await localDb.modules
-          .where("festival_id")
-          .equals(cachedFest.id)
-          .toArray();
-        setModules(cachedMods.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)));
-      }
-
-      const res = await fetchFestivalDetail(slug);
-      if (active && res.ok && res.data) {
+      if (!active || fromServer || !cachedFest) return;
+      const cachedMods = await localDb.modules.where("festival_id").equals(cachedFest.id).toArray();
+      if (!active || fromServer) return;
+      setFestival(cachedFest);
+      setModules(cachedMods.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)));
+      setLoading(false);
+    }
+    async function load() {
+      void fromDevice().catch(() => {});
+      const res = await fetchFestivalDetail(slug).catch(() => null);
+      if (active && res && res.ok && res.data) {
+        fromServer = true;
         const festRec = res.data as unknown as LocalFestivalRecord;
         const modRecs = (res.data.modules ?? []) as unknown as LocalModuleRecord[];
         setFestival(festRec);
         setModules(modRecs);
-        await localDb.festivals.put(festRec).catch(() => {});
-        if (modRecs.length) await localDb.modules.bulkPut(modRecs).catch(() => {});
+        void localDb.festivals.put(festRec).catch(() => {});
+        if (modRecs.length) void localDb.modules.bulkPut(modRecs).catch(() => {});
       }
       if (active) setLoading(false);
     }
@@ -143,6 +148,8 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
 
         </>
       )}
+
+      <LiveHub slug={festival.slug} modules={modules} />
 
       {modules.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

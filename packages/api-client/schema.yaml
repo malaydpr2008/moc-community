@@ -899,6 +899,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/live/:
+    get:
+      operationId: getFestivalLiveFeed
+      summary: 'The event''s live feed: notices, live now, up next, just finished,
+        highlights'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: v
+        schema:
+          type: string
+        description: The version the phone has; unchanged reply when equal
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveFeed'
+          description: ''
   /api/v1/festivals/{slug}/make-current/:
     post:
       operationId: setFestivalCurrent
@@ -992,6 +1020,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
+          description: ''
+  /api/v1/festivals/{slug}/notices/:
+    get:
+      operationId: listFestivalNotices
+      summary: The event's notices, and whether the signed-in person may post
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventNoticeList'
+          description: ''
+    post:
+      operationId: createFestivalNotice
+      summary: Post a notice (the event's Organizers and Editors)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventNoticeWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventNoticeWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventNoticeWrite'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventNotice'
           description: ''
   /api/v1/festivals/{slug}/offline-bundle/:
     get:
@@ -1430,6 +1512,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventCategory'
           description: ''
+  /api/v1/notices/{notice_id}/:
+    patch:
+      operationId: updateNotice
+      summary: Edit a notice
+      parameters:
+      - in: path
+        name: notice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventNoticeWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventNoticeWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventNoticeWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventNotice'
+          description: ''
+    delete:
+      operationId: removeNotice
+      summary: Remove a notice
+      parameters:
+      - in: path
+        name: notice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/performances/{entry_id}/:
     patch:
       operationId: updatePerformanceEntry
@@ -1737,7 +1869,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/ActivityModuleKindEnum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -1779,6 +1911,16 @@ components:
       - id
       - updated_at
       - version
+    ActivityModuleKindEnum:
+      enum:
+      - GAME
+      - CULTURAL
+      - OTHER
+      type: string
+      description: |-
+        * `GAME` - Game
+        * `CULTURAL` - Cultural
+        * `OTHER` - Other
     AdminMemberProfile:
       type: object
       description: Full member & guest view restricted strictly to ADMIN and ORGANIZER
@@ -2355,6 +2497,79 @@ components:
       - version
       - winners_published
       - winners_published_at
+    EventLiveCount:
+      type: object
+      properties:
+        slug:
+          type: string
+        matches_live:
+          type: integer
+        performances_live:
+          type: integer
+      required:
+      - matches_live
+      - performances_live
+      - slug
+    EventNotice:
+      type: object
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        text_hi:
+          type: string
+        important:
+          type: boolean
+        module_slug:
+          type: string
+          nullable: true
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        created_at:
+          type: string
+        edited_at:
+          type: string
+          nullable: true
+      required:
+      - created_at
+      - edited_at
+      - id
+      - important
+      - module_name
+      - module_name_hi
+      - module_slug
+      - text
+      - text_hi
+    EventNoticeList:
+      type: object
+      properties:
+        can_post:
+          type: boolean
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventNotice'
+      required:
+      - can_post
+      - notices
+    EventNoticeWrite:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 500
+        text_hi:
+          type: string
+          maxLength: 500
+        important:
+          type: boolean
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
     EventRegistrationCreate:
       type: object
       properties:
@@ -2461,6 +2676,19 @@ components:
       - team_id
       - team_members
       - updated_at
+    FestivalActivity:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - slug
     FestivalDetail:
       type: object
       properties:
@@ -2527,6 +2755,11 @@ components:
         modules_count:
           type: integer
           readOnly: true
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalActivity'
+          readOnly: true
         version:
           type: integer
           readOnly: true
@@ -2540,6 +2773,7 @@ components:
             $ref: '#/components/schemas/ActivityModule'
           readOnly: true
       required:
+      - activities
       - cover_url
       - id
       - is_casual_bucket
@@ -2615,6 +2849,11 @@ components:
         modules_count:
           type: integer
           readOnly: true
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalActivity'
+          readOnly: true
         version:
           type: integer
           readOnly: true
@@ -2623,6 +2862,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - activities
       - cover_url
       - id
       - is_casual_bucket
@@ -2821,10 +3061,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GameRanking'
+        live_counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventLiveCount'
       required:
       - current
       - finished
       - latest_winners
+      - live_counts
       - live_now
       - rankings
       - upcoming
@@ -2915,16 +3160,6 @@ components:
       - module
       - my_scores
       - performances
-    KindEnum:
-      enum:
-      - GAME
-      - CULTURAL
-      - OTHER
-      type: string
-      description: |-
-        * `GAME` - Game
-        * `CULTURAL` - Cultural
-        * `OTHER` - Other
     LiveCounts:
       type: object
       properties:
@@ -2935,6 +3170,148 @@ components:
       required:
       - matches_live
       - performances_live
+    LiveFeed:
+      type: object
+      properties:
+        version:
+          type: string
+        unchanged:
+          type: boolean
+        phase:
+          type: string
+        generated_at:
+          type: string
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventNotice'
+        live:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveItem'
+        up_next:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveItem'
+        just_finished:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveItem'
+        highlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryWinners'
+      required:
+      - unchanged
+      - version
+    LiveItem:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/LiveItemKindEnum'
+        id:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        module_slug:
+          type: string
+        category_id:
+          type: string
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        template_type:
+          type: string
+        round_label:
+          type: string
+        place:
+          type: string
+        scheduled_at:
+          type: string
+          nullable: true
+        status:
+          type: string
+        delayed:
+          type: boolean
+        stale:
+          type: boolean
+        side_a_name:
+          type: string
+        side_b_name:
+          type: string
+        side_a_registration_id:
+          type: string
+          nullable: true
+        side_b_registration_id:
+          type: string
+          nullable: true
+        side_a_avatar_url:
+          type: string
+          nullable: true
+        side_b_avatar_url:
+          type: string
+          nullable: true
+        score_summary:
+          type: string
+        score_payload: {}
+        winner_side:
+          type: string
+        is_draw:
+          type: boolean
+        performer_name:
+          type: string
+        title_or_topic:
+          type: string
+        order_number:
+          type: integer
+          nullable: true
+        final_rank:
+          type: integer
+          nullable: true
+        updated_at:
+          type: string
+      required:
+      - category_id
+      - category_name
+      - category_name_hi
+      - delayed
+      - final_rank
+      - id
+      - is_draw
+      - kind
+      - module_name
+      - module_name_hi
+      - module_slug
+      - order_number
+      - performer_name
+      - place
+      - round_label
+      - scheduled_at
+      - score_payload
+      - score_summary
+      - side_a_avatar_url
+      - side_a_name
+      - side_a_registration_id
+      - side_b_avatar_url
+      - side_b_name
+      - side_b_registration_id
+      - stale
+      - status
+      - template_type
+      - title_or_topic
+      - updated_at
+      - winner_side
+    LiveItemKindEnum:
+      enum:
+      - match
+      - performance
+      type: string
+      description: |-
+        * `match` - match
+        * `performance` - performance
     LogoutResponse:
       type: object
       properties:
@@ -3310,7 +3687,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          $ref: '#/components/schemas/ActivityModuleKindEnum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -3403,6 +3780,21 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedEventNoticeWrite:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 500
+        text_hi:
+          type: string
+          maxLength: 500
+        important:
+          type: boolean
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
     PatchedEventRegistrationUpdate:
       type: object
       properties:
@@ -3488,6 +3880,11 @@ components:
           $ref: '#/components/schemas/FestivalStatusEnum'
         modules_count:
           type: integer
+          readOnly: true
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FestivalActivity'
           readOnly: true
         version:
           type: integer
@@ -3970,6 +4367,7 @@ components:
       - ORGANIZER
       - SCORER
       - JUDGE
+      - EDITOR
       - MEMBER
       type: string
       description: |-
@@ -3977,6 +4375,7 @@ components:
         * `ORGANIZER` - Organizer
         * `SCORER` - Scorer
         * `JUDGE` - Judge
+        * `EDITOR` - Editor
         * `MEMBER` - Member
     ScorerGuest:
       type: object

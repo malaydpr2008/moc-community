@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
-import { ScheduleView } from "@/components/domain/event-site/event-sections";
+import { ScheduleView } from "@/components/domain/live/schedule-view";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
 
 export async function generateMetadata({

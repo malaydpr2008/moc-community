@@ -40,6 +40,13 @@ export type HomePayload = components["schemas"]["Home"];
 export type Rankings = components["schemas"]["Rankings"];
 export type GameRanking = components["schemas"]["GameRanking"];
 export type RankingRow = components["schemas"]["RankingRow"];
+// Spec 019: live hub
+export type LiveFeed = components["schemas"]["LiveFeed"];
+export type LiveItem = components["schemas"]["LiveItem"];
+export type EventNotice = components["schemas"]["EventNotice"];
+export type EventNoticeList = components["schemas"]["EventNoticeList"];
+export type EventLiveCount = components["schemas"]["EventLiveCount"];
+export type FestivalActivity = components["schemas"]["FestivalActivity"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

@@ -41,6 +41,20 @@ def can_manage_festival(member: MemberProfile | None, festival_id: UUID | None) 
     return RoleAssignment.objects.filter(q).exists()
 
 
+def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> bool:
+    """Spec 019: the event's Organizers, Admins, and the site's Editors post live notices."""
+    if member is None:
+        return False
+    if can_manage_festival(member, festival_id):
+        return True
+    return RoleAssignment.objects.filter(
+        member=member,
+        role=RoleAssignment.Role.EDITOR,
+        scope_festival_id__isnull=True,
+        scope_module_id__isnull=True,
+    ).exists()
+
+
 def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bool:
     """True for global Admin/Organizer, festival Organizer/Scorer, or module Scorer."""
     if member is None:

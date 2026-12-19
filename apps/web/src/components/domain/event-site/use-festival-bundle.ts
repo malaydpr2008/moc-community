@@ -38,6 +38,9 @@ export function useFestivalBundle(slug: string, refreshMs = 30_000) {
   const [bundle, setBundle] = React.useState<FestivalBundle | null>(null);
   const [loading, setLoading] = React.useState(true);
 
+  const [tick, setTick] = React.useState(0);
+  const reload = React.useCallback(() => setTick((n) => n + 1), []);
+
   React.useEffect(() => {
     let active = true;
     const load = async () => {
@@ -61,9 +64,9 @@ export function useFestivalBundle(slug: string, refreshMs = 30_000) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [slug, refreshMs]);
+  }, [slug, refreshMs, tick]);
 
-  return { bundle, loading };
+  return { bundle, loading, reload };
 }
 
 export function scoreSummary(payload: unknown): string {

@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -21,6 +22,7 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import (
     ActivityModule,
     EventCategory,
+    EventNotice,
     EventRegistration,
     Festival,
     JudgeScore,
@@ -33,6 +35,7 @@ from events.permissions import (
     can_edit_match,
     can_judge_module,
     can_manage_festival,
+    can_post_notice,
     can_score_module,
     can_view_festival,
     is_global_admin_or_organizer,
@@ -45,6 +48,9 @@ from events.serializers import (
     CategoryWinnersSerializer,
     CurrentFestivalSerializer,
     EventCategorySerializer,
+    EventNoticeListSerializer,
+    EventNoticeSerializer,
+    EventNoticeWriteSerializer,
     EventRegistrationCreateSerializer,
     EventRegistrationPublicSerializer,
     EventRegistrationUpdateSerializer,
@@ -57,6 +63,7 @@ from events.serializers import (
     JudgeScoreSerializer,
     JudgeScoreUpsertSerializer,
     JudgeSheetResponseSerializer,
+    LiveFeedSerializer,
     MakeCurrentSerializer,
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
@@ -96,6 +103,7 @@ from events.services.current import (
     set_current,
     today,
 )
+from events.services.live import cached_feed, notice_item
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
@@ -162,6 +170,7 @@ class FestivalListCreateView(APIView):
                 qs = qs.filter(Q(is_published=True) | Q(id__in=managed_ids))
         else:
             qs = qs.filter(is_published=True)
+        qs = qs.prefetch_related("modules")
         return Response(FestivalListSerializer(qs, many=True).data)
 
     @extend_schema(
@@ -1770,6 +1779,8 @@ class HomeView(APIView):
             "upcoming": FestivalListSerializer(upcoming, many=True, context=ctx).data,
             "finished": FestivalListSerializer(finished, many=True, context=ctx).data,
             "latest_winners": CategoryWinnersSerializer(latest_winners(6, request), many=True).data,
+            # Spec 019 US8: "4 matches live" on the events index.
+            "live_counts": [{"slug": f.slug, **live_counts(f)} for f in live_now],
             "rankings": stats_rankings(limit=3)["games"],
         }
         return Response(payload)
@@ -1809,3 +1820,159 @@ class StatsGameRankingView(APIView):
 def _year_param(request: Request) -> int | None:
     raw = request.query_params.get("year")
     return int(raw) if raw and raw.isdigit() and 2000 <= int(raw) <= 2100 else None
+
+
+# ---- Spec 019: live hub ----
+
+
+def _published_event(request: Request, slug: str) -> Festival | None:
+    festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+    if not can_view_festival(_request_profile(request), festival):
+        return None
+    return festival
+
+
+class FestivalLiveFeedView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalLiveFeed",
+        summary="The event's live feed: notices, live now, up next, just finished, highlights",
+        tags=["Events"],
+        parameters=[
+            OpenApiParameter(
+                "v", str, description="The version the phone has; unchanged reply when equal"
+            )
+        ],
+        responses={200: LiveFeedSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _published_event(request, slug)
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        feed = cached_feed(festival)
+        if request.query_params.get("v") == feed["version"]:
+            return Response({"version": feed["version"], "unchanged": True})
+        return Response(feed)
+
+
+class FestivalNoticeListCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listFestivalNotices",
+        summary="The event's notices, and whether the signed-in person may post",
+        tags=["Events"],
+        responses={200: EventNoticeListSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _published_event(request, slug)
+        if festival is None:
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        notices = EventNotice.objects.filter(festival=festival, is_removed=False).select_related(
+            "module"
+        )
+        return Response(
+            {
+                "can_post": can_post_notice(_request_profile(request), festival.id),
+                "notices": [notice_item(n) for n in notices[:100]],
+            }
+        )
+
+    @extend_schema(
+        operation_id="createFestivalNotice",
+        summary="Post a notice (the event's Organizers and Editors)",
+        tags=["Events"],
+        request=EventNoticeWriteSerializer,
+        responses={201: EventNoticeSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if not can_post_notice(profile, festival.id):
+            return Response(
+                {"detail": "Only the event's Organizers and Editors can post notices."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = EventNoticeWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        module = _notice_module(festival, data.get("module_id"))
+        notice = EventNotice.objects.create(
+            festival=festival,
+            text=data.get("text", "").strip(),
+            text_hi=data.get("text_hi", "").strip(),
+            important=data.get("important", False),
+            module=module,
+            author=profile,
+        )
+        _forget_feed(festival)
+        return Response(notice_item(notice), status=status.HTTP_201_CREATED)
+
+
+def _notice_module(festival: Festival, module_id: Any) -> ActivityModule | None:
+    if not module_id:
+        return None
+    return ActivityModule.objects.filter(festival=festival, pk=module_id).first()
+
+
+def _forget_feed(festival: Festival) -> None:
+    from django.core.cache import cache
+
+    cache.delete(f"moc_community:live:{festival.id}")
+
+
+class NoticeDetailView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    def _load(self, request: Request, notice_id: str) -> tuple[EventNotice | None, Response | None]:
+        notice = get_object_or_404(
+            EventNotice.objects.select_related("festival", "module"), pk=notice_id
+        )
+        if notice.is_removed or not can_post_notice(_request_profile(request), notice.festival_id):
+            return None, Response(
+                {"detail": "Only the event's Organizers and Editors can change notices."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return notice, None
+
+    @extend_schema(
+        operation_id="updateNotice",
+        summary="Edit a notice",
+        tags=["Events"],
+        request=EventNoticeWriteSerializer,
+        responses={200: EventNoticeSerializer},
+    )
+    def patch(self, request: Request, notice_id: str) -> Response:
+        notice, denied = self._load(request, notice_id)
+        if denied is not None:
+            return denied
+        serializer = EventNoticeWriteSerializer(notice, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        for field in ("text", "text_hi"):
+            if field in data:
+                setattr(notice, field, data[field].strip())
+        if "important" in data:
+            notice.important = data["important"]
+        if "module_id" in data:
+            notice.module = _notice_module(notice.festival, data["module_id"])
+        notice.edited_at = timezone.now()
+        notice.save()
+        _forget_feed(notice.festival)
+        return Response(notice_item(notice))
+
+    @extend_schema(
+        operation_id="removeNotice",
+        summary="Remove a notice",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, notice_id: str) -> Response:
+        notice, denied = self._load(request, notice_id)
+        if denied is not None:
+            return denied
+        notice.is_removed = True
+        notice.save(update_fields=["is_removed", "updated_at"])
+        _forget_feed(notice.festival)
+        return Response(status=status.HTTP_204_NO_CONTENT)

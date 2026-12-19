@@ -21,7 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ROLES = ["ADMIN", "ORGANIZER", "SCORER", "JUDGE", "MEMBER"] as const;
+const ROLES = ["ADMIN", "ORGANIZER", "SCORER", "JUDGE", "EDITOR", "MEMBER"] as const;
 
 export default function WorkMembersPage() {
   const t = useTranslations("work");

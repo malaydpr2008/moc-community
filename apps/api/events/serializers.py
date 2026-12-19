@@ -1039,3 +1039,48 @@ class EventInfoSerializer(serializers.Serializer):
 
     def validate_contacts(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return value[:20]
+
+
+class PushKeySerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+    public_key = serializers.CharField(allow_blank=True)
+
+
+class PushKeysSerializer(serializers.Serializer):
+    p256dh = serializers.CharField(max_length=200)
+    auth = serializers.CharField(max_length=100)
+
+
+class PushSubscribeSerializer(serializers.Serializer):
+    festival = serializers.SlugField()
+    endpoint = serializers.URLField(max_length=1000)
+    keys = PushKeysSerializer()
+    language = serializers.ChoiceField(choices=["en", "hi"], default="en")
+    follows = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200, required=False, default=list
+    )
+
+
+class PushUnsubscribeSerializer(serializers.Serializer):
+    festival = serializers.SlugField()
+    endpoint = serializers.URLField(max_length=1000)
+
+
+class PushResultSerializer(serializers.Serializer):
+    ok = serializers.BooleanField()
+
+
+class FollowChangeSerializer(serializers.Serializer):
+    add = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200, required=False, default=list
+    )
+    remove = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200, required=False, default=list
+    )
+
+
+class FollowStateSerializer(serializers.Serializer):
+    signed_in = serializers.BooleanField()
+    followed = serializers.ListField(child=serializers.CharField())
+    own = serializers.ListField(child=serializers.CharField())
+    items = LiveItemSerializer(many=True)

@@ -14,6 +14,7 @@ import {
   type FestivalDetail,
   type FestivalList,
   type FestivalSections,
+  type FollowState,
   type GameRanking,
   type HomePayload,
   type JudgeScore,
@@ -24,6 +25,7 @@ import {
   type OfflineBundle,
   type PerformanceEntry,
   type PopulateLineupResponse,
+  type PushKey,
   type Rankings,
   type SiteSettings,
   type StandingsRow,
@@ -478,4 +480,34 @@ export async function saveFestivalInfo(slug: string, payload: Omit<EventInfo, "c
     method: "PUT",
     body: JSON.stringify(payload),
   });
+}
+
+export async function fetchFollows(slug: string, deviceIds: string[]) {
+  const qs = deviceIds.length ? `?ids=${deviceIds.join(",")}` : "";
+  return apiFetch<FollowState>(`/api/v1/festivals/${encodeURIComponent(slug)}/follows/${qs}`);
+}
+
+export async function changeFollows(slug: string, change: { add?: string[]; remove?: string[] }) {
+  return apiFetch<FollowState>(`/api/v1/festivals/${encodeURIComponent(slug)}/follows/`, {
+    method: "POST",
+    body: JSON.stringify(change),
+  });
+}
+
+export async function fetchPushKey() {
+  return apiFetch<PushKey>("/api/v1/push/key/");
+}
+
+export async function subscribePush(payload: {
+  festival: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  language: "en" | "hi";
+  follows: string[];
+}) {
+  return apiFetch<{ ok: boolean }>("/api/v1/push/subscribe/", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function unsubscribePush(payload: { festival: string; endpoint: string }) {
+  return apiFetch<{ ok: boolean }>("/api/v1/push/unsubscribe/", { method: "POST", body: JSON.stringify(payload) });
 }

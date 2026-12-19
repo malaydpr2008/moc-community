@@ -12,7 +12,9 @@ import { fetchFestivalSections, fetchFestivalWinners } from "@/lib/events/api";
 import { agoParts, clockTime } from "@/lib/live";
 import type { LocalModuleRecord } from "@/lib/offline/db";
 import { LiveItemCard } from "./live-item-card";
+import { AlertsCard, MyEvent } from "./my-event";
 import { NoticeBand, NoticesPanel } from "./notices";
+import { useFollows, type Follows } from "./use-follows";
 import { useLiveFeed, useNow } from "./use-live-feed";
 
 function Block({
@@ -37,11 +39,11 @@ function Block({
   );
 }
 
-function Grid({ items, slug }: { items: LiveItem[]; slug: string }) {
+function Grid({ items, slug, follows }: { items: LiveItem[]; slug: string; follows: Follows }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => (
-        <LiveItemCard key={`${item.kind}-${item.id}`} item={item} slug={slug} />
+        <LiveItemCard key={`${item.kind}-${item.id}`} item={item} slug={slug} follows={follows} />
       ))}
     </div>
   );
@@ -78,6 +80,8 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
   const locale = useLocale();
   const { feed, checkedAt, offline, refresh } = useLiveFeed(slug);
   const { session } = useAuth();
+  const follows = useFollows(slug);
+  const reloadFollows = follows.reload;
   const [winners, setWinners] = React.useState<CategoryWinners[]>([]);
   const [sections, setSections] = React.useState<FestivalSections | null>(null);
   const phase = feed?.phase ?? "undated";
@@ -90,6 +94,11 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
       active = false;
     };
   }, [slug, version]);
+
+  React.useEffect(() => {
+    if (version) reloadFollows();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
 
   React.useEffect(() => {
     if (phase !== "after") return;
@@ -114,7 +123,7 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
 
   const upNextBlock = upNext.length > 0 && (
     <Block id="hub-up-next" icon={<CalendarClock className="h-5 w-5 text-primary" />} title={t("upNext")}>
-      <Grid items={upNext} slug={slug} />
+      <Grid items={upNext} slug={slug} follows={follows} />
     </Block>
   );
   const finishedBlock = finished.length > 0 && (
@@ -123,13 +132,15 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
       icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
       title={t("justFinished")}
     >
-      <Grid items={finished} slug={slug} />
+      <Grid items={finished} slug={slug} follows={follows} />
     </Block>
   );
 
   return (
     <div className="space-y-6">
       <NoticeBand notices={notices} />
+
+      <MyEvent slug={slug} follows={follows} />
 
       {phase === "after" && winners.length > 0 && (
         <Block id="hub-winners" icon={<Trophy className="h-5 w-5 text-amber-500" />} title={t("winners")}>
@@ -140,7 +151,7 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
       {phase === "during" && (
         <Block id="hub-live" icon={<Radio className="h-5 w-5 text-red-600" />} title={t("liveNow")}>
           {live.length > 0 ? (
-            <Grid items={live} slug={slug} />
+            <Grid items={live} slug={slug} follows={follows} />
           ) : (
             <p className="rounded-xl border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
               {next
@@ -166,6 +177,8 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
           <WinnersGrid winners={highlights} />
         </Block>
       )}
+
+      {phase !== "after" && <AlertsCard slug={slug} follows={follows} />}
 
       {links.length > 0 && (
         <nav aria-label={t("quickLinks")} className="flex flex-wrap gap-2">

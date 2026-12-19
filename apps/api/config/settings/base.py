@@ -111,6 +111,13 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 # Event dates are local dates: "today" for events is taken in this zone (spec 015).
 COMMUNITY_TIME_ZONE = os.environ.get("COMMUNITY_TIME_ZONE", "Asia/Kolkata")
+
+# Free phone alerts (Web Push, spec 019). Empty keys turn alerts off; the keys live only in the
+# server's env file. WEBPUSH_INLINE sends in the request thread (tests) instead of a background one.
+WEBPUSH_VAPID_PUBLIC_KEY = os.environ.get("WEBPUSH_VAPID_PUBLIC_KEY", "").strip()
+WEBPUSH_VAPID_PRIVATE_KEY = os.environ.get("WEBPUSH_VAPID_PRIVATE_KEY", "").strip()
+WEBPUSH_VAPID_SUBJECT = os.environ.get("WEBPUSH_VAPID_SUBJECT", "").strip()
+WEBPUSH_INLINE = False
 USE_I18N = True
 USE_TZ = True
 

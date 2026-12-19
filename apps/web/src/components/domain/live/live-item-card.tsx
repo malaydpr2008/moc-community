@@ -9,6 +9,8 @@ import { clockTime, itemState, type ItemState } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+import { FollowStar } from "./follow-star";
+import type { Follows } from "./use-follows";
 
 const BADGE: Record<ItemState, string> = {
   live: "bg-red-600 text-white",
@@ -52,7 +54,17 @@ function Avatar({ url, name }: { url: string | null | undefined; name: string })
 }
 
 /** One match or performance on the hub: who, what, where, the score in its own form. */
-export function LiveItemCard({ item, slug, large = false }: { item: LiveItem; slug: string; large?: boolean }) {
+export function LiveItemCard({
+  item,
+  slug,
+  large = false,
+  follows,
+}: {
+  item: LiveItem;
+  slug: string;
+  large?: boolean;
+  follows?: Follows;
+}) {
   const t = useTranslations("live");
   const locale = useLocale();
   const state = itemState(item);
@@ -72,23 +84,28 @@ export function LiveItemCard({ item, slug, large = false }: { item: LiveItem; sl
           {name}
         </span>
         {won && <span className="sr-only">{t("winner")}</span>}
+        {follows && (
+          <FollowStar follows={follows} id={which === "a" ? item.side_a_registration_id : item.side_b_registration_id} name={name} />
+        )}
       </div>
     );
   };
 
   return (
-    <Link
-      href={`/events/${slug}/activities/${item.module_slug}`}
+    <div
       className={cn(
-        "block rounded-xl border bg-card p-4 shadow-xs transition-colors hover:border-orange-300 dark:hover:border-orange-800",
+        "relative rounded-xl border bg-card p-4 shadow-xs transition-colors hover:border-orange-300 dark:hover:border-orange-800",
         state === "live" ? "border-red-300 dark:border-red-900" : "border-border",
       )}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <Link
+          href={`/events/${slug}/activities/${item.module_slug}`}
+          className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground after:absolute after:inset-0 after:rounded-xl after:content-['']"
+        >
           {activity}
           {item.round_label ? ` · ${item.round_label}` : ""}
-        </p>
+        </Link>
         <StateBadge state={state} />
       </div>
 
@@ -96,7 +113,10 @@ export function LiveItemCard({ item, slug, large = false }: { item: LiveItem; sl
         <div className="flex items-center gap-3">
           <Avatar url={item.side_a_avatar_url} name={item.performer_name} />
           <div className="min-w-0">
-            <p className={cn("truncate font-bold", large ? "text-lg" : "text-sm")}>{item.performer_name}</p>
+            <p className="flex items-center gap-1">
+              <span className={cn("truncate font-bold", large ? "text-lg" : "text-sm")}>{item.performer_name}</span>
+              {follows && <FollowStar follows={follows} id={item.side_a_registration_id} name={item.performer_name} />}
+            </p>
             {item.title_or_topic && (
               <p className="truncate text-xs text-muted-foreground">{item.title_or_topic}</p>
             )}
@@ -142,6 +162,6 @@ export function LiveItemCard({ item, slug, large = false }: { item: LiveItem; sl
           {state === "waiting" && <span className="font-semibold text-amber-700">{t("waitingForScorer")}</span>}
         </div>
       )}
-    </Link>
+    </div>
   );
 }

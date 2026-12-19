@@ -24,3 +24,8 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # which answers for MOC_OIDC_ISSUER and refuses every other address (no test reaches the internet).
 MOC_OIDC_CLIENT_SECRET = "test-only-client-secret"
 SOCIALACCOUNT_PROVIDERS["openid_connect"]["APPS"][0]["secret"] = MOC_OIDC_CLIENT_SECRET  # noqa: F405
+
+WEBPUSH_VAPID_PUBLIC_KEY = "test-public-key"
+WEBPUSH_VAPID_PRIVATE_KEY = "test-private-key"
+WEBPUSH_VAPID_SUBJECT = "https://example.test"
+WEBPUSH_INLINE = True

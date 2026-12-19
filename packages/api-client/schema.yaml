@@ -899,6 +899,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/follows/:
+    get:
+      operationId: getFestivalFollows
+      description: Followed players and teams of one event, with their matches (My
+        event).
+      summary: Followed players and teams of an event and their matches
+      parameters:
+      - in: query
+        name: ids
+        schema:
+          type: string
+        description: Comma-separated ids followed on the device
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowState'
+          description: ''
+    post:
+      operationId: changeFestivalFollows
+      description: Followed players and teams of one event, with their matches (My
+        event).
+      summary: Follow or unfollow players and teams (signed-in members)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FollowChange'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FollowChange'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FollowChange'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowState'
+          description: ''
   /api/v1/festivals/{slug}/info/:
     get:
       operationId: getFestivalInfo
@@ -1700,6 +1763,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JudgeScore'
+          description: ''
+  /api/v1/push/key/:
+    get:
+      operationId: getPushKey
+      summary: The public key phones need to turn alerts on
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushKey'
+          description: ''
+  /api/v1/push/subscribe/:
+    post:
+      operationId: subscribePush
+      summary: Turn phone alerts on (or update the device's follows) for one event
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscribe'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PushSubscribe'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PushSubscribe'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushResult'
+          description: ''
+  /api/v1/push/unsubscribe/:
+    post:
+      operationId: unsubscribePush
+      summary: Turn phone alerts off for one event on this device
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushUnsubscribe'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PushUnsubscribe'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PushUnsubscribe'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushResult'
           description: ''
   /api/v1/registrations/{registration_id}/:
     patch:
@@ -3028,6 +3163,43 @@ components:
         confirm_replace:
           type: boolean
           default: false
+    FollowChange:
+      type: object
+      properties:
+        add:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+        remove:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+    FollowState:
+      type: object
+      properties:
+        signed_in:
+          type: boolean
+        followed:
+          type: array
+          items:
+            type: string
+        own:
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveItem'
+      required:
+      - followed
+      - items
+      - own
+      - signed_in
     FormatEnum:
       enum:
       - MANUAL
@@ -3327,6 +3499,14 @@ components:
       - module
       - my_scores
       - performances
+    LanguageEnum:
+      enum:
+      - en
+      - hi
+      type: string
+      description: |-
+        * `en` - en
+        * `hi` - hi
     LiveCounts:
       type: object
       properties:
@@ -4417,6 +4597,74 @@ components:
             $ref: '#/components/schemas/PublishWinnerRankItem'
       required:
       - rankings
+    PushKey:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        public_key:
+          type: string
+      required:
+      - enabled
+      - public_key
+    PushKeys:
+      type: object
+      properties:
+        p256dh:
+          type: string
+          maxLength: 200
+        auth:
+          type: string
+          maxLength: 100
+      required:
+      - auth
+      - p256dh
+    PushResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required:
+      - ok
+    PushSubscribe:
+      type: object
+      properties:
+        festival:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+        keys:
+          $ref: '#/components/schemas/PushKeys'
+        language:
+          allOf:
+          - $ref: '#/components/schemas/LanguageEnum'
+          default: en
+        follows:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+      required:
+      - endpoint
+      - festival
+      - keys
+    PushUnsubscribe:
+      type: object
+      properties:
+        festival:
+          type: string
+          pattern: ^[-a-zA-Z0-9_]+$
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+      required:
+      - endpoint
+      - festival
     RankingRow:
       type: object
       properties:

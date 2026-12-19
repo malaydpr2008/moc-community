@@ -796,6 +796,28 @@
         "medals": "Today's medals",
         "notices": "Notices"
       }
+    },
+    "follow": {
+      "follow": "Follow {name}",
+      "unfollow": "Stop following {name}",
+      "you": "You",
+      "myEvent": "My event"
+    },
+    "alerts": {
+      "title": "Get alerts on this phone",
+      "onTitle": "Alerts are on",
+      "what": "Important notices, and when the players you follow (☆) are about to play, start playing and finish.",
+      "onWatching": "Notices and the {count, plural, one {# player} other {# players}} you follow.",
+      "onNoticesOnly": "Important notices. Tap ☆ next to a player to also get their matches.",
+      "notifyMe": "Notify me",
+      "turnOff": "Turn off",
+      "denied": "Alerts are blocked for this site. Allow notifications in the browser's site settings, then try again.",
+      "failed": "Alerts could not be turned on right now. Please try again later.",
+      "iphone1": "Open this page in Safari.",
+      "iphone2": "Tap the Share button",
+      "iphone3": "Choose \"Add to Home Screen\".",
+      "iphone4": "Open the site from the Home Screen and tap \"Notify me\" here.",
+      "starHint": "Tip: tap ☆ next to a player or team to follow them. They show up in My event at the top."
     }
   }
 }

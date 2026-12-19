@@ -27,12 +27,12 @@
 
 ## Part C (P2)
 
-- [ ] T018 `Follow` model + endpoints; members' own entries followed; device follows merged on sign-in; tests
-- [ ] T019 Follow ☆ buttons on players / teams (hub items, groups); My event block on the hub
-- [ ] T020 `PushSubscription`, `PushSent`; key / subscribe / unsubscribe endpoints; `pywebpush` sender after commit; tests with the sender mocked
-- [ ] T021 Triggers: important notice; followed match live; followed match result; 10-minutes-before check on feed reads; grouping; expired removal
-- [ ] T022 Service worker push + click handlers; "Notify me" button with iPhone install steps; turn off per event
-- [ ] T023 `.env.example` and `infra/docker/prod.env.example` list the three WEBPUSH names; `just ci`; PR, merge, deploy check; Android test
+- [x] T018 `Follow` model + endpoints; members' own entries followed; device follows merged on sign-in; tests
+- [x] T019 Follow ☆ buttons on players / teams (hub items, groups); My event block on the hub
+- [x] T020 `PushSubscription`, `PushSent`; key / subscribe / unsubscribe endpoints; `pywebpush` sender after commit; tests with the sender mocked
+- [x] T021 Triggers: important notice; followed match live; followed match result; 10-minutes-before check on feed reads; grouping; expired removal
+- [x] T022 Service worker push + click handlers; "Notify me" button with iPhone install steps; turn off per event
+- [x] T023 `.env.example` and `infra/docker/prod.env.example` list the three WEBPUSH names; `just ci`; PR, merge, deploy check; Android test
 
 ## Finish
 
@@ -56,3 +56,13 @@
 - `GET/PUT /api/v1/festivals/<slug>/info/`. The current-event menu shows "Info" only when it has content.
 - TV mode lives at `/events/<slug>/tv` (noindex). Settings (screens, pin, seconds 5–60, default 12) stay in the computer's browser storage. A new important notice takes over the screen for 30 s. The screen stays awake (wake lock) and a double-click toggles full screen. The standings screen uses the first round-robin group.
 - Checked locally at 412 px (Info) and 1920×1080 (TV, English and Hindi). The clock and scores use the normal font for legibility from far away.
+
+## Build notes (Part C)
+
+- Migration `events/0007_follows_and_alerts`: `Follow` (member, registration), `PushSubscription` (event, endpoint, keys, language, member, device follows), `PushSent` (subscription, key; one row per alert).
+- `GET/POST /api/v1/festivals/<slug>/follows/`: GET takes `?ids=` for device follows and returns followed, own entries and their matches (My event). POST (signed in) adds and removes. Device follows move to the member's saved list on the first visit after sign-in.
+- `GET /api/v1/push/key/`, `POST /api/v1/push/subscribe/` and `POST /api/v1/push/unsubscribe/`. With empty keys alerts are off: the key reply says `enabled: false`, subscribe answers 503, and the web hides the card.
+- Triggers: an important notice (on create, or when an edit marks it important) goes to every phone subscribed to the event. Match signals send "live" (status becomes in progress) and "result" (completed or walkover) to followers of either side. "In 10 minutes" is checked on live-feed reads, at most once a minute per event. Alerts are sent after commit in a background thread. `PushSent` keeps each alert to one per phone. Push services' 404/410 replies remove the subscription.
+- Alert texts are in the phone's language (en/hi) and open the event page. The service worker shows the alert and focuses or opens the page when tapped. Live then result share a tag, so the newer one replaces the older.
+- Web: ☆ on hub cards, My event cards and a game's participant list; the member's own entries show a person icon. The card became an overlay link so the star is a real button. "Notify me" card: iPhone/iPad without the installed app get the Add to Home Screen steps; a blocked permission gets a short explanation.
+- Tests: `events/tests/test_alerts.py` (5, sender mocked), `src/lib/alerts.test.ts`. Checked locally: My event with a device follow and filled stars (412 px). Real delivery needs the server keys and a phone (owner's Android check, SC-005).

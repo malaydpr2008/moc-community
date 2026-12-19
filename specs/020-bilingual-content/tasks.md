@@ -32,7 +32,7 @@
 ## Phase 4: Finish
 
 - [x] T019 `just ci` green; local run checking `/` and `/hi` for an event with both, English-only and Hindi-only texts
-- [ ] T020 PR, merge on green, deploy check, `validation.md`; owner's check (SC-001)
+- [x] T020 PR, merge on green, deploy check, `validation.md` (done except the owner's check, SC-001)
 
 ## Build notes
 

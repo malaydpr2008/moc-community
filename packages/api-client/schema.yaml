@@ -39,11 +39,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminMemberProfile'
           description: ''
+  /api/v1/admin/history/:
+    get:
+      operationId: listHistory
+      summary: Change history, newest first (Admin)
+      parameters:
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: target_id
+        schema:
+          type: string
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistoryEntry'
+          description: ''
   /api/v1/admin/members/:
     get:
       operationId: listAdminMembers
-      summary: List and search all Member and Guest profiles (Admin/Organizer only)
+      summary: List and search member cards (Admin, Organizer, Member manager)
       parameters:
+      - in: query
+        name: deleted
+        schema:
+          type: boolean
+        description: Recently deleted (Admin)
       - in: query
         name: kind
         schema:
@@ -68,6 +99,159 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AdminMemberProfile'
+          description: ''
+  /api/v1/admin/members/{member_id}/:
+    get:
+      operationId: getMemberCard
+      summary: One member card with its details (member staff)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMemberProfile'
+          description: ''
+    delete:
+      operationId: deleteMemberCard
+      summary: Delete a card not linked to an account (an Admin can restore it for
+        30 days)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/admin/members/{member_id}/restore/:
+    post:
+      operationId: restoreMemberCard
+      summary: Restore a card deleted in the last 30 days (Admin)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMemberProfile'
+          description: ''
+  /api/v1/admin/members/check/:
+    get:
+      operationId: checkMemberDuplicates
+      description: 'Cards that look like the one being typed: same phone, or same
+        name and date of birth.'
+      summary: Find existing cards with the same phone, or the same name and date
+        of birth
+      parameters:
+      - in: query
+        name: date_of_birth
+        schema:
+          type: string
+      - in: query
+        name: exclude
+        schema:
+          type: string
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: phone
+        schema:
+          type: string
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MemberMatch'
+          description: ''
+  /api/v1/admin/members/import/:
+    post:
+      operationId: importMembers
+      description: 'Spec 010 US2: preview or import a sheet of members (nothing is
+        saved on preview).'
+      summary: Preview or import members from an .xlsx or .csv sheet (member staff)
+      tags:
+      - Admin
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                mode:
+                  type: string
+                  enum:
+                  - preview
+                  - import
+                on_match:
+                  type: string
+                  enum:
+                  - update
+                  - skip
+              required:
+              - file
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberImportResult'
+          description: ''
+  /api/v1/admin/members/import/sample/:
+    get:
+      operationId: memberImportSample
+      summary: The sample sheet for importing members (.xlsx)
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/v1/admin/roles/:
     post:
@@ -2113,8 +2297,8 @@ components:
         * `OTHER` - Other
     AdminMemberProfile:
       type: object
-      description: Full member & guest view restricted strictly to ADMIN and ORGANIZER
-        roles.
+      description: Full member & guest view for member staff (Admin, Organizer, Member
+        manager).
       properties:
         id:
           type: string
@@ -2185,6 +2369,16 @@ components:
           type: string
           format: date-time
           readOnly: true
+        deleted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        signed_in:
+          type: boolean
+          description: 'Spec 010: False for cards typed in by staff ("Not yet signed
+            in").'
+          readOnly: true
       required:
       - address
       - age_group
@@ -2192,6 +2386,7 @@ components:
       - claim_code
       - created_at
       - date_of_birth
+      - deleted_at
       - directory_opt_in
       - email
       - full_name
@@ -2201,6 +2396,7 @@ components:
       - phone
       - preferred_language
       - roles
+      - signed_in
       - skills_interests
       - updated_at
       - version
@@ -3314,6 +3510,36 @@ components:
       description: |-
         * `healthy` - healthy
         * `unhealthy` - unhealthy
+    HistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        actor_name:
+          type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        target_label:
+          type: string
+        changes:
+          type: object
+          additionalProperties: {}
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - action
+      - actor_name
+      - changes
+      - created_at
+      - id
+      - target_id
+      - target_label
+      - target_type
     Home:
       type: object
       properties:
@@ -3351,6 +3577,97 @@ components:
       - live_now
       - rankings
       - upcoming
+    ImportColumns:
+      type: object
+      properties:
+        matched:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+      required:
+      - matched
+      - unknown
+    ImportCounts:
+      type: object
+      properties:
+        new:
+          type: integer
+        update:
+          type: integer
+        same:
+          type: integer
+        skip:
+          type: integer
+        problem:
+          type: integer
+      required:
+      - new
+      - problem
+      - same
+      - skip
+      - update
+    ImportProblem:
+      type: object
+      properties:
+        code:
+          type: string
+        value:
+          type: string
+        row:
+          type: integer
+      required:
+      - code
+    ImportRow:
+      type: object
+      properties:
+        row:
+          type: integer
+        name:
+          type: string
+        phone:
+          type: string
+        status:
+          $ref: '#/components/schemas/ImportRowStatusEnum'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportProblem'
+        changes:
+          type: array
+          items:
+            type: string
+        existing_id:
+          type: string
+          nullable: true
+        existing_name:
+          type: string
+      required:
+      - changes
+      - existing_id
+      - existing_name
+      - name
+      - phone
+      - problems
+      - row
+      - status
+    ImportRowStatusEnum:
+      enum:
+      - new
+      - update
+      - same
+      - skip
+      - problem
+      type: string
+      description: |-
+        * `new` - new
+        * `update` - update
+        * `same` - same
+        * `skip` - skip
+        * `problem` - problem
     InfoContact:
       type: object
       properties:
@@ -3899,6 +4216,57 @@ components:
         * `COMPLETED` - Completed
         * `WALKOVER` - Walkover
         * `CANCELLED` - Cancelled
+    MemberImportResult:
+      type: object
+      properties:
+        saved:
+          type: boolean
+        columns:
+          $ref: '#/components/schemas/ImportColumns'
+        counts:
+          $ref: '#/components/schemas/ImportCounts'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRow'
+      required:
+      - columns
+      - counts
+      - rows
+      - saved
+    MemberMatch:
+      type: object
+      description: 'Spec 010 duplicate warning: enough to recognise the card (staff
+        only).'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        address:
+          type: string
+          readOnly: true
+        signed_in:
+          type: boolean
+          readOnly: true
+      required:
+      - address
+      - date_of_birth
+      - full_name
+      - id
+      - phone
+      - signed_in
     ModulePreset:
       type: object
       properties:
@@ -4786,6 +5154,7 @@ components:
       - SCORER
       - JUDGE
       - EDITOR
+      - MEMBER_MANAGER
       - MEMBER
       type: string
       description: |-
@@ -4794,6 +5163,7 @@ components:
         * `SCORER` - Scorer
         * `JUDGE` - Judge
         * `EDITOR` - Editor
+        * `MEMBER_MANAGER` - Member manager
         * `MEMBER` - Member
     ScorerGuest:
       type: object

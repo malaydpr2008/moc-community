@@ -5,7 +5,11 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
-from accounts.services.roles import member_has_any_role, member_is_global_admin
+from accounts.services.roles import (
+    member_has_any_role,
+    member_is_global_admin,
+    member_is_member_staff,
+)
 
 
 def _get_member_profile(request: Request) -> MemberProfile | None:
@@ -31,6 +35,13 @@ class IsAdminOrOrganizer(BasePermission):
         return profile is not None and member_has_any_role(
             profile, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
         )
+
+
+class IsMemberStaff(BasePermission):
+    """Spec 010: Admin, Organizer or Member manager (private member details, member cards)."""
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return member_is_member_staff(_get_member_profile(request))
 
 
 class IsScorerOrAbove(BasePermission):

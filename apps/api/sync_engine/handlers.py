@@ -7,10 +7,12 @@ from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from accounts.models import MemberProfile, RoleAssignment, derive_age_group, validate_e164_phone
 from accounts.services.guests import generate_claim_code
-from accounts.services.roles import member_has_any_role
+from accounts.services.roles import member_has_any_role, member_is_member_staff
+from core.history import diff, record
 
 PROFILE_SYNC_FIELDS = {
     "full_name",
@@ -23,13 +25,20 @@ PROFILE_SYNC_FIELDS = {
     "skills_interests",
     "preferred_language",
     "directory_opt_in",
+    # Spec 010: staff may set the email of a card not linked to an account (ignored otherwise).
+    "email",
 }
 
+# Spec 010: a card typed in by staff (walk-in or register) can carry the core details at once.
 GUEST_CREATE_FIELDS = {
     "full_name",
     "phone",
+    "email",
     "age_group",
     "gender",
+    "date_of_birth",
+    "address",
+    "work_occupation",
     "is_guest_profile",
     "claim_code",
 }
@@ -63,6 +72,7 @@ class MemberProfileSyncHandler:
             "directory_opt_in": instance.directory_opt_in,
             "is_guest_profile": instance.is_guest_profile,
             "claim_code": instance.claim_code,
+            "email": instance.email,
         }
 
     def check_permission(
@@ -71,29 +81,25 @@ class MemberProfileSyncHandler:
         instance: MemberProfile | None,
         payload: dict[str, Any],
     ) -> None:
-        is_admin_or_org = member_has_any_role(
-            actor, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
-        )
-        is_scorer_or_above = member_has_any_role(
-            actor,
-            {
-                RoleAssignment.Role.ADMIN,
-                RoleAssignment.Role.ORGANIZER,
-                RoleAssignment.Role.SCORER,
-            },
+        # Spec 010: Member managers add and edit member cards like Organizers.
+        is_member_staff = member_is_member_staff(actor)
+        is_scorer_or_above = is_member_staff or member_has_any_role(
+            actor, {RoleAssignment.Role.SCORER}
         )
 
         if instance is None:
-            # Creating a new record offline is only allowed for walk-in Guest profiles by Scorer+
+            # Creating a new record offline is only allowed for cards not linked to an account.
             if payload.get("is_guest_profile") is True and is_scorer_or_above:
                 return
             raise ForbiddenSyncError(
-                "Only Scorers, Organizers, or Admins can create walk-in Guests."
+                "Only Member managers, Scorers, Organizers, or Admins can add member cards."
             )
 
+        if instance.deleted_at is not None:
+            raise ForbiddenSyncError("This member card was deleted.")
         if instance.pk == actor.pk:
             return
-        if is_admin_or_org:
+        if is_member_staff:
             return
         if instance.is_guest_profile and is_scorer_or_above:
             return
@@ -131,6 +137,16 @@ class MemberProfileSyncHandler:
                 cleaned[key] = [str(x).strip()[:40] for x in value[:20] if str(x).strip()]
             elif key == "directory_opt_in":
                 cleaned[key] = bool(value)
+            elif key == "email":
+                email = str(value or "").strip().lower()
+                if email:
+                    try:
+                        validate_email(email)
+                    except ValidationError as exc:
+                        raise InvalidSyncPayloadError("Invalid email address.") from exc
+                cleaned[key] = email[:254]
+            elif key in ("address", "work_occupation"):
+                cleaned[key] = str(value or "").strip()[: 500 if key == "address" else 120]
             elif key == "full_name":
                 name = str(value or "").strip()
                 if not name:
@@ -157,19 +173,36 @@ class MemberProfileSyncHandler:
         else:
             claim_code = generate_claim_code()
 
-        return MemberProfile.objects.create(
+        profile = MemberProfile.objects.create(
             id=entity_id,
             user=None,
             full_name=cleaned["full_name"],
             phone=cleaned.get("phone", ""),
+            email=cleaned.get("email", ""),
             age_group=cleaned.get("age_group", ""),
             gender=cleaned.get("gender", ""),
+            date_of_birth=cleaned.get("date_of_birth"),
+            address=cleaned.get("address", ""),
+            work_occupation=cleaned.get("work_occupation", ""),
             directory_opt_in=False,
             is_guest_profile=True,
             claim_code=claim_code,
+            added_by=actor,
             version=1,
             field_updated_at=dict(field_timestamps),
         )
+        record(actor, "member.add", "member", profile.pk, profile.full_name)
+        return profile
+
+    def after_change(
+        self, actor: MemberProfile, before: dict[str, Any], instance: MemberProfile
+    ) -> None:
+        """History for an edit (spec 010); a member editing their own card is not recorded."""
+        if actor.pk == instance.pk:
+            return
+        changes = diff(before, self.snapshot(instance))
+        if changes:
+            record(actor, "member.edit", "member", instance.pk, instance.full_name, changes)
 
     def apply_fields(
         self,
@@ -178,6 +211,8 @@ class MemberProfileSyncHandler:
         timestamps: dict[str, str],
     ) -> MemberProfile:
         cleaned = self.validate_fields(fields, is_create_guest=False)
+        if instance.user_id is not None:
+            cleaned.pop("email", None)  # a signed-in member's email comes from their account
         for key, value in cleaned.items():
             setattr(instance, key, value)
         if "date_of_birth" in cleaned and not cleaned.get("age_group") and instance.date_of_birth:

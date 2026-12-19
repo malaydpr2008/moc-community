@@ -3,7 +3,9 @@
 from django.urls import path
 
 from accounts.views import (
+    AdminMemberDeleteView,
     AdminMemberListView,
+    AdminMemberRestoreView,
     AdminMergeGuestView,
     AdminRoleAssignView,
     AdminRoleRevokeView,
@@ -12,7 +14,11 @@ from accounts.views import (
     ClaimGuestProfileView,
     DirectoryListView,
     GuestListCreateView,
+    HistoryListView,
     LogoutView,
+    MemberCheckView,
+    MemberImportSampleView,
+    MemberImportView,
     MyAvatarUploadView,
     MyProfileView,
 )
@@ -28,6 +34,24 @@ urlpatterns = [
     path("members/", DirectoryListView.as_view(), name="find-samaj-people"),
     path("guests/", GuestListCreateView.as_view(), name="walkin-guests"),
     path("admin/members/", AdminMemberListView.as_view(), name="admin-members"),
+    path("admin/members/check/", MemberCheckView.as_view(), name="admin-member-check"),
+    path("admin/members/import/", MemberImportView.as_view(), name="admin-member-import"),
+    path(
+        "admin/members/import/sample/",
+        MemberImportSampleView.as_view(),
+        name="admin-member-import-sample",
+    ),
+    path(
+        "admin/members/<uuid:member_id>/",
+        AdminMemberDeleteView.as_view(),
+        name="admin-member-delete",
+    ),
+    path(
+        "admin/members/<uuid:member_id>/restore/",
+        AdminMemberRestoreView.as_view(),
+        name="admin-member-restore",
+    ),
+    path("admin/history/", HistoryListView.as_view(), name="admin-history"),
     path(
         "admin/guests/<uuid:guest_id>/merge/",
         AdminMergeGuestView.as_view(),

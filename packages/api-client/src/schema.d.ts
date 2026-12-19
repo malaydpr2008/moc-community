@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change history, newest first (Admin) */
+        get: operations["listHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/members/": {
         parameters: {
             query?: never;
@@ -28,8 +45,100 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List and search all Member and Guest profiles (Admin/Organizer only) */
+        /** List and search member cards (Admin, Organizer, Member manager) */
         get: operations["listAdminMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/members/{member_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One member card with its details (member staff) */
+        get: operations["getMemberCard"];
+        put?: never;
+        post?: never;
+        /** Delete a card not linked to an account (an Admin can restore it for 30 days) */
+        delete: operations["deleteMemberCard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/members/{member_id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a card deleted in the last 30 days (Admin) */
+        post: operations["restoreMemberCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/members/check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find existing cards with the same phone, or the same name and date of birth
+         * @description Cards that look like the one being typed: same phone, or same name and date of birth.
+         */
+        get: operations["checkMemberDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/members/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview or import members from an .xlsx or .csv sheet (member staff)
+         * @description Spec 010 US2: preview or import a sheet of members (nothing is saved on preview).
+         */
+        post: operations["importMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/members/import/sample/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sample sheet for importing members (.xlsx) */
+        get: operations["memberImportSample"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1117,7 +1226,7 @@ export interface components {
          * @enum {string}
          */
         ActivityModuleKindEnum: "GAME" | "CULTURAL" | "OTHER";
-        /** @description Full member & guest view restricted strictly to ADMIN and ORGANIZER roles. */
+        /** @description Full member & guest view for member staff (Admin, Organizer, Member manager). */
         AdminMemberProfile: {
             /** Format: uuid */
             readonly id: string;
@@ -1143,6 +1252,10 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /** Format: date-time */
+            readonly deleted_at: string | null;
+            /** @description Spec 010: False for cards typed in by staff ("Not yet signed in"). */
+            readonly signed_in: boolean;
         };
         /**
          * @description * `UNDER_12` - Under 12
@@ -1583,6 +1696,19 @@ export interface components {
          * @enum {string}
          */
         HealthStatusStatusEnum: "healthy" | "unhealthy";
+        HistoryEntry: {
+            id: number;
+            actor_name: string;
+            action: string;
+            target_type: string;
+            target_id: string;
+            target_label: string;
+            changes: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
         Home: {
             current: components["schemas"]["CurrentFestival"];
             live_now: components["schemas"]["FestivalList"][];
@@ -1592,6 +1718,41 @@ export interface components {
             rankings: components["schemas"]["GameRanking"][];
             live_counts: components["schemas"]["EventLiveCount"][];
         };
+        ImportColumns: {
+            matched: string[];
+            unknown: string[];
+        };
+        ImportCounts: {
+            new: number;
+            update: number;
+            same: number;
+            skip: number;
+            problem: number;
+        };
+        ImportProblem: {
+            code: string;
+            value?: string;
+            row?: number;
+        };
+        ImportRow: {
+            row: number;
+            name: string;
+            phone: string;
+            status: components["schemas"]["ImportRowStatusEnum"];
+            problems: components["schemas"]["ImportProblem"][];
+            changes: string[];
+            existing_id: string | null;
+            existing_name: string;
+        };
+        /**
+         * @description * `new` - new
+         *     * `update` - update
+         *     * `same` - same
+         *     * `skip` - skip
+         *     * `problem` - problem
+         * @enum {string}
+         */
+        ImportRowStatusEnum: "new" | "update" | "same" | "skip" | "problem";
         InfoContact: {
             name: string;
             /** @default  */
@@ -1815,6 +1976,23 @@ export interface components {
          * @enum {string}
          */
         MatchStatusEnum: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER" | "CANCELLED";
+        MemberImportResult: {
+            saved: boolean;
+            columns: components["schemas"]["ImportColumns"];
+            counts: components["schemas"]["ImportCounts"];
+            rows: components["schemas"]["ImportRow"][];
+        };
+        /** @description Spec 010 duplicate warning: enough to recognise the card (staff only). */
+        MemberMatch: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly full_name: string;
+            readonly phone: string;
+            /** Format: date */
+            readonly date_of_birth: string | null;
+            readonly address: string;
+            readonly signed_in: boolean;
+        };
         ModulePreset: {
             key: string;
             name: string;
@@ -2175,10 +2353,11 @@ export interface components {
          *     * `SCORER` - Scorer
          *     * `JUDGE` - Judge
          *     * `EDITOR` - Editor
+         *     * `MEMBER_MANAGER` - Member manager
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "MEMBER";
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
             /** Format: uuid */
@@ -2408,9 +2587,33 @@ export interface operations {
             };
         };
     };
+    listHistory: {
+        parameters: {
+            query?: {
+                action?: string;
+                target_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+        };
+    };
     listAdminMembers: {
         parameters: {
             query?: {
+                /** @description Recently deleted (Admin) */
+                deleted?: boolean;
                 kind?: "all" | "guest" | "member";
                 q?: string;
             };
@@ -2426,6 +2629,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminMemberProfile"][];
+                };
+            };
+        };
+    };
+    getMemberCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMemberProfile"];
+                };
+            };
+        };
+    };
+    deleteMemberCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restoreMemberCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMemberProfile"];
+                };
+            };
+        };
+    };
+    checkMemberDuplicates: {
+        parameters: {
+            query?: {
+                date_of_birth?: string;
+                exclude?: string;
+                name?: string;
+                phone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMatch"][];
+                };
+            };
+        };
+    };
+    importMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    mode?: "preview" | "import";
+                    /** @enum {string} */
+                    on_match?: "update" | "skip";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberImportResult"];
+                };
+            };
+        };
+    };
+    memberImportSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };

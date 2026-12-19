@@ -127,6 +127,11 @@ class MemberProfile(models.Model):
     directory_opt_in = models.BooleanField(default=False)
     is_guest_profile = models.BooleanField(default=False)
     claim_code = models.CharField(max_length=16, null=True, blank=True, unique=True)
+    # Spec 010: who typed the card in, and soft delete (an Admin can restore it for 30 days).
+    added_by = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    deleted_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -157,6 +162,8 @@ class RoleAssignment(models.Model):
         JUDGE = "JUDGE", "Judge"
         # Spec 019: posts live notices on any event (later also news, spec 013).
         EDITOR = "EDITOR", "Editor"
+        # Spec 010: adds, edits and imports member cards; sees their private details.
+        MEMBER_MANAGER = "MEMBER_MANAGER", "Member manager"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

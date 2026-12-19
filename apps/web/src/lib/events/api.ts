@@ -4,11 +4,15 @@ import {
   apiFetch,
   type ActivityModule,
   type CategoryCulturalResults,
+  type CategoryWinners,
   type CategoryDetail,
   type EventCategory,
   type EventRegistrationPublic,
   type FestivalDetail,
   type FestivalList,
+  type FestivalSections,
+  type GameRanking,
+  type HomePayload,
   type JudgeScore,
   type JudgeSheetResponse,
   type MatchPublic,
@@ -16,6 +20,8 @@ import {
   type OfflineBundle,
   type PerformanceEntry,
   type PopulateLineupResponse,
+  type Rankings,
+  type SiteSettings,
   type StandingsRow,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
@@ -347,4 +353,50 @@ export async function unpublishCategoryWinnersApi(categoryId: string) {
       method: "POST",
     },
   );
+}
+
+// Spec 015: the site layout's public reads and the current-event switch.
+
+export async function fetchHome() {
+  return apiFetch<HomePayload>("/api/v1/home/");
+}
+
+export async function fetchFestivalSections(slug: string) {
+  return apiFetch<FestivalSections>(`/api/v1/festivals/${encodeURIComponent(slug)}/sections/`);
+}
+
+export async function fetchFestivalWinners(slug: string) {
+  return apiFetch<CategoryWinners[]>(`/api/v1/festivals/${encodeURIComponent(slug)}/winners/`);
+}
+
+export async function updateFestivalForm(slug: string, payload: FormData) {
+  return apiFetch<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export async function makeFestivalCurrent(slug: string, isCurrent: boolean) {
+  return apiFetch<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/make-current/`, {
+    method: "POST",
+    body: JSON.stringify({ is_current: isCurrent }),
+  });
+}
+
+export async function fetchRankings(year?: number) {
+  return apiFetch<Rankings>(`/api/v1/stats/rankings/${year ? `?year=${year}` : ""}`);
+}
+
+export async function fetchGameRanking(moduleSlug: string, year?: number) {
+  return apiFetch<GameRanking>(
+    `/api/v1/stats/rankings/${encodeURIComponent(moduleSlug)}/${year ? `?year=${year}` : ""}`,
+  );
+}
+
+export async function fetchSiteSettings() {
+  return apiFetch<SiteSettings>("/api/v1/site/");
+}
+
+export async function updateSiteSettings(payload: FormData) {
+  return apiFetch<SiteSettings>("/api/v1/site/", { method: "PATCH", body: payload });
 }

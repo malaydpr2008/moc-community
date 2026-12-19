@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarRange, Mic2, ShieldAlert, Trophy, Users } from "lucide-react";
+import { AlertTriangle, CalendarRange, Mic2, Settings, ShieldAlert, Trophy, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
@@ -129,6 +129,23 @@ export default function WorkspacePage() {
             </Button>
           </CardContent>
         </Card>
+
+        {session.is_global_admin && (
+          <Card>
+            <CardHeader>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                <Settings className="h-5 w-5" />
+              </div>
+              <CardTitle className="pt-2">{t("siteCardTitle")}</CardTitle>
+              <CardDescription>{t("siteCardDesc")}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild variant="outline">
+                <Link href="/work/settings/site">{t("openSite")}</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Assigned Cultural Judging List */}

@@ -12,7 +12,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.serializers import HealthStatusSerializer
+from accounts.permissions import IsGlobalAdmin
+from core.models import SiteSettings
+from core.serializers import HealthStatusSerializer, SiteSettingsSerializer
 
 
 def check_database() -> bool:
@@ -68,3 +70,43 @@ class HealthCheckView(APIView):
         serializer.is_valid(raise_exception=True)
         http_status = status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE
         return Response(serializer.data, status=http_status)
+
+
+class SiteSettingsView(APIView):
+    """GET for everyone; PATCH (JSON or multipart with logo/cover) for global Admins (spec 015)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getSiteSettings",
+        summary="The samaj's name, logo, cover, about text and contact",
+        tags=["Site"],
+        responses={200: SiteSettingsSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        serializer = SiteSettingsSerializer(SiteSettings.load(), context={"request": request})
+        return Response(serializer.data)
+
+    @extend_schema(
+        operation_id="updateSiteSettings",
+        summary="Change the site settings (global Admin)",
+        tags=["Site"],
+        request=SiteSettingsSerializer,
+        responses={200: SiteSettingsSerializer},
+    )
+    def patch(self, request: Request) -> Response:
+        if not IsGlobalAdmin().has_permission(request, self):
+            return Response(
+                {"detail": "Only Admins can change the site settings."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        settings_obj = SiteSettings.load()
+        serializer = SiteSettingsSerializer(
+            settings_obj, data=request.data, partial=True, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        for field in ("logo", "cover"):
+            if field in serializer.validated_data and serializer.validated_data[field] is None:
+                getattr(settings_obj, field).delete(save=False)
+        serializer.save()
+        return Response(serializer.data)

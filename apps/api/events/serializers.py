@@ -149,6 +149,9 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
 
 class FestivalListSerializer(serializers.ModelSerializer):
     modules_count = serializers.SerializerMethodField()
+    cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
+    cover_url = serializers.SerializerMethodField()
+    phase = serializers.SerializerMethodField()
 
     class Meta:
         model = Festival
@@ -156,24 +159,45 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "slug",
+            "short_name",
             "description",
             "start_date",
             "end_date",
             "venue",
+            "cover",
+            "cover_url",
             "is_published",
             "is_casual_bucket",
+            "is_current",
+            "phase",
             "status",
             "modules_count",
             "version",
             "updated_at",
         ]
-        read_only_fields = ["id", "is_casual_bucket", "version", "updated_at"]
+        read_only_fields = ["id", "is_casual_bucket", "is_current", "version", "updated_at"]
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
         }
 
     def get_modules_count(self, obj: Festival) -> int:
         return obj.modules.count()
+
+    def get_cover_url(self, obj: Festival) -> str | None:
+        if not obj.cover:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.cover.url) if request is not None else obj.cover.url
+
+    def get_phase(self, obj: Festival) -> str:
+        from events.services.current import phase_of
+
+        return phase_of(obj)
+
+    def validate_cover(self, value: Any) -> Any:
+        if value is not None and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("The picture must be 5 MB or smaller.")
+        return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         start = attrs.get("start_date", self.instance.start_date if self.instance else None)
@@ -743,3 +767,84 @@ class WorkAssignmentsResponseSerializer(serializers.Serializer):
     festivals = FestivalListSerializer(many=True)
     matches = MatchPublicSerializer(many=True)
     assigned_cultural_categories = AssignedCulturalCategorySerializer(many=True)
+
+
+# ── Spec 015: the current event, event sections, winners, home page, stats ─────────────────────
+
+
+class FestivalSectionsSerializer(serializers.Serializer):
+    activities = serializers.BooleanField()
+    schedule = serializers.BooleanField()
+    draws = serializers.BooleanField()
+    results = serializers.BooleanField()
+    winners = serializers.BooleanField()
+    photos = serializers.BooleanField()
+    news = serializers.BooleanField()
+    info = serializers.BooleanField()
+
+
+class LiveCountsSerializer(serializers.Serializer):
+    matches_live = serializers.IntegerField()
+    performances_live = serializers.IntegerField()
+
+
+class CurrentFestivalSerializer(serializers.Serializer):
+    festival = FestivalListSerializer(allow_null=True)
+    sections = FestivalSectionsSerializer(allow_null=True)
+    live = LiveCountsSerializer(allow_null=True)
+
+
+class MakeCurrentSerializer(serializers.Serializer):
+    is_current = serializers.BooleanField()
+
+
+class PodiumPlaceSerializer(serializers.Serializer):
+    rank = serializers.IntegerField()
+    registration_id = serializers.CharField()
+    name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+
+
+class CategoryWinnersSerializer(serializers.Serializer):
+    category_id = serializers.CharField()
+    category_name = serializers.CharField()
+    module_name = serializers.CharField()
+    module_slug = serializers.CharField()
+    festival_slug = serializers.CharField()
+    festival_title = serializers.CharField()
+    decided_at = serializers.DateTimeField()
+    places = PodiumPlaceSerializer(many=True)
+
+
+class RankingRowSerializer(serializers.Serializer):
+    position = serializers.IntegerField()
+    registration_id = serializers.CharField()
+    display_name = serializers.CharField()
+    played = serializers.IntegerField()
+    won = serializers.IntegerField()
+    drawn = serializers.IntegerField()
+    lost = serializers.IntegerField()
+    points = serializers.FloatField()
+
+
+class GameRankingSerializer(serializers.Serializer):
+    module_slug = serializers.CharField()
+    module_name = serializers.CharField()
+    template_type = serializers.CharField()
+    year = serializers.IntegerField()
+    rows = RankingRowSerializer(many=True)
+
+
+class RankingsSerializer(serializers.Serializer):
+    year = serializers.IntegerField()
+    years = serializers.ListField(child=serializers.IntegerField())
+    games = GameRankingSerializer(many=True)
+
+
+class HomeSerializer(serializers.Serializer):
+    current = CurrentFestivalSerializer()
+    live_now = FestivalListSerializer(many=True)
+    upcoming = FestivalListSerializer(many=True)
+    finished = FestivalListSerializer(many=True)
+    latest_winners = CategoryWinnersSerializer(many=True)
+    rankings = GameRankingSerializer(many=True)

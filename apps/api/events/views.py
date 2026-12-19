@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
@@ -41,16 +42,22 @@ from events.serializers import (
     CasualMatchCreateSerializer,
     CategoryCulturalResultsSerializer,
     CategoryDetailSerializer,
+    CategoryWinnersSerializer,
+    CurrentFestivalSerializer,
     EventCategorySerializer,
     EventRegistrationCreateSerializer,
     EventRegistrationPublicSerializer,
     EventRegistrationUpdateSerializer,
     FestivalDetailSerializer,
     FestivalListSerializer,
+    FestivalSectionsSerializer,
     FixtureGenerateRequestSerializer,
+    GameRankingSerializer,
+    HomeSerializer,
     JudgeScoreSerializer,
     JudgeScoreUpsertSerializer,
     JudgeSheetResponseSerializer,
+    MakeCurrentSerializer,
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
     MatchUpdateSerializer,
@@ -60,6 +67,7 @@ from events.serializers import (
     PerformanceEntryWriteSerializer,
     PopulateLineupResponseSerializer,
     PublishWinnersRequestSerializer,
+    RankingsSerializer,
     StandingsRowSerializer,
     UnpublishWinnersResponseSerializer,
     WorkAssignmentsResponseSerializer,
@@ -81,13 +89,23 @@ from events.services.cultural import (
     recompute_performance_score,
     unpublish_category_winners,
 )
+from events.services.current import (
+    current_festival,
+    live_counts,
+    sections_of,
+    set_current,
+    today,
+)
 from events.services.standings import compute_category_standings
+from events.services.stats import ranking_for
+from events.services.stats import rankings as stats_rankings
 from events.services.templates import (
     MODULE_PRESETS,
     PRESET_BY_KEY,
     validate_and_normalize_score_payload,
     validate_criterion_scores,
 )
+from events.services.winners import festival_winners, latest_winners
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -1629,3 +1647,160 @@ class CategoryUnpublishWinnersView(APIView):
             )
         cat = unpublish_category_winners(category)
         return Response({"winners_published": cat.winners_published})
+
+
+# ── Spec 015: current event, sections, winners, home page, stats & rankings ────────────────────
+
+
+class CurrentFestivalView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getCurrentFestival",
+        summary="The current event (flagged, else live today, else next upcoming) and its sections",
+        tags=["Events"],
+        responses={200: CurrentFestivalSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(_current_payload(request))
+
+
+def _current_payload(request: Request) -> dict[str, Any]:
+    festival = current_festival()
+    if festival is None:
+        return {"festival": None, "sections": None, "live": None}
+    return {
+        "festival": FestivalListSerializer(festival, context={"request": request}).data,
+        "sections": sections_of(festival),
+        "live": live_counts(festival),
+    }
+
+
+class FestivalMakeCurrentView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="setFestivalCurrent",
+        summary="Make this event the current one (or remove the flag); Organizers and Admins",
+        tags=["Events"],
+        request=MakeCurrentSerializer,
+        responses={200: FestivalListSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not can_manage_festival(_request_profile(request), festival.id):
+            return Response(
+                {"detail": "You do not have permission to manage this festival."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        body = MakeCurrentSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        if body.validated_data["is_current"] and not festival.is_published:
+            return Response(
+                {"detail": "Publish the event before making it the current one."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        set_current(festival, body.validated_data["is_current"])
+        return Response(FestivalListSerializer(festival, context={"request": request}).data)
+
+
+class FestivalSectionsView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalSections",
+        summary="Which of the event mini-site's sub-pages have content",
+        tags=["Events"],
+        responses={200: FestivalSectionsSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(sections_of(festival))
+
+
+class FestivalWinnersView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getFestivalWinners",
+        summary="The event's winners per activity group",
+        tags=["Events"],
+        responses={200: CategoryWinnersSerializer(many=True)},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
+        podiums = festival_winners(festival, request)
+        return Response(CategoryWinnersSerializer(podiums, many=True).data)
+
+
+class HomeView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getHome",
+        summary="Everything the home page shows, in one call",
+        tags=["Site"],
+        responses={200: HomeSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        on = today()
+        public = Festival.objects.filter(is_published=True, is_casual_bucket=False)
+        live_now = (
+            public.filter(start_date__lte=on)
+            .filter(Q(end_date__gte=on) | Q(end_date__isnull=True, start_date=on))
+            .order_by("start_date")
+        )
+        upcoming = public.filter(start_date__gt=on).order_by("start_date")[:3]
+        finished = public.filter(
+            Q(end_date__lt=on) | Q(end_date__isnull=True, start_date__lt=on)
+        ).order_by("-start_date")[:3]
+        ctx = {"request": request}
+        payload = {
+            "current": _current_payload(request),
+            "live_now": FestivalListSerializer(live_now, many=True, context=ctx).data,
+            "upcoming": FestivalListSerializer(upcoming, many=True, context=ctx).data,
+            "finished": FestivalListSerializer(finished, many=True, context=ctx).data,
+            "latest_winners": CategoryWinnersSerializer(latest_winners(6, request), many=True).data,
+            "rankings": stats_rankings(limit=3)["games"],
+        }
+        return Response(payload)
+
+
+class StatsRankingsView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getRankings",
+        summary="Friendly leaderboards per game for a year",
+        tags=["Stats"],
+        parameters=[OpenApiParameter(name="year", type=int, required=False)],
+        responses={200: RankingsSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(stats_rankings(year=_year_param(request), limit=10))
+
+
+class StatsGameRankingView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getGameRanking",
+        summary="One game's full friendly leaderboard for a year",
+        tags=["Stats"],
+        parameters=[OpenApiParameter(name="year", type=int, required=False)],
+        responses={200: GameRankingSerializer},
+    )
+    def get(self, request: Request, module_slug: str) -> Response:
+        found = ranking_for(module_slug, _year_param(request))
+        if found is None:
+            return Response({"detail": "Game not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(found)
+
+
+def _year_param(request: Request) -> int | None:
+    raw = request.query_params.get("year")
+    return int(raw) if raw and raw.isdigit() and 2000 <= int(raw) <= 2100 else None

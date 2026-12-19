@@ -456,6 +456,23 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/make-current/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make this event the current one (or remove the flag); Organizers and Admins */
+        post: operations["setFestivalCurrent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/modules/": {
         parameters: {
             query?: never;
@@ -507,6 +524,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/sections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which of the event mini-site's sub-pages have content */
+        get: operations["getFestivalSections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/winners/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's winners per activity group */
+        get: operations["getFestivalWinners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/current/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current event (flagged, else live today, else next upcoming) and its sections */
+        get: operations["getCurrentFestival"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/guests/": {
         parameters: {
             query?: never;
@@ -537,6 +605,23 @@ export interface paths {
          * @description Public service health endpoint verifying isolated DB and cache reachability.
          */
         get: operations["getHealthStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the home page shows, in one call */
+        get: operations["getHome"];
         put?: never;
         post?: never;
         delete?: never;
@@ -609,6 +694,23 @@ export interface paths {
         put?: never;
         /** Redeem an unclaimed Guest Claim Code into the current user's profile */
         post: operations["claimGuestProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search opt-in Community Directory (excludes email, address, and DOB) */
+        get: operations["listCommunityDirectory_2"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -717,6 +819,64 @@ export interface paths {
         head?: never;
         /** Update registration status, seed number, or team roster */
         patch: operations["updateEventRegistration"];
+        trace?: never;
+    };
+    "/api/v1/site/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The samaj's name, logo, cover, about text and contact
+         * @description GET for everyone; PATCH (JSON or multipart with logo/cover) for global Admins (spec 015).
+         */
+        get: operations["getSiteSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the site settings (global Admin)
+         * @description GET for everyone; PATCH (JSON or multipart with logo/cover) for global Admins (spec 015).
+         */
+        patch: operations["updateSiteSettings"];
+        trace?: never;
+    };
+    "/api/v1/stats/rankings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Friendly leaderboards per game for a year */
+        get: operations["getRankings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/rankings/{module_slug}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One game's full friendly leaderboard for a year */
+        get: operations["getGameRanking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sync/pull/": {
@@ -931,6 +1091,17 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        CategoryWinners: {
+            category_id: string;
+            category_name: string;
+            module_name: string;
+            module_slug: string;
+            festival_slug: string;
+            festival_title: string;
+            /** Format: date-time */
+            decided_at: string;
+            places: components["schemas"]["PodiumPlace"][];
+        };
         ClaimCode: {
             claim_code: string;
         };
@@ -949,6 +1120,11 @@ export interface components {
             suggested_rank: number | null;
             is_tied: boolean;
             judge_scores: components["schemas"]["OrganizerJudgeScoreDetail"][];
+        };
+        CurrentFestival: {
+            festival: components["schemas"]["FestivalList"] | null;
+            sections: components["schemas"]["FestivalSections"] | null;
+            live: components["schemas"]["LiveCounts"] | null;
         };
         /**
          * @description * `ok` - ok
@@ -1043,14 +1219,20 @@ export interface components {
             readonly id: string;
             title: string;
             slug?: string;
+            short_name?: string;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            /** Format: uri */
+            cover?: string | null;
+            readonly cover_url: string | null;
             is_published?: boolean;
             readonly is_casual_bucket: boolean;
+            readonly is_current: boolean;
+            readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count: number;
             readonly version: number;
@@ -1063,19 +1245,35 @@ export interface components {
             readonly id: string;
             title: string;
             slug?: string;
+            short_name?: string;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            /** Format: uri */
+            cover?: string | null;
+            readonly cover_url: string | null;
             is_published?: boolean;
             readonly is_casual_bucket: boolean;
+            readonly is_current: boolean;
+            readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count: number;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        FestivalSections: {
+            activities: boolean;
+            schedule: boolean;
+            draws: boolean;
+            results: boolean;
+            winners: boolean;
+            photos: boolean;
+            news: boolean;
+            info: boolean;
         };
         /**
          * @description * `DRAFT` - Draft
@@ -1099,6 +1297,13 @@ export interface components {
          * @enum {string}
          */
         FormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN";
+        GameRanking: {
+            module_slug: string;
+            module_name: string;
+            template_type: string;
+            year: number;
+            rows: components["schemas"]["RankingRow"][];
+        };
         /**
          * @description * `MALE` - Male
          *     * `FEMALE` - Female
@@ -1138,6 +1343,14 @@ export interface components {
          * @enum {string}
          */
         HealthStatusStatusEnum: "healthy" | "unhealthy";
+        Home: {
+            current: components["schemas"]["CurrentFestival"];
+            live_now: components["schemas"]["FestivalList"][];
+            upcoming: components["schemas"]["FestivalList"][];
+            finished: components["schemas"]["FestivalList"][];
+            latest_winners: components["schemas"]["CategoryWinners"][];
+            rankings: components["schemas"]["GameRanking"][];
+        };
         /** @description Judge's own rubric score (strictly isolated to judge_member == actor). */
         JudgeScore: {
             /** Format: uuid */
@@ -1183,9 +1396,16 @@ export interface components {
          * @enum {string}
          */
         KindEnum: "GAME" | "CULTURAL" | "OTHER";
+        LiveCounts: {
+            matches_live: number;
+            performances_live: number;
+        };
         LogoutResponse: {
             /** @description The main site's sign-out page; the browser goes there next. */
             redirect: string;
+        };
+        MakeCurrent: {
+            is_current: boolean;
         };
         ManualMatchCreate: {
             /** Format: uuid */
@@ -1369,14 +1589,20 @@ export interface components {
             readonly id?: string;
             title?: string;
             slug?: string;
+            short_name?: string;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
             venue?: string;
+            /** Format: uri */
+            cover?: string | null;
+            readonly cover_url?: string | null;
             is_published?: boolean;
             readonly is_casual_bucket?: boolean;
+            readonly is_current?: boolean;
+            readonly phase?: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count?: number;
             readonly version?: number;
@@ -1430,6 +1656,27 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        /** @description Public site settings (spec 015); Admins send the same fields to change them. */
+        PatchedSiteSettings: {
+            name_en?: string;
+            name_hi?: string;
+            short_name?: string;
+            tagline_en?: string;
+            tagline_hi?: string;
+            /** Format: uri */
+            logo?: string | null;
+            /** Format: uri */
+            cover?: string | null;
+            readonly logo_url?: string | null;
+            readonly cover_url?: string | null;
+            about_en?: string;
+            about_hi?: string;
+            contact_phone?: string;
+            whatsapp?: string;
+            readonly is_default?: boolean;
+            /** Format: date-time */
+            readonly updated_at?: string;
+        };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
             /** Format: uuid */
@@ -1478,6 +1725,12 @@ export interface components {
             award_label?: string;
             remarks?: string;
         };
+        PodiumPlace: {
+            rank: number;
+            registration_id: string;
+            name: string;
+            avatar_url: string | null;
+        };
         PopulateLineupResponse: {
             created_count: number;
             performances: components["schemas"]["PerformanceEntry"][];
@@ -1497,6 +1750,22 @@ export interface components {
         };
         PublishWinnersRequest: {
             rankings: components["schemas"]["PublishWinnerRankItem"][];
+        };
+        RankingRow: {
+            position: number;
+            registration_id: string;
+            display_name: string;
+            played: number;
+            won: number;
+            drawn: number;
+            lost: number;
+            /** Format: double */
+            points: number;
+        };
+        Rankings: {
+            year: number;
+            years: number[];
+            games: components["schemas"]["GameRanking"][];
         };
         /**
          * @description * `REGISTERED` - Registered
@@ -1577,6 +1846,27 @@ export interface components {
             readonly roles: components["schemas"]["RoleAssignment"][];
             /** Format: date-time */
             readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /** @description Public site settings (spec 015); Admins send the same fields to change them. */
+        SiteSettings: {
+            name_en?: string;
+            name_hi?: string;
+            short_name?: string;
+            tagline_en?: string;
+            tagline_hi?: string;
+            /** Format: uri */
+            logo?: string | null;
+            /** Format: uri */
+            cover?: string | null;
+            readonly logo_url: string | null;
+            readonly cover_url: string | null;
+            about_en?: string;
+            about_hi?: string;
+            contact_phone?: string;
+            whatsapp?: string;
+            readonly is_default: boolean;
             /** Format: date-time */
             readonly updated_at: string;
         };
@@ -2493,6 +2783,33 @@ export interface operations {
             };
         };
     };
+    setFestivalCurrent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MakeCurrent"];
+                "application/x-www-form-urlencoded": components["schemas"]["MakeCurrent"];
+                "multipart/form-data": components["schemas"]["MakeCurrent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalList"];
+                };
+            };
+        };
+    };
     createFestivalModule: {
         parameters: {
             query?: never;
@@ -2559,6 +2876,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfflineBundle"];
+                };
+            };
+        };
+    };
+    getFestivalSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalSections"];
+                };
+            };
+        };
+    };
+    getFestivalWinners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryWinners"][];
+                };
+            };
+        };
+    };
+    getCurrentFestival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentFestival"];
                 };
             };
         };
@@ -2630,6 +3008,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthStatus"];
+                };
+            };
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Home"];
                 };
             };
         };
@@ -2771,6 +3168,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfMemberProfile"];
+                };
+            };
+        };
+    };
+    listCommunityDirectory_2: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryMember"][];
                 };
             };
         };
@@ -2965,6 +3383,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
+    getSiteSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSettings"];
+                };
+            };
+        };
+    };
+    updateSiteSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSiteSettings"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSiteSettings"];
+                "multipart/form-data": components["schemas"]["PatchedSiteSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSettings"];
+                };
+            };
+        };
+    };
+    getRankings: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rankings"];
+                };
+            };
+        };
+    };
+    getGameRanking: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header?: never;
+            path: {
+                module_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameRanking"];
                 };
             };
         };

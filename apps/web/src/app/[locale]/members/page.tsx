@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Search, Phone, Briefcase } from "lucide-react";
+import { Search, Phone, Briefcase, MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
 
@@ -13,8 +13,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-export default function DirectoryPage() {
-  const t = useTranslations("directory");
+/** Find samaj people (spec 015 US5): members who chose to be seen, with only what they allowed. */
+export default function MembersPage() {
+  const t = useTranslations("members");
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { isOnline } = useSync();
@@ -25,7 +26,7 @@ export default function DirectoryPage() {
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
-      router.replace("/auth/login?next=/directory");
+      router.replace("/auth/login?next=/members");
     }
   }, [isLoading, session.authenticated, router]);
 
@@ -50,8 +51,8 @@ export default function DirectoryPage() {
       }
 
       const url = query.trim()
-        ? `/api/v1/directory/?q=${encodeURIComponent(query.trim())}`
-        : "/api/v1/directory/";
+        ? `/api/v1/members/?q=${encodeURIComponent(query.trim())}`
+        : "/api/v1/members/";
       const res = await apiFetch<DirectoryMember[]>(url);
       if (res.ok && res.data) {
         setMembers(res.data);
@@ -128,9 +129,23 @@ export default function DirectoryPage() {
                   </div>
                 )}
                 {m.phone && (
-                  <div className="flex items-center gap-2 font-mono tabular-nums text-foreground">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                    <span>{m.phone}</span>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <a
+                      href={`tel:${m.phone.replace(/[^\d+]/g, "")}`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
+                    >
+                      <Phone className="h-4 w-4 text-emerald-600" />
+                      {t("call")}
+                    </a>
+                    <a
+                      href={`https://wa.me/${m.phone.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
+                    >
+                      <MessageCircle className="h-4 w-4 text-emerald-600" />
+                      {t("whatsapp")}
+                    </a>
                   </div>
                 )}
                 {Array.isArray(m.skills_interests) && m.skills_interests.length > 0 && (

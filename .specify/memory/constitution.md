@@ -26,9 +26,13 @@ Phone numbers, email addresses, home addresses, and dates of birth MUST NEVER ap
 pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
 to the member themselves and Admins/Organizers. Authorization MUST be driven exclusively by
-`RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`) with optional festival or
-module scope; Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
-synchronization. Judges MUST only view and edit their own `JudgeScore` entries.
+`RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`, `EDITOR`,
+`TEAM_MANAGER`) with optional festival, module or team scope; Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
+synchronization. Judges MUST only view and edit their own `JudgeScore` entries. Editors MUST NOT see private member
+details. Admin-defined member details MUST each carry a visibility (public, members, staff), and
+phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
+photos MUST have their location data removed; albums and news MUST be members-only unless an
+Editor makes them public, and members-only photos MUST be served only after a permission check.
 
 *Rationale:* Community events celebrate public results while protecting families', children's,
 and elders' personal contact information by default.
@@ -39,7 +43,10 @@ Sports/games and cultural events MUST be modeled through reusable `ActivityModul
 (`SETS_POINTS`, `WIN_DRAW_LOSS`, `CRICKET_INNINGS`, `GENERIC_SCORE`, `JUDGE_RUBRIC`, and
 `PARTICIPATION`) using JSONB `template_config`, validated `score_payload`, and `criterion_scores`.
 Admins MUST be able to create new games, cultural categories, and custom rubrics directly from
-the UI without code changes or database migrations. Categories MUST support hybrid fixture
+the UI without code changes or database migrations. The activity library, groups (age and gender),
+event types, bracket templates and member details MUST be data managed from the site; the code
+MUST NOT name any game, programme, group, event or the samaj itself (starter lists are data that
+can be deleted; a CI check enforces this). Categories MUST support hybrid fixture
 formats (`MANUAL`, `KNOCKOUT` with BYE handling and auto-advance, and `ROUND_ROBIN` with
 auto-calculated standings), plus a system-managed `is_casual_bucket` festival for standalone
 casual matches.
@@ -53,8 +60,10 @@ A single Next.js (App Router, TypeScript, Tailwind CSS) codebase MUST deliver bo
 desktop/laptop web experience (`≥ 1024px`: wide horizontal knockout trees, multi-column tables,
 side-by-side admin/conflict diff viewers) and an installable, touch-first mobile PWA (`< 768px`:
 bottom tab bar, round-by-round swipeable brackets, large `+`/`-` touch scorecards, offline app
-shell via `Serwist`/Workbox and `manifest.webmanifest`). A persistent Sync Status indicator
-(Synced, Pending `N`, Offline Mode, and Admin conflict badge) MUST remain visible across viewports.
+shell via `Serwist`/Workbox and `manifest.webmanifest`). A Sync Status indicator (Synced,
+Pending `N`, Offline Mode, and Admin conflict badge) MUST remain visible across viewports to staff
+(any role above Member), and to everyone whenever changes are pending or the device is offline;
+it MAY be hidden from visitors and members when there is nothing to report.
 Distribution MUST remain a zero-store-fee web/PWA experience without native App Store binaries.
 
 *Rationale:* Organizers and spectators need rich desktop views while courtside scorers and
@@ -68,7 +77,10 @@ unique `claim_code` so past matches, teams, and awards transfer seamlessly if th
 later signs up and claims or merges the profile. All UI labels, navigation, templates, and
 system messages MUST provide English (`en`, default routes `/...`) and Hindi (`hi`, `/hi/...`)
 translations via `next-intl`, while user-entered names, festival titles, and remarks MUST render
-verbatim as typed.
+verbatim as typed. Every screen MUST be easy for members who are not computer people: plain words
+(no technical terms), one job per screen with step-by-step helpers for longer jobs, touch targets
+of at least 48 px, body text of at least 16 px, cards instead of tables on phones, confirmation
+before deleting, and a share action wherever content is worth sharing.
 
 *Rationale:* Children, elders, and Hindi-first community members must participate on equal
 footing with smartphone-native members.
@@ -76,10 +88,10 @@ footing with smartphone-native members.
 ### VI. Isolated Coexistence & Typed API Contracts
 
 `moc-community` MUST operate as an independent repository and deployment on the shared home
-server alongside `malay-online-classes`, using its own PostgreSQL database (`community_db`) and
-role (`moc_community`) on `shared_data_net`, dedicated Redis DB indices, a dedicated media volume
-(`moc_community_media`), and non-conflicting local development ports (Caddy on `localhost:8090`,
-Mailpit on `127.0.0.1:8026`). The Django + DRF backend MUST publish an OpenAPI schema via
+server alongside `malay-online-classes`, using its own PostgreSQL database (`community_db`, reached
+over the network with SSL), its own compose project and Docker network (never `shared_data_net`),
+its own Redis for the cache only, media in the server's HDD folder, and non-conflicting local
+development ports (Caddy on `localhost:8090`). The Django + DRF backend MUST publish an OpenAPI schema via
 `drf-spectacular` from which `packages/api-client` (TypeScript) is generated; frontend code MUST
 consume typed API contracts rather than ad-hoc untyped fetches. Authentication MUST reuse
 `django-allauth` as an OpenID Connect client of `malayonlineclasses.in` (one shared Malay Online
@@ -91,20 +103,21 @@ while generated API clients eliminate frontend/backend schema drift.
 
 ## Technical Stack & Operational Constraints
 
-- **Monorepo Layout:** `apps/api` (Django + DRF + `django-allauth` + `drf-spectacular` + Celery,
-  managed with `uv`), `apps/web` (Next.js App Router + TypeScript + Tailwind CSS + `next-intl` +
+- **Monorepo Layout:** `apps/api` (Django + DRF + `django-allauth` + `drf-spectacular`,
+  managed with `uv`; no Celery worker in production), `apps/web` (Next.js App Router + TypeScript + Tailwind CSS + `next-intl` +
   `Dexie.js` + `Serwist`), `packages/api-client` (generated TypeScript client), `infra/docker`
   (Compose + Caddy), `docs/`, `specs/`, and `justfile`.
-- **Infrastructure & Secrets:** Production secrets MUST reside solely on the server at
-  `/etc/moc-community/prod.env` and MUST NEVER be committed to Git. `community_db` and
-  `moc_community_media` MUST be included in automated nightly server backups.
+- **Infrastructure & Secrets:** Production secrets MUST reside solely on the server
+  (`/etc/home-cloud/apps/community/secrets.env`, rendered into `/etc/moc-community/prod.env`) and
+  MUST NEVER be committed to Git. `community_db` and the community media folder MUST be included
+  in automated nightly server backups.
 - **Explicit v1 Out-of-Scope Boundaries:** No ball-by-ball live Cricket streaming or real-time
   video broadcasting; no online payment gateways or paid ticketing; no automated PDF certificate
   generation in v1; no native iOS/Android App Store binaries.
 
 ## Development Workflow & Quality Gates
 
-- **Vertical Slice Delivery:** Implementation MUST proceed in vertical slices (Slices 00–05 per
+- **Vertical Slice Delivery:** Implementation MUST proceed in vertical slices (slices per
   `docs/07-slice-roadmap.md`). Each slice MUST deliver a working, tested vertical cut across API,
   Web, and Mobile PWA before starting the next slice.
 - **Spec-Driven Planning:** Each slice or major feature MUST be specified and planned via Spec
@@ -130,11 +143,20 @@ feature plan.
   principles/sections or material governance expansions, and `PATCH` for clarifications and
   non-semantic wording fixes.
 - **Reference Documentation:** Detailed architectural, domain, sync, UI, roadmap, and ops specs
-  live in `docs/00-vision.md` through `docs/08-ops-and-deployment.md`.
+  live in `docs/00-vision.md` through `docs/10-community-solution-plan.md`.
 
 - **Amendments:** 2.0.0 (2026-12-19, spec 007): principle VI signs members in only through the
   main site's shared account instead of the site's own Google Sign-In and email OTP (owner's choice,
   2026-12-18). Migration: the Google provider, `EmailOTPCode` and the OTP endpoints are removed; no
   member data existed.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-19
+- **Amendments:** 2.1.0 (2026-12-19, plan 10, spec 015; owner's approval 2026-12-19): II adds the
+  roles `MEMBER_MANAGER`, `EDITOR` and `TEAM_MANAGER` (team scope), member-detail visibility and photo
+  privacy; III makes the activity library, groups, event types, bracket templates and member details
+  site-managed data with no names in code; IV shows the sync indicator to staff always and to others
+  only when something is pending or offline; V adds the ease-of-use rules; VI and the stack section
+  are corrected to the home server as built in spec 008 (own network, SSL database, HDD media, no
+  Celery, secrets path). Migration: specs 010–019 implement the new roles and data; the fixed names
+  are removed in spec 015.
+
+**Version**: 2.1.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-19

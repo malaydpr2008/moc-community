@@ -28,7 +28,7 @@ def get_or_create_casual_festival() -> Festival:
         festival = Festival.objects.create(
             title="Casual Community Matches",
             slug=CASUAL_SLUG,
-            description="Standalone friendly matches logged by Panch Bhattmewara Samaj members.",
+            description="Standalone friendly matches logged by members.",
             is_published=True,
             is_casual_bucket=True,
             status=Festival.Status.LIVE,

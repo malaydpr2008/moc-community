@@ -1,0 +1,129 @@
+"""The current event (spec 015 FR-001) and an event's phase and sections."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
+from django.db.models.signals import post_delete, post_save
+from django.dispatch import receiver
+from django.utils import timezone
+
+from events.models import EventCategory, Festival, Match, PerformanceEntry
+
+CURRENT_CACHE_KEY = "moc_community:current_festival_id"
+CURRENT_CACHE_SECONDS = 60
+
+
+def today() -> date:
+    """Today in the samaj's own time zone (events happen on local dates, the server runs in UTC)."""
+    return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+
+
+def _public_festivals():  # noqa: ANN202
+    return Festival.objects.filter(is_published=True, is_casual_bucket=False)
+
+
+def phase_of(festival: Festival, on: date | None = None) -> str:
+    """'before', 'during' or 'after' the event's dates; 'undated' without a start date."""
+    on = on or today()
+    if festival.start_date is None:
+        return "undated"
+    end = festival.end_date or festival.start_date
+    if on < festival.start_date:
+        return "before"
+    if on > end:
+        return "after"
+    return "during"
+
+
+def _resolve_current() -> Festival | None:
+    qs = _public_festivals()
+    flagged = qs.filter(is_current=True).first()
+    if flagged is not None:
+        return flagged
+    on = today()
+    live = (
+        qs.filter(start_date__lte=on)
+        .filter(Q(end_date__gte=on) | Q(end_date__isnull=True, start_date=on))
+        .order_by("start_date", "created_at")
+        .first()
+    )
+    if live is not None:
+        return live
+    return qs.filter(start_date__gt=on).order_by("start_date", "created_at").first()
+
+
+def current_festival() -> Festival | None:
+    """Flagged published event, else the one live today, else the next upcoming one, else None."""
+    cached = cache.get(CURRENT_CACHE_KEY)
+    if cached == "none":
+        return None
+    if cached:
+        found = _public_festivals().filter(id=cached).first()
+        if found is not None:
+            return found
+    festival = _resolve_current()
+    cache.set(CURRENT_CACHE_KEY, str(festival.id) if festival else "none", CURRENT_CACHE_SECONDS)
+    return festival
+
+
+@transaction.atomic
+def set_current(festival: Festival, is_current: bool) -> Festival:
+    """Flag one event as current (unflagging the others) or remove the flag."""
+    if is_current:
+        Festival.objects.filter(is_current=True).exclude(pk=festival.pk).update(is_current=False)
+    festival.is_current = is_current
+    festival.save(update_fields=["is_current", "updated_at"])
+    cache.delete(CURRENT_CACHE_KEY)
+    return festival
+
+
+def sections_of(festival: Festival) -> dict[str, bool]:
+    """Which of the event mini-site's sub-pages have something to show (spec 015 FR-002)."""
+    categories = EventCategory.objects.filter(module__festival=festival)
+    matches = Match.objects.filter(category__module__festival=festival).exclude(
+        score_payload__has_key="bye"
+    )
+    performances = PerformanceEntry.objects.filter(category__module__festival=festival)
+    done = [Match.Status.COMPLETED, Match.Status.WALKOVER]
+    has_results = (
+        matches.filter(status__in=done).exists()
+        or performances.filter(status=PerformanceEntry.Status.COMPLETED).exists()
+    )
+    from events.services.winners import festival_has_winners
+
+    return {
+        "activities": festival.modules.exists(),
+        "schedule": matches.exists() or performances.exists(),
+        "draws": categories.filter(
+            format__in=[EventCategory.Format.KNOCKOUT, EventCategory.Format.ROUND_ROBIN]
+        ).exists()
+        and matches.exists(),
+        "results": has_results,
+        "winners": festival_has_winners(festival),
+        "photos": False,  # spec 014
+        "news": False,  # spec 013
+        "info": False,  # spec 019
+    }
+
+
+def live_counts(festival: Festival) -> dict[str, Any]:
+    matches = Match.objects.filter(category__module__festival=festival)
+    return {
+        "matches_live": matches.filter(status=Match.Status.IN_PROGRESS).count(),
+        "performances_live": PerformanceEntry.objects.filter(
+            category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
+        ).count(),
+    }
+
+
+@receiver(post_save, sender=Festival)
+@receiver(post_delete, sender=Festival)
+def _forget_current(**_kwargs: object) -> None:
+    cache.delete(CURRENT_CACHE_KEY)

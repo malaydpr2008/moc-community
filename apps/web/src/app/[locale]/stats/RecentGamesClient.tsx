@@ -1,19 +1,16 @@
 "use client";
 
-import { Plus, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
-import { useAuth } from "@/components/domain/auth-provider";
-import { ShareButton } from "@/components/domain/ShareButton";
-import { Link } from "@/i18n/routing";
 import { fetchCasualMatches } from "@/lib/events/api";
 import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 
-export function CasualPageClient() {
+/** Recent friendly games, filtered by game (formerly the Casual page). */
+export function RecentGamesClient() {
   const t = useTranslations("casual");
-  const { session } = useAuth();
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [selectedGame, setSelectedGame] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -47,23 +44,7 @@ export function CasualPageClient() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-3xl font-extrabold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <ShareButton title={t("title")} text={t("subtitle")} />
-          <Link
-            href={session?.authenticated ? "/casual/new" : "/auth/login"}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95"
-          >
-            <Plus className="h-4 w-4" />
-            {t("logCasualMatch")}
-          </Link>
-        </div>
-      </div>
+      <h2 className="font-heading text-lg font-bold">{t("recentTitle")}</h2>
 
       {/* Game filter chips */}
       <div className="flex flex-wrap gap-2">

@@ -5,7 +5,7 @@
 **Created**: 2026-12-19 (first draft "Home page and site content"; rewritten the same day after the owner's new
 direction)
 
-**Status**: Clarified, waiting for the owner's yes before implementation
+**Status**: Approved by the owner 2026-12-19 ("approved"); in implementation
 
 **Input**: owner, 2026-12-19: "my purpose is to manage community and its event properly because this is just one
 event. we can have same site layout and call this current one as parent while manage events wisely but we want our
@@ -221,7 +221,8 @@ performance ≥ 90, accessibility ≥ 95, SEO ≥ 95.
 - **FR-009**: `/about` MUST show the About text, the logo and the cover; the footer shows contact details only if set.
 - **FR-010**: The home page MUST follow US8, each section hidden when empty, cached briefly and refreshed when the
   current event, results or settings change.
-- **FR-011**: The code MUST contain no samaj, event or game name (CI grep test; the neutral defaults excepted).
+- **FR-011**: The code MUST contain no samaj name and no fixed event text (CI grep test; the neutral defaults
+  excepted). Game names leave the code with the activity library in spec 011, which extends the same check.
 - **FR-012**: Every screen MUST follow the plan's ease rules (plan 10 § 5) in English and Hindi.
 
 ### Key Entities

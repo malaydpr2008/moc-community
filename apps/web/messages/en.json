@@ -1,16 +1,21 @@
 {
-  "brand": {
-    "name": "Panch Bhattmewara Samaj",
-    "subtitle": "Sports & Cultural Portal"
-  },
   "nav": {
     "home": "Home",
+    "currentEvent": "Current event",
     "events": "Events",
-    "casual": "Casual",
-    "directory": "Directory",
-    "profile": "Profile",
+    "stats": "Stats & rankings",
+    "about": "About",
+    "members": "Find samaj people",
+    "me": "Me",
+    "myEntries": "My entries",
     "workspace": "Workspace",
-    "signIn": "Sign In"
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "darkMode": "Dark mode",
+    "profileMenu": "Your menu",
+    "mainMenu": "Main menu",
+    "phoneMenu": "Phone menu",
+    "moreMenu": "More"
   },
   "theme": {
     "toggleLabel": "Toggle light and dark theme",
@@ -57,44 +62,14 @@
     "offlineFestivalsEmpty": "No festivals downloaded yet. Open any festival and tap Make Available Offline."
   },
   "install": {
-    "title": "Install Panch Bhattmewara Samaj on your device",
+    "title": "Install the app on your device",
     "description": "Works as a standalone mobile & desktop app with offline shell support — no App Store required.",
     "button": "Install App",
     "iosTip": "On iPhone/iPad Safari, tap Share and choose \"Add to Home Screen\".",
     "dismiss": "Dismiss"
   },
-  "home": {
-    "heroTag": "PANCH BHATTMEWARA SAMAJ",
-    "heroTitle": "Annual Sports & Cultural Meet 2026",
-    "heroSubtitle": "Track Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, and Speech — online or offline.",
-    "viewEvents": "Explore Events",
-    "viewFeaturedFestival": "View Festival",
-    "logCasual": "Casual Play",
-    "quickGamesTitle": "Sports & Cultural Activities",
-    "quickSportsGroup": "Sports & Games",
-    "quickCulturalGroup": "Cultural & Stage",
-    "liveActivityTitle": "Live Festivals & Recent Matches",
-    "viewAllEvents": "All Festivals",
-    "emptyLiveTitle": "No published festivals yet",
-    "emptyLiveSubtitle": "Organizers can publish a festival from Workspace, or members can log a casual match right away.",
-    "previewSectionTitle": "Upcoming Sports & Cultural Formats",
-    "previewBadge": "Preview",
-    "sportsTag": "Sports & Games",
-    "culturalTag": "Cultural & Stage",
-    "cards": {
-      "badmintonTitle": "Badminton • Men's Singles",
-      "badmintonMeta": "Knockout Bracket • Best of 3 Sets",
-      "badmintonScore": "2–1 (21–18, 19–21, 21–15)",
-      "singingTitle": "Singing • Under-16 Solo",
-      "singingMeta": "Judge Rubric • Sur, Taal & Expression",
-      "singingScore": "27.5 / 30",
-      "cricketTitle": "Cricket • 10-Over League",
-      "cricketMeta": "Round-Robin • Innings Summary",
-      "cricketScore": "112/6 vs 98/8"
-    }
-  },
   "auth": {
-    "title": "Sign in to Panch Bhattmewara Samaj",
+    "title": "Sign in",
     "subtitle": "Use your Malay Online Classes account. One account works on all Malay Online Classes sites.",
     "continueGoogle": "Continue with Google",
     "continueEmail": "Continue with email",
@@ -156,14 +131,6 @@
     "success": "Guest profile linked! Your missing details and history have been merged.",
     "backToProfile": "Back to My Profile"
   },
-  "directory": {
-    "title": "Community Directory",
-    "subtitle": "Connect with community members who opted in to share their details.",
-    "searchPlaceholder": "Search by name, work, or skills (e.g., Carrom, Engineer)...",
-    "emptyState": "No opted-in members match your search yet.",
-    "optInCallout": "Want to appear here? Enable Directory Opt-In on your Profile.",
-    "loading": "Loading directory..."
-  },
   "work": {
     "title": "Organizer, Scorer & Judge Workspace",
     "subtitle": "Manage walk-in guests, members, roles, and upcoming event operations.",
@@ -194,7 +161,10 @@
     "revokeRole": "Revoke",
     "mergeIntoMember": "Merge into Member",
     "selectTargetMember": "Select target signed-up member...",
-    "mergeConfirm": "Merge Guest"
+    "mergeConfirm": "Merge Guest",
+    "siteCardTitle": "Site settings",
+    "siteCardDesc": "The samaj's name, logo, cover photo and About text.",
+    "openSite": "Open site settings"
   },
   "conflicts": {
     "title": "Admin Sync Conflict Review Log",
@@ -346,7 +316,7 @@
   },
   "casual": {
     "title": "Casual Community Matches",
-    "subtitle": "Friendly games played across Panch Bhattmewara Samaj outside formal tournaments.",
+    "subtitle": "Friendly games played outside events.",
     "logCasualMatch": "Log Casual Match",
     "allGames": "All Games",
     "emptyTitle": "No Casual Matches Logged Yet",
@@ -363,7 +333,8 @@
     "signIn": "Sign In",
     "opponentRequiredError": "Please pick a directory member or type an opponent name.",
     "saveFailed": "Could not save casual match.",
-    "savedOfflineNotice": "Casual match saved locally and queued for sync."
+    "savedOfflineNotice": "Casual match saved locally and queued for sync.",
+    "recentTitle": "Recent friendly games"
   },
   "workFestivals": {
     "backToWork": "Back to Workspace",
@@ -500,5 +471,167 @@
     "rankBadge": "Rank #{rank}",
     "entityPerformanceEntry": "Performance",
     "entityJudgeScore": "Judge Score"
+  },
+  "footer": {
+    "whatsapp": "WhatsApp",
+    "links": "Site links",
+    "about": "About",
+    "events": "Events",
+    "stats": "Stats & rankings"
+  },
+  "site": {
+    "state": {
+      "live": "Live now",
+      "liveDay": "Live now · day {day} of {of}",
+      "startsIn": "{days, plural, =0 {Starts today} =1 {Starts tomorrow} other {Starts in # days}}",
+      "finished": "Finished",
+      "undated": "Date to be announced"
+    },
+    "winners": {
+      "place": "Place {rank}",
+      "empty": "Winners appear here as soon as results are final."
+    },
+    "stats": {
+      "pointsShort": "{points} pts",
+      "title": "Stats & rankings",
+      "subtitle": "Who leads each game this year, from friendly games logged by members.",
+      "logGame": "Log a friendly game",
+      "year": "Year",
+      "player": "Player",
+      "played": "Played",
+      "won": "Won",
+      "points": "Points",
+      "empty": "No friendly games logged in {year} yet.",
+      "fullTable": "Full table"
+    },
+    "home": {
+      "findPeople": "Find samaj people",
+      "myEntries": "My entries",
+      "adminHintTitle": "Getting the site ready",
+      "adminHintSettings": "Add the samaj's name, logo and About text",
+      "adminHintEvent": "Create the first event",
+      "liveCount": "{count, plural, =1 {1 game live} other {# games live}}",
+      "openEvent": "Open the event",
+      "allEvents": "All events",
+      "aboutUs": "About us",
+      "quickButtons": "Quick links",
+      "latestWinners": "Latest winners",
+      "upcoming": "Upcoming events",
+      "past": "Past events",
+      "rankings": "Stats & rankings",
+      "allRankings": "All rankings"
+    },
+    "sections": {
+      "menu": "Event menu",
+      "overview": "Overview",
+      "schedule": "Schedule",
+      "draws": "Draws",
+      "results": "Results",
+      "winners": "Winners"
+    },
+    "eventsIndex": {
+      "title": "Events",
+      "subtitle": "Live now, coming up, and every past event with its results.",
+      "emptyTitle": "No events yet",
+      "emptySubtitle": "Events appear here once the organisers publish them.",
+      "liveNow": "Live now",
+      "upcoming": "Coming up",
+      "undated": "Date to be announced",
+      "finishedIn": "Finished in {year}"
+    },
+    "event": {
+      "allEvents": "All events"
+    },
+    "schedule": {
+      "tbd": "To be decided",
+      "vs": "vs",
+      "liveNow": "Live",
+      "timeTba": "Time to be announced",
+      "empty": "The schedule appears here once matches or performances are set.",
+      "nothingLeft": "Everything is finished. See the results.",
+      "matches": "Matches",
+      "stage": "On stage",
+      "onStage": "On stage now"
+    },
+    "draws": {
+      "empty": "Draws appear here once brackets or leagues are made.",
+      "knockout": "Knockout",
+      "league": "League",
+      "played": "{done} of {total} played"
+    },
+    "results": {
+      "empty": "Results appear here as soon as the first match or performance is finished.",
+      "stage": "Stage results",
+      "matches": "Match results"
+    },
+    "about": {
+      "title": "About",
+      "empty": "The About text has not been written yet.",
+      "contact": "Contact"
+    }
+  },
+  "members": {
+    "title": "Find samaj people",
+    "subtitle": "Members who chose to be seen, with only what they chose to share.",
+    "searchPlaceholder": "Search by name, work or interests",
+    "emptyState": "No one matches your search yet.",
+    "optInCallout": "Want to appear here? Turn on \"Show me to samaj members\" on My profile.",
+    "loading": "Loading…",
+    "call": "Call",
+    "whatsapp": "WhatsApp"
+  },
+  "siteSettings": {
+    "back": "Workspace",
+    "title": "Site settings",
+    "subtitle": "The samaj's name, logo, cover photo and About text, shown across the whole site.",
+    "adminsOnly": "Only Admins can change the site settings.",
+    "imageTooLarge": "That picture is larger than 5 MB. Please choose a smaller one.",
+    "saved": "Saved. The site shows the change within a minute.",
+    "saveFailed": "Could not save. Please try again.",
+    "saving": "Saving…",
+    "save": "Save",
+    "refreshNote": "Pages refresh their copy of these settings every minute.",
+    "fields": {
+      "name_en": "Name (English)",
+      "name_hi": "Name (Hindi)",
+      "short_name": "Short name",
+      "tagline_en": "One-line description (English)",
+      "tagline_hi": "One-line description (Hindi)",
+      "about_en": "About the samaj (English)",
+      "about_hi": "About the samaj (Hindi)",
+      "contact_phone": "Contact phone",
+      "whatsapp": "WhatsApp number",
+      "logo": "Logo",
+      "cover": "Cover photo"
+    },
+    "hints": {
+      "name_en": "As it should appear in the header and in shared links.",
+      "name_hi": "In Devanagari, for the Hindi pages.",
+      "short_name": "For the phone's top bar and the installed app; optional.",
+      "tagline_en": "Shown in the footer and in shared links; optional.",
+      "tagline_hi": "Optional.",
+      "about_en": "Shown on the About page. Leave a blank line between paragraphs.",
+      "about_hi": "Optional; the English text is shown when empty.",
+      "contact_phone": "Shown in the footer and on About; optional.",
+      "whatsapp": "With country code, e.g. +91…; optional.",
+      "logo": "A square picture, up to 5 MB.",
+      "cover": "A wide picture, up to 5 MB."
+    }
+  },
+  "siteControls": {
+    "currentRemoved": "This event is no longer the current event.",
+    "currentSet": "This is now the current event on the site.",
+    "imageTooLarge": "That picture is larger than 5 MB. Please choose a smaller one.",
+    "saved": "Event details saved.",
+    "isCurrent": "This is the current event",
+    "notCurrent": "Not the current event",
+    "currentHint": "The current event is shown first on Home and in the menu. Without one, the site picks the event live today, else the next one.",
+    "removeCurrent": "Stop showing as current",
+    "makeCurrent": "Make this the current event",
+    "publishFirst": "Publish the event first to make it current.",
+    "shortName": "Short name",
+    "shortNameHint": "For the phone's bottom bar, e.g. a single word; optional.",
+    "cover": "Cover photo",
+    "save": "Save event details"
   }
 }

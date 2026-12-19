@@ -1,0 +1,145 @@
+"""Winners (podiums) per activity group, from results that are already public (spec 015).
+
+Games: a knockout's final (1st, 2nd; the semi-final losers share 3rd) once the final is played;
+a league's top three once every match is played. Stage events: the published final ranks 1–3.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+from events.services.standings import compute_category_standings
+
+DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
+
+
+def _place(rank: int, reg: EventRegistration | None, request: Any) -> dict[str, Any] | None:
+    if reg is None:
+        return None
+    avatar = None
+    if reg.member is not None and reg.member.avatar:
+        url = reg.member.avatar.url
+        avatar = request.build_absolute_uri(url) if request is not None else url
+    return {
+        "rank": rank,
+        "registration_id": str(reg.id),
+        "name": reg.display_name,
+        "avatar_url": avatar,
+    }
+
+
+def _loser(match: Match) -> EventRegistration | None:
+    if match.winner_registration_id is None:
+        return None
+    if match.winner_registration_id == match.side_a_registration_id:
+        return match.side_b_registration
+    return match.side_a_registration
+
+
+def _knockout_places(category: EventCategory, request: Any) -> list[dict[str, Any]]:
+    matches = list(
+        Match.objects.filter(category=category)
+        .exclude(score_payload__has_key="bye")
+        .select_related(
+            "winner_registration__member",
+            "side_a_registration__member",
+            "side_b_registration__member",
+        )
+    )
+    if not matches:
+        return []
+    last_round = max(m.round_number for m in matches)
+    finals = [m for m in matches if m.round_number == last_round and m.next_match_id is None]
+    if len(finals) != 1 or finals[0].status not in DONE or finals[0].winner_registration is None:
+        return []
+    final = finals[0]
+    places = [_place(1, final.winner_registration, request), _place(2, _loser(final), request)]
+    for semi in (m for m in matches if m.next_match_id == final.id and m.status in DONE):
+        places.append(_place(3, _loser(semi), request))
+    return [p for p in places if p is not None]
+
+
+def _league_places(category: EventCategory, request: Any) -> list[dict[str, Any]]:
+    matches = Match.objects.filter(category=category).exclude(score_payload__has_key="bye")
+    if not matches.exists() or matches.exclude(status__in=DONE).exists():
+        return []
+    rows = compute_category_standings(category)[:3]
+    found = EventRegistration.objects.select_related("member", "team").in_bulk(
+        [r["registration_id"] for r in rows]
+    )
+    regs = {str(key): value for key, value in found.items()}
+    places = [
+        _place(index, regs.get(str(row["registration_id"])), request)
+        for index, row in enumerate(rows, start=1)
+    ]
+    return [p for p in places if p is not None]
+
+
+def _stage_places(category: EventCategory, request: Any) -> list[dict[str, Any]]:
+    if not category.winners_published:
+        return []
+    entries = (
+        category.performances.filter(final_rank__isnull=False, final_rank__lte=3)
+        .select_related("registration__member", "registration__team")
+        .order_by("final_rank")
+    )
+    return [p for e in entries if (p := _place(e.final_rank, e.registration, request))]
+
+
+def category_podium(category: EventCategory, request: Any = None) -> list[dict[str, Any]]:
+    module = category.module
+    if module.template_type in (
+        ActivityModule.TemplateType.JUDGE_RUBRIC,
+        ActivityModule.TemplateType.PARTICIPATION,
+    ):
+        return _stage_places(category, request)
+    if category.format == EventCategory.Format.KNOCKOUT:
+        return _knockout_places(category, request)
+    if category.format == EventCategory.Format.ROUND_ROBIN:
+        return _league_places(category, request)
+    return []
+
+
+def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, Any]]:
+    """Every activity group of the event that has its winners, in activity order."""
+    result = []
+    categories = (
+        EventCategory.objects.filter(module__festival=festival)
+        .select_related("module")
+        .order_by("module__display_order", "module__name", "created_at")
+    )
+    for category in categories:
+        places = category_podium(category, request)
+        if places:
+            result.append(
+                {
+                    "category_id": str(category.id),
+                    "category_name": category.name,
+                    "module_name": category.module.name,
+                    "module_slug": category.module.slug,
+                    "festival_slug": festival.slug,
+                    "festival_title": festival.title,
+                    "decided_at": category.winners_published_at or category.updated_at,
+                    "places": places,
+                }
+            )
+    return result
+
+
+def festival_has_winners(festival: Festival) -> bool:
+    return any(
+        category_podium(c)
+        for c in EventCategory.objects.filter(module__festival=festival).select_related("module")
+    )
+
+
+def latest_winners(limit: int = 6, request: Any = None) -> list[dict[str, Any]]:
+    """Podiums across published events, the most recently decided first."""
+    items: list[dict[str, Any]] = []
+    for festival in Festival.objects.filter(is_published=True, is_casual_bucket=False).order_by(
+        "-start_date", "-created_at"
+    )[:10]:
+        items.extend(festival_winners(festival, request))
+    items.sort(key=lambda w: w["decided_at"], reverse=True)
+    return items[:limit]

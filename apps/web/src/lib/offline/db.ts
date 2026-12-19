@@ -31,6 +31,9 @@ export interface LocalFestivalRecord {
   venue?: string;
   is_published: boolean;
   is_casual_bucket?: boolean;
+  is_current?: boolean;
+  short_name?: string;
+  cover_url?: string | null;
   status: string;
   modules_count?: number;
   version?: number;

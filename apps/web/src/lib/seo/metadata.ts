@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
-  "https://community.malayonlineclasses.in";
+import type { FestivalList } from "@moc-community/api-client";
 
-const INTERNAL_API_BASE = (
-  process.env.INTERNAL_API_BASE_URL ||
-  "http://api:8000"
-).replace(/\/+$/, "");
+import { absoluteUrl, fetchPublicJson, getSite, SITE_URL } from "@/lib/site/server";
+import { mediaPath, siteAbout, siteName, siteTagline } from "@/lib/site/shared";
 
-const OG_IMAGE = {
+const DEFAULT_OG_IMAGE = {
   url: "/og-default.png",
   width: 1200,
   height: 630,
@@ -32,31 +28,48 @@ export function buildCanonicalUrl(locale: string, path: string): string {
   return normalizedPath === "/" ? SITE_URL : `${SITE_URL}${normalizedPath}`;
 }
 
-export function getBrandStrings(locale: string) {
+/** The samaj's name, description and share picture, all from the site settings (spec 015 FR-008). */
+export async function getBrand(locale: string) {
+  const site = await getSite();
   const isHindi = locale === "hi";
+  const name = siteName(site, locale);
+  const described = siteTagline(site, locale) || siteAbout(site, locale);
   return {
+    site,
     isHindi,
-    siteName: isHindi ? "पंच भट्टमेवाड़ा समाज" : "Panch Bhattmewara Samaj",
+    siteName: name,
     ogLocale: isHindi ? "hi_IN" : "en_IN",
-    defaultDescription: isHindi
-      ? "पंच भट्टमेवाड़ा समाज — खेल एवं सांस्कृतिक उत्सव, ब्रैकेट, स्कोरिंग और परिणाम।"
-      : "Panch Bhattmewara Samaj — Festivals, sports brackets, match scoring, and cultural event results.",
+    defaultDescription: truncateWordSafe(
+      described ||
+        (isHindi ? `${name} — कार्यक्रम, परिणाम और समाचार।` : `${name} — events, results and news.`),
+      160,
+    ),
+    ogImage: absoluteUrl(site.coverUrl),
   };
 }
 
-export function buildPageMetadata(options: {
+/**
+ * A page's title, description, links and share preview. Give the title without the samaj's name: the
+ * layout's title template adds it, and share previews get it here. `isHome` uses the name alone.
+ */
+export async function buildPageMetadata(options: {
   locale: string;
   path: string;
   title: string;
-  description: string;
-}): Metadata {
-  const { siteName, ogLocale } = getBrandStrings(options.locale);
-  const title = truncateWordSafe(options.title, 70);
-  const description = truncateWordSafe(options.description, 160);
+  description?: string;
+  image?: string | null;
+  isHome?: boolean;
+}): Promise<Metadata> {
+  const brand = await getBrand(options.locale);
+  const pageTitle = truncateWordSafe(options.title, 60);
+  const title = options.isHome ? brand.siteName : `${pageTitle} | ${brand.siteName}`;
+  const description = truncateWordSafe(options.description || brand.defaultDescription, 160);
   const url = buildCanonicalUrl(options.locale, options.path);
+  const image = options.image || brand.ogImage;
+  const images = image ? [{ url: image, alt: title }] : [{ ...DEFAULT_OG_IMAGE, alt: title }];
 
   return {
-    title,
+    title: options.isHome ? { absolute: brand.siteName } : pageTitle,
     description,
     alternates: {
       canonical: url,
@@ -67,129 +80,93 @@ export function buildPageMetadata(options: {
     },
     openGraph: {
       type: "website",
-      siteName,
-      locale: ogLocale,
+      siteName: brand.siteName,
+      locale: brand.ogLocale,
       url,
       title,
       description,
-      images: [
-        {
-          ...OG_IMAGE,
-          alt: title,
-        },
-      ],
+      images,
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [OG_IMAGE.url],
+      images: images.map((i) => i.url),
     },
   };
-}
-
-interface PublicFestivalSummary {
-  title?: string;
-  description?: string;
-  start_date?: string | null;
-  end_date?: string | null;
-  venue?: string | null;
-  is_published?: boolean;
 }
 
 interface PublicModuleSummary {
   name?: string;
   description?: string;
   kind?: string;
-  festival_title?: string;
 }
 
-async function fetchPublicJson<T>(apiPath: string): Promise<T | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const res = await fetch(`${INTERNAL_API_BASE}${apiPath}`, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function buildFestivalMetadata(locale: string, slug: string): Promise<Metadata> {
-  const { isHindi, siteName, defaultDescription } = getBrandStrings(locale);
-  const path = `/events/${slug}`;
-  const data = await fetchPublicJson<PublicFestivalSummary>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/`
-  );
-
-  // Strict draft protection: unpublished or missing slugs fall back to generic community metadata
-  if (!data || !data.title || data.is_published === false) {
-    return buildPageMetadata({
-      locale,
-      path,
-      title: isHindi ? `सामुदायिक उत्सव | ${siteName}` : `Community Festival | ${siteName}`,
-      description: defaultDescription,
-    });
-  }
-
-  const metaParts: string[] = [];
+function eventSummary(data: FestivalList): string {
+  const parts: string[] = [];
   if (data.start_date) {
-    metaParts.push(data.end_date ? `${data.start_date} – ${data.end_date}` : data.start_date);
+    parts.push(data.end_date ? `${data.start_date} – ${data.end_date}` : data.start_date);
   }
-  if (data.venue) metaParts.push(data.venue);
-  const fallbackSummary = metaParts.length > 0 ? metaParts.join(" · ") : defaultDescription;
+  if (data.venue) parts.push(data.venue);
+  return parts.join(" · ");
+}
 
+/** Share preview of an event page or one of its sub-pages (spec 015 FR-002). */
+export async function buildFestivalMetadata(
+  locale: string,
+  slug: string,
+  section?: { path: string; title: string },
+): Promise<Metadata> {
+  const { isHindi } = await getBrand(locale);
+  const path = `/events/${slug}${section ? `/${section.path}` : ""}`;
+  const data = await fetchPublicJson<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/`);
+
+  if (!data || !data.title || data.is_published === false) {
+    return buildPageMetadata({ locale, path, title: isHindi ? "कार्यक्रम" : "Event" });
+  }
+
+  const head = section ? `${section.title} — ${data.title}` : data.title;
   return buildPageMetadata({
     locale,
     path,
-    title: `${data.title} | ${siteName}`,
-    description: data.description?.trim() || fallbackSummary,
+    title: head,
+    description: data.description?.trim() || eventSummary(data) || undefined,
+    image: absoluteUrl(mediaPath(data.cover_url)),
   });
 }
 
 export async function buildModuleMetadata(
   locale: string,
   slug: string,
-  moduleSlug: string
+  moduleSlug: string,
 ): Promise<Metadata> {
-  const { isHindi, siteName, defaultDescription } = getBrandStrings(locale);
-  const path = `/events/${slug}/${moduleSlug}`;
+  const { isHindi } = await getBrand(locale);
+  const path = `/events/${slug}/activities/${moduleSlug}`;
   const [fest, mod] = await Promise.all([
-    fetchPublicJson<PublicFestivalSummary>(`/api/v1/festivals/${encodeURIComponent(slug)}/`),
+    fetchPublicJson<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/`),
     fetchPublicJson<PublicModuleSummary>(
-      `/api/v1/festivals/${encodeURIComponent(slug)}/modules/${encodeURIComponent(moduleSlug)}/`
+      `/api/v1/festivals/${encodeURIComponent(slug)}/modules/${encodeURIComponent(moduleSlug)}/`,
     ),
   ]);
 
   if (!fest || !fest.title || fest.is_published === false || !mod || !mod.name) {
-    return buildPageMetadata({
-      locale,
-      path,
-      title: isHindi ? `उत्सव कार्यक्रम | ${siteName}` : `Festival Event | ${siteName}`,
-      description: defaultDescription,
-    });
+    return buildPageMetadata({ locale, path, title: isHindi ? "कार्यक्रम" : "Event" });
   }
 
   const kindLabel =
     mod.kind === "CULTURAL" || mod.kind === "PARTICIPATION"
       ? isHindi
-        ? "सांस्कृतिक कार्यक्रम और परिणाम"
-        : "Cultural Event Lineup & Results"
+        ? "प्रस्तुतियाँ और परिणाम"
+        : "Line-up and results"
       : isHindi
-        ? "खेल ब्रैकेट, अंक तालिका और लाइव स्कोर"
-        : "Sports Brackets, Standings & Live Scores";
+        ? "ड्रॉ, अंक तालिका और लाइव स्कोर"
+        : "Draws, tables and live scores";
 
   return buildPageMetadata({
     locale,
     path,
     title: `${mod.name} — ${fest.title}`,
     description: mod.description?.trim() || `${mod.name} · ${fest.title} · ${kindLabel}`,
+    image: absoluteUrl(mediaPath(fest.cover_url)),
   });
 }

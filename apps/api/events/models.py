@@ -10,6 +10,9 @@ from django.db import models
 from django.db.models import Q
 from django.utils.text import slugify
 
+# Addresses under /festivals/ and /events/ that an event slug must not take (spec 015).
+RESERVED_FESTIVAL_SLUGS = {"current", "casual"}
+
 
 class Festival(models.Model):
     class Status(models.TextChoices):
@@ -28,6 +31,11 @@ class Festival(models.Model):
     venue = models.CharField(max_length=200, blank=True)
     is_published = models.BooleanField(default=False)
     is_casual_bucket = models.BooleanField(default=False)
+    # Spec 015: one event at a time is the "current" one shown in front; its cover and short name
+    # are used by the home page, the menu and the event mini-site header.
+    is_current = models.BooleanField(default=False)
+    cover = models.ImageField(upload_to="festivals/", null=True, blank=True)
+    short_name = models.CharField(max_length=40, blank=True, default="")
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.DRAFT)
     created_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -49,6 +57,11 @@ class Festival(models.Model):
                 condition=Q(is_casual_bucket=True),
                 name="unique_single_casual_bucket",
             ),
+            models.UniqueConstraint(
+                fields=["is_current"],
+                condition=Q(is_current=True),
+                name="unique_single_current_festival",
+            ),
         ]
 
     def clean(self) -> None:
@@ -58,6 +71,8 @@ class Festival(models.Model):
     def save(self, *args, **kwargs) -> None:
         if not self.slug:
             base = slugify(self.title)[:140] or "festival"
+            if base in RESERVED_FESTIVAL_SLUGS:
+                base = f"{base}-event"
             candidate = base
             counter = 2
             while Festival.objects.filter(slug=candidate).exclude(pk=self.pk).exists():

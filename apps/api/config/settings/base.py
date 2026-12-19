@@ -109,6 +109,8 @@ CACHES = {
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
+# Event dates are local dates: "today" for events is taken in this zone (spec 015).
+COMMUNITY_TIME_ZONE = os.environ.get("COMMUNITY_TIME_ZONE", "Asia/Kolkata")
 USE_I18N = True
 USE_TZ = True
 
@@ -187,8 +189,8 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Panch Bhattmewara Samaj API",
-    "DESCRIPTION": "Panch Bhattmewara Samaj — Sports & Cultural Portal REST API (moc-community)",
+    "TITLE": "Community site API",
+    "DESCRIPTION": "Community site REST API: events, games, results and members (moc-community)",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {

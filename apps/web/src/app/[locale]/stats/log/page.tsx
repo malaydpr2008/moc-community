@@ -92,7 +92,7 @@ export default function NewCasualMatchPage() {
         });
         if (res.ok && res.data) {
           await localDb.matches.put(res.data as unknown as LocalMatchRecord).catch(() => {});
-          router.push("/casual");
+          router.push("/stats");
           return;
         }
         if (res.status >= 400 && res.status < 500) {
@@ -141,7 +141,7 @@ export default function NewCasualMatchPage() {
       await refreshLocalState();
       if (isOnline) void syncNow();
       setNotice(t("savedOfflineNotice"));
-      router.push("/casual");
+      router.push("/stats");
     } finally {
       setSaving(false);
     }
@@ -150,7 +150,7 @@ export default function NewCasualMatchPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <Link
-        href="/casual"
+        href="/stats"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />

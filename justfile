@@ -44,10 +44,11 @@ ci-web:
     pnpm --filter web check:i18n
     pnpm --filter web lint
     pnpm --filter web typecheck
+    pnpm --filter web test
     pnpm --filter web build
 
 # Everything CI checks except the image builds
-ci: ci-api api-schema ci-web
+ci: names ci-api api-schema ci-web
     git diff --exit-code -- packages/api-client
 
 # Validate the production compose file with the example env
@@ -84,3 +85,7 @@ rollback tag:
 setup-site:
     @bash scripts/prod/guard-host.sh
     @echo "setup-site: nothing to do"
+
+# No samaj names written in the code (spec 015 FR-011)
+names:
+    bash scripts/check-fixed-names.sh

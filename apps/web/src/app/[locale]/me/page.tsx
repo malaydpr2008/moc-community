@@ -413,7 +413,7 @@ export default function ProfilePage() {
       </Card>
 
       {myPerformances.length > 0 && (
-        <Card className="border-indigo-200 dark:border-indigo-900/60">
+        <Card id="entries" className="scroll-mt-20 border-indigo-200 dark:border-indigo-900/60">
           <CardHeader>
             <CardTitle className="text-base">{tCultural("myCulturalHistoryTitle")}</CardTitle>
           </CardHeader>

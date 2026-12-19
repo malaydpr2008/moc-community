@@ -20,7 +20,7 @@ age groups, bracket shapes and member details are all added and changed from the
 people who are not computer people: big buttons, Hindi everywhere, one job per screen, and a WhatsApp share button
 wherever something is worth sharing.
 
-It is built in **nine steps** (specs), each one useful on its own and live as soon as it is done:
+It is built in **ten steps** (specs), each one useful on its own and live as soon as it is done:
 
 | # | Spec | What you get | Needs |
 |---|---|---|---|
@@ -30,17 +30,20 @@ It is built in **nine steps** (specs), each one useful on its own and live as so
 | 4 | [013 News feed and sharing](../specs/013-news-feed-and-sharing/spec.md) | News posts with photos, announcements pinned on top, automatic posts when an event opens or winners are out; share to WhatsApp with a good preview | 011 for the automatic posts |
 | 5 | [014 Gallery](../specs/014-gallery/spec.md) | Albums for each event or occasion; upload many photos from the phone at once; members-only or public albums | — |
 | 6 | [015 The community site's layout](../specs/015-community-site-layout/spec.md) | **Built first.** The parent site: event-first menu, the current event in front, a mini-site per event, Events (upcoming, past), Find samaj people, Rankings, About, site settings, correct texts | — |
+| 6a | [019 The event page as the live hub](../specs/019-event-live-hub/spec.md) | **Right after 015.** During an event: Live now with live scores, Up next, Just finished, organizer notices, a pro schedule, follow a player or team, opt-in phone alerts, TV mode for the venue, an Info desk; Events page with Live now / Upcoming / Finished, search and filters | 015 |
 | 7 | [016 Stats, rankings and player records](../specs/016-stats-and-rankings/spec.md) | A record page for every player (per game: played, won, lost, medals, ranking); rankings per game with your own points rules; friendly games confirmed by both players; game leaders and records; rankings seed draws | 015, 011 (cricket figures: 018) |
 | 8 | [017 Teams and team managers](../specs/017-teams-and-team-managers/spec.md) | Teams that last across events, squads, captain / vice-captain / wicket-keeper, a **team manager** role per team, playing XI per match, team pages | 010, 011 |
 | 9 | [018 Cricket scorecards](../specs/018-cricket-scorecards/spec.md) | Full batting and bowling cards, results worked out, points table with net run rate, cricket stats and tournament awards | 017 |
 
-**Order** (updated, § 1a): 015 first, then 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
+**Order** (updated, § 1a): 015 first, then 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 1a. The parent site and its events (owner, 2026-12-19, spec 015 clarified)
 
 - The community site is the **parent**: the samaj's news, photos, people and all its events. Each **event** is a
   child with the same blueprint: its own mini-site at `/events/<name>` with Overview, Schedule, Draws, Results,
   Winners, Photos and News.
+- During an event, the **event page is the main page** (spec 019): live scores, up next, results, notices, schedule,
+  alerts and a TV mode for the venue.
 - The **current event** is in front: on the home page and as a menu item with its own name. An Organizer chooses it;
   if none is chosen, the live event, else the next upcoming one. Past and upcoming events are under **Events**.
 - **Main menu**: Home · *current event* · Events · News · Gallery · About; Sign in / My profile on the right;
@@ -51,7 +54,7 @@ It is built in **nine steps** (specs), each one useful on its own and live as so
   scorecards with stats (018). **About** = About the samaj.
 - The earlier idea of many portals under a platform is **replaced** by this parent / event structure.
 
-**New order**: **015 site layout** (spec, plan and tasks ready) → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
+**New order**: **015 site layout** (spec, plan and tasks ready)  → 019 → 010 → 011 → 017 → 012 → 018 → 016 → 013 → 014.
 
 ## 2. What I found on the live site (2026-12-19)
 

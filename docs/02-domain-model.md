@@ -210,4 +210,6 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `Team` (lasting), `TeamPlayer`, `EntrySquad`, `MatchLineup` | 017 | Teams across events, squads with team roles, squad at entry, playing lineup per match |
 | `RoleAssignment.Role` + `TEAM_MANAGER` (team scope) | 017 | Manages one team (constitution 2.1.0) |
 | `Match.score_payload` cricket: `batting`, `bowling`, `extras`, `fall_of_wickets` | 018 | Full scorecards; quick totals stay possible |
+| `EventNotice`, `EventPlace`, `EventInfo` | 019 | Live notices, courts / stages / grounds, the event's info desk |
+| `Follow`, `PushSubscription`, `TvScreenSetting` | 019 | Follow players and teams, opt-in web push alerts, TV mode screens |
 | `CricketPlayerStats`, `EventAward` | 018 | Computed cricket figures; tournament awards |

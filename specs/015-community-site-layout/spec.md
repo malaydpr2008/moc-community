@@ -69,7 +69,7 @@ the samaj's cover, name and about text, and the menu has no event item.
 ### User Story 2 - Each event is its own mini-site (Priority: P1)
 
 Opening an event shows its own header (cover, name, dates, place, state, Share) and its own menu: **Overview,
-Schedule, Draws, Results, Winners, Photos, News**. Each item is its own page with its own address
+Schedule, Draws, Results, Winners, Photos, News, Info**. During the event the Overview becomes the live hub (spec 019). Each item is its own page with its own address
 (`/events/holi-milan-2027/winners`), so it can be shared. Items with nothing in them are hidden (an event with no
 games shows Overview, Photos and News only). Activities of an event are under Draws and Results
 (`/events/holi-milan-2027/activities/carrom`).
@@ -90,11 +90,12 @@ only (plus Photos and News once those specs are in).
 
 ### User Story 3 - All other events in one place (Priority: P1)
 
-**Events** shows the current event at the top, then **Upcoming** (soonest first) and **Past** (newest first, grouped
-by year), each as a card with cover, name, dates, place and state. Past events show "Winners" and "Photos" links on
-their cards.
+**Events** shows **Live now** (every event happening today, the current one first), then **Upcoming** (soonest first)
+and **Finished** (newest first, grouped by year), each as a card with cover, name, dates, place and state. Finished
+events show "Winners" and "Photos" links on their cards. Live counts ("4 matches live"), search and filters come with
+spec 019.
 
-**Independent Test**: with 1 current, 2 upcoming and 3 past events over two years, the page shows them in that order
+**Independent Test**: with 1 live, 2 upcoming and 3 finished events over two years, the page shows them in that order
 and grouping; each card opens its mini-site.
 
 ---
@@ -202,9 +203,10 @@ performance ≥ 90, accessibility ≥ 95, SEO ≥ 95.
   place; the current event MUST be resolved as: the flagged published event, else the event live today, else the next
   upcoming published event, else none. An API endpoint MUST return it with its section counts.
 - **FR-002**: Each event MUST have a mini-site at `/events/<slug>` with sub-pages `schedule`, `draws`, `results`,
-  `winners`, `photos`, `news` and `activities/<activity>`, each hidden when empty and each with its own title and share
+  `winners`, `photos`, `news`, `info` and `activities/<activity>`, each hidden when empty and each with its own title and share
   preview; old `/events/<slug>/<activity>` addresses MUST redirect permanently.
-- **FR-003**: `/events` MUST list current, upcoming (soonest first) and past (newest first, by year) published events.
+- **FR-003**: `/events` MUST list live now (current first), upcoming (soonest first) and finished (newest first, by year)
+  published events.
 - **FR-004**: The header, phone top bar, phone bottom bar, profile menu and ☰ menu MUST follow US4 exactly; Workspace
   MUST appear only to members with a staff role.
 - **FR-005**: The sync badge MUST show to staff always, and to others only when changes are waiting or the device is

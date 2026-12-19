@@ -68,7 +68,8 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/news`, `/news/[slug]` | Everyone (members-only posts need sign-in) | News feed and a post, with Share | 013 |
 | `/events` | Everyone | Now / Upcoming / Past | 011 |
 | `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
-| `/events/[slug]/{schedule,draws,results,winners,photos,news}` | Everyone | The event mini-site's sub-pages (each hidden when empty) | 015 |
+| `/events/[slug]/{schedule,draws,results,winners,photos,news,info}` | Everyone | The event mini-site's sub-pages (each hidden when empty); the Overview is the live hub during the event | 015, 019 |
+| `/events/[slug]/tv` | Organizers (opens full screen) | TV mode for the venue | 019 |
 | `/events/[slug]/activities/[activity]` | Everyone | An activity's draws and results (was `/events/[slug]/[moduleSlug]`) | 015 |
 | `/winners` | Everyone | Winners by event, year, activity, group (linked from Events) | 011 |
 | `/stats`, `/stats/[game]`, `/stats/log` | Everyone (logging: members) | Stats & rankings per game (was `/casual`) | 015, 016 |

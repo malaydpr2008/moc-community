@@ -5,8 +5,8 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 ---
 
 **Status (2026-12-19)**: slices 00–05 are done (specs 001–006); then 007 (sign in through the main site), 008
-(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–14 below are the plan for the complete
-community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes. **Order (owner, 2026-12-19): slice 11 (spec 015, the site layout) first**, then 06, 07, 13, 08, 14, 12, 09, 10.
+(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–15 below are the plan for the complete
+community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes. **Order (owner, 2026-12-19): slice 11 (spec 015, the site layout) first, then slice 15 (spec 019, the live event page)**, then 06, 07, 13, 08, 14, 12, 09, 10.
 
 ---
 
@@ -129,3 +129,11 @@ community site ([10-community-solution-plan.md](10-community-solution-plan.md)),
 - Full batting, bowling, extras and fall-of-wickets cards (offline), checked totals; results from the card; net run rate tables.
 - Player and team cricket figures, tournament leaders, awards.
 - **Done when:** tables, net run rates and player figures equal hand calculations over a sample tournament.
+
+## Slice 15 — The event page as the live hub (spec 019, clarified; right after slice 11)
+**Goal:** During an event everyone gets everything from the event page.
+- Live now (live scores), Up next, Just finished, highlights; refresh every 15 s with small replies.
+- Organizer and Editor notices (important = red band); a pro schedule by day, time and place, movable by Organizers.
+- Follow a player or team; opt-in web push alerts (VAPID key in the server's secrets); TV mode for the venue; Info desk.
+- Events page: Live now (with live counts), Upcoming, Finished, search and filters.
+- **Done when:** scores reach other phones within 20 s, TV mode runs 8 hours, and the owner calls it "pro" at the first event.

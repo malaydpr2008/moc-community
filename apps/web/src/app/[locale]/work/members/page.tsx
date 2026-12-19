@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { ShieldAlert, UserPlus, Search, GitMerge } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   apiFetch,
   type AdminMemberProfile,
+  type FestivalList,
   type ScorerGuest,
 } from "@moc-community/api-client";
 
@@ -13,7 +14,10 @@ import { useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { generateLocalClaimCode } from "@/lib/offline/claim-code";
+import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
+import { canBeLimitedToEvent } from "@/lib/roles";
 import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,7 +51,16 @@ export default function WorkMembersPage() {
   // Merge target per guest ID
   const [mergeTargets, setMergeTargets] = React.useState<Record<string, string>>({});
   const [selectedRole, setSelectedRole] = React.useState<Record<string, string>>({});
+  // Spec 019 Part D: Organizer, Scorer and Judge can be limited to one event ("" = every event).
+  const [selectedScope, setSelectedScope] = React.useState<Record<string, string>>({});
+  const [events, setEvents] = React.useState<FestivalList[]>([]);
+  const locale = useLocale();
   const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!session.is_global_admin) return;
+    void fetchFestivals(true).then((res) => res.ok && res.data && setEvents(res.data));
+  }, [session.is_global_admin]);
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
@@ -143,12 +156,19 @@ export default function WorkMembersPage() {
     await loadData();
   };
 
+  const eventName = (id: string | null | undefined) => {
+    const event = events.find((e) => e.id === id);
+    if (!event) return "";
+    return pickField(locale, event, "short_name") || pickField(locale, event, "title");
+  };
+
   const handleAssignRole = async (memberId: string) => {
     const role = selectedRole[memberId] || "SCORER";
+    const scope = canBeLimitedToEvent(role) ? selectedScope[memberId] || null : null;
     setError(null);
     const res = await apiFetch("/api/v1/admin/roles/", {
       method: "POST",
-      body: JSON.stringify({ member_id: memberId, role }),
+      body: JSON.stringify({ member_id: memberId, role, scope_festival_id: scope }),
     });
     if (!res.ok) {
       setError(res.error);
@@ -330,6 +350,7 @@ export default function WorkMembersPage() {
                       {(m.roles || []).map((r) => (
                         <Badge key={r.id} variant="sports" className="gap-1">
                           {r.role}
+                          {r.scope_festival_id ? ` · ${eventName(r.scope_festival_id) || t("oneEvent")}` : ""}
                           {session.is_global_admin && (
                             <button
                               type="button"
@@ -389,6 +410,23 @@ export default function WorkMembersPage() {
                               </option>
                             ))}
                           </select>
+                          {canBeLimitedToEvent(selectedRole[m.id] || "SCORER") && (
+                            <select
+                              aria-label={t("roleScope")}
+                              value={selectedScope[m.id] || ""}
+                              onChange={(e) =>
+                                setSelectedScope((prev) => ({ ...prev, [m.id]: e.target.value }))
+                              }
+                              className="h-10 max-w-48 rounded-lg border border-input bg-background px-2 text-xs"
+                            >
+                              <option value="">{t("allEvents")}</option>
+                              {events.map((ev) => (
+                                <option key={ev.id} value={ev.id}>
+                                  {t("onlyEvent", { name: eventName(ev.id) })}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                           <Button
                             type="button"
                             size="sm"

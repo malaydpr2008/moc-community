@@ -34,6 +34,12 @@
 - [x] T022 Service worker push + click handlers; "Notify me" button with iPhone install steps; turn off per event
 - [x] T023 `.env.example` and `infra/docker/prod.env.example` list the three WEBPUSH names; `just ci`; PR, merge, deploy check; Android test
 
+## Part D (owner request, 2026-12-19)
+
+- [x] T025 Info desk editable by global Editors too (`can_edit_event_info`); tests
+- [x] T026 Role assignment: Organizer, Scorer and Judge may be limited to one event; site-wide roles and unknown events refused (400); tests
+- [x] T027 Members page: "Which events" choice next to the role and the event name on role badges; Workspace events page shows an event-only Organizer just their events and hides "create event"; `lib/roles.ts` + tests; messages
+
 ## Finish
 
 - [ ] T024 `validation.md`; the owner's checks (SC-004 at the event, SC-005 alerts on Android)
@@ -66,3 +72,8 @@
 - Alert texts are in the phone's language (en/hi) and open the event page. The service worker shows the alert and focuses or opens the page when tapped. Live then result share a tag, so the newer one replaces the older.
 - Web: ☆ on hub cards, My event cards and a game's participant list; the member's own entries show a person icon. The card became an overlay link so the star is a real button. "Notify me" card: iPhone/iPad without the installed app get the Add to Home Screen steps; a blocked permission gets a short explanation.
 - Tests: `events/tests/test_alerts.py` (5, sender mocked), `src/lib/alerts.test.ts`. Checked locally: My event with a device follow and filled stars (412 px). Real delivery needs the server keys and a phone (owner's Android check, SC-005).
+
+## Build notes (Part D)
+
+- The server already honoured event-only roles for every right (`scope_festival_id` in `events/permissions.py`); only the members page lacked the choice. `AdminRoleAssignView` now refuses an event scope for Admin, Editor and Member and for an unknown event.
+- Tests: `events/tests/test_event_roles.py` (Editor and event Organizer edit info; the event Organizer is refused on another event; scope rules) and `src/lib/roles.test.ts`.

@@ -54,6 +54,7 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { enqueueRegistrationMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import { manageScope } from "@/lib/roles";
 import { pickField } from "@/lib/pick";
 import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 
@@ -113,14 +114,22 @@ export default function WorkspaceFestivalsPage() {
   const [editingConfig, setEditingConfig] = useState<Record<string, unknown>>({});
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // Spec 019 Part D: an Organizer limited to some events sees only those, and cannot create events.
+  const scope = manageScope(session?.profile?.roles);
+  const scopeKey = scope.all ? "all" : scope.eventIds.join(",");
+
   const loadFestivals = useCallback(async () => {
     const res = await fetchFestivals(true);
     if (res.ok && res.data) {
-      const list = res.data as unknown as LocalFestivalRecord[];
+      let list = res.data as unknown as LocalFestivalRecord[];
+      if (scopeKey !== "all" && scopeKey) {
+        const allowed = scopeKey.split(",");
+        list = list.filter((f) => allowed.includes(f.id));
+      }
       setFestivals(list);
-      if (list[0]) setSelectedSlug((prev) => prev || list[0].slug);
+      if (list[0]) setSelectedSlug((prev) => (list.some((f) => f.slug === prev) ? prev : list[0].slug));
     }
-  }, []);
+  }, [scopeKey]);
 
   const loadFestivalTree = useCallback(async (slug: string) => {
     if (!slug) return;
@@ -534,6 +543,7 @@ export default function WorkspaceFestivalsPage() {
 
       {/* 1. Festival Selector & Create Form */}
       <div className="grid gap-4 lg:grid-cols-2">
+        {scope.all && (
         <form
           onSubmit={handleCreateFestival}
           className="space-y-3 rounded-xl border border-border bg-card p-5"
@@ -586,6 +596,7 @@ export default function WorkspaceFestivalsPage() {
             {t("createFestivalBtn")}
           </button>
         </form>
+        )}
 
         <div className="space-y-3 rounded-xl border border-border bg-card p-5">
           <h2 className="font-heading text-base font-bold">{t("selectFestivalTitle")}</h2>

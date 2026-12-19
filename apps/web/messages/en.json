@@ -926,5 +926,60 @@
         "no_file": "Please choose a file."
       }
     }
+  },
+  "people": {
+    "title": "People and roles",
+    "cardDesc": "Give helpers the right job: add members, post news, run an event, score or judge.",
+    "open": "Open people and roles",
+    "intro": "Find a person and tap a role card to give it. Each card says what the role allows.",
+    "introViewOnly": "See who helps with what. Only Admins can change roles.",
+    "search": "Search by name, email or phone",
+    "onlySignedIn": "Only people who have signed in once can get a role.",
+    "noRoles": "Member",
+    "change": "Change",
+    "view": "View",
+    "allPeople": "All people",
+    "everywhere": "All events",
+    "oneEvent": "one event",
+    "allEvents": "All events",
+    "onlyEvent": "Only {name}",
+    "whichEvents": "Which events",
+    "give": "Give this role",
+    "remove": "Remove",
+    "removeLabel": "Remove {role}",
+    "lastAdmin": "This is the last Admin. Make someone else Admin first.",
+    "editDetails": "Edit this person's details",
+    "changeRoles": "Change roles",
+    "roles": {
+      "MEMBER_MANAGER": {
+        "name": "Member manager",
+        "what": "Adds, edits and imports member cards and sees their phone and address. Cannot give roles."
+      },
+      "EDITOR": {
+        "name": "Editor",
+        "what": "Posts notices and keeps the event's info desk. Sees no private member details."
+      },
+      "ORGANIZER": {
+        "name": "Organizer",
+        "what": "Runs events: games, groups, draws, matches, results and notices. Can be limited to one event."
+      },
+      "SCORER": {
+        "name": "Scorer",
+        "what": "Enters match scores, even without internet. Can be limited to one event."
+      },
+      "JUDGE": {
+        "name": "Judge",
+        "what": "Gives marks for performances on the judge sheet. Can be limited to one event."
+      },
+      "ADMIN": {
+        "name": "Admin",
+        "what": "Everything, including roles and site settings. Give it to very few people."
+      },
+      "MEMBER": {
+        "name": "Member",
+        "what": "A signed-in member."
+      }
+    },
+    "wholeSite": "Whole site"
   }
 }

@@ -20,9 +20,9 @@
 
 ## Part C (P1): role cards
 
-- [ ] T011 Role changes write history; Organizers and Member managers can read roles
-- [ ] T012 Web: People and roles screen with role cards, plain sentences, "Which events", last-Admin guard message
-- [ ] T013 `just ci`; PR, merge, deploy check
+- [x] T011 Role changes write history; Organizers and Member managers can read roles
+- [x] T012 Web: People and roles screen with role cards, plain sentences, "Which events", last-Admin guard message
+- [x] T013 `just ci`; PR, merge, deploy check
 
 ## Finish
 
@@ -38,3 +38,10 @@
 - Import matches headers in English or Hindi (`Name / नाम`, `Mobile No.`, `फोन*` …). Empty cells never wipe saved details. Problem rows are left out and the good rows are imported (as the spec's 48-of-50 example).
 - Found while checking locally: the sign-in status waited for the phone's offline copy to be written; it is now written in the background (also faster on real phones).
 - Tests: `accounts/tests/test_member_register.py` (6), `accounts/tests/test_member_import.py` (4), `src/lib/members.test.ts`. Checked locally (412 px): members list with Add member / Import, the Hindi add form, the import helper, and a Hindi-header CSV preview with new, existing and problem rows.
+
+## Build notes (Part C)
+
+- Role changes already wrote history in Parts A/B (`role.add`, `role.remove`), and Member managers and Organizers can read roles through the member list.
+- `/work/people` ("People and roles"): search signed-in people, open one, and see six role cards (Member manager, Editor, Organizer, Scorer, Judge, Admin), each with one plain sentence. Admins give a role (with "Which events" for Organizer, Scorer and Judge) or remove it. Others see the cards read-only. The last-Admin refusal shows a plain message.
+- The members page no longer has the role picker: role badges show plain names and the event, with a "Change roles" link to People and roles. Workspace home has a People and roles card for member staff.
+- Checked locally (412 px): an Admin viewing a person with Member manager, an event-only Organizer and Admin.

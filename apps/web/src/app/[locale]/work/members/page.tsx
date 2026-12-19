@@ -17,7 +17,7 @@ import { generateLocalClaimCode } from "@/lib/offline/claim-code";
 import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { canBeLimitedToEvent, isMemberStaff } from "@/lib/roles";
+import { isMemberStaff } from "@/lib/roles";
 import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ROLES = ["ADMIN", "ORGANIZER", "SCORER", "JUDGE", "EDITOR", "MEMBER_MANAGER", "MEMBER"] as const;
 
 export default function WorkMembersPage() {
   const t = useTranslations("work");
@@ -50,12 +49,10 @@ export default function WorkMembersPage() {
 
   // Merge target per guest ID
   const [mergeTargets, setMergeTargets] = React.useState<Record<string, string>>({});
-  const [selectedRole, setSelectedRole] = React.useState<Record<string, string>>({});
-  // Spec 019 Part D: Organizer, Scorer and Judge can be limited to one event ("" = every event).
-  const [selectedScope, setSelectedScope] = React.useState<Record<string, string>>({});
   const [events, setEvents] = React.useState<FestivalList[]>([]);
   const locale = useLocale();
   const tm = useTranslations("register");
+  const tp = useTranslations("people");
   // Spec 010: delete asks first, then waits a few seconds so it can be undone.
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = React.useState<{ id: string; name: string } | null>(null);
@@ -191,21 +188,6 @@ export default function WorkMembersPage() {
     return pickField(locale, event, "short_name") || pickField(locale, event, "title");
   };
 
-  const handleAssignRole = async (memberId: string) => {
-    const role = selectedRole[memberId] || "SCORER";
-    const scope = canBeLimitedToEvent(role) ? selectedScope[memberId] || null : null;
-    setError(null);
-    const res = await apiFetch("/api/v1/admin/roles/", {
-      method: "POST",
-      body: JSON.stringify({ member_id: memberId, role, scope_festival_id: scope }),
-    });
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    await loadData();
-  };
-
   const startDelete = (m: AdminMemberProfile) => {
     setConfirmDelete(null);
     if (deleteTimer.current) clearTimeout(deleteTimer.current);
@@ -226,16 +208,6 @@ export default function WorkMembersPage() {
   };
 
   const memberStaff = isMemberStaff(session.profile?.roles);
-
-  const handleRevokeRole = async (roleId: string) => {
-    setError(null);
-    const res = await apiFetch(`/api/v1/admin/roles/${roleId}/`, { method: "DELETE" });
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    await loadData();
-  };
 
   const handleMergeGuest = async (guestId: string) => {
     const targetMemberId = mergeTargets[guestId];
@@ -436,18 +408,8 @@ export default function WorkMembersPage() {
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {(m.roles || []).map((r) => (
                         <Badge key={r.id} variant="sports" className="gap-1">
-                          {r.role}
+                          {tp(`roles.${r.role}.name`)}
                           {r.scope_festival_id ? ` · ${eventName(r.scope_festival_id) || t("oneEvent")}` : ""}
-                          {session.is_global_admin && (
-                            <button
-                              type="button"
-                              onClick={() => handleRevokeRole(r.id)}
-                              className="ml-1 text-[10px] underline"
-                              title={t("revokeRole")}
-                            >
-                              ✕
-                            </button>
-                          )}
                         </Badge>
                       ))}
                     </div>
@@ -511,46 +473,12 @@ export default function WorkMembersPage() {
                           </Button>
                         </>
                       ) : (
-                        <>
-                          <select
-                            value={selectedRole[m.id] || "SCORER"}
-                            onChange={(e) =>
-                              setSelectedRole((prev) => ({ ...prev, [m.id]: e.target.value }))
-                            }
-                            className="h-10 rounded-lg border border-input bg-background px-2 text-xs"
-                          >
-                            {ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </select>
-                          {canBeLimitedToEvent(selectedRole[m.id] || "SCORER") && (
-                            <select
-                              aria-label={t("roleScope")}
-                              value={selectedScope[m.id] || ""}
-                              onChange={(e) =>
-                                setSelectedScope((prev) => ({ ...prev, [m.id]: e.target.value }))
-                              }
-                              className="h-10 max-w-48 rounded-lg border border-input bg-background px-2 text-xs"
-                            >
-                              <option value="">{t("allEvents")}</option>
-                              {events.map((ev) => (
-                                <option key={ev.id} value={ev.id}>
-                                  {t("onlyEvent", { name: eventName(ev.id) })}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleAssignRole(m.id)}
-                          >
-                            {t("assignRole")}
-                          </Button>
-                        </>
+                        <Link
+                          href={`/work/people?member=${m.id}`}
+                          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
+                        >
+                          {tp("changeRoles")}
+                        </Link>
                       )}
                     </div>
                   )}

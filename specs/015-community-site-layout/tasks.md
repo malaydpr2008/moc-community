@@ -54,7 +54,7 @@
 
 - [x] T028 Messages in English and Hindi for every new text; i18n parity
 - [ ] T029 Lighthouse CI on `/` and an event page (≥ 90 / 95 / 95)
-- [ ] T030 `just ci`; PR; merge on green; live checks; `validation.md`; the owner's check on phone and computer (SC-004)
+- [x] T030 `just ci`; PR; merge on green; live checks; `validation.md`; the owner's check on phone and computer (SC-004) — done except the owner's check (see validation.md)
 
 ## Notes from the build (2026-12-19)
 

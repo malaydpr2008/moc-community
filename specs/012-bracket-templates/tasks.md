@@ -45,5 +45,5 @@
 
 ## Validation
 
-- [ ] T020 `validation.md`; owner's checks: SC-001 (16 players placed and locked on a phone in under 3 minutes),
+- [ ] T020 `validation.md` (written, 2026-12-20); owner's checks: SC-001 (16 players placed and locked on a phone in under 3 minutes),
   SC-003 (print), a draw by lots shown to people

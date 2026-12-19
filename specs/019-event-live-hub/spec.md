@@ -204,6 +204,8 @@ Each finished event card shows its winners' count and photos; each upcoming card
 - Spec 015 comes first (mini-site, sub-pages, events index, current event). This spec uses today's matches,
   performances, standings, brackets and winners; specs 012, 014, 016, 017 and 018 add more to show when built.
 - No live video; YouTube live links can be added to a notice.
-- Web push needs a VAPID key pair: generated on the server and kept in the community's secret file (a home-cloud
-  request, as for `MOC_OIDC_CLIENT_SECRET`); `pywebpush` is a new small dependency.
+- Web push needs a VAPID key pair: **done on the server 2026-12-19** (home-cloud R36). The site reads
+  `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY` (base64url, P-256) and `WEBPUSH_VAPID_SUBJECT` from its env;
+  the public key reaches browsers through an API endpoint (not a build-time variable). `pywebpush` is a new small
+  dependency. `.env.example` and `infra/docker/prod.env.example` list the three names when the spec is built.
 - Polling every 15 s is enough for community events (no WebSocket service, which would need a new container).

@@ -4,6 +4,12 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 
 ---
 
+**Status (2026-12-19)**: slices 00–05 are done (specs 001–006); then 007 (sign in through the main site), 008
+(ready for the home server) and 009 (fonts in the repo) are done. Slices 06–11 below are the plan for the complete
+community site ([10-community-solution-plan.md](10-community-solution-plan.md)), drafts waiting for the owner's yes.
+
+---
+
 ## Slice 00 — Foundation, Infra & Bilingual Web/PWA Shell
 **Goal:** Bootable local dev stack and responsive Web + installable PWA shell with its database and cache.
 - Repo scaffold: `apps/api` (Django + DRF + `drf-spectacular`), `apps/web` (Next.js App Router + Tailwind + `next-intl`), `packages/api-client`, `infra/docker` (Compose + Caddy on `localhost:8090`), `justfile`.
@@ -62,3 +68,43 @@ Implementation follows vertical slices (matching the `malay-online-classes` work
 - Production `compose.prod.yml`, hardened `Caddyfile.prod` (security headers, CSP, TLS for `community.malayonlineclasses.in`), `/etc/moc-community/prod.env` template, and backup/restore verification.
 - Production Google OAuth client configuration for `https://community.malayonlineclasses.in/accounts/google/login/callback/`.
 - **Done when:** Live site is reachable at `https://community.malayonlineclasses.in`, installs as a PWA on Android/iOS, renders cleanly on desktop browsers, and passes end-to-end offline sync smoke tests.
+
+---
+
+## Slice 06 — Member register and helpers (spec 010, draft)
+**Goal:** Staff feed member data by hand or from Excel; helpers get plain roles.
+- Full member form with "Save and add next", duplicate warning; Admin-defined member details with visibility.
+- Excel / CSV import with a sample sheet and a preview; Admin-only export.
+- Roles `MEMBER_MANAGER` and `EDITOR` (constitution 2.1.0); People and roles screen; history of changes.
+- "Is this you?" linking on sign-in by verified email; families (P3).
+- **Done when:** a helper with the Member manager role imports a 200-row sheet and adds members on a phone without help.
+
+## Slice 07 — Activity library and events (spec 011, draft)
+**Goal:** No game, group or event name in code; easy events for organizers and members.
+- Activity library, groups (age, gender), event types; starter list as data.
+- New event helper (5 steps) and event dashboard replacing `/work/festivals`; events with no activities.
+- `/events` Now / Upcoming / Past, event tabs, `/winners`, medals on profiles; members join groups themselves.
+- **Done when:** the CI grep finds no game names and an organizer publishes an event on a phone in under 5 minutes.
+
+## Slice 08 — Bracket templates (spec 012, draft)
+**Goal:** Choose a bracket shape and place players.
+- Templates as data (knockout, 3rd place, league, groups then knockout; round names en/hi), copyable.
+- Place by tapping slots, fill by seeding or by drawing lots, lock; group stage to knockout; share and print views.
+- **Done when:** every starter template is correct for 2–64 entries and a 16-player draw takes under 3 minutes.
+
+## Slice 09 — News feed and sharing (spec 013, draft)
+**Goal:** The home page becomes a news feed; everything shares well on WhatsApp.
+- Posts with photos, pin, schedule, members-only; automatic draft posts from events and winners.
+- Share links with preview images (Next.js `ImageResponse`, local fonts).
+- **Done when:** an Editor publishes a post with photos from a phone and its WhatsApp preview shows photo, title and logo.
+
+## Slice 10 — Gallery (spec 014, draft)
+**Goal:** One safe place for the samaj's photos.
+- Albums (members-only by default), many-photo upload with retry, resize, location data removed; YouTube links.
+- **Done when:** 50 phone photos upload on 4G in under 5 minutes and no members-only photo is reachable signed out.
+
+## Slice 11 — Home page and site content (spec 015, draft)
+**Goal:** A great home page and correct texts, all from the site.
+- Site settings (name, logo, covers, about, contact); manifest and previews from settings.
+- Home: Now / Next, quick buttons, winners, news, photos, upcoming; menu Home, Events, Winners, Gallery, Me; About.
+- **Done when:** Lighthouse phone ≥ 90 / 95 / 95 and the owner approves the look in both languages.

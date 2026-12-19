@@ -57,3 +57,27 @@ A compact status indicator in the top bar communicates sync state at all times:
 - **Amber dot — Pending (N):** Online or Offline, `N` local edits waiting in `sync_outbox`; tapping opens the Sync Drawer with a **"Sync Now"** button and list of queued items.
 - **Gray dot — Offline Mode:** Device has no internet; reassures the user that viewing cached events and saving scores/judging still works normally.
 - **Red badge (Admins only):** Unresolved `SyncConflict` count awaiting Admin review.
+
+---
+
+## 5. Planned site map (plan 10, specs 010–015)
+
+| Address | Who | What | Spec |
+|---|---|---|---|
+| `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events | 015 |
+| `/news`, `/news/[slug]` | Everyone (members-only posts need sign-in) | News feed and a post, with Share | 013 |
+| `/events` | Everyone | Now / Upcoming / Past | 011 |
+| `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
+| `/winners` | Everyone | Winners by event, year, activity, group | 011 |
+| `/gallery`, `/gallery/[slug]` | Everyone (members-only albums need sign-in) | Albums and photos | 014 |
+| `/about` | Everyone | About the samaj, contact, address | 015 |
+| `/members` (was `/directory`) | Members | The member list (opt-in) | 015 |
+| `/work/members`, `/work/members/import` | Member managers | Member register, Excel import, families | 010 |
+| `/work/people` | Admins | People and roles | 010 |
+| `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
+| `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
+| `/work/news`, `/work/gallery` | Editors | Write news, manage albums | 013, 014 |
+| `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
+
+**Phone bottom menu** becomes Home, Events, Winners, Gallery, Me; Members, Friendly games (casual) and Workspace move
+to the top menu and Me (spec 015). Every screen follows the ease rules in [plan 10 § 5](10-community-solution-plan.md).

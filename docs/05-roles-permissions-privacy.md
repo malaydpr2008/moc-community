@@ -14,6 +14,18 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 
 ---
 
+### Planned roles (spec 010, constitution 2.1.0)
+
+| Role | Scope | Capabilities |
+|---|---|---|
+| **Member manager** | Global | Add, edit, import, delete (soft) and restore member cards and families; claim codes and account links; sees private member details. Cannot give roles or change site settings. |
+| **Editor** | Global | Write, publish, pin and delete news; make albums; upload and remove photos. Does not see private member details. |
+
+Roles are given on one **People and roles** screen with plain descriptions; every change goes to the history.
+Overview of who does what: [plan 10 § 4](10-community-solution-plan.md).
+
+---
+
 ## 2. Authentication Flow
 
 Reuses the exact `django-allauth` authentication flow from `malay-online-classes`:
@@ -53,3 +65,16 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
    - They can enter the `claim_code` in `/me/claim-profile`, **OR**
    - An Admin can merge/link the Guest profile to their signed-up `User` account from the Admin panel.
    - All past matches, teams, and cultural awards remain attached seamlessly.
+
+---
+
+## 5. Planned privacy rules (specs 010, 013, 014)
+
+- **Admin-defined member details** each carry a visibility: public (on published pages), members (signed in) or
+  staff. Phone, email, address and date of birth stay never public whatever the settings.
+- **Cards added by staff** stay out of the member list until the member (or staff, with consent) opts in.
+- **Linking on sign-in**: exactly one unlinked card with the same verified email is offered as "Is this you?",
+  showing only the name and native place; no matching by name or phone.
+- **Photos**: location data removed on upload; albums and news are members-only unless an Editor makes them public;
+  members-only photos are served only after a permission check; no face tagging.
+- **Member export** (Excel): Admins only, each export recorded.

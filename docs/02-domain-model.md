@@ -185,3 +185,23 @@ Created whenever an incoming offline mutation has `base_version < current_server
 - `resolution_status` (`OPEN`, `ACCEPTED`, `REVERTED`, `MANUALLY_EDITED`)
 - `reviewed_by_id` (UUID, nullable)
 - `reviewed_at` (timestamp, nullable)
+
+## Planned entities (plan 10, specs 010–015; draft)
+
+| Entity | Spec | Purpose |
+|---|---|---|
+| `MemberDetail` | 010 | An Admin-defined member detail (text, number, date, choice) with visibility public / members / staff |
+| `MemberProfile.extra`, `added_by`, `deleted_at` | 010 | Values of member details; who added the card; soft delete (restorable 30 days) |
+| `Family`, `FamilyMember` | 010 | Optional household: name, head, shared address; relation per member |
+| `HistoryEntry` | 010 | Who changed what and when (members, roles, imports, links, draws) |
+| `RoleAssignment.Role` + `MEMBER_MANAGER`, `EDITOR` | 010 | New roles (constitution 2.1.0) |
+| `ActivityType` | 011 | The activity library: name (en, hi), icon, colour, result style, default rules, entry kind |
+| `Division` | 011 | A group: name (en, hi), age range, gender; replaces the fixed `MemberProfile.AgeGroup` list |
+| `EventType` | 011 | Kind of event (sports meet, meeting, puja, …), admin-defined |
+| `Festival` + type, cover, map link, contact, entry window | 011 | Shown as "Event"; may have no activities |
+| `ActivityModule.activity_type`, `EventCategory.division` | 011 | Links to the library; rules are copied into the event |
+| `BracketTemplate` | 012 | Bracket shapes as data (knockout, league, groups then knockout; places, 3rd place, round names) |
+| `Draw`, `DrawGroup`, `Match.draw` | 012 | A group's draw: placements, how filled (hand, seeding, lots), draft or locked |
+| `Post`, `PostImage` | 013 | News: title, text, photos, kind, visibility, state, pin, event link |
+| `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
+| `SiteSettings` | 015 | One record: name, short name, tagline, logo, covers, about, contact, address, links |

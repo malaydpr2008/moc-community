@@ -172,3 +172,20 @@ Each `EventCategory` supports three formats:
 
 For open-mic sessions, felicitation ceremonies, workshops, or friendly cultural showcases where numeric judging is not needed:
 - Tracks registered participants/groups, performance order, topic/title, attendance check-in, and optional appreciation/award labels (e.g., *Special Appreciation*, *Crowd Favorite*).
+
+## Part D: The activity library (planned, spec 011)
+
+The presets in Parts A and C stop being code (`MODULE_PRESETS`, `LOCAL_GAME_PRESETS`) and become the **activity
+library**: rows an Admin adds, renames, switches off or deletes from **Settings → Activities**, each with a result
+style (one of the templates above, shown with a plain name), default rules, entry kind and icon. A starter list is a
+data file loaded once. Adding an activity to an event copies its rules, so later changes never alter past events.
+Groups (age range, gender) and event types are library data too. A CI test checks that the code names no game.
+
+## Part E: Bracket templates and the draw (planned, spec 012)
+
+Part B's automatic knockout and league stay, as "Fill all by seeding and lock". Bracket **templates** become data:
+knockout (with or without a 3rd-place match), league, and groups-then-knockout, with places, groups, how many go
+through, crossover order and round names in English and Hindi. An Organizer chooses a template for a group, places
+entries into slots by tapping (or fills the rest by seeding or by drawing lots, recorded), and locks the draw; locking
+creates the matches and advances BYEs with today's `Match` links. After a match starts, only unplayed matches can
+change, and every change is in the history.

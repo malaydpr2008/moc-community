@@ -28,6 +28,7 @@ A self-hosted community web & mobile platform to manage sports/games records (Ca
 | [04-offline-sync.md](docs/04-offline-sync.md) | IndexedDB local store, outbox queue, sync API, and conflict review |
 | [05-roles-permissions-privacy.md](docs/05-roles-permissions-privacy.md) | Role matrix, profile privacy defaults, and Guest profile claiming |
 | [06-information-architecture-ui.md](docs/06-information-architecture-ui.md) | Sitemap, bilingual `en`/`hi` routing, Desktop Web vs Mobile PWA UX |
-| [07-slice-roadmap.md](docs/07-slice-roadmap.md) | Phased delivery plan (Slices 00–05) and acceptance criteria |
+| [07-slice-roadmap.md](docs/07-slice-roadmap.md) | Phased delivery plan (Slices 00–05 done; 06–11 planned) and acceptance criteria |
 | [08-ops-and-deployment.md](docs/08-ops-and-deployment.md) | The home server (VM `apps`, host PostgreSQL 17, tunnel), CI and deploys, local dev |
 | [09-ui-design-system.md](docs/09-ui-design-system.md) | Visual design tokens, `shadcn/ui` components, screen blueprints, and UI-to-API map |
+| [10-community-solution-plan.md](docs/10-community-solution-plan.md) | The complete community site: workflow, roles, ease rules, specs 010–015 (draft) |

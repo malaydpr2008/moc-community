@@ -6,6 +6,7 @@ import {
   type CategoryCulturalResults,
   type CategoryWinners,
   type CategoryDetail,
+  type EventInfo,
   type EventNotice,
   type EventNoticeList,
   type EventCategory,
@@ -463,6 +464,18 @@ export async function moveMatch(
 ) {
   return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`, {
     method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Spec 019 US7: the event's info desk. */
+export async function fetchFestivalInfo(slug: string) {
+  return apiFetch<EventInfo>(`/api/v1/festivals/${encodeURIComponent(slug)}/info/`);
+}
+
+export async function saveFestivalInfo(slug: string, payload: Omit<EventInfo, "can_edit">) {
+  return apiFetch<EventInfo>(`/api/v1/festivals/${encodeURIComponent(slug)}/info/`, {
+    method: "PUT",
     body: JSON.stringify(payload),
   });
 }

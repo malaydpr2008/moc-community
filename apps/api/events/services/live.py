@@ -56,6 +56,7 @@ def _names(category: Any) -> dict[str, str]:
         "category_id": str(category.id),
         "category_name": category.name,
         "category_name_hi": category.name_hi,
+        "category_format": category.format,
         "template_type": module.template_type,
     }
 

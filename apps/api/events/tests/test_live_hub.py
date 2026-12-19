@@ -155,3 +155,38 @@ def test_notices_posted_by_organizers_and_editors_only():
     assert EventNotice.objects.get(pk=ok.data["id"]).is_removed
     assert _client().get(url).data["notices"] == []
     assert _client().get(f"/api/v1/festivals/{fest.slug}/live/").data["notices"] == []
+
+
+@pytest.mark.django_db
+def test_info_desk_hides_phones_without_consent_and_only_organizers_edit():
+    admin_user, fest, _, _ = _event_with_matches()
+    url = f"/api/v1/festivals/{fest.slug}/info/"
+    empty = _client().get(url).data
+    assert empty["places"] == [] and empty["can_edit"] is False
+    assert _client().get(f"/api/v1/festivals/{fest.slug}/sections/").data["info"] is False
+
+    body = {
+        "how_to_reach_hi": "बस स्टैंड से 1 किमी",
+        "map_link": "https://maps.example.org/x",
+        "places": [{"name": "Board 1", "where": "Hall, left side"}, {"name": ""}],
+        "qa": [{"q": "Is lunch free?", "a": "Yes"}],
+        "contacts": [
+            {"name": "Desk One", "role": "Organizer", "phone": "+911111111111", "show_phone": True},
+            {"name": "Desk Two", "phone": "+912222222222", "show_phone": False},
+        ],
+    }
+    member_user, _ = _member("info-member@samaj.test", "Info Member")
+    assert _client(member_user).put(url, body, format="json").status_code == 403
+    saved = _client(admin_user).put(url, body, format="json")
+    assert saved.status_code == 200, saved.data
+    assert len(saved.data["places"]) == 1  # the empty place is dropped
+    assert saved.data["contacts"][1]["phone"] == "+912222222222"  # Organizers see all
+
+    public = _client().get(url).data
+    assert public["how_to_reach_hi"] == "बस स्टैंड से 1 किमी"
+    assert public["contacts"][0]["phone"] == "+911111111111"
+    assert public["contacts"][1]["phone"] == ""
+    from django.core.cache import cache
+
+    cache.clear()
+    assert _client().get(f"/api/v1/festivals/{fest.slug}/sections/").data["info"] is True

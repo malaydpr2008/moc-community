@@ -899,6 +899,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/info/:
+    get:
+      operationId: getFestivalInfo
+      summary: 'The event''s info desk: how to reach, places, timings, facilities,
+        Q&A, contacts'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventInfo'
+          description: ''
+    put:
+      operationId: updateFestivalInfo
+      summary: Save the event's info desk (the event's Organizers)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInfo'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventInfo'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventInfo'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventInfo'
+          description: ''
   /api/v1/festivals/{slug}/live/:
     get:
       operationId: getFestivalLiveFeed
@@ -2497,6 +2552,57 @@ components:
       - version
       - winners_published
       - winners_published_at
+    EventInfo:
+      type: object
+      description: 'Spec 019 US7. Read: a contact''s phone only when they agreed to
+        show it. Write: Organizers.'
+      properties:
+        how_to_reach:
+          type: string
+          default: ''
+          maxLength: 3000
+        how_to_reach_hi:
+          type: string
+          default: ''
+          maxLength: 3000
+        map_link:
+          type: string
+          format: uri
+          default: ''
+          maxLength: 500
+        timings:
+          type: string
+          default: ''
+          maxLength: 3000
+        timings_hi:
+          type: string
+          default: ''
+          maxLength: 3000
+        facilities:
+          type: string
+          default: ''
+          maxLength: 3000
+        facilities_hi:
+          type: string
+          default: ''
+          maxLength: 3000
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoPlace'
+        qa:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoQa'
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoContact'
+        can_edit:
+          type: boolean
+          readOnly: true
+      required:
+      - can_edit
     EventLiveCount:
       type: object
       properties:
@@ -3073,6 +3179,67 @@ components:
       - live_now
       - rankings
       - upcoming
+    InfoContact:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        role:
+          type: string
+          default: ''
+          maxLength: 120
+        role_hi:
+          type: string
+          default: ''
+          maxLength: 120
+        phone:
+          type: string
+          default: ''
+          maxLength: 20
+        show_phone:
+          type: boolean
+          default: false
+      required:
+      - name
+    InfoPlace:
+      type: object
+      properties:
+        name:
+          type: string
+          default: ''
+          maxLength: 64
+        name_hi:
+          type: string
+          default: ''
+          maxLength: 64
+        where:
+          type: string
+          default: ''
+          maxLength: 300
+        where_hi:
+          type: string
+          default: ''
+          maxLength: 300
+    InfoQa:
+      type: object
+      properties:
+        q:
+          type: string
+          default: ''
+          maxLength: 300
+        q_hi:
+          type: string
+          default: ''
+          maxLength: 300
+        a:
+          type: string
+          default: ''
+          maxLength: 2000
+        a_hi:
+          type: string
+          default: ''
+          maxLength: 2000
     JudgeScore:
       type: object
       description: Judge's own rubric score (strictly isolated to judge_member ==
@@ -3223,6 +3390,8 @@ components:
           type: string
         category_name_hi:
           type: string
+        category_format:
+          type: string
         template_type:
           type: string
         round_label:
@@ -3274,6 +3443,7 @@ components:
         updated_at:
           type: string
       required:
+      - category_format
       - category_id
       - category_name
       - category_name_hi

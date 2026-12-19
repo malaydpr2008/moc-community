@@ -19,6 +19,7 @@ from events.views import (
     CategoryUnpublishWinnersView,
     CurrentFestivalView,
     FestivalDetailView,
+    FestivalInfoView,
     FestivalListCreateView,
     FestivalLiveFeedView,
     FestivalMakeCurrentView,
@@ -55,6 +56,7 @@ urlpatterns = [
         name="festival-notices",
     ),
     path("notices/<uuid:notice_id>/", NoticeDetailView.as_view(), name="notice-detail"),
+    path("festivals/<slug:slug>/info/", FestivalInfoView.as_view(), name="festival-info"),
     path(
         "festivals/<slug:slug>/make-current/",
         FestivalMakeCurrentView.as_view(),

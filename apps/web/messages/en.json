@@ -540,7 +540,8 @@
       "schedule": "Schedule",
       "draws": "Draws",
       "results": "Results",
-      "winners": "Winners"
+      "winners": "Winners",
+      "info": "Info"
     },
     "eventsIndex": {
       "title": "Events",
@@ -700,7 +701,8 @@
       "schedule": "Schedule",
       "draws": "Draws",
       "results": "Results",
-      "winners": "Winners"
+      "winners": "Winners",
+      "info": "Info"
     },
     "notices": {
       "title": "Notices",
@@ -737,6 +739,63 @@
       "showFinished": "Show finished",
       "now": "Now",
       "noneMatch": "Nothing matches these filters."
+    },
+    "staffTools": "For organizers",
+    "openTv": "TV mode",
+    "editInfo": "Info desk",
+    "info": {
+      "add": "Add the event's info",
+      "edit": "Edit the info",
+      "empty": "Venue, timings, contacts and answers to common questions appear here once the organizers add them.",
+      "howToReach": "How to reach",
+      "openMap": "Open the map",
+      "timings": "Timings",
+      "places": "Places (courts, boards, stages)",
+      "facilities": "Food, water, first aid and parking",
+      "facilitiesHint": "Food, water, first aid, parking",
+      "contacts": "Contact people",
+      "call": "Call",
+      "qa": "Questions and answers",
+      "mapLink": "Map link (Google Maps or similar)",
+      "placeName": "Place name (e.g. Board 3)",
+      "placeWhere": "Where it is",
+      "contactName": "Name",
+      "contactRole": "Role (e.g. Organizer, Help desk)",
+      "contactPhone": "Phone",
+      "consent": "This person agreed to show their phone on the site",
+      "question": "Question",
+      "answer": "Answer",
+      "addRow": "Add",
+      "removeRow": "Remove",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saveFailed": "Could not save. Please try again."
+    },
+    "tv": {
+      "title": "TV mode",
+      "nothing": "Nothing to show yet. The screens fill in as the event goes on.",
+      "important": "Important notice",
+      "offline": "Offline — showing the last update",
+      "settings": "TV settings",
+      "close": "Close",
+      "screensInCycle": "Screens in the cycle",
+      "pin": "Keep one screen",
+      "noPin": "No, cycle the screens",
+      "seconds": "Seconds per screen",
+      "fullscreen": "Full screen",
+      "tip": "Tip: double-click anywhere for full screen. Settings stay on this computer.",
+      "player": "Player",
+      "played": "Played",
+      "won": "Won",
+      "points": "Points",
+      "screens": {
+        "live": "Live now",
+        "upNext": "Up next",
+        "finished": "Just finished",
+        "standings": "Standings",
+        "medals": "Today's medals",
+        "notices": "Notices"
+      }
     }
   }
 }

@@ -456,6 +456,23 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/live/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's live feed: notices, live now, up next, just finished, highlights */
+        get: operations["getFestivalLiveFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/make-current/": {
         parameters: {
             query?: never;
@@ -501,6 +518,24 @@ export interface paths {
         get: operations["getFestivalModuleDetail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event's notices, and whether the signed-in person may post */
+        get: operations["listFestivalNotices"];
+        put?: never;
+        /** Post a notice (the event's Organizers and Editors) */
+        post: operations["createFestivalNotice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -769,6 +804,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notices/{notice_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a notice */
+        delete: operations["removeNotice"];
+        options?: never;
+        head?: never;
+        /** Edit a notice */
+        patch: operations["updateNotice"];
+        trace?: never;
+    };
     "/api/v1/performances/{entry_id}/": {
         parameters: {
             query?: never;
@@ -949,7 +1002,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["KindEnum"];
+            kind?: components["schemas"]["ActivityModuleKindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -964,6 +1017,13 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description * `GAME` - Game
+         *     * `CULTURAL` - Cultural
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        ActivityModuleKindEnum: "GAME" | "CULTURAL" | "OTHER";
         /** @description Full member & guest view restricted strictly to ADMIN and ORGANIZER roles. */
         AdminMemberProfile: {
             /** Format: uuid */
@@ -1184,6 +1244,33 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        EventLiveCount: {
+            slug: string;
+            matches_live: number;
+            performances_live: number;
+        };
+        EventNotice: {
+            id: string;
+            text: string;
+            text_hi: string;
+            important: boolean;
+            module_slug: string | null;
+            module_name: string;
+            module_name_hi: string;
+            created_at: string;
+            edited_at: string | null;
+        };
+        EventNoticeList: {
+            can_post: boolean;
+            notices: components["schemas"]["EventNotice"][];
+        };
+        EventNoticeWrite: {
+            text?: string;
+            text_hi?: string;
+            important?: boolean;
+            /** Format: uuid */
+            module_id?: string | null;
+        };
         EventRegistrationCreate: {
             /** Format: uuid */
             member_id?: string | null;
@@ -1224,6 +1311,11 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        FestivalActivity: {
+            slug: string;
+            name: string;
+            name_hi: string;
+        };
         FestivalDetail: {
             /** Format: uuid */
             readonly id: string;
@@ -1249,6 +1341,7 @@ export interface components {
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count: number;
+            readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -1279,6 +1372,7 @@ export interface components {
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count: number;
+            readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -1369,6 +1463,7 @@ export interface components {
             finished: components["schemas"]["FestivalList"][];
             latest_winners: components["schemas"]["CategoryWinners"][];
             rankings: components["schemas"]["GameRanking"][];
+            live_counts: components["schemas"]["EventLiveCount"][];
         };
         /** @description Judge's own rubric score (strictly isolated to judge_member == actor). */
         JudgeScore: {
@@ -1408,17 +1503,59 @@ export interface components {
             performances: components["schemas"]["PerformanceEntry"][];
             my_scores: components["schemas"]["JudgeScore"][];
         };
-        /**
-         * @description * `GAME` - Game
-         *     * `CULTURAL` - Cultural
-         *     * `OTHER` - Other
-         * @enum {string}
-         */
-        KindEnum: "GAME" | "CULTURAL" | "OTHER";
         LiveCounts: {
             matches_live: number;
             performances_live: number;
         };
+        LiveFeed: {
+            version: string;
+            unchanged: boolean;
+            phase?: string;
+            generated_at?: string;
+            notices?: components["schemas"]["EventNotice"][];
+            live?: components["schemas"]["LiveItem"][];
+            up_next?: components["schemas"]["LiveItem"][];
+            just_finished?: components["schemas"]["LiveItem"][];
+            highlights?: components["schemas"]["CategoryWinners"][];
+        };
+        LiveItem: {
+            kind: components["schemas"]["LiveItemKindEnum"];
+            id: string;
+            module_name: string;
+            module_name_hi: string;
+            module_slug: string;
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            template_type: string;
+            round_label: string;
+            place: string;
+            scheduled_at: string | null;
+            status: string;
+            delayed: boolean;
+            stale: boolean;
+            side_a_name: string;
+            side_b_name: string;
+            side_a_registration_id: string | null;
+            side_b_registration_id: string | null;
+            side_a_avatar_url: string | null;
+            side_b_avatar_url: string | null;
+            score_summary: string;
+            score_payload: unknown;
+            winner_side: string;
+            is_draw: boolean;
+            performer_name: string;
+            title_or_topic: string;
+            order_number: number | null;
+            final_rank: number | null;
+            updated_at: string;
+        };
+        /**
+         * @description * `match` - match
+         *     * `performance` - performance
+         * @enum {string}
+         */
+        LiveItemKindEnum: "match" | "performance";
         LogoutResponse: {
             /** @description The main site's sign-out page; the browser goes there next. */
             redirect: string;
@@ -1565,7 +1702,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["KindEnum"];
+            kind?: components["schemas"]["ActivityModuleKindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -1604,6 +1741,13 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        PatchedEventNoticeWrite: {
+            text?: string;
+            text_hi?: string;
+            important?: boolean;
+            /** Format: uuid */
+            module_id?: string | null;
+        };
         PatchedEventRegistrationUpdate: {
             status?: components["schemas"]["RegistrationStatusEnum"];
             seed_number?: number | null;
@@ -1636,6 +1780,7 @@ export interface components {
             readonly phase?: string;
             status?: components["schemas"]["FestivalStatusEnum"];
             readonly modules_count?: number;
+            readonly activities?: components["schemas"]["FestivalActivity"][];
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -1839,10 +1984,11 @@ export interface components {
          *     * `ORGANIZER` - Organizer
          *     * `SCORER` - Scorer
          *     * `JUDGE` - Judge
+         *     * `EDITOR` - Editor
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER";
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
             /** Format: uuid */
@@ -2814,6 +2960,30 @@ export interface operations {
             };
         };
     };
+    getFestivalLiveFeed: {
+        parameters: {
+            query?: {
+                /** @description The version the phone has; unchanged reply when equal */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveFeed"];
+                };
+            };
+        };
+    };
     setFestivalCurrent: {
         parameters: {
             query?: never;
@@ -2886,6 +3056,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    listFestivalNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventNoticeList"];
+                };
+            };
+        };
+    };
+    createFestivalNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventNoticeWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventNoticeWrite"];
+                "multipart/form-data": components["schemas"]["EventNoticeWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventNotice"];
                 };
             };
         };
@@ -3313,6 +3531,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    removeNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEventNoticeWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEventNoticeWrite"];
+                "multipart/form-data": components["schemas"]["PatchedEventNoticeWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventNotice"];
                 };
             };
         };

@@ -550,7 +550,14 @@
       "liveNow": "Live now",
       "upcoming": "Coming up",
       "undated": "Date to be announced",
-      "finishedIn": "Finished in {year}"
+      "finishedIn": "Finished in {year}",
+      "search": "Search events",
+      "year": "Year",
+      "allYears": "All years",
+      "activity": "Activity",
+      "allActivities": "All activities",
+      "noneMatch": "No event matches. Try another search.",
+      "liveCount": "{count} live"
     },
     "event": {
       "allEvents": "All events"
@@ -660,5 +667,76 @@
     "hindi": "हिंदी (Hindi)",
     "hint": "Fill one or both. Readers see their language, else the other one.",
     "needOne": "Fill at least one: English or Hindi."
+  },
+  "live": {
+    "tbd": "To be decided",
+    "winner": "Winner",
+    "waitingForScorer": "Waiting for the scorer's update",
+    "state": {
+      "live": "Live",
+      "waiting": "Live",
+      "upcoming": "Upcoming",
+      "delayed": "Delayed",
+      "finished": "Finished",
+      "cancelled": "Cancelled"
+    },
+    "offlineSince": "Offline — last updated {time}",
+    "updated": "Updated {ago} ago",
+    "ago": {
+      "s": "{n} s",
+      "min": "{n} min",
+      "h": "{n} h"
+    },
+    "upNext": "Up next",
+    "justFinished": "Just finished",
+    "winners": "Winners",
+    "liveNow": "Live now",
+    "nextAt": "Nothing live right now. Next up at {time}: {what}",
+    "nextUp": "Nothing live right now. Next up: {what}",
+    "nothingLive": "Nothing live right now.",
+    "todaysMedals": "Today's medals",
+    "quickLinks": "Event pages",
+    "links": {
+      "schedule": "Schedule",
+      "draws": "Draws",
+      "results": "Results",
+      "winners": "Winners"
+    },
+    "notices": {
+      "title": "Notices",
+      "important": "Important",
+      "editTitle": "Edit the notice",
+      "postTitle": "Post a notice",
+      "hint": "Short and clear, e.g. \"Lunch break till 2 pm\". English, Hindi or both.",
+      "markImportant": "Important (red band and alert)",
+      "activity": "Activity",
+      "noActivity": "Whole event",
+      "save": "Save",
+      "post": "Post",
+      "cancel": "Cancel",
+      "confirmRemove": "Remove this notice?",
+      "edit": "Edit",
+      "remove": "Remove",
+      "edited": "edited"
+    },
+    "schedule": {
+      "moveFailed": "Could not move the match. Please try again.",
+      "time": "Time",
+      "place": "Place (court, board, stage)",
+      "saveMove": "Save",
+      "cancel": "Cancel",
+      "tbd": "To be decided",
+      "vs": "vs",
+      "timeTba": "Time to be announced",
+      "move": "Move",
+      "day": "Day",
+      "allDays": "All days",
+      "activity": "Activity",
+      "allActivities": "All activities",
+      "allPlaces": "All places",
+      "showFinished": "Show finished",
+      "now": "Now",
+      "noneMatch": "Nothing matches these filters."
+    }
   }
 }

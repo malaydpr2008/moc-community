@@ -6,6 +6,8 @@ import {
   type CategoryCulturalResults,
   type CategoryWinners,
   type CategoryDetail,
+  type EventNotice,
+  type EventNoticeList,
   type EventCategory,
   type EventRegistrationPublic,
   type FestivalDetail,
@@ -15,6 +17,7 @@ import {
   type HomePayload,
   type JudgeScore,
   type JudgeSheetResponse,
+  type LiveFeed,
   type MatchPublic,
   type ModulePreset,
   type OfflineBundle,
@@ -415,4 +418,51 @@ export async function fetchSiteSettings() {
 
 export async function updateSiteSettings(payload: FormData) {
   return apiFetch<SiteSettings>("/api/v1/site/", { method: "PATCH", body: payload });
+}
+
+// ---- Spec 019: live hub ----
+
+export async function fetchLiveFeed(slug: string, version?: string) {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
+  return apiFetch<LiveFeed>(`/api/v1/festivals/${encodeURIComponent(slug)}/live/${query}`);
+}
+
+export async function fetchNotices(slug: string) {
+  return apiFetch<EventNoticeList>(`/api/v1/festivals/${encodeURIComponent(slug)}/notices/`);
+}
+
+export interface NoticePayload {
+  text: string;
+  text_hi: string;
+  important: boolean;
+  module_id: string | null;
+}
+
+export async function createNotice(slug: string, payload: NoticePayload) {
+  return apiFetch<EventNotice>(`/api/v1/festivals/${encodeURIComponent(slug)}/notices/`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateNotice(noticeId: string, payload: Partial<NoticePayload>) {
+  return apiFetch<EventNotice>(`/api/v1/notices/${noticeId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function removeNotice(noticeId: string) {
+  return apiFetch<null>(`/api/v1/notices/${noticeId}/`, { method: "DELETE" });
+}
+
+/** Spec 019 US3: an Organizer moves a match to another time or place from the schedule. */
+export async function moveMatch(
+  matchId: string,
+  payload: { scheduled_at: string | null; court_or_table: string },
+) {
+  return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 }

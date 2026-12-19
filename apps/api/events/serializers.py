@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import MemberProfile
@@ -169,8 +170,15 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class FestivalActivitySerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+
+
 class FestivalListSerializer(serializers.ModelSerializer):
     modules_count = serializers.SerializerMethodField()
+    activities = serializers.SerializerMethodField()
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
@@ -198,6 +206,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "phase",
             "status",
             "modules_count",
+            "activities",
             "version",
             "updated_at",
         ]
@@ -207,7 +216,12 @@ class FestivalListSerializer(serializers.ModelSerializer):
         }
 
     def get_modules_count(self, obj: Festival) -> int:
-        return obj.modules.count()
+        return len(obj.modules.all())
+
+    @extend_schema_field(FestivalActivitySerializer(many=True))
+    def get_activities(self, obj: Festival) -> list[dict[str, str]]:
+        """Spec 019 US8: the events index filters by activity."""
+        return [{"slug": m.slug, "name": m.name, "name_hi": m.name_hi} for m in obj.modules.all()]
 
     def get_cover_url(self, obj: Festival) -> str | None:
         if not obj.cover:
@@ -883,6 +897,12 @@ class RankingsSerializer(serializers.Serializer):
     games = GameRankingSerializer(many=True)
 
 
+class EventLiveCountSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    matches_live = serializers.IntegerField()
+    performances_live = serializers.IntegerField()
+
+
 class HomeSerializer(serializers.Serializer):
     current = CurrentFestivalSerializer()
     live_now = FestivalListSerializer(many=True)
@@ -890,3 +910,80 @@ class HomeSerializer(serializers.Serializer):
     finished = FestivalListSerializer(many=True)
     latest_winners = CategoryWinnersSerializer(many=True)
     rankings = GameRankingSerializer(many=True)
+    live_counts = EventLiveCountSerializer(many=True)
+
+
+# ---- Spec 019: live hub ----
+
+
+class LiveItemSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=["match", "performance"])
+    id = serializers.CharField()
+    module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
+    module_slug = serializers.CharField()
+    category_id = serializers.CharField()
+    category_name = serializers.CharField()
+    category_name_hi = serializers.CharField()
+    template_type = serializers.CharField()
+    round_label = serializers.CharField()
+    place = serializers.CharField()
+    scheduled_at = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+    delayed = serializers.BooleanField()
+    stale = serializers.BooleanField()
+    side_a_name = serializers.CharField()
+    side_b_name = serializers.CharField()
+    side_a_registration_id = serializers.CharField(allow_null=True)
+    side_b_registration_id = serializers.CharField(allow_null=True)
+    side_a_avatar_url = serializers.CharField(allow_null=True)
+    side_b_avatar_url = serializers.CharField(allow_null=True)
+    score_summary = serializers.CharField()
+    score_payload = serializers.JSONField()
+    winner_side = serializers.CharField()
+    is_draw = serializers.BooleanField()
+    performer_name = serializers.CharField()
+    title_or_topic = serializers.CharField()
+    order_number = serializers.IntegerField(allow_null=True)
+    final_rank = serializers.IntegerField(allow_null=True)
+    updated_at = serializers.CharField()
+
+
+class EventNoticeSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    text = serializers.CharField()
+    text_hi = serializers.CharField()
+    important = serializers.BooleanField()
+    module_slug = serializers.CharField(allow_null=True)
+    module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
+    created_at = serializers.CharField()
+    edited_at = serializers.CharField(allow_null=True)
+
+
+class EventNoticeWriteSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    text_hi = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    important = serializers.BooleanField(required=False)
+    module_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        require_one_of(attrs, self.instance, "text", "text_hi")
+        return attrs
+
+
+class EventNoticeListSerializer(serializers.Serializer):
+    can_post = serializers.BooleanField()
+    notices = EventNoticeSerializer(many=True)
+
+
+class LiveFeedSerializer(serializers.Serializer):
+    version = serializers.CharField()
+    unchanged = serializers.BooleanField()
+    phase = serializers.CharField(required=False)
+    generated_at = serializers.CharField(required=False)
+    notices = EventNoticeSerializer(many=True, required=False)
+    live = LiveItemSerializer(many=True, required=False)
+    up_next = LiveItemSerializer(many=True, required=False)
+    just_finished = LiveItemSerializer(many=True, required=False)
+    highlights = CategoryWinnersSerializer(many=True, required=False)

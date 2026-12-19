@@ -498,3 +498,33 @@ class JudgeScore(models.Model):
 
     def __str__(self) -> str:
         return f"{self.judge_member.full_name} → {self.entry.performer_name}: {self.total_score}"
+
+
+class EventNotice(models.Model):
+    """Spec 019: a short live notice on the event page ("Lunch break till 2 pm"), bilingual."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="notices")
+    text = models.CharField(max_length=500, blank=True)
+    text_hi = models.CharField(max_length=500, blank=True, default="")
+    important = models.BooleanField(default=False)
+    module = models.ForeignKey(
+        ActivityModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="notices"
+    )
+    author = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="event_notices",
+    )
+    is_removed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return (self.text or self.text_hi)[:60]

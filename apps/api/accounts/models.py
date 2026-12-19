@@ -155,6 +155,8 @@ class RoleAssignment(models.Model):
         ORGANIZER = "ORGANIZER", "Organizer"
         SCORER = "SCORER", "Scorer"
         JUDGE = "JUDGE", "Judge"
+        # Spec 019: posts live notices on any event (later also news, spec 013).
+        EDITOR = "EDITOR", "Editor"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

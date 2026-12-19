@@ -84,8 +84,9 @@ export function EventMeta({
   );
 }
 
-export function EventCard({ festival }: { festival: FestivalList }) {
+export function EventCard({ festival, liveCount }: { festival: FestivalList; liveCount?: number }) {
   const locale = useLocale();
+  const tLive = useTranslations("site.eventsIndex");
   const cover = mediaPath(festival.cover_url);
   return (
     <Link
@@ -104,7 +105,14 @@ export function EventCard({ festival }: { festival: FestivalList }) {
         </div>
       )}
       <div className="flex flex-1 flex-col gap-2 p-4">
-        <EventStateBadge festival={festival} className="w-fit" />
+        <div className="flex flex-wrap items-center gap-2">
+          <EventStateBadge festival={festival} className="w-fit" />
+          {liveCount ? (
+            <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
+              {tLive("liveCount", { count: liveCount })}
+            </span>
+          ) : null}
+        </div>
         <h3 className="font-heading text-base font-bold leading-snug group-hover:text-primary">
           {pickField(locale, festival, "title")}
         </h3>

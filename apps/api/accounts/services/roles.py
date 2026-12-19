@@ -14,6 +14,7 @@ ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.ORGANIZER,
     RoleAssignment.Role.SCORER,
     RoleAssignment.Role.JUDGE,
+    RoleAssignment.Role.EDITOR,
 }
 
 

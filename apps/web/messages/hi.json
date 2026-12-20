@@ -1388,6 +1388,27 @@
       "open": "प्लेइंग XI",
       "matchesTitle": "मैच",
       "vs": "{name} से"
+    },
+    "page": {
+      "manager": "टीम मैनेजर: {name}",
+      "noManager": "कोई टीम मैनेजर नहीं",
+      "shareText": "{name} — दल और नतीजे",
+      "gold": "{count, plural, one {# स्वर्ण} other {# स्वर्ण}}",
+      "silver": "{count, plural, one {# रजत} other {# रजत}}",
+      "bronze": "{count, plural, one {# कांस्य} other {# कांस्य}}",
+      "squad": "दल ({count})",
+      "noPlayers": "अभी कोई खिलाड़ी नहीं।",
+      "events": "खेले गए आयोजन",
+      "noEvents": "इस टीम ने अभी कोई आयोजन नहीं खेला।",
+      "place1": "विजेता",
+      "place2": "उपविजेता",
+      "place3": "तीसरा स्थान",
+      "record": "खेले {played} · जीते {won} · हारे {lost}",
+      "bracket": "ड्रॉ देखें",
+      "eventSquad": "इस आयोजन का दल ({count})",
+      "publicPage": "टीम का सार्वजनिक पेज",
+      "formerTitle": "पुराने खिलाड़ी",
+      "bringBack": "वापस लाएँ"
     }
   }
 }

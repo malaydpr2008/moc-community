@@ -33,15 +33,15 @@
 - [x] T013 Tests: 11 of 14; 12th refused; offline edit synced exactly (SC-003); rights
 - [x] T014 Web: Playing XI page `/work/lineup/[matchId]` (offline, Dexie), linked from the scorer screen and the
   team's entry; the public view comes with the scorecard (spec 018)
-- [ ] T015 `just ci`; local run; PR, merge, deploy check
+- [x] T015 `just ci`; local run; PR, merge, deploy check
 
 ## Part D — team page and moves (US4, US5) · branch `017-teams-and-team-managers-d`
 
-- [ ] T016 API public team: squad (names, photos, roles), events, results, medals
-- [ ] T017 Web `/teams/[slug]` with share; player leaves / joins; past squads shown for past events
-- [ ] T018 Tests: privacy (no phone, email, address, birth date); a moved player shows in the old team's past event
+- [x] T016 API public team: squad (names, photos, roles), events, results, medals
+- [x] T017 Web `/teams/[slug]` with share; player leaves / joins; past squads shown for past events
+- [x] T018 Tests: privacy (no phone, email, address, birth date); a moved player shows in the old team's past event
 - [ ] T019 `just ci`; local run; PR, merge, deploy check
 
 ## Validation
 
-- [ ] T020 `validation.md`; owner's checks: SC-001 (15-player squad and entry on a phone in under 5 minutes)
+- [ ] T020 `validation.md` (written, 2026-12-20); owner's checks: SC-001 (15-player squad and entry on a phone in under 5 minutes)

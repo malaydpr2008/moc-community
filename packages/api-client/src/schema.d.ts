@@ -1573,6 +1573,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/public/{slug}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A team's public page: squad (names, photos, roles), events, results, medals */
+        get: operations["getPublicTeam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work/assignments/": {
         parameters: {
             query?: never;
@@ -2499,6 +2516,8 @@ export interface components {
             game: components["schemas"]["TeamGame"];
             manager: components["schemas"]["Person"] | null;
             players: components["schemas"]["SquadPlayer"][];
+            /** @description Players who left (latest first). */
+            former: components["schemas"]["SquadPlayer"][];
             can_manage: boolean;
             /** @description Admin or Organizer: may choose the manager and hide. */
             is_staff: boolean;
@@ -3007,6 +3026,48 @@ export interface components {
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "hi";
+        PublicTeam: {
+            slug: string;
+            name: string;
+            name_hi: string;
+            short_name: string;
+            colour: string;
+            area: string;
+            logo_url: string | null;
+            game_name: string;
+            game_name_hi: string;
+            roles: components["schemas"]["TeamRole"][];
+            manager_name: string;
+            players: components["schemas"]["PublicTeamPlayer"][];
+            events: components["schemas"]["PublicTeamEvent"][];
+            medals: components["schemas"]["TeamMedals"];
+        };
+        PublicTeamEvent: {
+            festival_slug: string;
+            festival_title: string;
+            festival_title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            module_name: string;
+            module_name_hi: string;
+            module_slug: string;
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            place: number | null;
+            played: number;
+            won: number;
+            lost: number;
+            drawn: number;
+            /** @description The squad for that event. */
+            players: string[];
+        };
+        PublicTeamPlayer: {
+            full_name: string;
+            avatar_url: string | null;
+            roles: string[];
+        };
         PublishWinnerRankItem: {
             /** Format: uuid */
             entry_id: string;
@@ -3361,6 +3422,11 @@ export interface components {
         TeamManagerInput: {
             /** Format: uuid */
             member_id: string | null;
+        };
+        TeamMedals: {
+            gold: number;
+            silver: number;
+            bronze: number;
         };
         TeamPerson: {
             /** Format: uuid */
@@ -6566,6 +6632,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    getPublicTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTeam"];
                 };
             };
         };

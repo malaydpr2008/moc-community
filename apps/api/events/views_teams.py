@@ -20,6 +20,7 @@ from accounts.services.roles import member_is_global_admin
 from core.history import record
 from events.models import EventCategory, EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
 from events.services import team_entries as te
+from events.services import team_page
 from events.services import teams as svc
 from events.services.teams import TeamError
 
@@ -82,6 +83,7 @@ class LastingTeamSerializer(serializers.Serializer):
     game = TeamGameSerializer()
     manager = PersonSerializer(allow_null=True)
     players = SquadPlayerSerializer(many=True)
+    former = SquadPlayerSerializer(many=True, help_text="Players who left (latest first).")
     can_manage = serializers.BooleanField()
     is_staff = serializers.BooleanField(
         help_text="Admin or Organizer: may choose the manager and hide."
@@ -227,6 +229,7 @@ def _team(team: LastingTeam, member: MemberProfile | None) -> dict[str, Any]:
             else None
         ),
         "players": [_player(p) for p in svc.squad(team)],
+        "former": [_player(p) for p in svc.former(team)],
         "can_manage": svc.can_manage_team(member, team),
         "is_staff": svc.is_team_staff(member),
         "version": team.version,
@@ -915,3 +918,70 @@ class RegistrationSquadView(APIView):
             return _problem(exc)
         lasting = registration.team.lasting_team
         return Response(_entry_team(registration.category, lasting))
+
+
+# --- Part D: the public team page -------------------------------------------------------------
+
+
+class PublicTeamPlayerSerializer(serializers.Serializer):
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+    roles = serializers.ListField(child=serializers.CharField())
+
+
+class PublicTeamEventSerializer(serializers.Serializer):
+    festival_slug = serializers.CharField()
+    festival_title = serializers.CharField(allow_blank=True)
+    festival_title_hi = serializers.CharField(allow_blank=True)
+    start_date = serializers.DateField(allow_null=True)
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    module_slug = serializers.CharField()
+    category_id = serializers.UUIDField()
+    category_name = serializers.CharField(allow_blank=True)
+    category_name_hi = serializers.CharField(allow_blank=True)
+    place = serializers.IntegerField(allow_null=True)
+    played = serializers.IntegerField()
+    won = serializers.IntegerField()
+    lost = serializers.IntegerField()
+    drawn = serializers.IntegerField()
+    players = serializers.ListField(
+        child=serializers.CharField(), help_text="The squad for that event."
+    )
+
+
+class TeamMedalsSerializer(serializers.Serializer):
+    gold = serializers.IntegerField()
+    silver = serializers.IntegerField()
+    bronze = serializers.IntegerField()
+
+
+class PublicTeamSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    short_name = serializers.CharField(allow_blank=True)
+    colour = serializers.CharField(allow_blank=True)
+    area = serializers.CharField(allow_blank=True)
+    logo_url = serializers.CharField(allow_null=True)
+    game_name = serializers.CharField()
+    game_name_hi = serializers.CharField(allow_blank=True)
+    roles = TeamRoleSerializer(many=True)
+    manager_name = serializers.CharField(allow_blank=True)
+    players = PublicTeamPlayerSerializer(many=True)
+    events = PublicTeamEventSerializer(many=True)
+    medals = TeamMedalsSerializer()
+
+
+class PublicTeamView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getPublicTeam",
+        summary="A team's public page: squad (names, photos, roles), events, results, medals",
+        tags=["Teams"],
+        responses={200: PublicTeamSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        team = get_object_or_404(LastingTeam.objects.select_related("game"), slug=slug, active=True)
+        return Response(team_page.public_team(team))

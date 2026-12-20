@@ -351,6 +351,8 @@ EVENT_SCOPED_ROLES = {
 
 def _scope_problem(role: str, festival_id: Any) -> str | None:
     """Only Organizer, Scorer and Judge can be limited to one event, and the event must exist."""
+    if role == RoleAssignment.Role.TEAM_MANAGER:
+        return "Team managers are chosen on the team's page."
     if festival_id is None:
         return None
     if role not in EVENT_SCOPED_ROLES:

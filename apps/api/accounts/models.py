@@ -164,6 +164,8 @@ class RoleAssignment(models.Model):
         EDITOR = "EDITOR", "Editor"
         # Spec 010: adds, edits and imports member cards; sees their private details.
         MEMBER_MANAGER = "MEMBER_MANAGER", "Member manager"
+        # Spec 017: runs one team (scope_team_id): its squad, entries and playing lineups.
+        TEAM_MANAGER = "TEAM_MANAGER", "Team manager"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -175,6 +177,7 @@ class RoleAssignment(models.Model):
     role = models.CharField(max_length=16, choices=Role.choices)
     scope_festival_id = models.UUIDField(null=True, blank=True)
     scope_module_id = models.UUIDField(null=True, blank=True)
+    scope_team_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

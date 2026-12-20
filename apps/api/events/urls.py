@@ -58,6 +58,18 @@ from events.views_draws import (
     DrawUnlockView,
     DrawView,
 )
+from events.views_teams import (
+    TeamDetailView,
+    TeamGameDetailView,
+    TeamGameListView,
+    TeamListView,
+    TeamLogoView,
+    TeamManagerView,
+    TeamPeopleView,
+    TeamPlayerBackView,
+    TeamPlayerDetailView,
+    TeamPlayersView,
+)
 
 urlpatterns = [
     path("module-presets/", ModulePresetListView.as_view(), name="module-presets"),
@@ -213,6 +225,24 @@ urlpatterns = [
         name="category-unpublish-winners",
     ),
     # Spec 012: draws
+    path("team-games/", TeamGameListView.as_view(), name="team-games"),
+    path("team-games/<uuid:game_id>/", TeamGameDetailView.as_view(), name="team-game-detail"),
+    path("teams/", TeamListView.as_view(), name="teams"),
+    path("teams/<uuid:team_id>/", TeamDetailView.as_view(), name="team-detail"),
+    path("teams/<uuid:team_id>/logo/", TeamLogoView.as_view(), name="team-logo"),
+    path("teams/<uuid:team_id>/manager/", TeamManagerView.as_view(), name="team-manager"),
+    path("teams/<uuid:team_id>/people/", TeamPeopleView.as_view(), name="team-people"),
+    path("teams/<uuid:team_id>/players/", TeamPlayersView.as_view(), name="team-players"),
+    path(
+        "teams/<uuid:team_id>/players/<uuid:player_id>/",
+        TeamPlayerDetailView.as_view(),
+        name="team-player-detail",
+    ),
+    path(
+        "teams/<uuid:team_id>/players/<uuid:player_id>/back/",
+        TeamPlayerBackView.as_view(),
+        name="team-player-back",
+    ),
     path("bracket-templates/", BracketTemplateListView.as_view(), name="bracket-templates"),
     path(
         "bracket-templates/<uuid:template_id>/",

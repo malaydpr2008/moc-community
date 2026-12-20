@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarRange, GitBranch, Mic2, Settings, ShieldAlert, ShieldCheck, Trophy, Users } from "lucide-react";
+import { AlertTriangle, CalendarRange, GitBranch, Mic2, Settings, Shield, ShieldAlert, ShieldCheck, Trophy, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
@@ -168,6 +168,21 @@ export default function WorkspacePage() {
             </CardContent>
           </Card>
         )}
+
+        <Card>
+          <CardHeader>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+              <Shield className="h-5 w-5" />
+            </div>
+            <CardTitle className="pt-2">{t("teamsCardTitle")}</CardTitle>
+            <CardDescription>{t("teamsCardDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline">
+              <Link href="/work/teams">{t("openTeams")}</Link>
+            </Button>
+          </CardContent>
+        </Card>
 
         {session.is_global_admin && (
           <Card>

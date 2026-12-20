@@ -1,0 +1,662 @@
+"""Spec 017 Part A: team games, lasting teams, squads and team managers."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers, status
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import MemberProfile
+from accounts.serializers import AvatarUploadSerializer
+from accounts.services.roles import member_is_global_admin
+from core.history import record
+from events.models import LastingTeam, LastingTeamPlayer, TeamGame
+from events.services import teams as svc
+from events.services.teams import TeamError
+
+# --- serializers -------------------------------------------------------------------------------
+
+
+class TeamRoleSerializer(serializers.Serializer):
+    code = serializers.CharField(required=False, allow_blank=True)
+    en = serializers.CharField(allow_blank=True)
+    hi = serializers.CharField(allow_blank=True)
+    one = serializers.BooleanField(required=False, help_text="Only one player may hold it.")
+
+
+class TeamGameSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    roles = TeamRoleSerializer(many=True)
+    playing = serializers.IntegerField()
+    squad_max = serializers.IntegerField()
+    active = serializers.BooleanField()
+    teams = serializers.IntegerField(help_text="Teams of this game.")
+
+
+class TeamGameInputSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    name_hi = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    roles = TeamRoleSerializer(many=True, required=False)
+    playing = serializers.IntegerField(required=False, min_value=1, max_value=50)
+    squad_max = serializers.IntegerField(required=False, min_value=1, max_value=60)
+    active = serializers.BooleanField(required=False)
+
+
+class PersonSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+
+
+class SquadPlayerSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    member_id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+    is_card = serializers.BooleanField(help_text="A card for someone not yet signed in.")
+    roles = serializers.ListField(child=serializers.CharField())
+    left_at = serializers.DateTimeField(allow_null=True)
+
+
+class LastingTeamSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    short_name = serializers.CharField(allow_blank=True)
+    colour = serializers.CharField(allow_blank=True)
+    area = serializers.CharField(allow_blank=True)
+    active = serializers.BooleanField()
+    logo_url = serializers.CharField(allow_null=True)
+    game = TeamGameSerializer()
+    manager = PersonSerializer(allow_null=True)
+    players = SquadPlayerSerializer(many=True)
+    can_manage = serializers.BooleanField()
+    is_staff = serializers.BooleanField(
+        help_text="Admin or Organizer: may choose the manager and hide."
+    )
+    version = serializers.IntegerField()
+
+
+class LastingTeamSummarySerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    short_name = serializers.CharField(allow_blank=True)
+    colour = serializers.CharField(allow_blank=True)
+    active = serializers.BooleanField()
+    logo_url = serializers.CharField(allow_null=True)
+    game_id = serializers.UUIDField()
+    game_name = serializers.CharField()
+    game_name_hi = serializers.CharField(allow_blank=True)
+    players = serializers.IntegerField()
+    manager_name = serializers.CharField(allow_blank=True)
+    can_manage = serializers.BooleanField()
+
+
+class TeamListSerializer(serializers.Serializer):
+    is_staff = serializers.BooleanField()
+    teams = LastingTeamSummarySerializer(many=True)
+
+
+class TeamInputSerializer(serializers.Serializer):
+    game_id = serializers.UUIDField(required=False)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    name_hi = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    short_name = serializers.CharField(required=False, allow_blank=True, max_length=12)
+    colour = serializers.CharField(required=False, allow_blank=True, max_length=9)
+    area = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    active = serializers.BooleanField(required=False)
+
+
+class TeamManagerInputSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(allow_null=True)
+
+
+class SquadAddSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(required=False, allow_null=True)
+    name = serializers.CharField(
+        required=False, allow_blank=True, max_length=150, help_text="A new person: makes a card."
+    )
+    roles = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class SquadRolesSerializer(serializers.Serializer):
+    roles = serializers.ListField(child=serializers.CharField())
+
+
+class TeamLogoSerializer(serializers.Serializer):
+    logo = serializers.FileField()
+
+    def validate_logo(self, value: Any) -> Any:
+        return AvatarUploadSerializer().validate_avatar(value)
+
+
+class TeamProblemSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    code = serializers.CharField()
+    value = serializers.CharField(allow_null=True, required=False)
+
+
+# --- helpers -----------------------------------------------------------------------------------
+
+
+def _profile(request: Request) -> MemberProfile | None:
+    if not request.user or not request.user.is_authenticated:
+        return None
+    return getattr(request.user, "member_profile", None)
+
+
+def _signed_in(request: Request) -> tuple[MemberProfile | None, Response | None]:
+    member = _profile(request)
+    if member is None:
+        return None, _problem(TeamError("signed_out"))
+    return member, None
+
+
+def _problem(exc: TeamError) -> Response:
+    code = exc.code
+    http = {
+        "forbidden": status.HTTP_403_FORBIDDEN,
+        "signed_out": status.HTTP_403_FORBIDDEN,
+        "already_in": status.HTTP_409_CONFLICT,
+    }.get(code, status.HTTP_400_BAD_REQUEST)
+    value = exc.params.get("value")
+    return Response(
+        {"detail": code, "code": code, "value": None if value is None else str(value)}, status=http
+    )
+
+
+def _url(field: Any) -> str | None:
+    return field.url if field else None
+
+
+def _game(game: TeamGame, teams: int | None = None) -> dict[str, Any]:
+    return {
+        "id": game.pk,
+        "name": game.name,
+        "name_hi": game.name_hi,
+        "roles": game.roles or [],
+        "playing": game.playing,
+        "squad_max": game.squad_max,
+        "active": game.active,
+        "teams": svc.game_in_use(game) if teams is None else teams,
+    }
+
+
+def _player(p: LastingTeamPlayer) -> dict[str, Any]:
+    return {
+        "id": p.pk,
+        "member_id": p.member_id,
+        "full_name": p.member.full_name,
+        "avatar_url": _url(p.member.avatar),
+        "is_card": p.member.user_id is None,
+        "roles": p.roles or [],
+        "left_at": p.left_at,
+    }
+
+
+def _team(team: LastingTeam, member: MemberProfile | None) -> dict[str, Any]:
+    manager = svc.manager_of(team)
+    return {
+        "id": team.pk,
+        "slug": team.slug,
+        "name": team.name,
+        "name_hi": team.name_hi,
+        "short_name": team.short_name,
+        "colour": team.colour,
+        "area": team.area,
+        "active": team.active,
+        "logo_url": _url(team.logo),
+        "game": _game(team.game),
+        "manager": (
+            {"id": manager.pk, "full_name": manager.full_name, "avatar_url": _url(manager.avatar)}
+            if manager
+            else None
+        ),
+        "players": [_player(p) for p in svc.squad(team)],
+        "can_manage": svc.can_manage_team(member, team),
+        "is_staff": svc.is_team_staff(member),
+        "version": team.version,
+    }
+
+
+def _team_for(request: Request, team_id: str) -> tuple[Any, Any, Response | None]:
+    member, denied = _signed_in(request)
+    if denied:
+        return None, None, denied
+    team = get_object_or_404(LastingTeam.objects.select_related("game"), pk=team_id)
+    if not svc.can_manage_team(member, team):
+        return None, None, _problem(TeamError("forbidden"))
+    return member, team, None
+
+
+# --- team games --------------------------------------------------------------------------------
+
+
+class TeamGameListView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listTeamGames",
+        summary="Games played by teams, with their team roles (hidden ones for Admins)",
+        tags=["Teams"],
+        responses={200: TeamGameSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        member = _profile(request)
+        qs = TeamGame.objects.annotate(n=Count("teams"))
+        if member is None or not member_is_global_admin(member):
+            qs = qs.filter(active=True)
+        return Response([_game(g, g.n) for g in qs])
+
+    @extend_schema(
+        operation_id="createTeamGame",
+        summary="Add a team game (Admin)",
+        tags=["Teams"],
+        request=TeamGameInputSerializer,
+        responses={201: TeamGameSerializer, 400: TeamProblemSerializer, 403: TeamProblemSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        member = _profile(request)
+        if member is None or not member_is_global_admin(member):
+            return _problem(TeamError("forbidden"))
+        s = TeamGameInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        data = dict(s.validated_data)
+        if not (data.get("name") or data.get("name_hi") or "").strip():
+            return _problem(TeamError("name_needed"))
+        try:
+            data["roles"] = svc.clean_roles(data.get("roles", []))
+        except TeamError as exc:
+            return _problem(exc)
+        data["name"] = (data.get("name") or data.get("name_hi") or "").strip()
+        game = TeamGame.objects.create(**data)
+        record(member, "team_game.create", "team_game", game.pk, game.name)
+        return Response(_game(game), status=status.HTTP_201_CREATED)
+
+
+class TeamGameDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def _admin(self, request: Request) -> tuple[Any, Response | None]:
+        member = _profile(request)
+        if member is None or not member_is_global_admin(member):
+            return None, _problem(TeamError("forbidden"))
+        return member, None
+
+    @extend_schema(
+        operation_id="updateTeamGame",
+        summary="Change a team game: names, team roles, how many play (Admin)",
+        tags=["Teams"],
+        request=TeamGameInputSerializer,
+        responses={200: TeamGameSerializer, 400: TeamProblemSerializer, 403: TeamProblemSerializer},
+    )
+    def patch(self, request: Request, game_id: str) -> Response:
+        member, denied = self._admin(request)
+        if denied:
+            return denied
+        game = get_object_or_404(TeamGame, pk=game_id)
+        s = TeamGameInputSerializer(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        data = dict(s.validated_data)
+        if "roles" in data:
+            try:
+                data["roles"] = svc.clean_roles(data["roles"])
+            except TeamError as exc:
+                return _problem(exc)
+        if "name" in data:
+            data["name"] = data["name"].strip()
+            if not (data["name"] or game.name_hi):
+                return _problem(TeamError("name_needed"))
+        for key, value in data.items():
+            setattr(game, key, value)
+        game.save()
+        record(member, "team_game.edit", "team_game", game.pk, game.name, {"fields": sorted(data)})
+        return Response(_game(game))
+
+    @extend_schema(
+        operation_id="deleteTeamGame",
+        summary="Delete a team game; hidden instead while teams use it (Admin)",
+        tags=["Teams"],
+        responses={200: TeamGameSerializer, 204: None, 403: TeamProblemSerializer},
+    )
+    def delete(self, request: Request, game_id: str) -> Response:
+        member, denied = self._admin(request)
+        if denied:
+            return denied
+        game = get_object_or_404(TeamGame, pk=game_id)
+        if svc.game_in_use(game):
+            game.active = False
+            game.save(update_fields=["active", "updated_at"])
+            record(member, "team_game.hide", "team_game", game.pk, game.name)
+            return Response(_game(game))
+        record(member, "team_game.delete", "team_game", game.pk, game.name)
+        game.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- teams -------------------------------------------------------------------------------------
+
+
+class TeamListView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listTeams",
+        summary="Teams I can run: all for Admins and Organizers, else the ones I manage",
+        tags=["Teams"],
+        responses={200: TeamListSerializer, 403: TeamProblemSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        staff = svc.is_team_staff(member)
+        qs = LastingTeam.objects.select_related("game").annotate(
+            n=Count("players", filter=Q(players__left_at__isnull=True))
+        )
+        mine = svc.managed_team_ids(member)
+        if not staff or request.query_params.get("mine"):
+            qs = qs.filter(pk__in=mine)
+        teams = []
+        for t in qs:
+            manager = svc.manager_of(t)
+            teams.append(
+                {
+                    "id": t.pk,
+                    "slug": t.slug,
+                    "name": t.name,
+                    "name_hi": t.name_hi,
+                    "short_name": t.short_name,
+                    "colour": t.colour,
+                    "active": t.active,
+                    "logo_url": _url(t.logo),
+                    "game_id": t.game_id,
+                    "game_name": t.game.name,
+                    "game_name_hi": t.game.name_hi,
+                    "players": t.n,
+                    "manager_name": manager.full_name if manager else "",
+                    "can_manage": staff or t.pk in mine,
+                }
+            )
+        return Response({"is_staff": staff, "teams": teams})
+
+    @extend_schema(
+        operation_id="createTeam",
+        summary="Start a team (a member who starts one becomes its manager)",
+        tags=["Teams"],
+        request=TeamInputSerializer,
+        responses={
+            201: LastingTeamSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        s = TeamInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        data = dict(s.validated_data)
+        game_id = data.pop("game_id", None)
+        if game_id is None:
+            return _problem(TeamError("game_needed"))
+        game = get_object_or_404(TeamGame, pk=game_id)
+        try:
+            team = svc.create_team(member, game, data)
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(team, member), status=status.HTTP_201_CREATED)
+
+
+class TeamDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getTeam",
+        summary="A team with its squad (its manager, Admins and Organizers)",
+        tags=["Teams"],
+        responses={200: LastingTeamSerializer, 403: TeamProblemSerializer},
+    )
+    def get(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        return Response(_team(team, member))
+
+    @extend_schema(
+        operation_id="updateTeam",
+        summary="Change a team's name, short name, colour, area (or hide it: Admins, Organizers)",
+        tags=["Teams"],
+        request=TeamInputSerializer,
+        responses={
+            200: LastingTeamSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+        },
+    )
+    def patch(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        s = TeamInputSerializer(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        data = dict(s.validated_data)
+        data.pop("game_id", None)
+        try:
+            svc.update_team(member, team, data)
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(team, member))
+
+
+class TeamLogoView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        operation_id="uploadTeamLogo",
+        summary="Upload a team's logo (JPEG/PNG/WebP, max 2 MB)",
+        tags=["Teams"],
+        request=TeamLogoSerializer,
+        responses={200: LastingTeamSerializer, 403: TeamProblemSerializer},
+    )
+    def post(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        s = TeamLogoSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        svc.set_logo(member, team, s.validated_data["logo"])
+        return Response(_team(team, member))
+
+
+class TeamManagerView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="setTeamManager",
+        summary="Choose or clear a team's manager (Admins and Organizers)",
+        tags=["Teams"],
+        request=TeamManagerInputSerializer,
+        responses={200: LastingTeamSerializer, 403: TeamProblemSerializer},
+    )
+    def put(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        s = TeamManagerInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        chosen = None
+        if s.validated_data["member_id"]:
+            chosen = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+        try:
+            svc.set_manager(member, team, chosen)
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(team, member))
+
+
+class TeamPersonSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+    is_card = serializers.BooleanField()
+    in_squad = serializers.BooleanField()
+
+
+class TeamPeopleView(APIView):
+    """Names to add to a squad: members and cards, names and photos only."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="searchTeamPeople",
+        summary="Find people to add to a squad (names and photos only)",
+        tags=["Teams"],
+        parameters=[OpenApiParameter(name="q", type=str, required=True)],
+        responses={200: TeamPersonSerializer(many=True), 403: TeamProblemSerializer},
+    )
+    def get(self, request: Request, team_id: str) -> Response:
+        _member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        q = (request.query_params.get("q") or "").strip()
+        if len(q) < 2:
+            return Response([])
+        in_squad = {p.member_id for p in svc.squad(team)}
+        qs = MemberProfile.objects.filter(deleted_at__isnull=True, full_name__icontains=q).order_by(
+            "full_name"
+        )[:20]
+        return Response(
+            [
+                {
+                    "id": m.pk,
+                    "full_name": m.full_name,
+                    "avatar_url": _url(m.avatar),
+                    "is_card": m.user_id is None,
+                    "in_squad": m.pk in in_squad,
+                }
+                for m in qs
+            ]
+        )
+
+
+class TeamPlayersView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="addTeamPlayer",
+        summary="Add a player to the squad: a member, or a new person by name (makes a card)",
+        tags=["Teams"],
+        request=SquadAddSerializer,
+        responses={
+            200: LastingTeamSerializer,
+            400: TeamProblemSerializer,
+            409: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        s = SquadAddSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        person = None
+        if s.validated_data.get("member_id"):
+            person = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+        try:
+            svc.add_player(
+                member,
+                team,
+                member=person,
+                name=s.validated_data.get("name") or "",
+                roles=s.validated_data.get("roles") or [],
+            )
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(team, member))
+
+
+class TeamPlayerDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def _player(self, request: Request, team_id: str, player_id: str) -> tuple[Any, Any, Any]:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return None, None, denied
+        player = get_object_or_404(
+            LastingTeamPlayer.objects.select_related("member", "team__game"),
+            pk=player_id,
+            team=team,
+        )
+        return member, player, None
+
+    @extend_schema(
+        operation_id="setTeamPlayerRoles",
+        summary="Set a player's team roles (captain, vice-captain, ...)",
+        tags=["Teams"],
+        request=SquadRolesSerializer,
+        responses={200: LastingTeamSerializer, 400: TeamProblemSerializer},
+    )
+    def patch(self, request: Request, team_id: str, player_id: str) -> Response:
+        member, player, denied = self._player(request, team_id, player_id)
+        if denied:
+            return denied
+        s = SquadRolesSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        try:
+            svc.set_roles(member, player, s.validated_data["roles"])
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(player.team, member))
+
+    @extend_schema(
+        operation_id="removeTeamPlayer",
+        summary="Take a player out of the squad (past events keep them)",
+        tags=["Teams"],
+        responses={200: LastingTeamSerializer, 403: TeamProblemSerializer},
+    )
+    def delete(self, request: Request, team_id: str, player_id: str) -> Response:
+        member, player, denied = self._player(request, team_id, player_id)
+        if denied:
+            return denied
+        svc.remove_player(member, player)
+        return Response(_team(player.team, member))
+
+
+class TeamPlayerBackView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="bringBackTeamPlayer",
+        summary="Undo taking a player out",
+        tags=["Teams"],
+        request=None,
+        responses={200: LastingTeamSerializer, 409: TeamProblemSerializer},
+    )
+    def post(self, request: Request, team_id: str, player_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        player = get_object_or_404(
+            LastingTeamPlayer.objects.select_related("member"), pk=player_id, team=team
+        )
+        try:
+            svc.bring_back(member, player)
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_team(team, member))

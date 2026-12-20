@@ -313,6 +313,9 @@ class AdminMemberListView(APIView):
         if q:
             qs = qs.filter(
                 Q(full_name__icontains=q)
+                | Q(father_or_spouse_name__icontains=q)
+                | Q(village_unit__icontains=q)
+                | Q(district__icontains=q)
                 | Q(email__icontains=q)
                 | Q(phone__icontains=q)
                 | Q(claim_code__icontains=q)
@@ -439,18 +442,24 @@ def _profile(request: Request) -> MemberProfile | None:
 
 
 class MemberCheckView(APIView):
-    """Cards that look like the one being typed: same phone, or same name and date of birth."""
+    """Cards matching phone, name+DOB, or normalized name+father/village/district."""
 
     permission_classes = [IsMemberStaff]
 
     @extend_schema(
         operation_id="checkMemberDuplicates",
-        summary="Find existing cards with the same phone, or the same name and date of birth",
+        summary=(
+            "Find existing cards with the same phone, name and date of birth, "
+            "or normalized name with father/spouse name, village/unit, or district"
+        ),
         tags=["Admin"],
         parameters=[
             OpenApiParameter(name="phone", type=str, required=False),
             OpenApiParameter(name="name", type=str, required=False),
             OpenApiParameter(name="date_of_birth", type=str, required=False),
+            OpenApiParameter(name="father_or_spouse_name", type=str, required=False),
+            OpenApiParameter(name="village_unit", type=str, required=False),
+            OpenApiParameter(name="district", type=str, required=False),
             OpenApiParameter(name="exclude", type=str, required=False),
         ],
         responses={200: MemberMatchSerializer(many=True)},
@@ -460,6 +469,19 @@ class MemberCheckView(APIView):
         phone = normalize_phone(params.get("phone"))
         name = (params.get("name") or "").strip()
         dob = (params.get("date_of_birth") or "").strip()
+        father_k = member_import._key(params.get("father_or_spouse_name"))
+        village_k = member_import._key(params.get("village_unit"))
+        district_k = member_import._key(params.get("district"))
+        name_k = member_import._key(name)
+
+        base_qs = MemberProfile.objects.filter(deleted_at__isnull=True)
+        exclude = params.get("exclude")
+        if exclude:
+            try:
+                base_qs = base_qs.exclude(pk=uuid.UUID(exclude))
+            except ValueError:
+                pass
+
         match = Q(pk__in=[])
         if phone:
             match |= Q(phone=phone)
@@ -468,13 +490,25 @@ class MemberCheckView(APIView):
                 match |= Q(full_name__iexact=name, date_of_birth=date.fromisoformat(dob))
             except ValueError:
                 pass
-        qs = MemberProfile.objects.filter(match, deleted_at__isnull=True)
-        exclude = params.get("exclude")
-        if exclude:
-            try:
-                qs = qs.exclude(pk=uuid.UUID(exclude))
-            except ValueError:
-                pass
+        matched_ids = list(base_qs.filter(match).values_list("id", flat=True)[:5])
+        seen_ids = set(matched_ids)
+
+        if len(matched_ids) < 5 and name_k and (father_k or village_k or district_k):
+            for cand in base_qs.exclude(pk__in=seen_ids).only(
+                "id", "full_name", "father_or_spouse_name", "village_unit", "district"
+            ):
+                if member_import._key(cand.full_name) != name_k:
+                    continue
+                if (
+                    (father_k and member_import._key(cand.father_or_spouse_name) == father_k)
+                    or (village_k and member_import._key(cand.village_unit) == village_k)
+                    or (district_k and member_import._key(cand.district) == district_k)
+                ):
+                    matched_ids.append(cand.id)
+                    if len(matched_ids) >= 5:
+                        break
+
+        qs = base_qs.filter(pk__in=matched_ids)
         return Response(MemberMatchSerializer(qs[:5], many=True).data)
 
 

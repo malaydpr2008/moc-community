@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { makeFestivalCurrent, updateFestivalForm } from "@/lib/events/api";
 import { mediaPath } from "@/lib/site/shared";
+import type { FestivalDetail } from "@moc-community/api-client";
 import type { LocalFestivalRecord } from "@/lib/offline/db";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -21,12 +22,12 @@ export function FestivalSiteControls({
   festival,
   onChanged,
 }: {
-  festival: LocalFestivalRecord;
+  festival: LocalFestivalRecord | FestivalDetail;
   onChanged: (message: string | null, error?: string | null) => Promise<void> | void;
 }) {
   const t = useTranslations("siteControls");
   const tBi = useTranslations("bilingual");
-  const [title, setTitle] = React.useState(festival.title);
+  const [title, setTitle] = React.useState(festival.title ?? "");
   const [titleHi, setTitleHi] = React.useState(festival.title_hi ?? "");
   const [venue, setVenue] = React.useState(festival.venue ?? "");
   const [venueHi, setVenueHi] = React.useState(festival.venue_hi ?? "");
@@ -40,7 +41,7 @@ export function FestivalSiteControls({
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
-    setTitle(festival.title);
+    setTitle(festival.title ?? "");
     setTitleHi(festival.title_hi ?? "");
     setVenue(festival.venue ?? "");
     setVenueHi(festival.venue_hi ?? "");
@@ -65,6 +66,7 @@ export function FestivalSiteControls({
   ]);
 
   const toggleCurrent = async () => {
+    if (!festival.slug) return;
     setBusy(true);
     const res = await makeFestivalCurrent(festival.slug, !festival.is_current);
     setBusy(false);
@@ -73,6 +75,7 @@ export function FestivalSiteControls({
 
   const saveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!festival.slug) return;
     if (!hasOneOfTwo(title, titleHi)) {
       await onChanged(null, tBi("needOne"));
       return;

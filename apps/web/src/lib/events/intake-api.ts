@@ -1,0 +1,192 @@
+import {
+  apiFetch,
+  type EventRegistrationPublic,
+  type FestivalRequestsResponse,
+  type IntakeOptions,
+  type IntakeReceipt,
+  type RegistrationRequestStaff,
+  type VerificationSummary,
+} from "@moc-community/api-client";
+
+export type {
+  FestivalRequestsResponse,
+  IntakeOptions,
+  IntakeReceipt,
+  RegistrationRequestStaff as IntakeStaffRequest,
+  VerificationSummary,
+};
+
+export type IntakeCategoryOption = IntakeOptions["modules"][number]["categories"][number];
+export type IntakeModuleOption = IntakeOptions["modules"][number];
+export type IntakeCandidateMatch = RegistrationRequestStaff["candidate_matches"][number];
+export type IntakeRequestItem = {
+  category_id?: string;
+  module_label?: string;
+  category_label?: string;
+  partner_mode?: "NONE" | "NAMED" | "LOOKING";
+  partner_name?: string;
+  partner_phone?: string;
+  partner_phone_raw?: string;
+  performance_title?: string;
+  warnings?: string[];
+};
+
+export function fetchIntakeOptions(slug: string) {
+  return apiFetch<IntakeOptions>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/options/`);
+}
+
+export function checkIntakeDuplicate(
+  slug: string,
+  body: {
+    full_name: string;
+    father_or_spouse_name?: string;
+    village_unit?: string;
+    phone?: string;
+  },
+) {
+  return apiFetch<{ possible_match: boolean }>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/intake/check-duplicate/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function submitIntake(
+  slug: string,
+  body: {
+    idempotency_key: string;
+    website?: string;
+    request_type: "NEW" | "ADD_EVENTS" | "CORRECTION";
+    full_name: string;
+    father_or_spouse_name?: string;
+    gender?: string;
+    date_of_birth?: string | null;
+    approx_age?: number | null;
+    village_unit?: string;
+    district?: string;
+    phone?: string;
+    is_on_behalf?: boolean;
+    submitted_by_name?: string;
+    submitted_by_phone?: string;
+    correction_note?: string;
+    items?: Array<{
+      category_id: string;
+      partner_mode?: "NONE" | "NAMED" | "LOOKING";
+      partner_name?: string;
+      partner_phone?: string;
+      performance_title?: string;
+    }>;
+  },
+) {
+  return apiFetch<IntakeReceipt>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchIntakeStatus(slug: string, referenceCode: string) {
+  return apiFetch<IntakeReceipt>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/intake/status/${encodeURIComponent(referenceCode.trim().toUpperCase())}/`,
+  );
+}
+
+export function fetchFestivalRequests(
+  slug: string,
+  params?: { status?: string; type?: string; q?: string },
+) {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set("status", params.status);
+  if (params?.type) qs.set("type", params.type);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<FestivalRequestsResponse>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/requests/${query}`,
+  );
+}
+
+export function approveRequest(
+  requestId: string,
+  body: {
+    base_version?: number;
+    review_note?: string;
+    category_ids?: string[];
+    partner_links?: Record<string, string>;
+    allow_non_new?: boolean;
+  },
+) {
+  return apiFetch<RegistrationRequestStaff>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/approve/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function mergeRequest(
+  requestId: string,
+  body: {
+    base_version?: number;
+    target_member_id: string;
+    field_choices?: Record<string, "existing" | "incoming">;
+    add_items?: boolean;
+    review_note?: string;
+  },
+) {
+  return apiFetch<RegistrationRequestStaff>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/merge/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function applyCorrectionRequest(
+  requestId: string,
+  body: {
+    base_version?: number;
+    target_member_id: string;
+    field_choices?: Record<string, "existing" | "incoming">;
+    add_category_ids?: string[];
+    remove_registration_ids?: string[];
+    review_note?: string;
+  },
+) {
+  return apiFetch<RegistrationRequestStaff>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/apply-correction/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function rejectRequest(
+  requestId: string,
+  body: { base_version?: number; review_note?: string },
+) {
+  return apiFetch<RegistrationRequestStaff>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/reject/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function undoAutoAddedRequest(
+  requestId: string,
+  body: { base_version?: number; review_note?: string },
+) {
+  return apiFetch<RegistrationRequestStaff>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/undo/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function combineCategoryPair(
+  categoryId: string,
+  body: { registration_a_id: string; registration_b_id: string; pair_name?: string },
+) {
+  return apiFetch<EventRegistrationPublic>(
+    `/api/v1/categories/${encodeURIComponent(categoryId)}/pairs/combine/`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function fetchVerificationSummary(slug: string) {
+  return apiFetch<VerificationSummary>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/verification-summary/`,
+  );
+}

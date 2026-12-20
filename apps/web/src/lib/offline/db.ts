@@ -7,8 +7,12 @@ export interface LocalMemberRecord {
   email?: string;
   avatar_url?: string | null;
   date_of_birth?: string | null;
+  approx_age?: number | null;
   age_group?: string;
   gender?: string;
+  father_or_spouse_name?: string;
+  village_unit?: string;
+  district?: string;
   address?: string;
   work_occupation?: string;
   skills_interests?: string[];
@@ -27,6 +31,7 @@ export interface LocalFestivalRecord {
   /** Spec 011: the kind of event and who may join. */
   event_type?: { slug: string; name: string; name_hi: string; icon: string } | null;
   who_can_join?: "MEMBERS" | "STAFF";
+  public_intake_open?: boolean;
   entries_open_at?: string | null;
   entries_close_at?: string | null;
   title_hi?: string;
@@ -105,12 +110,16 @@ export interface LocalRegistrationRecord {
   display_name: string;
   age_group?: string;
   avatar_url?: string | null;
+  village_unit?: string;
+  needs_partner?: boolean;
+  requested_partner_name?: string;
   is_guest?: boolean;
   team_members?: Array<{
     id?: string;
     member_id?: string | null;
     display_name: string;
     guest_name?: string;
+    village_unit?: string;
     role_label?: string;
     roles?: string[];
     age_group?: string;
@@ -244,6 +253,53 @@ export interface LocalJudgeScoreRecord {
   updated_at?: string;
 }
 
+export interface LocalRegistrationRequestRecord {
+  id: string;
+  festival_id: string;
+  reference_code: string;
+  request_type: "NEW" | "ADD_EVENTS" | "CORRECTION";
+  status: "WAITING" | "AUTO_ADDED" | "APPROVED" | "MERGED" | "REJECTED" | "UNDONE";
+  full_name: string;
+  father_or_spouse_name?: string;
+  gender?: string;
+  date_of_birth?: string | null;
+  approx_age?: number | null;
+  village_unit?: string;
+  district?: string;
+  phone?: string;
+  phone_raw?: string;
+  is_on_behalf?: boolean;
+  submitted_by_name?: string;
+  submitted_by_phone?: string;
+  submitted_by_phone_raw?: string;
+  items: Array<{
+    category_id?: string;
+    module_label?: string;
+    category_label?: string;
+    partner_mode?: "NONE" | "NAMED" | "LOOKING";
+    partner_name?: string;
+    partner_phone?: string;
+    partner_phone_raw?: string;
+    performance_title?: string;
+    warnings?: string[];
+  }>;
+  correction_note?: string;
+  warnings?: Array<Record<string, unknown>>;
+  matched_member_id?: string | null;
+  matched_member_summary?: Record<string, unknown> | null;
+  candidate_matches?: Array<Record<string, unknown>>;
+  created_registration_ids?: string[];
+  reviewed_by_name?: string;
+  reviewed_at?: string | null;
+  review_note?: string;
+  previous_status?: LocalRegistrationRequestRecord["status"];
+  sync_pending?: boolean;
+  sync_error?: string;
+  version?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export class CommunityLocalDB extends Dexie {
   members!: Table<LocalMemberRecord, string>;
   festivals!: Table<LocalFestivalRecord, string>;
@@ -254,6 +310,7 @@ export class CommunityLocalDB extends Dexie {
   performances!: Table<LocalPerformanceRecord, string>;
   judge_scores!: Table<LocalJudgeScoreRecord, string>;
   lineups!: Table<LocalLineupRecord, string>;
+  registration_requests!: Table<LocalRegistrationRequestRecord, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -298,6 +355,10 @@ export class CommunityLocalDB extends Dexie {
     // Spec 017: playing lineups.
     this.version(4).stores({
       lineups: "key, match_id",
+    });
+    // Spec 023: staff-only pre-registration review requests.
+    this.version(5).stores({
+      registration_requests: "id, festival_id, status, request_type, reference_code, updated_at",
     });
   }
 }

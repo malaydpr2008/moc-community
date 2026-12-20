@@ -101,6 +101,12 @@ export type CombineCategoriesResult = components["schemas"]["CombineCategoriesRe
 export type PairEntryResult = components["schemas"]["PairEntryResult"];
 export type BracketLockedError = components["schemas"]["BracketLockedError"];
 export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
+// Spec 023: event pre-registration intake, review, pairing & verification summary
+export type IntakeOptions = components["schemas"]["IntakeOptions"];
+export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
+export type RegistrationRequestStaff = components["schemas"]["RegistrationRequestStaff"];
+export type FestivalRequestsResponse = components["schemas"]["FestivalRequestsResponse"];
+export type VerificationSummary = components["schemas"]["VerificationSummary"];
 export type { paths, components };
 
 export function getCsrfToken(): string {
@@ -118,7 +124,13 @@ export function createApiClient(baseUrl = "") {
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
-): Promise<{ ok: boolean; status: number; data: T | null; error: string | null }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: T | null;
+  error: string | null;
+  errorBody?: Record<string, unknown> | null;
+}> {
   const headers = new Headers(options.headers);
   const method = (options.method ?? "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
@@ -136,7 +148,7 @@ export async function apiFetch<T>(
   });
 
   if (res.status === 204) {
-    return { ok: true, status: 204, data: null, error: null };
+    return { ok: true, status: 204, data: null, error: null, errorBody: null };
   }
 
   let body: unknown = null;
@@ -155,8 +167,10 @@ export async function apiFetch<T>(
               .flat()
               .join(" ")
           : `Request failed (${res.status})`;
-    return { ok: false, status: res.status, data: null, error: detail };
+    const errorBody =
+      body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+    return { ok: false, status: res.status, data: null, error: detail, errorBody };
   }
 
-  return { ok: true, status: res.status, data: body as T, error: null };
+  return { ok: true, status: res.status, data: body as T, error: null, errorBody: null };
 }

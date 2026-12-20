@@ -18,8 +18,12 @@ PROFILE_SYNC_FIELDS = {
     "full_name",
     "phone",
     "date_of_birth",
+    "approx_age",
     "age_group",
     "gender",
+    "father_or_spouse_name",
+    "village_unit",
+    "district",
     "address",
     "work_occupation",
     "skills_interests",
@@ -37,6 +41,10 @@ GUEST_CREATE_FIELDS = {
     "age_group",
     "gender",
     "date_of_birth",
+    "approx_age",
+    "father_or_spouse_name",
+    "village_unit",
+    "district",
     "address",
     "work_occupation",
     "is_guest_profile",
@@ -63,8 +71,12 @@ class MemberProfileSyncHandler:
             "full_name": instance.full_name,
             "phone": instance.phone,
             "date_of_birth": instance.date_of_birth.isoformat() if instance.date_of_birth else None,
+            "approx_age": instance.approx_age,
             "age_group": instance.age_group,
             "gender": instance.gender,
+            "father_or_spouse_name": instance.father_or_spouse_name,
+            "village_unit": instance.village_unit,
+            "district": instance.district,
             "address": instance.address,
             "work_occupation": instance.work_occupation,
             "skills_interests": list(instance.skills_interests or []),
@@ -145,6 +157,22 @@ class MemberProfileSyncHandler:
                     except ValidationError as exc:
                         raise InvalidSyncPayloadError("Invalid email address.") from exc
                 cleaned[key] = email[:254]
+            elif key == "approx_age":
+                if value in (None, ""):
+                    cleaned[key] = None
+                else:
+                    try:
+                        age_int = int(value)
+                    except (TypeError, ValueError) as exc:
+                        raise InvalidSyncPayloadError(
+                            "approx_age must be a whole number between 1 and 120."
+                        ) from exc
+                    if age_int < 1 or age_int > 120:
+                        raise InvalidSyncPayloadError("approx_age must be between 1 and 120.")
+                    cleaned[key] = age_int
+            elif key in ("father_or_spouse_name", "village_unit", "district"):
+                max_len = 150 if key == "father_or_spouse_name" else 120
+                cleaned[key] = str(value or "").strip()[:max_len]
             elif key in ("address", "work_occupation"):
                 cleaned[key] = str(value or "").strip()[: 500 if key == "address" else 120]
             elif key == "full_name":
@@ -182,6 +210,10 @@ class MemberProfileSyncHandler:
             age_group=cleaned.get("age_group", ""),
             gender=cleaned.get("gender", ""),
             date_of_birth=cleaned.get("date_of_birth"),
+            approx_age=cleaned.get("approx_age"),
+            father_or_spouse_name=cleaned.get("father_or_spouse_name", ""),
+            village_unit=cleaned.get("village_unit", ""),
+            district=cleaned.get("district", ""),
             address=cleaned.get("address", ""),
             work_occupation=cleaned.get("work_occupation", ""),
             directory_opt_in=False,
@@ -230,6 +262,7 @@ def _build_handlers() -> dict[str, Any]:
         JudgeScoreSyncHandler,
         MatchSyncHandler,
         PerformanceEntrySyncHandler,
+        RegistrationRequestSyncHandler,
     )
 
     return {
@@ -239,6 +272,7 @@ def _build_handlers() -> dict[str, Any]:
         "PerformanceEntry": PerformanceEntrySyncHandler(),
         "JudgeScore": JudgeScoreSyncHandler(),
         "MatchLineup": MatchLineupSyncHandler(),
+        "RegistrationRequest": RegistrationRequestSyncHandler(),
     }
 
 

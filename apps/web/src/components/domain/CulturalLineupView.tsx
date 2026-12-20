@@ -8,9 +8,15 @@ interface Props {
   templateType: string;
   winnersPublished: boolean;
   performances: LocalPerformanceRecord[];
+  villageByRegId?: Record<string, string>;
 }
 
-export function CulturalLineupView({ templateType, winnersPublished, performances }: Props) {
+export function CulturalLineupView({
+  templateType,
+  winnersPublished,
+  performances,
+  villageByRegId = {},
+}: Props) {
   const t = useTranslations("cultural");
   const isParticipation = templateType === "PARTICIPATION";
   const [tab, setTab] = useState<"lineup" | "winners">(
@@ -41,27 +47,27 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
   const statusBadge = (st: string) => {
     if (st === "PERFORMING") {
       return (
-        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-sm font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
           {t("statusPerforming")}
         </span>
       );
     }
     if (st === "COMPLETED") {
       return (
-        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           {t("statusCompleted")}
         </span>
       );
     }
     if (st === "ABSENT") {
       return (
-        <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+        <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-sm font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-400">
           {t("statusAbsent")}
         </span>
       );
     }
     return (
-      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300">
         {t("statusScheduled")}
       </span>
     );
@@ -114,20 +120,25 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
                   <div>
                     <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
                       {perf.performer_name}
+                      {villageByRegId[perf.registration_id] ? (
+                        <span className="ml-1.5 font-normal text-stone-500">
+                          ({villageByRegId[perf.registration_id]})
+                        </span>
+                      ) : null}
                     </p>
                     {perf.title_or_topic && (
-                      <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
                         “{perf.title_or_topic}”
                       </p>
                     )}
                     {perf.performer_age_group && (
-                      <p className="text-[11px] text-stone-500">{perf.performer_age_group}</p>
+                      <p className="text-sm text-stone-500">{perf.performer_age_group}</p>
                     )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {perf.award_label && (
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                       ★ {perf.award_label}
                     </span>
                   )}
@@ -165,26 +176,31 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {perf.final_rank != null && (
-                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-extrabold text-white tabular-nums">
+                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-sm font-extrabold text-white tabular-nums">
                           {t("rankBadge", { rank: perf.final_rank })}
                         </span>
                       )}
                       {perf.award_label && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                           ★ {perf.award_label}
                         </span>
                       )}
                     </div>
                     <h3 className="mt-2 text-base font-bold text-stone-900 dark:text-stone-100">
                       {perf.performer_name}
+                      {villageByRegId[perf.registration_id] ? (
+                        <span className="ml-1.5 text-sm font-normal text-stone-500">
+                          ({villageByRegId[perf.registration_id]})
+                        </span>
+                      ) : null}
                     </h3>
                     {perf.title_or_topic && (
-                      <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                      <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
                         “{perf.title_or_topic}”
                       </p>
                     )}
                     {perf.performer_age_group && (
-                      <p className="mt-0.5 text-[11px] text-stone-500">
+                      <p className="mt-0.5 text-sm text-stone-500">
                         {perf.performer_age_group}
                       </p>
                     )}
@@ -192,7 +208,7 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
 
                   {!isParticipation && perf.computed_total_score != null && (
                     <div className="rounded-xl bg-white/80 px-3 py-1.5 text-right dark:bg-stone-950/80">
-                      <p className="text-[10px] font-semibold uppercase text-stone-500">
+                      <p className="text-sm font-semibold uppercase text-stone-500">
                         {t("computedMeanLabel")}
                       </p>
                       <p className="text-lg font-extrabold text-indigo-700 tabular-nums dark:text-indigo-300">
@@ -207,7 +223,7 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : perf.id)}
-                      className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                      className="text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                     >
                       {isExpanded ? t("hideBreakdownBtn") : t("publicBreakdownTitle")} (
                       {breakdown.length})
@@ -217,7 +233,7 @@ export function CulturalLineupView({ templateType, winnersPublished, performance
                         {breakdown.map((jb, i) => (
                           <div
                             key={`${perf.id}-jb-${i}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-1.5 text-xs dark:bg-stone-950/70"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-1.5 text-sm dark:bg-stone-950/70"
                           >
                             <span className="font-bold text-stone-800 dark:text-stone-200">
                               {jb.judge_label}

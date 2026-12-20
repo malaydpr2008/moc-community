@@ -21,9 +21,10 @@ scorers and judges must never lose scores or be blocked by connectivity.
 ### II. Privacy by Default & Scoped RBAC (NON-NEGOTIABLE)
 
 Published event pages at `community.malayonlineclasses.in` MUST expose only published schedules,
-brackets, standings, leaderboards, and participant display names, avatars, and age-group context.
-Phone numbers, email addresses, home addresses, and dates of birth MUST NEVER appear on public
-pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
+brackets, standings, leaderboards, and participant display names, avatars, village/unit locality
+context, and age-group context.
+Phone numbers, email addresses, home addresses, dates of birth, approximate ages, father's/husband's
+names, and districts MUST NEVER appear on public pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
 to the member themselves and Admins/Organizers. Authorization MUST be driven exclusively by
 `RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`, `EDITOR`,
@@ -159,4 +160,11 @@ feature plan.
   Celery, secrets path). Migration: specs 010–019 implement the new roles and data; the fixed names
   are removed in spec 015.
 
-**Version**: 2.1.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-19
+- **Amendments:** 2.2.0 (2026-12-20, spec 023; owner's choice Q3: A): II permits optional
+  `village_unit` locality context alongside participant display names, avatars, and age-group
+  context on published event pages so families can tell same-name participants apart across
+  villages/units; phone numbers, email addresses, home addresses, dates of birth, approximate ages,
+  father's/husband's names, and districts MUST stay strictly non-public. Migration: `MemberProfile`
+  adds optional `village_unit`, `father_or_spouse_name`, `district`, and `approx_age`.
+
+**Version**: 2.2.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-20

@@ -57,7 +57,9 @@ def _eligible_registrations(
         else [EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN]
     )
     regs = list(
-        EventRegistration.objects.filter(category=category, status__in=statuses)
+        EventRegistration.objects.filter(
+            category=category, status__in=statuses, needs_partner=False
+        )
         .select_related("member", "team")
         .order_by("seed_number", "created_at")
     )

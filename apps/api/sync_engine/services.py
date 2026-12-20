@@ -116,7 +116,11 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "detail": "",
         }
 
-    # 4. Existing entity update — check version for concurrent offline edit
+    # 4. Existing entity update — command-based handlers (e.g. RegistrationRequest) run atomically
+    if hasattr(handler, "apply_command"):
+        return handler.apply_command(actor, instance, mutation_id, base_version, payload)
+
+    # Field-level Last-Write-Wins for regular mutable records
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     server_before = handler.snapshot(instance)
     server_ts_map = dict(instance.field_updated_at or {})
@@ -399,6 +403,29 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     lineup_qs = visible_lineups(actor, visible_fest_ids, is_scorer_or_above)
 
+    # Spec 023: pull RegistrationRequest only for global Admins/Organizers,
+    # unscoped Member managers, or Organizers scoped to those specific festivals.
+    from events.models import RegistrationRequest
+    from events.permissions import is_global_admin_or_organizer
+    from events.serializers_intake import RegistrationRequestStaffSerializer
+
+    has_global_intake = (
+        is_global_admin_or_organizer(actor)
+        or RoleAssignment.objects.filter(
+            member=actor, role=RoleAssignment.Role.MEMBER_MANAGER
+        ).exists()
+    )
+    if has_global_intake:
+        intake_qs = RegistrationRequest.objects.filter(
+            festival__is_casual_bucket=False
+        ).select_related("matched_member", "reviewed_by")
+    elif managed_fest_ids:
+        intake_qs = RegistrationRequest.objects.filter(
+            festival_id__in=managed_fest_ids
+        ).select_related("matched_member", "reviewed_by")
+    else:
+        intake_qs = RegistrationRequest.objects.none()
+
     if since_dt is not None:
         # A lineup becomes visible to everyone when its match starts: send it then too.
         lineup_qs = lineup_qs.filter(
@@ -411,6 +438,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         match_qs = match_qs.filter(updated_at__gte=since_dt)
         perf_qs = perf_qs.filter(updated_at__gte=since_dt)
         judge_score_qs = judge_score_qs.filter(updated_at__gte=since_dt)
+        intake_qs = intake_qs.filter(updated_at__gte=since_dt)
 
     return {
         "next_cursor": next_cursor,
@@ -426,6 +454,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
         "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
         "lineups": MatchLineupSerializer(lineup_qs, many=True).data,
+        "registration_requests": RegistrationRequestStaffSerializer(intake_qs, many=True).data,
     }
 
 
@@ -457,7 +486,10 @@ def resolve_conflict(
         new_ts = dict(instance.field_updated_at or {})
         for f in revert_fields:
             new_ts[f] = now_iso
-        updated = handler.apply_fields(instance, revert_fields, new_ts)
+        try:
+            updated = handler.apply_fields(instance, revert_fields, new_ts)
+        except InvalidSyncPayloadError as exc:
+            raise ValidationError(str(exc)) from exc
         locked.merged_snapshot = handler.snapshot(updated)
         locked.resolution_status = SyncConflict.ResolutionStatus.REVERTED
     elif action == SyncConflict.ResolutionStatus.MANUALLY_EDITED:

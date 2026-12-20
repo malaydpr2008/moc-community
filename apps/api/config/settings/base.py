@@ -196,6 +196,13 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "intake_submit": "15/min",
+        "intake_duplicate_check": "20/min",
+        "intake_status": "30/min",
+    },
+    # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
+    "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
 }
 
 SPECTACULAR_SETTINGS = {
@@ -207,6 +214,13 @@ SPECTACULAR_SETTINGS = {
         "DependencyStatusEnum": [("ok", "ok"), ("error", "error")],
         "FestivalStatusEnum": "events.models.Festival.Status",
         "RegistrationStatusEnum": "events.models.EventRegistration.Status",
+        "RegistrationRequestTypeEnum": "events.models.RegistrationRequest.RequestType",
+        "RegistrationRequestStatusEnum": "events.models.RegistrationRequest.Status",
+        "IntakePartnerModeEnum": [
+            ("NONE", "None"),
+            ("NAMED", "I have a partner"),
+            ("LOOKING", "Looking for a partner"),
+        ],
         "MatchStatusEnum": "events.models.Match.Status",
         "MatchSideEnum": "events.models.Match.Side",
         "BracketKindEnum": "events.models.BracketTemplate.Kind",

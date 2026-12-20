@@ -12,7 +12,7 @@ from datetime import date, datetime
 
 from django.utils import timezone
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, community_today
 from events.models import EventCategory, EventRegistration, Festival
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -31,7 +31,7 @@ class Fit:
 
 def event_day(category: EventCategory) -> date:
     """The day ages are counted on: the event's first day, else today."""
-    return category.module.festival.start_date or timezone.localdate()
+    return category.module.festival.start_date or community_today()
 
 
 def age_on(dob: date | None, day: date) -> int | None:
@@ -40,9 +40,17 @@ def age_on(dob: date | None, day: date) -> int | None:
     return day.year - dob.year - ((day.month, day.day) < (dob.month, dob.day))
 
 
+def effective_age(member: MemberProfile, day: date) -> int | None:
+    """Spec 023: exact age from DOB when set, else fallback approximate age."""
+    exact = age_on(member.date_of_birth, day)
+    if exact is not None:
+        return exact
+    return member.approx_age
+
+
 def _old_band(member: MemberProfile, day: date) -> str:
-    """The old fixed age band, counted on the event day when the date of birth is known."""
-    age = age_on(member.date_of_birth, day)
+    """The old fixed age band, counted on the event day when DOB or approx_age is known."""
+    age = effective_age(member, day)
     if age is None:
         return member.age_group or ""
     bands = MemberProfile.AgeGroup
@@ -69,7 +77,7 @@ def fits(member: MemberProfile, category: EventCategory) -> Fit:
     )
     if has_modular_snapshot:
         if category.age_min is not None or category.age_max is not None:
-            age = age_on(member.date_of_birth, event_day(category))
+            age = effective_age(member, event_day(category))
             if age is None:
                 out.unknown.append("age")
             elif (category.age_min is not None and age < category.age_min) or (
@@ -85,7 +93,7 @@ def fits(member: MemberProfile, category: EventCategory) -> Fit:
     division = category.division
     if division is not None:
         if division.age_min is not None or division.age_max is not None:
-            age = age_on(member.date_of_birth, event_day(category))
+            age = effective_age(member, event_day(category))
             if age is None:
                 out.unknown.append("age")
             elif (division.age_min is not None and age < division.age_min) or (

@@ -5,11 +5,15 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date
+from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 E164_REGEX = re.compile(r"^\+[1-9]\d{6,14}$")
@@ -20,12 +24,17 @@ def validate_e164_phone(value: str) -> None:
         raise ValidationError("Phone number must be in E.164 format (e.g., +919876543210).")
 
 
+def community_today() -> date:
+    """Today in the community's configured time zone (the server runs in UTC)."""
+    return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+
+
 def derive_age_group(dob: date | str | None) -> str:
     if dob is None or dob == "":
         return ""
     if isinstance(dob, str):
         dob = date.fromisoformat(dob)
-    today = date.today()
+    today = community_today()
     age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
     if age < 12:
         return MemberProfile.AgeGroup.UNDER_12
@@ -116,8 +125,19 @@ class MemberProfile(models.Model):
     email = models.EmailField(blank=True, default="")
     avatar = models.ImageField(upload_to="avatars/", null=True, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
+    # Spec 023: fallback approximate age (1..120) when exact DOB is unknown; staff/self only.
+    approx_age = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
     age_group = models.CharField(max_length=32, blank=True, default="", choices=AgeGroup.choices)
     gender = models.CharField(max_length=24, blank=True, default="", choices=Gender.choices)
+    # Spec 023: community-identity context (village_unit public per Constitution II v2.2.0;
+    # father_or_spouse_name and district stay non-public).
+    father_or_spouse_name = models.CharField(max_length=150, blank=True, default="")
+    village_unit = models.CharField(max_length=120, blank=True, default="")
+    district = models.CharField(max_length=120, blank=True, default="")
     address = models.TextField(blank=True, default="")
     work_occupation = models.CharField(max_length=120, blank=True, default="")
     skills_interests = models.JSONField(default=list, blank=True)
@@ -139,6 +159,13 @@ class MemberProfile(models.Model):
 
     class Meta:
         ordering = ["full_name", "created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(approx_age__isnull=True)
+                | (Q(approx_age__gte=1) & Q(approx_age__lte=120)),
+                name="member_approx_age_1_to_120",
+            ),
+        ]
 
     def save(self, *args: object, **kwargs: object) -> None:
         if self.date_of_birth and not self.age_group:

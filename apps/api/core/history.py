@@ -8,7 +8,7 @@ from typing import Any
 from core.models import HistoryEntry
 
 # Constitution II: these are recorded as changed, never with their values.
-PRIVATE_FIELDS = {"phone", "email", "address", "date_of_birth"}
+PRIVATE_FIELDS = {"phone", "email", "address", "date_of_birth", "approx_age"}
 CHANGED = "changed"
 
 

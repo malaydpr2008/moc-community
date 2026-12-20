@@ -34,8 +34,11 @@ import { FestivalSiteControls } from "@/components/domain/event-site/festival-si
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel } from "@/components/domain/events/category-list-panel";
 import { EntrySettings } from "@/components/domain/events/entry-settings";
+import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
+import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
+import { fetchFestivalRequests } from "@/lib/events/intake-api";
 import { Link, useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import type { EntryPerson } from "@/lib/entries";
@@ -47,16 +50,23 @@ import {
   fetchLibrary,
   updateFestival,
 } from "@/lib/events/api";
-import type { LocalFestivalRecord, LocalMatchRecord } from "@/lib/offline/db";
+import type { LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-type ManagerTab = "details" | "lists" | "brackets" | "winners";
+type ManagerTab = "details" | "lists" | "requests" | "brackets" | "winners";
 
-const TABS: ManagerTab[] = ["details", "lists", "brackets", "winners"];
+const TABS: ManagerTab[] = ["details", "lists", "requests", "brackets", "winners"];
 
 function clampTab(raw: string | null): ManagerTab {
-  if (raw === "details" || raw === "lists" || raw === "brackets" || raw === "winners") return raw;
+  if (
+    raw === "details" ||
+    raw === "lists" ||
+    raw === "requests" ||
+    raw === "brackets" ||
+    raw === "winners"
+  )
+    return raw;
   return "lists";
 }
 
@@ -84,6 +94,8 @@ export function EventManager({ slug }: { slug: string }) {
   const [addingGameOpen, setAddingGameOpen] = useState(false);
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
+  const [waitingCount, setWaitingCount] = useState(0);
+  const [verifyOpen, setVerifyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,6 +107,9 @@ export function EventManager({ slug }: { slug: string }) {
       return;
     }
     setFestival(res.data);
+    void fetchFestivalRequests(slug, { status: "WAITING" }).then((rr) => {
+      if (rr.ok && rr.data) setWaitingCount(rr.data.counts.waiting);
+    });
     setSelectedModId((prev) => {
       if (prev && res.data!.modules.some((m) => m.id === prev)) return prev;
       return res.data!.modules[0]?.id ?? "";
@@ -112,6 +127,8 @@ export function EventManager({ slug }: { slug: string }) {
             full_name: m.full_name,
             phone: m.phone ?? "",
             date_of_birth: m.date_of_birth ?? null,
+            approx_age: m.approx_age ?? null,
+            village_unit: m.village_unit ?? "",
             gender: m.gender ?? "",
             age_group: m.age_group ?? "",
           })),
@@ -244,18 +261,18 @@ export function EventManager({ slug }: { slug: string }) {
     <div className="mx-auto max-w-4xl space-y-6 pb-8">
       <Link
         href="/work/events"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground print:hidden"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("backToEvents")}
       </Link>
 
       {/* Event Manager Header */}
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5 print:hidden">
         <div className="min-w-0">
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold",
+              "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold",
               festival.is_published
                 ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
                 : "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
@@ -280,6 +297,14 @@ export function EventManager({ slug }: { slug: string }) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={() => setVerifyOpen((v) => !v)}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+          >
+            <Printer className="h-4 w-4" />
+            {t("verifySummary")}
+          </button>
+          <button
+            type="button"
             disabled={busy}
             onClick={() => void handleTogglePublish()}
             className={cn(
@@ -301,17 +326,19 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       </header>
 
-      {/* 4 Ordered Tabs */}
-      <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-4">
+      {/* 5 Ordered Tabs */}
+      <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5 print:hidden">
         {TABS.map((k) => {
           const Icon =
             k === "details"
               ? Settings
               : k === "lists"
                 ? ListChecks
-                : k === "brackets"
-                  ? GitBranch
-                  : Trophy;
+                : k === "requests"
+                  ? Award
+                  : k === "brackets"
+                    ? GitBranch
+                    : Trophy;
           return (
             <button
               key={k}
@@ -324,26 +351,26 @@ export function EventManager({ slug }: { slug: string }) {
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              {t(`tab.${k}`)}
+              {k === "requests" ? `${t("tab.requests")}${waitingCount ? ` (${waitingCount})` : ""}` : t(`tab.${k}`)}
             </button>
           );
         })}
       </nav>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive print:hidden">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+        <p role="status" className="rounded-lg bg-emerald-100 px-3 py-2 text-sm font-semibold text-emerald-900 print:hidden dark:bg-emerald-950/60 dark:text-emerald-200">
           {notice}
         </p>
       )}
 
       {/* TAB 1: DETAILS */}
       {tab === "details" && (
-        <div className="space-y-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <div className={cn("space-y-6 rounded-2xl border border-border bg-card p-4 sm:p-5", verifyOpen && "print:hidden")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-heading text-lg font-bold">{t("detailsTitle")}</h2>
             <Link
@@ -356,7 +383,7 @@ export function EventManager({ slug }: { slug: string }) {
           </div>
 
           <FestivalSiteControls
-            festival={festival as unknown as LocalFestivalRecord}
+            festival={festival}
             onChanged={async (msg, err) => {
               if (msg) setNotice(msg);
               if (err) setError(err);
@@ -366,7 +393,7 @@ export function EventManager({ slug }: { slug: string }) {
 
           <div className="border-t border-border pt-4">
             <EntrySettings
-              festival={festival as unknown as LocalFestivalRecord}
+              festival={festival}
               onChanged={async (msg, err) => {
                 if (msg) setNotice(msg);
                 if (err) setError(err);
@@ -379,7 +406,7 @@ export function EventManager({ slug }: { slug: string }) {
 
       {/* TAB 2: LISTS (Modular Category Builder + Participant Lists) */}
       {tab === "lists" && (
-        <div className="space-y-5">
+        <div className={cn("space-y-5", verifyOpen && "print:hidden")}>
           {/* Games selector bar */}
           <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,7 +471,7 @@ export function EventManager({ slug }: { slug: string }) {
                     type="button"
                     onClick={() => setConfirmRemoveGame(activeModule)}
                     aria-label={t("removeGame", { name: pickField(locale, activeModule, "name") })}
-                    className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
+                    className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-sm font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                     {t("removeGameShort")}
@@ -501,9 +528,44 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       )}
 
+      {/* TAB: REQUESTS (Spec 023 pre-registration review inbox) */}
+      {tab === "requests" && (
+        <div className={verifyOpen ? "print:hidden" : undefined}>
+          <IntakeRequestsTab
+            festivalId={festival.id}
+            slug={slug}
+            onChanged={(c) => setWaitingCount(c.waiting)}
+          />
+        </div>
+      )}
+
+      {/* Verification Summary drawer/panel */}
+      {verifyOpen && (
+        <section className="space-y-4 rounded-2xl border border-primary/40 bg-card p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 print:hidden">
+            <h2 className="font-heading text-lg font-bold">{t("verifySummary")}</h2>
+            <button
+              type="button"
+              onClick={() => setVerifyOpen(false)}
+              className="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold"
+            >
+              {t("close")}
+            </button>
+          </div>
+          <VerificationSummaryPanel
+            slug={slug}
+            eventTitle={pickField(locale, festival, "title")}
+            onJumpTab={(next) => {
+              setVerifyOpen(false);
+              switchTab(next);
+            }}
+          />
+        </section>
+      )}
+
       {/* TAB 3: BRACKETS & RESULTS */}
       {tab === "brackets" && (
-        <div className="space-y-5">
+        <div className={cn("space-y-5", verifyOpen && "print:hidden")}>
           {modules.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-base text-muted-foreground">
               {t("addGamesFirst")}
@@ -608,7 +670,7 @@ export function EventManager({ slug }: { slug: string }) {
                               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4"
                             >
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-muted-foreground">
+                                <p className="text-sm font-semibold text-muted-foreground">
                                   {pickField(locale, m, "round_label")}
                                   {m.court_or_table ? ` · ${m.court_or_table}` : ""}
                                 </p>
@@ -674,7 +736,7 @@ export function EventManager({ slug }: { slug: string }) {
 
       {/* TAB 4: WINNERS */}
       {tab === "winners" && (
-        <div className="space-y-5">
+        <div className={cn("space-y-5", verifyOpen && "print:hidden")}>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4">
             <div>
               <h2 className="font-heading text-lg font-bold">{t("winnersTitle")}</h2>

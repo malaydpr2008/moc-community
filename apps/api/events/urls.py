@@ -73,6 +73,20 @@ from events.views_draws import (
     DrawUnlockView,
     DrawView,
 )
+from events.views_intake import (
+    CategoryPairCombineView,
+    FestivalRequestsListView,
+    FestivalVerificationSummaryView,
+    IntakeDuplicateCheckView,
+    IntakeOptionsView,
+    IntakeStatusView,
+    IntakeSubmitView,
+    RequestApplyCorrectionView,
+    RequestApproveView,
+    RequestMergeView,
+    RequestRejectView,
+    RequestUndoView,
+)
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
 from events.views_teams import (
     CategoryTeamEntryView,
@@ -346,5 +360,66 @@ urlpatterns = [
         "categories/<uuid:category_id>/draw/advance/",
         DrawAdvanceView.as_view(),
         name="draw-advance",
+    ),
+    # Spec 023: pre-registration intake, staff review inbox, doubles combine & verification summary
+    path(
+        "festivals/<slug:slug>/intake/options/",
+        IntakeOptionsView.as_view(),
+        name="intake-options",
+    ),
+    path(
+        "festivals/<slug:slug>/intake/check-duplicate/",
+        IntakeDuplicateCheckView.as_view(),
+        name="intake-check-duplicate",
+    ),
+    path(
+        "festivals/<slug:slug>/intake/",
+        IntakeSubmitView.as_view(),
+        name="intake-submit",
+    ),
+    path(
+        "festivals/<slug:slug>/intake/status/<str:reference_code>/",
+        IntakeStatusView.as_view(),
+        name="intake-status",
+    ),
+    path(
+        "festivals/<slug:slug>/requests/",
+        FestivalRequestsListView.as_view(),
+        name="festival-requests",
+    ),
+    path(
+        "festivals/<slug:slug>/verification-summary/",
+        FestivalVerificationSummaryView.as_view(),
+        name="festival-verification-summary",
+    ),
+    path(
+        "requests/<uuid:request_id>/approve/",
+        RequestApproveView.as_view(),
+        name="request-approve",
+    ),
+    path(
+        "requests/<uuid:request_id>/merge/",
+        RequestMergeView.as_view(),
+        name="request-merge",
+    ),
+    path(
+        "requests/<uuid:request_id>/apply-correction/",
+        RequestApplyCorrectionView.as_view(),
+        name="request-apply-correction",
+    ),
+    path(
+        "requests/<uuid:request_id>/reject/",
+        RequestRejectView.as_view(),
+        name="request-reject",
+    ),
+    path(
+        "requests/<uuid:request_id>/undo/",
+        RequestUndoView.as_view(),
+        name="request-undo",
+    ),
+    path(
+        "categories/<uuid:category_id>/pairs/combine/",
+        CategoryPairCombineView.as_view(),
+        name="category-pair-combine",
     ),
 ]

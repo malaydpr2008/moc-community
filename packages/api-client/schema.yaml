@@ -165,17 +165,24 @@ paths:
   /api/v1/admin/members/check/:
     get:
       operationId: checkMemberDuplicates
-      description: 'Cards that look like the one being typed: same phone, or same
-        name and date of birth.'
-      summary: Find existing cards with the same phone, or the same name and date
-        of birth
+      description: Cards matching phone, name+DOB, or normalized name+father/village/district.
+      summary: Find existing cards with the same phone, name and date of birth, or
+        normalized name with father/spouse name, village/unit, or district
       parameters:
       - in: query
         name: date_of_birth
         schema:
           type: string
       - in: query
+        name: district
+        schema:
+          type: string
+      - in: query
         name: exclude
+        schema:
+          type: string
+      - in: query
+        name: father_or_spouse_name
         schema:
           type: string
       - in: query
@@ -184,6 +191,10 @@ paths:
           type: string
       - in: query
         name: phone
+        schema:
+          type: string
+      - in: query
+        name: village_unit
         schema:
           type: string
       tags:
@@ -1308,6 +1319,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PairEntryResult'
           description: ''
+  /api/v1/categories/{category_id}/pairs/combine/:
+    post:
+      operationId: combineCategoryPair
+      description: 'Spec 023 US5: combine two unpaired needs_partner=True entries
+        into one Team pair.'
+      summary: Combine two unpaired Doubles entries into one pair
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairCombine'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PairCombine'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PairCombine'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
   /api/v1/categories/{category_id}/performances/:
     get:
       operationId: listCategoryPerformances
@@ -2110,6 +2157,137 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventInfo'
           description: ''
+  /api/v1/festivals/{slug}/intake/:
+    post:
+      operationId: submitIntakeRequest
+      description: Public no-login multi-event registration, add-event, or correction
+        submission.
+      summary: Submit a public pre-registration, add-event, or correction request
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntakeSubmit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IntakeSubmit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IntakeSubmit'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeReceipt'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeReceipt'
+          description: ''
+  /api/v1/festivals/{slug}/intake/check-duplicate/:
+    post:
+      operationId: checkIntakeDuplicate
+      description: 'Privacy-safe duplicate pre-check returning only {possible_match:
+        bool}.'
+      summary: Privacy-safe duplicate pre-check (returns boolean only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntakeDuplicateCheck'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IntakeDuplicateCheck'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IntakeDuplicateCheck'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeDuplicateCheckResponse'
+          description: ''
+  /api/v1/festivals/{slug}/intake/options/:
+    get:
+      operationId: getIntakeOptions
+      description: Public form options for a published event (no login, zero private
+        data).
+      summary: Public pre-registration form options for an event
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeOptions'
+          description: ''
+  /api/v1/festivals/{slug}/intake/status/{reference_code}/:
+    get:
+      operationId: getIntakeStatus
+      description: Privacy-safe reference-code-only receipt status checker (zero phone/email
+        lookup).
+      summary: Check registration request status strictly by reference code
+      parameters:
+      - in: path
+        name: reference_code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeReceipt'
+          description: ''
   /api/v1/festivals/{slug}/library-activities/:
     put:
       operationId: setEventActivities
@@ -2343,6 +2521,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/OfflineBundle'
           description: ''
+  /api/v1/festivals/{slug}/requests/:
+    get:
+      operationId: listFestivalIntakeRequests
+      description: Staff review inbox list & status counts (Admin / scoped Organizer
+        / Member Manager).
+      summary: List pre-registration intake requests for staff review
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: type
+        schema:
+          type: string
+      tags:
+      - Pre-Registration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalRequestsResponse'
+          description: ''
   /api/v1/festivals/{slug}/sections/:
     get:
       operationId: getFestivalSections
@@ -2364,6 +2577,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FestivalSections'
+          description: ''
+  /api/v1/festivals/{slug}/verification-summary/:
+    get:
+      operationId: getFestivalVerificationSummary
+      description: 'Spec 023 US6: privacy-safe pre-event verification summary for
+        staff.'
+      summary: Privacy-safe pre-event verification summary grouped by activity and
+        village/unit
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationSummary'
           description: ''
   /api/v1/festivals/{slug}/winners/:
     get:
@@ -3531,6 +3768,173 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+  /api/v1/requests/{request_id}/apply-correction/:
+    post:
+      operationId: applyIntakeCorrection
+      summary: Apply a waiting correction or add-events request to an existing participant
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyCorrection'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApplyCorrection'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApplyCorrection'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
+  /api/v1/requests/{request_id}/approve/:
+    post:
+      operationId: approveIntakeRequest
+      summary: Approve a waiting request as a new participant and add entries
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
+  /api/v1/requests/{request_id}/merge/:
+    post:
+      operationId: mergeIntakeRequest
+      summary: Merge a waiting or auto-added request into an existing participant
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
+  /api/v1/requests/{request_id}/reject/:
+    post:
+      operationId: rejectIntakeRequest
+      summary: Reject a waiting pre-registration request
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
+  /api/v1/requests/{request_id}/undo/:
+    post:
+      operationId: undoAutoAddedIntakeRequest
+      summary: Reverse an auto-added registration request (respecting locked brackets)
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Pre-Registration
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejectUndoRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
   /api/v1/site/:
     get:
       operationId: getSiteSettings
@@ -4450,6 +4854,10 @@ components:
           format: date
           readOnly: true
           nullable: true
+        approx_age:
+          type: integer
+          readOnly: true
+          nullable: true
         age_group:
           allOf:
           - $ref: '#/components/schemas/AgeGroupEnum'
@@ -4457,6 +4865,15 @@ components:
         gender:
           allOf:
           - $ref: '#/components/schemas/GenderEnum'
+          readOnly: true
+        father_or_spouse_name:
+          type: string
+          readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        district:
+          type: string
           readOnly: true
         address:
           type: string
@@ -4509,13 +4926,16 @@ components:
       required:
       - address
       - age_group
+      - approx_age
       - avatar_url
       - claim_code
       - created_at
       - date_of_birth
       - deleted_at
       - directory_opt_in
+      - district
       - email
+      - father_or_spouse_name
       - full_name
       - gender
       - id
@@ -4527,6 +4947,7 @@ components:
       - skills_interests
       - updated_at
       - version
+      - village_unit
       - work_occupation
     AgeGroupEnum:
       enum:
@@ -4542,6 +4963,68 @@ components:
         * `UNDER_19` - Under 19
         * `OPEN` - Open
         * `SENIOR_45_PLUS` - Senior 45+
+    ApplyCorrection:
+      type: object
+      properties:
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        target_member_id:
+          type: string
+          format: uuid
+        field_choices:
+          type: object
+          additionalProperties:
+            enum:
+            - existing
+            - incoming
+            type: string
+            description: |-
+              * `existing` - existing
+              * `incoming` - incoming
+        add_category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          nullable: true
+        remove_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - target_member_id
+    ApproveRequest:
+      type: object
+      properties:
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+        category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          nullable: true
+        partner_links:
+          type: object
+          additionalProperties:
+            type: string
+            format: uuid
+        allow_non_new:
+          type: boolean
+          default: false
     AssignedCulturalCategory:
       type: object
       properties:
@@ -4944,6 +5427,9 @@ components:
           type: string
           format: date-time
           readOnly: true
+        unpaired_count:
+          type: integer
+          readOnly: true
         registrations:
           type: array
           items:
@@ -4987,6 +5473,7 @@ components:
       - registrations
       - registrations_count
       - standings
+      - unpaired_count
       - updated_at
       - version
       - winners_published
@@ -5281,6 +5768,15 @@ components:
           allOf:
           - $ref: '#/components/schemas/AgeGroupEnum'
           readOnly: true
+        father_or_spouse_name:
+          type: string
+          readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        district:
+          type: string
+          readOnly: true
         skills_interests:
           readOnly: true
         work_occupation:
@@ -5292,10 +5788,13 @@ components:
       required:
       - age_group
       - avatar_url
+      - district
+      - father_or_spouse_name
       - full_name
       - id
       - phone
       - skills_interests
+      - village_unit
       - work_occupation
     Draw:
       type: object
@@ -5426,6 +5925,10 @@ components:
         knockout_filled:
           type: boolean
           description: The knockout's first round has players.
+        unpaired_count:
+          type: integer
+          description: 'Spec 023: active Doubles entries needing a partner (excluded
+            from draw).'
       required:
       - draw
       - entries
@@ -5434,6 +5937,7 @@ components:
       - has_matches
       - knockout_filled
       - started
+      - unpaired_count
     DrawStateEnum:
       enum:
       - DRAFT
@@ -6054,14 +6558,21 @@ components:
           type: string
           default: ''
           maxLength: 200
+        needs_partner:
+          type: boolean
+          default: false
+        requested_partner_name:
+          type: string
+          default: ''
+          maxLength: 150
         status:
           allOf:
           - $ref: '#/components/schemas/RegistrationStatusEnum'
           default: REGISTERED
     EventRegistrationPublic:
       type: object
-      description: Privacy-safe registration projection (omits phone, email, address,
-        DOB, claim_code).
+      description: Privacy-safe registration view (no phone, email, address, DOB,
+        age, father, or district).
       properties:
         id:
           type: string
@@ -6091,6 +6602,11 @@ components:
           type: string
           nullable: true
           readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        needs_partner:
+          type: boolean
         is_guest:
           type: boolean
           readOnly: true
@@ -6158,6 +6674,7 @@ components:
       - team_members
       - team_roles
       - updated_at
+      - village_unit
     FestivalActivity:
       type: object
       properties:
@@ -6245,6 +6762,8 @@ components:
           nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
+        public_intake_open:
+          type: boolean
         entries_open_at:
           type: string
           format: date-time
@@ -6380,6 +6899,8 @@ components:
           nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
+        public_intake_open:
+          type: boolean
         entries_open_at:
           type: string
           format: date-time
@@ -6419,6 +6940,18 @@ components:
       - phase
       - updated_at
       - version
+    FestivalRequestsResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/RequestCounts'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationRequestStaff'
+      required:
+      - counts
+      - results
     FestivalSections:
       type: object
       properties:
@@ -6792,6 +7325,10 @@ components:
           type: array
           items:
             type: string
+        ignored_sensitive:
+          type: array
+          items:
+            type: string
       required:
       - matched
       - unknown
@@ -6819,7 +7356,8 @@ components:
       - update
     ImportEntry:
       type: object
-      description: 'Spec 021: one game entry from the sheet and what happens to it.'
+      description: 'Spec 021/023: one game entry from the sheet and what happens to
+        it.'
       properties:
         text:
           type: string
@@ -6838,6 +7376,7 @@ components:
       - already
       - not_found
       - team_group
+      - looking_for_partner
       - not_allowed
       - no_event
       type: string
@@ -6846,6 +7385,7 @@ components:
         * `already` - already
         * `not_found` - not_found
         * `team_group` - team_group
+        * `looking_for_partner` - looking_for_partner
         * `not_allowed` - not_allowed
         * `no_event` - no_event
     ImportProblem:
@@ -6868,12 +7408,25 @@ components:
           type: string
         phone:
           type: string
+        father_or_spouse_name:
+          type: string
+          default: ''
+        village_unit:
+          type: string
+          default: ''
+        district:
+          type: string
+          default: ''
         status:
           $ref: '#/components/schemas/ImportRowStatusEnum'
         problems:
           type: array
           items:
             $ref: '#/components/schemas/ImportProblem'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportWarning'
         changes:
           type: array
           items:
@@ -6911,6 +7464,23 @@ components:
         * `same` - same
         * `skip` - skip
         * `problem` - problem
+    ImportWarning:
+      type: object
+      properties:
+        code:
+          type: string
+        value:
+          type: string
+        row:
+          type: integer
+        existing_name:
+          type: string
+        existing_village:
+          type: string
+        existing_father:
+          type: string
+      required:
+      - code
     InfoContact:
       type: object
       properties:
@@ -7112,6 +7682,315 @@ components:
       - events
       - leaders
       - years
+    IntakeCategoryOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        entry_type:
+          type: string
+        age_min:
+          type: integer
+          nullable: true
+        age_max:
+          type: integer
+          nullable: true
+        age_group_filter:
+          type: string
+        gender_filter:
+          type: string
+        registration_open:
+          type: boolean
+        is_locked:
+          type: boolean
+        max_participants:
+          type: integer
+          nullable: true
+        active_count:
+          type: integer
+      required:
+      - active_count
+      - age_group_filter
+      - age_max
+      - age_min
+      - entry_type
+      - gender_filter
+      - id
+      - is_locked
+      - max_participants
+      - name
+      - name_hi
+      - registration_open
+    IntakeDuplicateCheck:
+      type: object
+      properties:
+        full_name:
+          type: string
+          maxLength: 150
+          minLength: 3
+        father_or_spouse_name:
+          type: string
+          default: ''
+          maxLength: 150
+        village_unit:
+          type: string
+          default: ''
+          maxLength: 120
+        phone:
+          type: string
+          default: ''
+          maxLength: 40
+      required:
+      - full_name
+    IntakeDuplicateCheckResponse:
+      type: object
+      properties:
+        possible_match:
+          type: boolean
+      required:
+      - possible_match
+    IntakeFestivalOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+        venue_hi:
+          type: string
+        public_intake_open:
+          type: boolean
+      required:
+      - end_date
+      - id
+      - public_intake_open
+      - slug
+      - start_date
+      - title
+      - title_hi
+      - venue
+      - venue_hi
+    IntakeModuleOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        kind:
+          type: string
+        template_type:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeCategoryOption'
+      required:
+      - categories
+      - id
+      - kind
+      - name
+      - name_hi
+      - template_type
+    IntakeOptions:
+      type: object
+      properties:
+        festival:
+          $ref: '#/components/schemas/IntakeFestivalOption'
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeModuleOption'
+        age_on:
+          type: string
+          format: date
+      required:
+      - age_on
+      - festival
+      - modules
+    IntakePartnerModeEnum:
+      enum:
+      - NONE
+      - NAMED
+      - LOOKING
+      type: string
+      description: |-
+        * `NONE` - None
+        * `NAMED` - I have a partner
+        * `LOOKING` - Looking for a partner
+    IntakeReceipt:
+      type: object
+      description: Strictly non-private receipt/status view (never exposes phone,
+        DOB, father, or district).
+      properties:
+        reference_code:
+          type: string
+        request_type:
+          $ref: '#/components/schemas/RegistrationRequestTypeEnum'
+        status:
+          $ref: '#/components/schemas/RegistrationRequestStatusEnum'
+        full_name:
+          type: string
+        village_unit:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeReceiptItem'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        has_warnings:
+          type: boolean
+        review_note:
+          type: string
+      required:
+      - created_at
+      - full_name
+      - has_warnings
+      - items
+      - reference_code
+      - request_type
+      - status
+      - village_unit
+    IntakeReceiptItem:
+      type: object
+      properties:
+        module_label:
+          type: string
+        module_label_hi:
+          type: string
+          default: ''
+        category_label:
+          type: string
+        category_label_hi:
+          type: string
+          default: ''
+        partner_mode:
+          type: string
+      required:
+      - category_label
+      - module_label
+      - partner_mode
+    IntakeSubmit:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          default: ''
+          maxLength: 64
+        website:
+          type: string
+          default: ''
+          maxLength: 120
+        request_type:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationRequestTypeEnum'
+          default: NEW
+        full_name:
+          type: string
+          maxLength: 150
+        father_or_spouse_name:
+          type: string
+          default: ''
+          maxLength: 150
+        gender:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        date_of_birth:
+          type: string
+          nullable: true
+          maxLength: 32
+        approx_age:
+          type: integer
+          maximum: 120
+          minimum: 1
+          nullable: true
+        village_unit:
+          type: string
+          default: ''
+          maxLength: 120
+        district:
+          type: string
+          default: ''
+          maxLength: 120
+        phone:
+          type: string
+          default: ''
+          maxLength: 40
+        is_on_behalf:
+          type: boolean
+          default: false
+        submitted_by_name:
+          type: string
+          default: ''
+          maxLength: 150
+        submitted_by_phone:
+          type: string
+          default: ''
+          maxLength: 40
+        correction_note:
+          type: string
+          default: ''
+          maxLength: 1000
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeSubmitItem'
+      required:
+      - full_name
+    IntakeSubmitItem:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        partner_mode:
+          allOf:
+          - $ref: '#/components/schemas/IntakePartnerModeEnum'
+          default: NONE
+        partner_name:
+          type: string
+          default: ''
+          maxLength: 150
+        partner_phone:
+          type: string
+          default: ''
+          maxLength: 40
+        performance_title:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - category_id
     JoinCheck:
       type: object
       description: 'Spec 011 Part B: what the Join button says for the person asking.'
@@ -7920,6 +8799,15 @@ components:
         full_name:
           type: string
           readOnly: true
+        father_or_spouse_name:
+          type: string
+          readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        district:
+          type: string
+          readOnly: true
         phone:
           type: string
           readOnly: true
@@ -7937,10 +8825,13 @@ components:
       required:
       - address
       - date_of_birth
+      - district
+      - father_or_spouse_name
       - full_name
       - id
       - phone
       - signed_in
+      - village_unit
     MemberMedals:
       type: object
       description: 'Spec 011 Part C: public fields only (name, photo, places).'
@@ -7962,6 +8853,35 @@ components:
       - full_name
       - id
       - medals
+    MergeRequest:
+      type: object
+      properties:
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        target_member_id:
+          type: string
+          format: uuid
+        field_choices:
+          type: object
+          additionalProperties:
+            enum:
+            - existing
+            - incoming
+            type: string
+            description: |-
+              * `existing` - existing
+              * `incoming` - incoming
+        add_items:
+          type: boolean
+          default: true
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - target_member_id
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -8111,6 +9031,22 @@ components:
       - judge_name
       - total_score
       - updated_at
+    PairCombine:
+      type: object
+      properties:
+        registration_a_id:
+          type: string
+          format: uuid
+        registration_b_id:
+          type: string
+          format: uuid
+        pair_name:
+          type: string
+          default: ''
+          maxLength: 120
+      required:
+      - registration_a_id
+      - registration_b_id
     PairEntry:
       type: object
       description: 'Spec 022 US2: add a Doubles pair by picking two people or typing
@@ -8136,6 +9072,13 @@ components:
           type: string
           default: ''
           maxLength: 120
+        needs_partner:
+          type: boolean
+          default: false
+        requested_partner_name:
+          type: string
+          default: ''
+          maxLength: 150
     PairEntryMisfit:
       type: object
       properties:
@@ -8567,6 +9510,8 @@ components:
           nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
+        public_intake_open:
+          type: boolean
         entries_open_at:
           type: string
           format: date-time
@@ -8668,6 +9613,11 @@ components:
           type: string
           format: date
           nullable: true
+        approx_age:
+          type: integer
+          maximum: 120
+          minimum: 1
+          nullable: true
         age_group:
           oneOf:
           - $ref: '#/components/schemas/AgeGroupEnum'
@@ -8676,6 +9626,15 @@ components:
           oneOf:
           - $ref: '#/components/schemas/GenderEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        father_or_spouse_name:
+          type: string
+          maxLength: 150
+        village_unit:
+          type: string
+          maxLength: 120
+        district:
+          type: string
+          maxLength: 120
         address:
           type: string
         work_occupation:
@@ -9296,6 +10255,175 @@ components:
       - games
       - year
       - years
+    RegistrationRequestStaff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        festival_id:
+          type: string
+          format: uuid
+          readOnly: true
+        reference_code:
+          type: string
+          readOnly: true
+        request_type:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationRequestTypeEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationRequestStatusEnum'
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        father_or_spouse_name:
+          type: string
+          readOnly: true
+        gender:
+          type: string
+          readOnly: true
+        date_of_birth:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        approx_age:
+          type: integer
+          readOnly: true
+          nullable: true
+        village_unit:
+          type: string
+          readOnly: true
+        district:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        phone_raw:
+          type: string
+          readOnly: true
+        is_on_behalf:
+          type: boolean
+          readOnly: true
+        submitted_by_name:
+          type: string
+          readOnly: true
+        submitted_by_phone:
+          type: string
+          readOnly: true
+        submitted_by_phone_raw:
+          type: string
+          readOnly: true
+        items:
+          readOnly: true
+        correction_note:
+          type: string
+          readOnly: true
+        warnings:
+          readOnly: true
+        matched_member_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        matched_member_summary:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        candidate_matches:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        created_registration_ids:
+          readOnly: true
+        reviewed_by_name:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        review_note:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - approx_age
+      - candidate_matches
+      - correction_note
+      - created_at
+      - created_registration_ids
+      - date_of_birth
+      - district
+      - father_or_spouse_name
+      - festival_id
+      - full_name
+      - gender
+      - id
+      - is_on_behalf
+      - items
+      - matched_member_id
+      - matched_member_summary
+      - phone
+      - phone_raw
+      - reference_code
+      - request_type
+      - review_note
+      - reviewed_at
+      - reviewed_by_name
+      - status
+      - submitted_by_name
+      - submitted_by_phone
+      - submitted_by_phone_raw
+      - updated_at
+      - version
+      - village_unit
+      - warnings
+    RegistrationRequestStatusEnum:
+      enum:
+      - WAITING
+      - AUTO_ADDED
+      - APPROVED
+      - MERGED
+      - REJECTED
+      - UNDONE
+      type: string
+      description: |-
+        * `WAITING` - Waiting
+        * `AUTO_ADDED` - Auto-added
+        * `APPROVED` - Approved
+        * `MERGED` - Merged
+        * `REJECTED` - Rejected
+        * `UNDONE` - Undone
+    RegistrationRequestTypeEnum:
+      enum:
+      - NEW
+      - ADD_EVENTS
+      - CORRECTION
+      type: string
+      description: |-
+        * `NEW` - New entry
+        * `ADD_EVENTS` - Add events
+        * `CORRECTION` - Correction
     RegistrationStatusEnum:
       enum:
       - REGISTERED
@@ -9308,6 +10436,39 @@ components:
         * `CHECKED_IN` - Checked In
         * `WITHDRAWN` - Withdrawn
         * `DISQUALIFIED` - Disqualified
+    RejectUndoRequest:
+      type: object
+      properties:
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+    RequestCounts:
+      type: object
+      properties:
+        waiting:
+          type: integer
+        auto_added:
+          type: integer
+        approved:
+          type: integer
+        merged:
+          type: integer
+        rejected:
+          type: integer
+        undone:
+          type: integer
+      required:
+      - approved
+      - auto_added
+      - merged
+      - rejected
+      - undone
+      - waiting
     ResolutionStatusEnum:
       enum:
       - OPEN
@@ -9483,6 +10644,11 @@ components:
           type: string
           format: date
           nullable: true
+        approx_age:
+          type: integer
+          maximum: 120
+          minimum: 1
+          nullable: true
         age_group:
           oneOf:
           - $ref: '#/components/schemas/AgeGroupEnum'
@@ -9491,6 +10657,15 @@ components:
           oneOf:
           - $ref: '#/components/schemas/GenderEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        father_or_spouse_name:
+          type: string
+          maxLength: 150
+        village_unit:
+          type: string
+          maxLength: 120
+        district:
+          type: string
+          maxLength: 120
         address:
           type: string
         work_occupation:
@@ -9968,6 +11143,11 @@ components:
           items:
             type: object
             additionalProperties: {}
+        registration_requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - directory_members
       - guests
@@ -10239,6 +11419,158 @@ components:
           type: boolean
       required:
       - winners_published
+    VerificationActivityEntry:
+      type: object
+      properties:
+        display_name:
+          type: string
+        village_unit:
+          type: string
+        needs_partner:
+          type: boolean
+        team_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationTeamMember'
+      required:
+      - display_name
+      - needs_partner
+      - team_members
+      - village_unit
+    VerificationActivityGroup:
+      type: object
+      properties:
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        entry_count:
+          type: integer
+        unpaired_count:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationActivityEntry'
+      required:
+      - category_id
+      - category_name
+      - category_name_hi
+      - entries
+      - entry_count
+      - entry_type
+      - module_id
+      - module_name
+      - module_name_hi
+      - unpaired_count
+    VerificationCounts:
+      type: object
+      properties:
+        approved_entries:
+          type: integer
+        waiting_requests:
+          type: integer
+        auto_added_requests:
+          type: integer
+        unpaired_doubles:
+          type: integer
+        missing_dob:
+          type: integer
+        missing_phone:
+          type: integer
+        missing_village:
+          type: integer
+      required:
+      - approved_entries
+      - auto_added_requests
+      - missing_dob
+      - missing_phone
+      - missing_village
+      - unpaired_doubles
+      - waiting_requests
+    VerificationShareLinks:
+      type: object
+      properties:
+        list_url:
+          type: string
+        register_url:
+          type: string
+      required:
+      - list_url
+      - register_url
+    VerificationSummary:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/VerificationCounts'
+        by_activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationActivityGroup'
+        by_village:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationVillageGroup'
+        share_links:
+          $ref: '#/components/schemas/VerificationShareLinks'
+      required:
+      - by_activity
+      - by_village
+      - counts
+      - share_links
+    VerificationTeamMember:
+      type: object
+      properties:
+        display_name:
+          type: string
+        village_unit:
+          type: string
+      required:
+      - display_name
+      - village_unit
+    VerificationVillageEntry:
+      type: object
+      properties:
+        display_name:
+          type: string
+        activities:
+          type: array
+          items:
+            type: string
+        activities_hi:
+          type: array
+          items:
+            type: string
+      required:
+      - activities
+      - display_name
+    VerificationVillageGroup:
+      type: object
+      properties:
+        village_unit:
+          type: string
+        people_count:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationVillageEntry'
+      required:
+      - entries
+      - people_count
+      - village_unit
     WhoCanJoinEnum:
       enum:
       - MEMBERS

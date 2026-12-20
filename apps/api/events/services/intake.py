@@ -1,0 +1,1369 @@
+"""Spec 023: Public intake, smart routing, staff review/merge, pairing & verification summary."""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from datetime import UTC, date, datetime
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
+from django.utils import timezone
+
+from accounts.models import MemberProfile, community_today, derive_age_group
+from accounts.services.guests import CLAIM_ALPHABET, generate_claim_code
+from accounts.services.member_import import _key as normalize_text_key
+from accounts.services.phones import normalize_phone
+from core.history import diff, record
+from events.models import (
+    Draw,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    RegistrationRequest,
+    Team,
+    TeamMember,
+)
+from events.services import draws, eligibility
+
+ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
+IDENTITY_MERGE_FIELDS = (
+    "full_name",
+    "father_or_spouse_name",
+    "gender",
+    "date_of_birth",
+    "approx_age",
+    "village_unit",
+    "district",
+    "phone",
+)
+DATE_INPUT_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
+
+
+class IntakeError(Exception):
+    """Domain error carrying a machine code, HTTP status hint, and safe details."""
+
+    def __init__(self, code: str, *, http_status: int = 400, **params: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = http_status
+        self.params = params
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def generate_reference_code() -> str:
+    for _ in range(30):
+        suffix = "".join(secrets.choice(CLAIM_ALPHABET) for _ in range(6))
+        code = f"REG-{suffix}"
+        if not RegistrationRequest.objects.filter(reference_code=code).exists():
+            return code
+    raise RuntimeError("Unable to generate a unique registration reference code.")
+
+
+def parse_dob(raw: Any) -> date | None:
+    """Parse strict calendar date (rejecting impossible dates like 31-09-2000 or future dates)."""
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, datetime):
+        parsed = raw.date()
+    elif isinstance(raw, date):
+        parsed = raw
+    else:
+        text = str(raw).strip()
+        if not text:
+            return None
+        parsed = None
+        for fmt in DATE_INPUT_FORMATS:
+            try:
+                parsed = datetime.strptime(text, fmt).date()
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            raise IntakeError("invalid_date_of_birth")
+    if parsed > community_today() or parsed.year < 1900:
+        raise IntakeError("invalid_date_of_birth")
+    return parsed
+
+
+def is_category_locked(category: EventCategory) -> bool:
+    if Draw.objects.filter(category=category, state=Draw.State.LOCKED).exists():
+        return True
+    return eligibility.draw_made(category)
+
+
+def _norm_phone_pair(raw: str | None) -> tuple[str, str, bool]:
+    """Return (normalized_e164, raw_trimmed_on_error, is_valid)."""
+    text = str(raw or "").strip()
+    if not text:
+        return "", "", True
+    norm = normalize_phone(text)
+    if norm is None:
+        return "", text[:40], False
+    return norm, "", True
+
+
+def find_member_matches(
+    *,
+    full_name: str,
+    father_or_spouse_name: str = "",
+    village_unit: str = "",
+    phone: str = "",
+    exclude_member_id: Any = None,
+    require_name_match: bool = False,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Find probable existing participants using normalized Devanagari/English matching."""
+    name_k = normalize_text_key(full_name)
+    father_k = normalize_text_key(father_or_spouse_name)
+    village_k = normalize_text_key(village_unit)
+    norm_phone = normalize_phone(phone) if phone else ""
+    if norm_phone is None:
+        norm_phone = ""
+
+    if not name_k and (require_name_match or not norm_phone):
+        return []
+
+    qs = MemberProfile.objects.filter(deleted_at__isnull=True)
+    if exclude_member_id:
+        qs = qs.exclude(pk=exclude_member_id)
+
+    # T067/T105/T112: load exact phone hits unconditionally, and scan all active profiles
+    # when matching by name (matching member_import.py) so neither >200 common-first-token pools
+    # nor NFC/NFD Devanagari differences can miss duplicates.
+    seen_pks: set[Any] = set()
+    pool: list[MemberProfile] = []
+    if norm_phone:
+        for m in qs.filter(phone=norm_phone)[:50]:
+            if m.pk not in seen_pks:
+                seen_pks.add(m.pk)
+                pool.append(m)
+    if name_k:
+        for m in qs.only(
+            "id",
+            "full_name",
+            "father_or_spouse_name",
+            "village_unit",
+            "district",
+            "phone",
+            "date_of_birth",
+            "approx_age",
+            "gender",
+            "user_id",
+        ):
+            if m.pk not in seen_pks:
+                seen_pks.add(m.pk)
+                pool.append(m)
+    if not pool:
+        return []
+
+    candidates: list[dict[str, Any]] = []
+    for member in pool:
+        reasons: list[str] = []
+        m_name = normalize_text_key(member.full_name)
+        m_father = normalize_text_key(member.father_or_spouse_name)
+        m_village = normalize_text_key(member.village_unit)
+        name_matched = bool(name_k and m_name == name_k)
+        if require_name_match and not name_matched:
+            continue
+        if norm_phone and member.phone == norm_phone:
+            reasons.append("phone")
+        if name_matched:
+            if father_k and m_father and father_k == m_father:
+                reasons.append("name_father")
+            elif village_k and m_village and village_k == m_village:
+                reasons.append("name_village")
+            elif (
+                (father_k and m_father and father_k != m_father)
+                and (village_k and m_village and village_k != m_village)
+                and "phone" not in reasons
+            ):
+                # Distinct father AND distinct village with no phone match -> likely namesake
+                continue
+            else:
+                reasons.append("name")
+        if reasons:
+            candidates.append({"member": member, "reasons": reasons})
+
+    candidates.sort(
+        key=lambda c: (
+            0
+            if ("phone" in c["reasons"] or "name_father" in c["reasons"])
+            else (1 if "name_village" in c["reasons"] else 2),
+            c["member"].full_name.lower(),
+        )
+    )
+    return candidates[:limit]
+
+
+def check_duplicate_boolean(
+    *,
+    full_name: str,
+    father_or_spouse_name: str = "",
+    village_unit: str = "",
+    phone: str = "",
+) -> bool:
+    """Privacy-safe pre-check requiring normalized full_name match (prevents phone probing)."""
+    return bool(
+        find_member_matches(
+            full_name=full_name,
+            father_or_spouse_name=father_or_spouse_name,
+            village_unit=village_unit,
+            phone=phone,
+            require_name_match=True,
+            limit=1,
+        )
+    )
+
+
+def _category_age_eligibility(
+    *,
+    dob: date | None,
+    approx_age: int | None,
+    gender: str,
+    category: EventCategory,
+) -> list[str]:
+    """Return warning codes for a candidate participant against one EventCategory."""
+    temp = MemberProfile(date_of_birth=dob, approx_age=approx_age, gender=gender or "")
+    fit = eligibility.fits(temp, category)
+    codes: list[str] = []
+    if "age" in fit.unknown:
+        codes.append("missing_dob")
+    if "age" in fit.problems:
+        codes.append("age_mismatch")
+    if "gender" in fit.unknown:
+        codes.append("missing_gender")
+    if "gender" in fit.problems:
+        codes.append("gender_mismatch")
+    return codes
+
+
+def evaluate_intake(
+    *,
+    festival: Festival,
+    request_type: str,
+    full_name: str,
+    father_or_spouse_name: str = "",
+    gender: str = "",
+    date_of_birth: date | None = None,
+    approx_age: int | None = None,
+    village_unit: str = "",
+    district: str = "",
+    phone_raw_input: str = "",
+    submitted_by_phone_raw_input: str = "",
+    items_input: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Validate and classify a public intake submission into AUTO_ADDED vs WAITING."""
+    phone_norm, phone_raw, phone_ok = _norm_phone_pair(phone_raw_input)
+    sub_phone_norm, sub_phone_raw, sub_phone_ok = _norm_phone_pair(submitted_by_phone_raw_input)
+
+    warnings: list[dict[str, Any]] = []
+    if not phone_ok:
+        warnings.append({"code": "invalid_phone", "field": "phone"})
+    if not sub_phone_ok:
+        warnings.append({"code": "invalid_phone", "field": "submitted_by_phone"})
+    if request_type != RegistrationRequest.RequestType.NEW:
+        warnings.append({"code": "request_type_needs_review"})
+
+    matches = find_member_matches(
+        full_name=full_name,
+        father_or_spouse_name=father_or_spouse_name,
+        village_unit=village_unit,
+        phone=phone_norm,
+        limit=5,
+    )
+    if matches:
+        warnings.append({"code": "possible_duplicate", "count": len(matches)})
+
+    items_input = items_input or []
+    cat_ids = [item["category_id"] for item in items_input if item.get("category_id")]
+    categories = {
+        str(c.id): c
+        for c in EventCategory.objects.filter(
+            module__festival=festival, id__in=cat_ids
+        ).select_related("module", "division")
+    }
+
+    normalized_items: list[dict[str, Any]] = []
+    resolved_categories: list[tuple[dict[str, Any], EventCategory]] = []
+    seen_cat_ids: set[str] = set()
+
+    for raw_item in items_input:
+        cat_id = str(raw_item.get("category_id") or "")
+        if cat_id in seen_cat_ids:
+            continue
+        category = categories.get(cat_id)
+        if category is None:
+            raise IntakeError("category_not_found")
+        seen_cat_ids.add(cat_id)
+
+        partner_mode = str(raw_item.get("partner_mode") or "NONE").upper()
+        partner_name = str(raw_item.get("partner_name") or "").strip()[:150]
+        p_phone_norm, p_phone_raw, p_phone_ok = _norm_phone_pair(raw_item.get("partner_phone"))
+        perf_title = str(raw_item.get("performance_title") or "").strip()[:200]
+
+        if category.entry_type == EventCategory.EntryType.DOUBLES:
+            if partner_mode == "NAMED" and not partner_name:
+                raise IntakeError("partner_name_required")
+            if partner_mode not in {"NAMED", "LOOKING"}:
+                partner_mode = "LOOKING"
+        else:
+            partner_mode = "NONE"
+            partner_name = ""
+            p_phone_norm = ""
+            p_phone_raw = ""
+            p_phone_ok = True
+
+        item_warnings: list[str] = []
+        if not category.registration_open:
+            item_warnings.append("category_closed")
+            warnings.append({"code": "category_closed", "category_id": cat_id})
+        if is_category_locked(category):
+            item_warnings.append("bracket_locked")
+            warnings.append({"code": "bracket_locked", "category_id": cat_id})
+        if not p_phone_ok:
+            item_warnings.append("partner_phone_invalid")
+            warnings.append({"code": "partner_phone_invalid", "category_id": cat_id})
+
+        elig_warnings = _category_age_eligibility(
+            dob=date_of_birth,
+            approx_age=approx_age,
+            gender=gender,
+            category=category,
+        )
+        for code in elig_warnings:
+            item_warnings.append(code)
+            warnings.append({"code": code, "category_id": cat_id})
+
+        if partner_mode == "NAMED" and partner_name:
+            partner_matches = find_member_matches(
+                full_name=partner_name,
+                village_unit=village_unit,
+                phone=p_phone_norm,
+                limit=1,
+            )
+            if partner_matches:
+                matched_partner = partner_matches[0]["member"]
+                already_in = (
+                    EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
+                    .filter(Q(member=matched_partner) | Q(team__members__member=matched_partner))
+                    .exists()
+                )
+                if already_in:
+                    item_warnings.append("partner_already_entered")
+                    warnings.append({"code": "partner_already_entered", "category_id": cat_id})
+
+        if category.entry_type in (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP):
+            item_warnings.append("team_needs_review")
+            warnings.append({"code": "team_needs_review", "category_id": cat_id})
+
+        if category.max_participants:
+            active_cnt = EventRegistration.objects.filter(
+                category=category, status__in=ACTIVE_STATUSES
+            ).count()
+            if active_cnt >= category.max_participants:
+                item_warnings.append("category_full")
+                warnings.append({"code": "category_full", "category_id": cat_id})
+
+        item_dict = {
+            "category_id": cat_id,
+            "module_label": category.module.display_name,
+            "module_label_hi": category.module.name_hi,
+            "category_label": category.display_name,
+            "category_label_hi": category.name_hi,
+            "partner_mode": partner_mode,
+            "partner_name": partner_name,
+            "partner_phone": p_phone_norm,
+            "partner_phone_raw": p_phone_raw,
+            "performance_title": perf_title,
+            "warnings": item_warnings,
+        }
+        normalized_items.append(item_dict)
+        resolved_categories.append((item_dict, category))
+
+    if request_type == RegistrationRequest.RequestType.NEW and not normalized_items:
+        raise IntakeError("no_activities_selected")
+
+    can_auto_add = (
+        request_type == RegistrationRequest.RequestType.NEW
+        and len(normalized_items) > 0
+        and len(warnings) == 0
+    )
+
+    return {
+        "phone": phone_norm,
+        "phone_raw": phone_raw,
+        "submitted_by_phone": sub_phone_norm,
+        "submitted_by_phone_raw": sub_phone_raw,
+        "items": normalized_items,
+        "resolved_categories": resolved_categories,
+        "warnings": warnings,
+        "can_auto_add": can_auto_add,
+    }
+
+
+def _create_registration_for_item(
+    *,
+    category: EventCategory,
+    member: MemberProfile,
+    item: dict[str, Any],
+    actor: MemberProfile | None,
+    partner_member: MemberProfile | None = None,
+) -> EventRegistration | None:
+    """Create one EventRegistration (skipping silently if member is already active here)."""
+    already = (
+        EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
+        .filter(Q(member=member) | Q(team__members__member=member))
+        .exists()
+    )
+    if already:
+        return None
+
+    now = _now_iso()
+    perf_title = str(item.get("performance_title") or "")[:200]
+    partner_mode = str(item.get("partner_mode") or "NONE").upper()
+    partner_name = str(item.get("partner_name") or "").strip()[:150]
+
+    if category.entry_type == EventCategory.EntryType.DOUBLES:
+        if partner_mode == "NAMED" and (partner_member is not None or partner_name):
+            p_label = partner_member.full_name if partner_member is not None else partner_name
+            team = Team.objects.create(
+                category=category,
+                name=f"{member.full_name} & {p_label}"[:120],
+                captain_member=member,
+            )
+            TeamMember.objects.create(team=team, member=member)
+            # Partner phone stays strictly inside RegistrationRequest.items (staff-only).
+            TeamMember.objects.create(
+                team=team,
+                member=partner_member,
+                guest_name="" if partner_member is not None else partner_name,
+            )
+            return EventRegistration.objects.create(
+                category=category,
+                team=team,
+                status=EventRegistration.Status.REGISTERED,
+                performance_title=perf_title,
+                registered_by=actor,
+                version=1,
+                field_updated_at={"status": now},
+            )
+        return EventRegistration.objects.create(
+            category=category,
+            member=member,
+            status=EventRegistration.Status.REGISTERED,
+            needs_partner=True,
+            requested_partner_name=partner_name,
+            performance_title=perf_title,
+            registered_by=actor,
+            version=1,
+            field_updated_at={"status": now},
+        )
+
+    if category.entry_type in (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP):
+        team = Team.objects.create(
+            category=category,
+            name=(partner_name or member.full_name)[:120],
+            captain_member=member,
+        )
+        TeamMember.objects.create(team=team, member=member)
+        return EventRegistration.objects.create(
+            category=category,
+            team=team,
+            status=EventRegistration.Status.REGISTERED,
+            performance_title=perf_title,
+            registered_by=actor,
+            version=1,
+            field_updated_at={"status": now},
+        )
+
+    return EventRegistration.objects.create(
+        category=category,
+        member=member,
+        status=EventRegistration.Status.REGISTERED,
+        performance_title=perf_title,
+        registered_by=actor,
+        version=1,
+        field_updated_at={"status": now},
+    )
+
+
+def submit_intake(
+    *,
+    festival: Festival,
+    data: dict[str, Any],
+) -> tuple[RegistrationRequest | None, bool]:
+    """Handle public intake submission. Returns (request_obj_or_none_if_honeypot, is_replay)."""
+    if str(data.get("website") or "").strip():
+        return None, False
+
+    if not festival.is_published or not festival.public_intake_open:
+        raise IntakeError("intake_closed", http_status=403)
+
+    idempotency_key = str(data.get("idempotency_key") or "").strip()[:64]
+    if idempotency_key:
+        # Match permanent DB constraint unique_intake_idempotency_per_festival.
+        existing = RegistrationRequest.objects.filter(
+            festival=festival,
+            idempotency_key=idempotency_key,
+        ).first()
+        if existing is not None:
+            return existing, True
+
+    dob = parse_dob(data.get("date_of_birth"))
+    approx_age = data.get("approx_age")
+    if approx_age is not None and not (1 <= int(approx_age) <= 120):
+        raise IntakeError("invalid_approx_age")
+
+    request_type = str(data.get("request_type") or RegistrationRequest.RequestType.NEW)
+    full_name = str(data.get("full_name") or "").strip()[:150]
+    if not full_name:
+        raise IntakeError("full_name_required")
+
+    father = str(data.get("father_or_spouse_name") or "").strip()[:150]
+    gender = str(data.get("gender") or "").strip()
+    village = str(data.get("village_unit") or "").strip()[:120]
+    district = str(data.get("district") or "").strip()[:120]
+    is_on_behalf = bool(data.get("is_on_behalf", False))
+    sub_name = str(data.get("submitted_by_name") or "").strip()[:150] if is_on_behalf else ""
+    sub_phone_input = str(data.get("submitted_by_phone") or "") if is_on_behalf else ""
+    correction_note = str(data.get("correction_note") or "").strip()[:1000]
+
+    evaluated = evaluate_intake(
+        festival=festival,
+        request_type=request_type,
+        full_name=full_name,
+        father_or_spouse_name=father,
+        gender=gender,
+        date_of_birth=dob,
+        approx_age=int(approx_age) if approx_age is not None else None,
+        village_unit=village,
+        district=district,
+        phone_raw_input=str(data.get("phone") or ""),
+        submitted_by_phone_raw_input=sub_phone_input,
+        items_input=list(data.get("items") or []),
+    )
+
+    now = _now_iso()
+    try:
+        with transaction.atomic():
+            matched_member: MemberProfile | None = None
+            created_reg_ids: list[str] = []
+            status_val = RegistrationRequest.Status.WAITING
+
+            if evaluated["can_auto_add"]:
+                matched_member = MemberProfile.objects.create(
+                    user=None,
+                    full_name=full_name,
+                    father_or_spouse_name=father,
+                    gender=gender,
+                    date_of_birth=dob,
+                    approx_age=int(approx_age) if approx_age is not None else None,
+                    age_group=derive_age_group(dob) if dob else "",
+                    village_unit=village,
+                    district=district,
+                    phone=evaluated["phone"],
+                    is_guest_profile=True,
+                    directory_opt_in=False,
+                    claim_code=generate_claim_code(),
+                    version=1,
+                    field_updated_at={"full_name": now},
+                )
+                for item_dict, category in evaluated["resolved_categories"]:
+                    reg = _create_registration_for_item(
+                        category=category,
+                        member=matched_member,
+                        item=item_dict,
+                        actor=None,
+                    )
+                    if reg is not None:
+                        created_reg_ids.append(str(reg.id))
+                status_val = RegistrationRequest.Status.AUTO_ADDED
+
+            req = RegistrationRequest.objects.create(
+                festival=festival,
+                reference_code=generate_reference_code(),
+                request_type=request_type,
+                status=status_val,
+                full_name=full_name,
+                father_or_spouse_name=father,
+                gender=gender,
+                date_of_birth=dob,
+                approx_age=int(approx_age) if approx_age is not None else None,
+                village_unit=village,
+                district=district,
+                phone=evaluated["phone"],
+                phone_raw=evaluated["phone_raw"],
+                is_on_behalf=is_on_behalf,
+                submitted_by_name=sub_name,
+                submitted_by_phone=evaluated["submitted_by_phone"],
+                submitted_by_phone_raw=evaluated["submitted_by_phone_raw"],
+                items=evaluated["items"],
+                correction_note=correction_note,
+                warnings=evaluated["warnings"],
+                matched_member=matched_member,
+                created_registration_ids=created_reg_ids,
+                idempotency_key=idempotency_key,
+                version=1,
+                field_updated_at={"status": now},
+            )
+
+            if status_val == RegistrationRequest.Status.AUTO_ADDED:
+                record(
+                    None,
+                    "intake.auto_added",
+                    "intake",
+                    req.pk,
+                    req.full_name,
+                    {
+                        "reference_code": req.reference_code,
+                        "registrations_count": len(created_reg_ids),
+                    },
+                )
+            return req, False
+    except IntegrityError:
+        if idempotency_key:
+            existing = RegistrationRequest.objects.filter(
+                festival=festival, idempotency_key=idempotency_key
+            ).first()
+            if existing is not None:
+                return existing, True
+        raise
+
+
+def _lock_and_check_version(
+    request_id: uuid.UUID | str,
+    *,
+    allowed_statuses: set[str],
+    base_version: int | None = None,
+) -> RegistrationRequest:
+    req = (
+        RegistrationRequest.objects.select_for_update(of=("self",))
+        .select_related("festival", "reviewed_by", "matched_member")
+        .get(pk=request_id)
+    )
+    if req.status not in allowed_statuses or (
+        base_version is not None and req.version != base_version
+    ):
+        raise IntakeError(
+            "already_reviewed",
+            http_status=409,
+            reviewed_by_name=req.reviewed_by.full_name if req.reviewed_by else "",
+            reviewed_at=req.reviewed_at.isoformat() if req.reviewed_at else None,
+            current_status=req.status,
+        )
+    return req
+
+
+def _snapshot_member(member: MemberProfile) -> dict[str, Any]:
+    return {f: getattr(member, f) for f in IDENTITY_MERGE_FIELDS}
+
+
+def _apply_field_choices(
+    member: MemberProfile,
+    req: RegistrationRequest,
+    field_choices: dict[str, str],
+    now_iso: str,
+) -> dict[str, Any]:
+    before = _snapshot_member(member)
+    timestamps = dict(member.field_updated_at or {})
+    dob_changed = False
+    for field in IDENTITY_MERGE_FIELDS:
+        incoming_val = getattr(req, field)
+        choice = field_choices.get(field)
+        if choice == "incoming":
+            if field in ("date_of_birth", "approx_age") and incoming_val is None:
+                continue
+            if field == "full_name" and not str(incoming_val or "").strip():
+                continue
+            if field == "phone" and not str(incoming_val or "").strip() and member.phone:
+                continue
+            setattr(member, field, incoming_val)
+            timestamps[field] = now_iso
+            if field == "date_of_birth":
+                dob_changed = True
+        elif (
+            choice is None
+            and getattr(member, field) in ("", None)
+            and incoming_val not in ("", None)
+        ):
+            # Fill blanks safely even when caller omitted an explicit choice.
+            setattr(member, field, incoming_val)
+            timestamps[field] = now_iso
+            if field == "date_of_birth":
+                dob_changed = True
+    if member.date_of_birth and (dob_changed or not member.age_group):
+        member.age_group = derive_age_group(member.date_of_birth)
+        timestamps["age_group"] = now_iso
+    member.version += 1
+    member.field_updated_at = timestamps
+    member.save()
+    return diff(before, _snapshot_member(member))
+
+
+@transaction.atomic
+def approve_request(
+    request_id: uuid.UUID | str,
+    *,
+    actor: MemberProfile,
+    base_version: int | None = None,
+    category_ids: list[str] | None = None,
+    partner_links: dict[str, str] | None = None,
+    allow_non_new: bool = False,
+    review_note: str = "",
+) -> RegistrationRequest:
+    req = _lock_and_check_version(
+        request_id,
+        allowed_statuses={RegistrationRequest.Status.WAITING},
+        base_version=base_version,
+    )
+    if req.request_type != RegistrationRequest.RequestType.NEW and not allow_non_new:
+        raise IntakeError("use_merge_or_correction", http_status=400)
+    selected_set = {str(x) for x in category_ids} if category_ids is not None else None
+    items = [
+        item
+        for item in (req.items or [])
+        if selected_set is None or str(item.get("category_id")) in selected_set
+    ]
+    cats = {
+        str(c.id): c
+        for c in EventCategory.objects.filter(
+            module__festival=req.festival,
+            id__in=[i.get("category_id") for i in items if i.get("category_id")],
+        ).select_related("module")
+    }
+    locked_ids = [cid for cid, cat in cats.items() if is_category_locked(cat)]
+    if locked_ids:
+        raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
+
+    now_iso = _now_iso()
+    member = MemberProfile.objects.create(
+        user=None,
+        full_name=req.full_name,
+        father_or_spouse_name=req.father_or_spouse_name,
+        gender=req.gender,
+        date_of_birth=req.date_of_birth,
+        approx_age=req.approx_age,
+        age_group=derive_age_group(req.date_of_birth) if req.date_of_birth else "",
+        village_unit=req.village_unit,
+        district=req.district,
+        phone=req.phone,
+        is_guest_profile=True,
+        directory_opt_in=False,
+        claim_code=generate_claim_code(),
+        added_by=actor,
+        version=1,
+        field_updated_at={"full_name": now_iso},
+    )
+    links = partner_links or {}
+    created_ids: list[str] = []
+    for item in items:
+        cid = str(item.get("category_id"))
+        cat = cats.get(cid)
+        if cat is None:
+            continue
+        partner_member = None
+        if links.get(cid):
+            partner_member = MemberProfile.objects.filter(
+                pk=links[cid], deleted_at__isnull=True
+            ).first()
+            if partner_member is None:
+                raise IntakeError("partner_not_found", http_status=400)
+            partner_already_entered = (
+                EventRegistration.objects.filter(category=cat, status__in=ACTIVE_STATUSES)
+                .filter(Q(member=partner_member) | Q(team__members__member=partner_member))
+                .exists()
+            )
+            if partner_already_entered:
+                raise IntakeError(
+                    "already_entered",
+                    http_status=409,
+                    category_id=cid,
+                    partner_member_id=str(partner_member.pk),
+                )
+        reg = _create_registration_for_item(
+            category=cat,
+            member=member,
+            item=item,
+            actor=actor,
+            partner_member=partner_member,
+        )
+        if reg is not None:
+            created_ids.append(str(reg.id))
+
+    req.status = RegistrationRequest.Status.APPROVED
+    req.matched_member = member
+    req.created_registration_ids = created_ids
+    req.reviewed_by = actor
+    req.reviewed_at = timezone.now()
+    req.review_note = review_note[:300]
+    req.version += 1
+    req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
+    req.save()
+    record(
+        actor,
+        "intake.approved",
+        "intake",
+        req.pk,
+        req.full_name,
+        {"reference_code": req.reference_code, "registrations_count": len(created_ids)},
+    )
+    return req
+
+
+@transaction.atomic
+def merge_request(
+    request_id: uuid.UUID | str,
+    *,
+    actor: MemberProfile,
+    target_member_id: uuid.UUID | str,
+    field_choices: dict[str, str] | None = None,
+    add_items: bool = True,
+    base_version: int | None = None,
+    review_note: str = "",
+) -> RegistrationRequest:
+    req = _lock_and_check_version(
+        request_id,
+        allowed_statuses={
+            RegistrationRequest.Status.WAITING,
+            RegistrationRequest.Status.AUTO_ADDED,
+        },
+        base_version=base_version,
+    )
+    target = MemberProfile.objects.select_for_update().get(
+        pk=target_member_id, deleted_at__isnull=True
+    )
+    now_iso = _now_iso()
+    old_guest = req.matched_member if req.status == RegistrationRequest.Status.AUTO_ADDED else None
+
+    if add_items and req.status == RegistrationRequest.Status.WAITING:
+        cat_ids = [i.get("category_id") for i in (req.items or []) if i.get("category_id")]
+        cats = {
+            str(c.id): c
+            for c in EventCategory.objects.filter(
+                module__festival=req.festival, id__in=cat_ids
+            ).select_related("module")
+        }
+        locked_ids = [cid for cid, cat in cats.items() if is_category_locked(cat)]
+        if locked_ids:
+            raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
+    else:
+        cats = {}
+
+    changes = _apply_field_choices(target, req, field_choices or {}, now_iso)
+    created_ids = list(req.created_registration_ids or [])
+
+    if old_guest is not None and old_guest.pk != target.pk:
+        removed_ids: set[str] = set()
+        for reg in EventRegistration.objects.filter(pk__in=created_ids).select_related(
+            "team", "category"
+        ):
+            reg_id_str = str(reg.pk)
+            if is_category_locked(reg.category):
+                raise IntakeError(
+                    "bracket_locked",
+                    http_status=409,
+                    category_ids=[str(reg.category_id)],
+                )
+            if reg.member_id == old_guest.pk:
+                dup = (
+                    EventRegistration.objects.filter(
+                        category_id=reg.category_id, status__in=ACTIVE_STATUSES
+                    )
+                    .filter(Q(member=target) | Q(team__members__member=target))
+                    .exclude(pk=reg.pk)
+                    .first()
+                )
+                if dup is not None:
+                    try:
+                        draws.remove_registration(reg, actor=actor)
+                        removed_ids.add(reg_id_str)
+                    except draws.DrawError as exc:
+                        if exc.code == "bracket_locked":
+                            raise IntakeError(
+                                "bracket_locked",
+                                http_status=409,
+                                match_ids=exc.params.get("match_ids", []),
+                            ) from exc
+                        raise IntakeError(exc.code, http_status=400) from exc
+                else:
+                    reg.member = target
+                    reg.version += 1
+                    reg.save(update_fields=["member", "version", "updated_at"])
+            elif reg.team is not None:
+                target_already_in_cat = (
+                    EventRegistration.objects.filter(
+                        category_id=reg.category_id, status__in=ACTIVE_STATUSES
+                    )
+                    .filter(Q(member=target) | Q(team__members__member=target))
+                    .exclude(pk=reg.pk)
+                    .exists()
+                )
+                if target_already_in_cat:
+                    try:
+                        draws.remove_registration(reg, actor=actor)
+                        removed_ids.add(reg_id_str)
+                    except draws.DrawError as exc:
+                        if exc.code == "bracket_locked":
+                            raise IntakeError(
+                                "bracket_locked",
+                                http_status=409,
+                                match_ids=exc.params.get("match_ids", []),
+                            ) from exc
+                        raise IntakeError(exc.code, http_status=400) from exc
+                    continue
+                TeamMember.objects.filter(team=reg.team, member=old_guest).update(member=target)
+                update_team_fields = ["updated_at"]
+                if reg.team.captain_member_id == old_guest.pk:
+                    reg.team.captain_member = target
+                    update_team_fields.append("captain_member")
+                if old_guest.full_name and old_guest.full_name in reg.team.name:
+                    reg.team.name = reg.team.name.replace(old_guest.full_name, target.full_name, 1)[
+                        :120
+                    ]
+                    update_team_fields.append("name")
+                reg.team.save(update_fields=update_team_fields)
+        if removed_ids:
+            created_ids = [cid for cid in created_ids if cid not in removed_ids]
+        has_other_activity = (
+            EventRegistration.objects.filter(member=old_guest).exists()
+            or TeamMember.objects.filter(member=old_guest).exists()
+        )
+        if not has_other_activity and old_guest.is_guest_profile and old_guest.user_id is None:
+            old_guest.deleted_at = timezone.now()
+            old_guest.claim_code = None
+            old_guest.version += 1
+            old_guest.save(update_fields=["deleted_at", "claim_code", "version", "updated_at"])
+    elif add_items:
+        for item in req.items or []:
+            cat = cats.get(str(item.get("category_id")))
+            if cat is None:
+                continue
+            reg = _create_registration_for_item(category=cat, member=target, item=item, actor=actor)
+            if reg is not None:
+                created_ids.append(str(reg.id))
+
+    req.status = RegistrationRequest.Status.MERGED
+    req.matched_member = target
+    req.created_registration_ids = created_ids
+    req.reviewed_by = actor
+    req.reviewed_at = timezone.now()
+    req.review_note = review_note[:300]
+    req.version += 1
+    req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
+    req.save()
+    record(
+        actor,
+        "intake.merged",
+        "intake",
+        req.pk,
+        target.full_name,
+        {"reference_code": req.reference_code, "fields_changed": changes},
+    )
+    return req
+
+
+@transaction.atomic
+def apply_correction(
+    request_id: uuid.UUID | str,
+    *,
+    actor: MemberProfile,
+    target_member_id: uuid.UUID | str,
+    field_choices: dict[str, str] | None = None,
+    add_category_ids: list[str] | None = None,
+    remove_registration_ids: list[str] | None = None,
+    base_version: int | None = None,
+    review_note: str = "",
+) -> RegistrationRequest:
+    req = _lock_and_check_version(
+        request_id,
+        allowed_statuses={RegistrationRequest.Status.WAITING},
+        base_version=base_version,
+    )
+    target = MemberProfile.objects.select_for_update().get(
+        pk=target_member_id, deleted_at__isnull=True
+    )
+    now_iso = _now_iso()
+
+    # Check removals first so locked brackets fail loudly before mutating anything.
+    for reg_id in remove_registration_ids or []:
+        reg = (
+            EventRegistration.objects.select_related("category__module")
+            .filter(
+                pk=reg_id,
+                category__module__festival=req.festival,
+            )
+            .filter(Q(member=target) | Q(team__members__member=target))
+            .first()
+        )
+        if reg is None:
+            raise IntakeError("registration_not_found", http_status=404)
+        try:
+            draws.remove_registration(reg, actor=actor)
+        except draws.DrawError as exc:
+            if exc.code == "bracket_locked":
+                raise IntakeError(
+                    "bracket_locked",
+                    http_status=409,
+                    match_ids=exc.params.get("match_ids", []),
+                ) from exc
+            raise IntakeError(exc.code, http_status=400) from exc
+
+    to_add_ids = (
+        {str(x) for x in add_category_ids}
+        if add_category_ids is not None
+        else {str(i.get("category_id")) for i in (req.items or []) if i.get("category_id")}
+    )
+    cats = {
+        str(c.id): c
+        for c in EventCategory.objects.filter(
+            module__festival=req.festival, id__in=to_add_ids
+        ).select_related("module")
+    }
+    locked_add = [cid for cid, cat in cats.items() if is_category_locked(cat)]
+    if locked_add:
+        raise IntakeError("bracket_locked", http_status=409, category_ids=locked_add)
+
+    changes = _apply_field_choices(target, req, field_choices or {}, now_iso)
+    created_ids: list[str] = []
+    item_by_cat = {str(i.get("category_id")): i for i in (req.items or [])}
+    for cid, cat in cats.items():
+        reg = _create_registration_for_item(
+            category=cat,
+            member=target,
+            item=item_by_cat.get(cid, {"category_id": cid, "partner_mode": "NONE"}),
+            actor=actor,
+        )
+        if reg is not None:
+            created_ids.append(str(reg.id))
+
+    req.status = RegistrationRequest.Status.APPROVED
+    req.matched_member = target
+    req.created_registration_ids = created_ids
+    req.reviewed_by = actor
+    req.reviewed_at = timezone.now()
+    req.review_note = review_note[:300]
+    req.version += 1
+    req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
+    req.save()
+    record(
+        actor,
+        "intake.corrected",
+        "intake",
+        req.pk,
+        target.full_name,
+        {"reference_code": req.reference_code, "fields_changed": changes},
+    )
+    return req
+
+
+@transaction.atomic
+def reject_request(
+    request_id: uuid.UUID | str,
+    *,
+    actor: MemberProfile,
+    base_version: int | None = None,
+    review_note: str = "",
+) -> RegistrationRequest:
+    req = _lock_and_check_version(
+        request_id,
+        allowed_statuses={RegistrationRequest.Status.WAITING},
+        base_version=base_version,
+    )
+    now_iso = _now_iso()
+    req.status = RegistrationRequest.Status.REJECTED
+    req.reviewed_by = actor
+    req.reviewed_at = timezone.now()
+    req.review_note = review_note[:300]
+    req.version += 1
+    req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
+    req.save()
+    record(
+        actor,
+        "intake.rejected",
+        "intake",
+        req.pk,
+        req.full_name,
+        {"reference_code": req.reference_code, "has_note": bool(req.review_note)},
+    )
+    return req
+
+
+@transaction.atomic
+def undo_auto_added(
+    request_id: uuid.UUID | str,
+    *,
+    actor: MemberProfile,
+    base_version: int | None = None,
+    review_note: str = "",
+) -> RegistrationRequest:
+    req = _lock_and_check_version(
+        request_id,
+        allowed_statuses={RegistrationRequest.Status.AUTO_ADDED},
+        base_version=base_version,
+    )
+    removed = 0
+    regs = list(
+        EventRegistration.objects.filter(
+            pk__in=(req.created_registration_ids or [])
+        ).select_related("category__module")
+    )
+    for reg in regs:
+        try:
+            draws.remove_registration(reg, actor=actor)
+            removed += 1
+        except draws.DrawError as exc:
+            if exc.code == "bracket_locked":
+                raise IntakeError(
+                    "bracket_locked",
+                    http_status=409,
+                    match_ids=exc.params.get("match_ids", []),
+                ) from exc
+            raise IntakeError(exc.code, http_status=400) from exc
+
+    auto_guest = req.matched_member
+    if auto_guest is not None and auto_guest.is_guest_profile and auto_guest.user_id is None:
+        has_other = (
+            EventRegistration.objects.filter(member=auto_guest).exists()
+            or TeamMember.objects.filter(member=auto_guest).exists()
+        )
+        if not has_other:
+            auto_guest.deleted_at = timezone.now()
+            auto_guest.claim_code = None
+            auto_guest.version += 1
+            auto_guest.save(update_fields=["deleted_at", "claim_code", "version", "updated_at"])
+
+    now_iso = _now_iso()
+    req.status = RegistrationRequest.Status.UNDONE
+    req.reviewed_by = actor
+    req.reviewed_at = timezone.now()
+    req.review_note = review_note[:300]
+    req.version += 1
+    req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
+    req.save()
+    record(
+        actor,
+        "intake.undone",
+        "intake",
+        req.pk,
+        req.full_name,
+        {"reference_code": req.reference_code, "removed_registrations": removed},
+    )
+    return req
+
+
+@transaction.atomic
+def combine_pair(
+    category: EventCategory,
+    *,
+    registration_a_id: uuid.UUID | str,
+    registration_b_id: uuid.UUID | str,
+    pair_name: str = "",
+    actor: MemberProfile,
+) -> EventRegistration:
+    """Combine two active needs_partner=True DOUBLES registrations into one Team pair."""
+    if category.entry_type != EventCategory.EntryType.DOUBLES:
+        raise IntakeError("not_doubles_category")
+    if str(registration_a_id) == str(registration_b_id):
+        raise IntakeError("same_registration")
+
+    reg_a = (
+        EventRegistration.objects.select_for_update(of=("self",))
+        .select_related("member")
+        .filter(
+            pk=registration_a_id,
+            category=category,
+            status__in=ACTIVE_STATUSES,
+            needs_partner=True,
+            member__isnull=False,
+        )
+        .first()
+    )
+    reg_b = (
+        EventRegistration.objects.select_for_update(of=("self",))
+        .select_related("member")
+        .filter(
+            pk=registration_b_id,
+            category=category,
+            status__in=ACTIVE_STATUSES,
+            needs_partner=True,
+            member__isnull=False,
+        )
+        .first()
+    )
+    if reg_a is None or reg_b is None or reg_a.member is None or reg_b.member is None:
+        raise IntakeError("unpaired_entry_not_found")
+
+    name = pair_name.strip()[:120] or f"{reg_a.member.full_name} & {reg_b.member.full_name}"[:120]
+    member_a, member_b = reg_a.member, reg_b.member
+    now_iso = _now_iso()
+
+    reg_a.delete()
+    reg_b.delete()
+
+    team = Team.objects.create(category=category, name=name, captain_member=member_a)
+    TeamMember.objects.create(team=team, member=member_a)
+    TeamMember.objects.create(team=team, member=member_b)
+    combined = EventRegistration.objects.create(
+        category=category,
+        team=team,
+        status=EventRegistration.Status.REGISTERED,
+        needs_partner=False,
+        registered_by=actor,
+        version=1,
+        field_updated_at={"status": now_iso},
+    )
+    record(
+        actor,
+        "pair.combined",
+        "category",
+        category.pk,
+        name,
+        {
+            "category": category.display_name,
+            "member_a": member_a.full_name,
+            "member_b": member_b.full_name,
+        },
+    )
+    return combined
+
+
+def build_verification_summary(festival: Festival) -> dict[str, Any]:
+    """Build privacy-safe pre-event verification summary (zero phone/email/DOB/father/district)."""
+    regs = list(
+        EventRegistration.objects.filter(
+            category__module__festival=festival,
+            status__in=ACTIVE_STATUSES,
+        )
+        .select_related("category__module", "member", "team")
+        .prefetch_related("team__members__member")
+    )
+    categories = list(
+        EventCategory.objects.filter(module__festival=festival)
+        .select_related("module")
+        .order_by("module__display_order", "module__name", "created_at", "name")
+    )
+    regs_by_cat: dict[str, list[EventRegistration]] = {}
+    for r in regs:
+        regs_by_cat.setdefault(str(r.category_id), []).append(r)
+
+    unique_members: dict[str, MemberProfile] = {}
+    unpaired_doubles = 0
+    by_activity: list[dict[str, Any]] = []
+    village_map: dict[str, dict[str, dict[str, Any]]] = {}
+
+    for cat in categories:
+        cat_regs = regs_by_cat.get(str(cat.id), [])
+        cat_unpaired = sum(1 for r in cat_regs if r.needs_partner)
+        unpaired_doubles += cat_unpaired
+        entries_out: list[dict[str, Any]] = []
+        activity_label = f"{cat.module.display_name} — {cat.display_name}"
+        activity_label_hi = (
+            f"{cat.module.name_hi or cat.module.display_name} — {cat.name_hi or cat.display_name}"
+        )
+        for r in cat_regs:
+            team_members_out: list[dict[str, str]] = []
+            if r.team is not None:
+                for tm in r.team.members.all():
+                    tm_village = tm.member.village_unit if tm.member else ""
+                    team_members_out.append(
+                        {"display_name": tm.display_name, "village_unit": tm_village}
+                    )
+                    if tm.member is not None:
+                        unique_members[str(tm.member_id)] = tm.member
+                        v_key = tm.member.village_unit.strip() or "Unspecified"
+                        slot = village_map.setdefault(v_key, {}).setdefault(
+                            str(tm.member_id),
+                            {
+                                "display_name": tm.member.full_name,
+                                "activities": [],
+                                "activities_hi": [],
+                            },
+                        )
+                        if activity_label not in slot["activities"]:
+                            slot["activities"].append(activity_label)
+                            slot["activities_hi"].append(activity_label_hi)
+            elif r.member is not None:
+                unique_members[str(r.member_id)] = r.member
+                v_key = r.member.village_unit.strip() or "Unspecified"
+                slot = village_map.setdefault(v_key, {}).setdefault(
+                    str(r.member_id),
+                    {
+                        "display_name": r.member.full_name,
+                        "activities": [],
+                        "activities_hi": [],
+                    },
+                )
+                if activity_label not in slot["activities"]:
+                    slot["activities"].append(activity_label)
+                    slot["activities_hi"].append(activity_label_hi)
+
+            entries_out.append(
+                {
+                    "display_name": r.display_name,
+                    "village_unit": r.member.village_unit if r.member else "",
+                    "needs_partner": r.needs_partner,
+                    "team_members": team_members_out,
+                }
+            )
+        by_activity.append(
+            {
+                "module_id": str(cat.module_id),
+                "module_name": cat.module.name,
+                "module_name_hi": cat.module.name_hi,
+                "category_id": str(cat.id),
+                "category_name": cat.name,
+                "category_name_hi": cat.name_hi,
+                "entry_type": cat.entry_type,
+                "entry_count": len(cat_regs),
+                "unpaired_count": cat_unpaired,
+                "entries": entries_out,
+            }
+        )
+
+    missing_dob = sum(
+        1 for m in unique_members.values() if m.date_of_birth is None and m.approx_age is None
+    )
+    missing_phone = sum(1 for m in unique_members.values() if not m.phone)
+    missing_village = sum(1 for m in unique_members.values() if not m.village_unit.strip())
+
+    req_counts = {
+        row["status"]: row["cnt"]
+        for row in RegistrationRequest.objects.filter(festival=festival)
+        .values("status")
+        .annotate(cnt=Count("id"))
+    }
+
+    by_village = [
+        {
+            "village_unit": v_name,
+            "people_count": len(people),
+            "entries": sorted(people.values(), key=lambda x: x["display_name"].lower()),
+        }
+        for v_name, people in sorted(
+            village_map.items(),
+            key=lambda kv: (kv[0] == "Unspecified", kv[0].lower()),
+        )
+    ]
+
+    return {
+        "counts": {
+            "approved_entries": len(regs),
+            "waiting_requests": req_counts.get(RegistrationRequest.Status.WAITING, 0),
+            "auto_added_requests": req_counts.get(RegistrationRequest.Status.AUTO_ADDED, 0),
+            "unpaired_doubles": unpaired_doubles,
+            "missing_dob": missing_dob,
+            "missing_phone": missing_phone,
+            "missing_village": missing_village,
+        },
+        "by_activity": by_activity,
+        "by_village": by_village,
+        "share_links": {
+            "list_url": f"/events/{festival.slug}",
+            "register_url": f"/events/{festival.slug}/register",
+        },
+    }

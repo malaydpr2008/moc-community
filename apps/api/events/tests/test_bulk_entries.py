@@ -148,7 +148,9 @@ def test_entries_need_rights_for_that_event_and_sample_lists_names():
     res = manager.get(f"/api/v1/admin/members/import/sample/?event={fest.slug}")
     book = load_workbook(io.BytesIO(res.content))
     assert book.sheetnames == ["Members", "Entry names"]
-    assert book["Members"]["H1"].value == "Entries / प्रविष्टियाँ"
+    headers = [c.value for c in book["Members"][1]]
+    assert "Entries / प्रविष्टियाँ" in headers
+    assert "Village/unit / गाँव / इकाई" in headers
     names = [(r[0].value, r[1].value) for r in book["Entry names"].iter_rows(min_row=2)]
     assert ("Carrom - Open", "कैरम - ओपन") in names
     assert ("Chess - All", None) in names or ("Chess - All", "") in names

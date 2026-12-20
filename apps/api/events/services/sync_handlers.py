@@ -745,3 +745,222 @@ class JudgeScoreSyncHandler:
         instance.save()
         recompute_performance_score(instance.entry)
         return instance
+
+
+class RegistrationRequestSyncHandler:
+    """Spec 023: offline-capable atomic staff review actions for RegistrationRequest."""
+
+    entity_type = "RegistrationRequest"
+
+    def get_instance(self, entity_id: UUID) -> Any:
+        from events.models import RegistrationRequest
+
+        return (
+            RegistrationRequest.objects.select_related("festival", "matched_member", "reviewed_by")
+            .filter(pk=entity_id)
+            .first()
+        )
+
+    def snapshot(self, instance: Any) -> dict[str, Any]:
+        return {
+            "status": instance.status,
+            "reviewed_by_name": instance.reviewed_by.full_name if instance.reviewed_by else "",
+            "reviewed_at": instance.reviewed_at.isoformat() if instance.reviewed_at else None,
+            "review_note": instance.review_note,
+            "matched_member_id": str(instance.matched_member_id)
+            if instance.matched_member_id
+            else None,
+            "version": instance.version,
+        }
+
+    def check_permission(
+        self,
+        actor: MemberProfile,
+        instance: Any | None,
+        payload: dict[str, Any],
+    ) -> None:
+        from accounts.models import RoleAssignment
+        from events.permissions import can_manage_festival
+
+        if instance is None:
+            raise ForbiddenSyncError("RegistrationRequest cannot be created through staff sync.")
+        is_global_mm = RoleAssignment.objects.filter(
+            member=actor, role=RoleAssignment.Role.MEMBER_MANAGER
+        ).exists()
+        if not (can_manage_festival(actor, instance.festival_id) or is_global_mm):
+            raise ForbiddenSyncError(
+                "Only Admins, event Organizers, or Member managers can review requests."
+            )
+
+    def validate_fields(
+        self, fields: dict[str, Any], *, is_create_guest: bool = False
+    ) -> dict[str, Any]:
+        action = str(fields.get("action") or "").strip().lower()
+        if action not in {"approve", "merge", "apply_correction", "reject", "undo"}:
+            raise InvalidSyncPayloadError(f"Unsupported request action '{action}'.")
+        for key, expected_type, label in (
+            ("field_choices", dict, "JSON object"),
+            ("category_ids", list, "JSON list"),
+            ("add_category_ids", list, "JSON list"),
+            ("remove_registration_ids", list, "JSON list"),
+            ("partner_links", dict, "JSON object"),
+        ):
+            val = fields.get(key)
+            if val is not None and not isinstance(val, expected_type):
+                raise InvalidSyncPayloadError(f"{key} must be a {label}.")
+        return {**fields, "action": action}
+
+    def apply_fields(
+        self,
+        instance: Any,
+        fields: dict[str, Any],
+        timestamps: dict[str, str],
+    ) -> Any:
+        # RegistrationRequest conflicts are resolved in the Requests inbox, not via field overwrite.
+        raise InvalidSyncPayloadError(
+            "Resolve RegistrationRequest conflicts directly in the Requests tab."
+        )
+
+    def apply_command(
+        self,
+        actor: MemberProfile,
+        instance: Any,
+        mutation_id: UUID,
+        base_version: int,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        from events.services import intake as intake_svc
+        from sync_engine.models import SyncConflict, SyncMutationLog
+
+        try:
+            cleaned = self.validate_fields(payload)
+        except InvalidSyncPayloadError as exc:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": str(exc),
+            }
+
+        action = cleaned["action"]
+        note = str(cleaned.get("review_note") or "")[:300]
+        try:
+            if action == "approve":
+                partner_links = cleaned.get("partner_links")
+                category_ids = cleaned.get("category_ids")
+                updated = intake_svc.approve_request(
+                    instance.pk,
+                    actor=actor,
+                    base_version=base_version,
+                    category_ids=[str(x) for x in category_ids]
+                    if category_ids is not None
+                    else None,
+                    partner_links={str(k): str(v) for k, v in partner_links.items()}
+                    if partner_links is not None
+                    else None,
+                    allow_non_new=bool(cleaned.get("allow_non_new", False)),
+                    review_note=note,
+                )
+            elif action == "merge":
+                updated = intake_svc.merge_request(
+                    instance.pk,
+                    actor=actor,
+                    target_member_id=cleaned["target_member_id"],
+                    field_choices=cleaned.get("field_choices") or {},
+                    add_items=bool(cleaned.get("add_items", True)),
+                    base_version=base_version,
+                    review_note=note,
+                )
+            elif action == "apply_correction":
+                updated = intake_svc.apply_correction(
+                    instance.pk,
+                    actor=actor,
+                    target_member_id=cleaned["target_member_id"],
+                    field_choices=cleaned.get("field_choices") or {},
+                    add_category_ids=cleaned.get("add_category_ids"),
+                    remove_registration_ids=cleaned.get("remove_registration_ids") or [],
+                    base_version=base_version,
+                    review_note=note,
+                )
+            elif action == "reject":
+                updated = intake_svc.reject_request(
+                    instance.pk,
+                    actor=actor,
+                    base_version=base_version,
+                    review_note=note,
+                )
+            else:
+                updated = intake_svc.undo_auto_added(
+                    instance.pk,
+                    actor=actor,
+                    base_version=base_version,
+                    review_note=note,
+                )
+        except intake_svc.IntakeError as exc:
+            if exc.code == "already_reviewed":
+                conflict = SyncConflict.objects.create(
+                    entity_type=self.entity_type,
+                    entity_id=instance.pk,
+                    incoming_actor=actor,
+                    server_snapshot=self.snapshot(instance),
+                    incoming_payload=dict(cleaned),
+                    merged_snapshot=self.snapshot(instance),
+                    conflicting_fields=["status"],
+                )
+                SyncMutationLog.objects.create(
+                    mutation_id=mutation_id,
+                    actor_member=actor,
+                    entity_type=self.entity_type,
+                    entity_id=instance.pk,
+                    status=SyncMutationLog.Status.MERGED_WITH_CONFLICT,
+                )
+                return {
+                    "mutation_id": str(mutation_id),
+                    "status": "MERGED_WITH_CONFLICT",
+                    "entity_id": str(instance.pk),
+                    "server_version": instance.version,
+                    "conflict_id": str(conflict.pk),
+                    "detail": exc.code,
+                }
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": exc.code,
+            }
+        except (
+            DjangoValidationError,
+            KeyError,
+            TypeError,
+            ValueError,
+            MemberProfile.DoesNotExist,
+            EventRegistration.DoesNotExist,
+        ) as exc:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": str(exc),
+            }
+
+        SyncMutationLog.objects.create(
+            mutation_id=mutation_id,
+            actor_member=actor,
+            entity_type=self.entity_type,
+            entity_id=updated.pk,
+            status=SyncMutationLog.Status.APPLIED,
+        )
+        return {
+            "mutation_id": str(mutation_id),
+            "status": "APPLIED",
+            "entity_id": str(updated.pk),
+            "server_version": updated.version,
+            "conflict_id": None,
+            "detail": "",
+        }

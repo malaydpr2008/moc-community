@@ -34,6 +34,9 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
     phone = serializers.CharField(
         required=False, allow_blank=True, max_length=20, validators=[validate_e164_phone]
     )
+    approx_age = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=120
+    )
     skills_interests = serializers.ListField(
         child=serializers.CharField(max_length=40),
         required=False,
@@ -49,8 +52,12 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
             "email",
             "avatar_url",
             "date_of_birth",
+            "approx_age",
             "age_group",
             "gender",
+            "father_or_spouse_name",
+            "village_unit",
+            "district",
             "address",
             "work_occupation",
             "skills_interests",
@@ -111,6 +118,9 @@ class DirectoryMemberSerializer(serializers.ModelSerializer):
             "full_name",
             "avatar_url",
             "age_group",
+            "father_or_spouse_name",
+            "village_unit",
+            "district",
             "skills_interests",
             "work_occupation",
             "phone",
@@ -143,8 +153,12 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
             "email",
             "avatar_url",
             "date_of_birth",
+            "approx_age",
             "age_group",
             "gender",
+            "father_or_spouse_name",
+            "village_unit",
+            "district",
             "address",
             "work_occupation",
             "skills_interests",
@@ -254,7 +268,17 @@ class MemberMatchSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MemberProfile
-        fields = ["id", "full_name", "phone", "date_of_birth", "address", "signed_in"]
+        fields = [
+            "id",
+            "full_name",
+            "father_or_spouse_name",
+            "village_unit",
+            "district",
+            "phone",
+            "date_of_birth",
+            "address",
+            "signed_in",
+        ]
         read_only_fields = fields
 
     def get_signed_in(self, obj: MemberProfile) -> bool:
@@ -278,12 +302,29 @@ class ImportProblemSerializer(serializers.Serializer):
     row = serializers.IntegerField(required=False)
 
 
+class ImportWarningSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    value = serializers.CharField(required=False)
+    row = serializers.IntegerField(required=False)
+    existing_name = serializers.CharField(required=False)
+    existing_village = serializers.CharField(required=False)
+    existing_father = serializers.CharField(required=False)
+
+
 class ImportEntrySerializer(serializers.Serializer):
-    """Spec 021: one game entry from the sheet and what happens to it."""
+    """Spec 021/023: one game entry from the sheet and what happens to it."""
 
     text = serializers.CharField()
     status = serializers.ChoiceField(
-        choices=["new", "already", "not_found", "team_group", "not_allowed", "no_event"]
+        choices=[
+            "new",
+            "already",
+            "not_found",
+            "team_group",
+            "looking_for_partner",
+            "not_allowed",
+            "no_event",
+        ]
     )
     game = serializers.CharField(required=False)
     group = serializers.CharField(required=False)
@@ -293,8 +334,12 @@ class ImportRowSerializer(serializers.Serializer):
     row = serializers.IntegerField()
     name = serializers.CharField()
     phone = serializers.CharField()
+    father_or_spouse_name = serializers.CharField(required=False, default="")
+    village_unit = serializers.CharField(required=False, default="")
+    district = serializers.CharField(required=False, default="")
     status = serializers.ChoiceField(choices=["new", "update", "same", "skip", "problem"])
     problems = ImportProblemSerializer(many=True)
+    warnings = ImportWarningSerializer(many=True, required=False, default=list)
     changes = serializers.ListField(child=serializers.CharField())
     existing_id = serializers.CharField(allow_null=True)
     existing_name = serializers.CharField()
@@ -304,6 +349,9 @@ class ImportRowSerializer(serializers.Serializer):
 class ImportColumnsSerializer(serializers.Serializer):
     matched = serializers.ListField(child=serializers.CharField())
     unknown = serializers.ListField(child=serializers.CharField())
+    ignored_sensitive = serializers.ListField(
+        child=serializers.CharField(), required=False, default=list
+    )
 
 
 class ImportCountsSerializer(serializers.Serializer):

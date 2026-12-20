@@ -37,7 +37,8 @@ def test_headers_in_english_or_hindi():
     assert match_header("Mobile No.") == "phone"
     assert match_header("फोन*") == "phone"
     assert match_header("जन्म तिथि") == "date_of_birth"
-    assert match_header("Village") is None
+    assert match_header("Village") == "village_unit"
+    assert match_header("UnknownColumnXYZ") is None
 
 
 @pytest.mark.django_db
@@ -64,8 +65,9 @@ def test_preview_then_import_then_same_sheet_again():
         "entries_new": 0,
     }
     assert data["columns"] == {
-        "matched": ["full_name", "phone", "gender", "date_of_birth"],
-        "unknown": ["Village"],
+        "matched": ["full_name", "phone", "gender", "date_of_birth", "village_unit"],
+        "unknown": [],
+        "ignored_sensitive": [],
     }
     problems = [r for r in data["rows"] if r["status"] == "problem"]
     assert [(p["row"], p["problems"][0]["code"]) for p in problems] == [

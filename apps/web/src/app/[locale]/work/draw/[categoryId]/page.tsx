@@ -54,7 +54,7 @@ import { cn } from "@/lib/utils";
 
 type Entry = DrawState["entries"][number];
 type Confirm = {
-  kind: "lock" | "unlock" | "restart" | "advance";
+  kind: "lock" | "unlock" | "restart" | "advance" | "continueUnpaired";
   template?: DrawTemplateOption;
 } | null;
 
@@ -87,6 +87,7 @@ export default function DrawPage() {
   const [undo, setUndo] = useState<Slot[][]>([]);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [unpairedAck, setUnpairedAck] = useState(false);
 
   const version = useRef(0);
   const pending = useRef<Slot[] | null>(null);
@@ -126,6 +127,8 @@ export default function DrawPage() {
 
   const draw = state?.draw ?? null;
   const entries = useMemo(() => state?.entries ?? [], [state]);
+  const unpairedCount = state?.unpaired_count ?? 0;
+  const listsHref = eventSlug ? `/work/events/${eventSlug}?tab=lists` : "/work/events";
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const slots: Slot[] = useMemo(() => (draw?.slots ?? []) as Slot[], [draw]);
   const knockout = draw?.kind === "KNOCKOUT";
@@ -260,6 +263,10 @@ export default function DrawPage() {
     const c = confirm;
     setConfirm(null);
     if (!c) return;
+    if (c.kind === "continueUnpaired") {
+      setUnpairedAck(true);
+      return;
+    }
     if (c.kind === "lock")
       await act(() => drawAction(categoryId, "lock"), t("lockedNotice"));
     if (c.kind === "unlock")
@@ -321,6 +328,37 @@ export default function DrawPage() {
         >
           {notice}
         </p>
+      )}
+
+      {unpairedCount > 0 && !locked && (
+        <div
+          role="alert"
+          className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <p className="text-base font-semibold">
+            {t("unpairedWarning", { count: unpairedCount })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={listsHref}
+              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
+            >
+              {t("pairFirst")}
+            </Link>
+            {!unpairedAck && (
+              <button
+                type="button"
+                onClick={() => setConfirm({ kind: "continueUnpaired" })}
+                className="inline-flex min-h-12 items-center justify-center rounded-lg border border-amber-500 bg-background px-4 text-base font-semibold text-foreground hover:bg-muted"
+              >
+                {t("continueWithout")}
+              </button>
+            )}
+          </div>
+          {unpairedAck && (
+            <p className="text-sm font-medium">{t("unpairedAcknowledged")}</p>
+          )}
+        </div>
       )}
 
       {templates && !templates.bracket && (
@@ -698,7 +736,11 @@ export default function DrawPage() {
                   tooSmall.length > 0 ||
                   blockers.twoByes.length > 0
                 }
-                onClick={() => setConfirm({ kind: "lock" })}
+                onClick={() =>
+                  setConfirm({
+                    kind: unpairedCount > 0 && !unpairedAck ? "continueUnpaired" : "lock",
+                  })
+                }
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
               >
                 <Lock className="h-4 w-4" />
@@ -822,13 +864,15 @@ export default function DrawPage() {
         >
           <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
             <p className="text-base font-semibold">
-              {confirm.kind === "advance"
-                ? t("confirmAdvance")
-                : confirm.kind === "lock"
-                  ? t("confirmLock", { matches: state?.has_matches ? 1 : 0 })
-                  : confirm.kind === "unlock"
-                    ? t("confirmUnlock")
-                    : t("confirmRestart")}
+              {confirm.kind === "continueUnpaired"
+                ? t("confirmContinueUnpaired", { count: unpairedCount })
+                : confirm.kind === "advance"
+                  ? t("confirmAdvance")
+                  : confirm.kind === "lock"
+                    ? t("confirmLock", { matches: state?.has_matches ? 1 : 0 })
+                    : confirm.kind === "unlock"
+                      ? t("confirmUnlock")
+                      : t("confirmRestart")}
             </p>
             <div className="flex gap-2">
               <button
@@ -836,13 +880,15 @@ export default function DrawPage() {
                 onClick={() => void confirmYes()}
                 className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 font-bold text-primary-foreground"
               >
-                {confirm.kind === "advance"
-                  ? t("advance")
-                  : confirm.kind === "lock"
-                    ? t("lock")
-                    : confirm.kind === "unlock"
-                      ? t("unlock")
-                      : t("restart")}
+                {confirm.kind === "continueUnpaired"
+                  ? t("continueWithout")
+                  : confirm.kind === "advance"
+                    ? t("advance")
+                    : confirm.kind === "lock"
+                      ? t("lock")
+                      : confirm.kind === "unlock"
+                        ? t("unlock")
+                        : t("restart")}
               </button>
               <button
                 type="button"

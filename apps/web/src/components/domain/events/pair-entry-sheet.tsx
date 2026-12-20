@@ -38,7 +38,7 @@ export function PairEntrySheet({
   onDone: () => void | Promise<void>;
 }) {
   const t = useTranslations("pairEntry");
-  const [mode, setMode] = useState<"pick" | "quick">("pick");
+  const [mode, setMode] = useState<"pick" | "quick" | "looking">("pick");
   const [searchA, setSearchA] = useState("");
   const [searchB, setSearchB] = useState("");
   const [memberAId, setMemberAId] = useState<string>("");
@@ -46,6 +46,7 @@ export function PairEntrySheet({
   const [memberBId, setMemberBId] = useState<string>("");
   const [guestB, setGuestB] = useState("");
   const [pairName, setPairName] = useState("");
+  const [requestedPartnerName, setRequestedPartnerName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -59,7 +60,12 @@ export function PairEntrySheet({
     const clean = searchA.trim().toLowerCase();
     return available
       .filter((p) => p.id !== memberBId)
-      .filter((p) => !clean || p.full_name.toLowerCase().includes(clean))
+      .filter(
+        (p) =>
+          !clean ||
+          p.full_name.toLowerCase().includes(clean) ||
+          (p.village_unit ?? "").toLowerCase().includes(clean),
+      )
       .slice(0, 8);
   }, [available, searchA, memberBId]);
 
@@ -67,7 +73,12 @@ export function PairEntrySheet({
     const clean = searchB.trim().toLowerCase();
     return available
       .filter((p) => p.id !== memberAId)
-      .filter((p) => !clean || p.full_name.toLowerCase().includes(clean))
+      .filter(
+        (p) =>
+          !clean ||
+          p.full_name.toLowerCase().includes(clean) ||
+          (p.village_unit ?? "").toLowerCase().includes(clean),
+      )
       .slice(0, 8);
   }, [available, searchB, memberAId]);
 
@@ -82,13 +93,16 @@ export function PairEntrySheet({
     setMemberBId("");
     setGuestB("");
     setPairName("");
+    setRequestedPartnerName("");
     setError(null);
   };
 
   const canSubmit =
     mode === "quick"
       ? pairName.trim().length > 0
-      : Boolean((memberAId || guestA.trim()) && (memberBId || guestB.trim()));
+      : mode === "looking"
+        ? Boolean(memberAId)
+        : Boolean((memberAId || guestA.trim()) && (memberBId || guestB.trim()));
 
   const handleSave = async () => {
     if (!canSubmit) return;
@@ -98,13 +112,19 @@ export function PairEntrySheet({
     const payload =
       mode === "quick"
         ? { pair_name: pairName.trim() }
-        : {
-            member_a_id: memberAId || null,
-            guest_a_name: memberAId ? "" : guestA.trim(),
-            member_b_id: memberBId || null,
-            guest_b_name: memberBId ? "" : guestB.trim(),
-            pair_name: pairName.trim(),
-          };
+        : mode === "looking"
+          ? {
+              member_a_id: memberAId,
+              needs_partner: true,
+              requested_partner_name: requestedPartnerName.trim(),
+            }
+          : {
+              member_a_id: memberAId || null,
+              guest_a_name: memberAId ? "" : guestA.trim(),
+              member_b_id: memberBId || null,
+              guest_b_name: memberBId ? "" : guestB.trim(),
+              pair_name: pairName.trim(),
+            };
     const res = await createCategoryPair(categoryId, payload);
     setBusy(false);
     if (!res.ok || !res.data) {
@@ -130,7 +150,7 @@ export function PairEntrySheet({
         </SheetHeader>
 
         <div className="mt-4 space-y-4">
-          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+          <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
             <button
               type="button"
               role="tab"
@@ -140,7 +160,7 @@ export function PairEntrySheet({
                 setError(null);
               }}
               className={cn(
-                "min-h-12 rounded-lg px-3 text-sm font-semibold",
+                "min-h-12 rounded-lg px-2 text-sm font-semibold",
                 mode === "pick" ? "bg-background shadow-xs" : "text-muted-foreground",
               )}
             >
@@ -155,11 +175,26 @@ export function PairEntrySheet({
                 setError(null);
               }}
               className={cn(
-                "min-h-12 rounded-lg px-3 text-sm font-semibold",
+                "min-h-12 rounded-lg px-2 text-sm font-semibold",
                 mode === "quick" ? "bg-background shadow-xs" : "text-muted-foreground",
               )}
             >
               {t("quickMode")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "looking"}
+              onClick={() => {
+                setMode("looking");
+                setError(null);
+              }}
+              className={cn(
+                "min-h-12 rounded-lg px-2 text-sm font-semibold",
+                mode === "looking" ? "bg-background shadow-xs" : "text-muted-foreground",
+              )}
+            >
+              {t("lookingMode")}
             </button>
           </div>
 
@@ -213,6 +248,38 @@ export function PairEntrySheet({
                   value={pairName}
                   onChange={(e) => setPairName(e.target.value)}
                   placeholder={t("optionalPairHint")}
+                  className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                />
+              </label>
+            </div>
+          ) : mode === "looking" ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">{t("lookingHint")}</p>
+              <PartnerPicker
+                label={t("partnerOne")}
+                searchPlaceholder={t("searchMember")}
+                guestPlaceholder={t("orGuestName")}
+                clearLabel={t("change")}
+                search={searchA}
+                onSearch={setSearchA}
+                selected={selectedA}
+                onSelect={(id) => {
+                  setMemberAId(id);
+                  setGuestA("");
+                }}
+                onClear={() => setMemberAId("")}
+                guest=""
+                onGuest={() => {}}
+                allowGuest={false}
+                choices={listA}
+              />
+              <label className="block space-y-1">
+                <span className="text-sm font-semibold">{t("requestedPartnerLabel")}</span>
+                <input
+                  value={requestedPartnerName}
+                  onChange={(e) => setRequestedPartnerName(e.target.value)}
+                  placeholder={t("requestedPartnerHint")}
+                  maxLength={150}
                   className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
                 />
               </label>
@@ -276,6 +343,7 @@ function PartnerPicker({
   onClear,
   guest,
   onGuest,
+  allowGuest = true,
   choices,
 }: {
   label: string;
@@ -289,6 +357,7 @@ function PartnerPicker({
   onClear: () => void;
   guest: string;
   onGuest: (v: string) => void;
+  allowGuest?: boolean;
   choices: EntryPerson[];
 }) {
   return (
@@ -296,7 +365,14 @@ function PartnerPicker({
       <p className="text-sm font-bold">{label}</p>
       {selected ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-primary bg-primary/5 px-3 py-2">
-          <span className="text-base font-semibold">{selected.full_name}</span>
+          <span className="text-base font-semibold">
+            {selected.full_name}
+            {selected.village_unit ? (
+              <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                ({selected.village_unit})
+              </span>
+            ) : null}
+          </span>
           <button
             type="button"
             onClick={onClear}
@@ -326,16 +402,19 @@ function PartnerPicker({
                   className="min-h-11 rounded-full border border-border bg-card px-3 text-sm font-semibold hover:border-primary"
                 >
                   {p.full_name}
+                  {p.village_unit ? ` · ${p.village_unit}` : ""}
                 </button>
               ))}
             </div>
           )}
-          <input
-            value={guest}
-            onChange={(e) => onGuest(e.target.value)}
-            placeholder={guestPlaceholder}
-            className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
-          />
+          {allowGuest && (
+            <input
+              value={guest}
+              onChange={(e) => onGuest(e.target.value)}
+              placeholder={guestPlaceholder}
+              className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+            />
+          )}
         </>
       )}
     </div>

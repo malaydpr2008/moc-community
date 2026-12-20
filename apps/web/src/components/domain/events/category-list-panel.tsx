@@ -20,6 +20,7 @@ import {
   drawAction,
   fetchCategoryDetail,
 } from "@/lib/events/api";
+import { combineCategoryPair } from "@/lib/events/intake-api";
 import { localDb, type LocalRegistrationRecord } from "@/lib/offline/db";
 import {
   enqueueMemberMutation,
@@ -58,6 +59,8 @@ export function CategoryListPanel({
   const [loading, setLoading] = useState(true);
   const [enterManyOpen, setEnterManyOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
+  const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
+  const [combining, setCombining] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [addingGuest, setAddingGuest] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<LocalRegistrationRecord | null>(null);
@@ -107,6 +110,37 @@ export function CategoryListPanel({
       (r) => r.status === "REGISTERED" || r.status === "CHECKED_IN",
     );
   }, [detail, localRegs]);
+
+  const unpaired = useMemo(
+    () => registrations.filter((r) => r.needs_partner),
+    [registrations],
+  );
+
+  const toggleUnpaired = (id: string) => {
+    setSelectedUnpaired((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 2) return [prev[1], id];
+      return [...prev, id];
+    });
+  };
+
+  const handleCombinePair = async () => {
+    if (selectedUnpaired.length !== 2) return;
+    setCombining(true);
+    setError(null);
+    const res = await combineCategoryPair(category.id, {
+      registration_a_id: selectedUnpaired[0],
+      registration_b_id: selectedUnpaired[1],
+    });
+    setCombining(false);
+    if (!res.ok) {
+      setError(res.error || t("combineFailed"));
+      return;
+    }
+    setSelectedUnpaired([]);
+    setNotice(t("pairCombined"));
+    await refreshAll();
+  };
 
   const enteredIds = useMemo(() => {
     const ids = new Set<string>();
@@ -348,6 +382,45 @@ export function CategoryListPanel({
         </p>
       )}
 
+      {entryType === "DOUBLES" && unpaired.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 dark:bg-amber-950/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+              {t("unpairedWarning", { count: unpaired.length })}
+            </p>
+            <button
+              type="button"
+              disabled={combining || selectedUnpaired.length !== 2}
+              onClick={() => void handleCombinePair()}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50"
+            >
+              <Users className="h-4 w-4" />
+              {t("pairTheseTwo")}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {unpaired.map((u) => {
+              const active = selectedUnpaired.includes(u.id);
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => toggleUnpaired(u.id)}
+                  className={`min-h-11 rounded-full border px-3 text-sm font-medium ${
+                    active
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card"
+                  }`}
+                >
+                  {u.display_name}
+                  {u.village_unit ? ` (${u.village_unit})` : ""}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="h-24 animate-pulse rounded-xl bg-muted" />
       ) : registrations.length === 0 ? (
@@ -392,8 +465,16 @@ export function CategoryListPanel({
                   ) : null}
                   <div className="min-w-0">
                     <p className="truncate text-base font-semibold">{reg.display_name}</p>
+                    {reg.village_unit && (
+                      <p className="truncate text-sm text-muted-foreground">{reg.village_unit}</p>
+                    )}
+                    {reg.needs_partner && (
+                      <span className="mt-0.5 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                        {t("lookingForPartner")}
+                      </span>
+                    )}
                     {reg.team_members && reg.team_members.length > 0 && (
-                      <p className="truncate text-xs text-muted-foreground">
+                      <p className="truncate text-sm text-muted-foreground">
                         {reg.team_members.map((tm) => tm.display_name).join(" · ")}
                       </p>
                     )}

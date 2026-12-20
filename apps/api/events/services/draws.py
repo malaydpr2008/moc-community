@@ -133,10 +133,17 @@ def _snake(groups: int, size: int) -> list[int]:
 
 def active_entries(category: EventCategory) -> list[EventRegistration]:
     return list(
-        EventRegistration.objects.filter(category=category, status__in=ACTIVE)
+        EventRegistration.objects.filter(category=category, status__in=ACTIVE, needs_partner=False)
         .select_related("member", "team")
         .order_by("seed_number", "created_at")
     )
+
+
+def unpaired_count(category: EventCategory) -> int:
+    """Spec 023: count active DOUBLES entries waiting for a partner (excluded from draws)."""
+    return EventRegistration.objects.filter(
+        category=category, status__in=ACTIVE, needs_partner=True
+    ).count()
 
 
 def _seed_sorted(entries: list[EventRegistration]) -> list[EventRegistration]:

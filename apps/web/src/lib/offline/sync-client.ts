@@ -16,6 +16,7 @@ import {
   type LocalOutboxItem,
   type LocalPerformanceRecord,
   type LocalRegistrationRecord,
+  type LocalRegistrationRequestRecord,
 } from "./db";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
@@ -279,6 +280,63 @@ export async function enqueueLineupMutation(params: {
   return item;
 }
 
+async function getRejectedRequestErrors(): Promise<Map<string, string>> {
+  const rejected = await localDb.sync_outbox.where("status").equals("REJECTED").toArray();
+  const map = new Map<string, string>();
+  for (const item of rejected) {
+    if (item.entity_type === "RegistrationRequest") {
+      map.set(item.entity_id, item.error_message || "Rejected");
+    }
+  }
+  return map;
+}
+
+/** Spec 023: queue an offline staff review action without fabricating server-created record IDs. */
+export async function enqueueRequestAction(params: {
+  requestId: string;
+  baseVersion: number;
+  action: "approve" | "merge" | "apply_correction" | "reject" | "undo";
+  payload: Record<string, unknown>;
+  optimisticStatus?: LocalRegistrationRequestRecord["status"];
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fullPayload = { ...params.payload, action: params.action };
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "RegistrationRequest",
+    entity_id: params.requestId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: fullPayload,
+    field_timestamps: { status: nowIso },
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.transaction(
+    "rw",
+    localDb.registration_requests,
+    localDb.sync_outbox,
+    async () => {
+      const existing = await localDb.registration_requests.get(params.requestId);
+      if (existing) {
+        await localDb.registration_requests.put({
+          ...existing,
+          previous_status: existing.previous_status ?? existing.status,
+          status: params.optimisticStatus ?? existing.status,
+          sync_pending: true,
+          sync_error: undefined,
+          updated_at: nowIso,
+        });
+      }
+      await localDb.sync_outbox.put(item);
+    },
+  );
+  return item;
+}
+
 /** Fields of a side's XI still waiting to sync, by `${match_id}:${side}`. */
 async function getUnsyncedLineupFields(): Promise<Map<string, Set<string>>> {
   const items = await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray();
@@ -320,6 +378,7 @@ export async function pullDeltaFromServer(): Promise<{
   const data = res.data;
   const unsyncedFields = await getUnsyncedFieldsByEntity();
   const unsyncedLineups = await getUnsyncedLineupFields();
+  const rejectedRequestErrors = await getRejectedRequestErrors();
 
   await localDb.transaction(
     "rw",
@@ -333,6 +392,7 @@ export async function pullDeltaFromServer(): Promise<{
       localDb.performances,
       localDb.judge_scores,
       localDb.lineups,
+      localDb.registration_requests,
       localDb.sync_meta,
     ],
     async () => {
@@ -440,6 +500,22 @@ export async function pullDeltaFromServer(): Promise<{
         await localDb.lineups.put(merged as unknown as LocalLineupRecord);
       }
 
+      const incomingRequests =
+        (data as { registration_requests?: Array<Record<string, unknown>> })
+          .registration_requests || [];
+      for (const rr of incomingRequests) {
+        const id = String(rr.id ?? "");
+        if (!id) continue;
+        const hasPending = unsyncedFields.has(`RegistrationRequest:${id}`);
+        if (hasPending) continue;
+        await localDb.registration_requests.put({
+          ...(rr as unknown as LocalRegistrationRequestRecord),
+          sync_pending: false,
+          sync_error: rejectedRequestErrors.get(id),
+          previous_status: undefined,
+        });
+      }
+
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });
       await localDb.sync_meta.put({ key: "last_synced_at", value: data.next_cursor });
       await localDb.sync_meta.put({
@@ -523,18 +599,41 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
     }
 
     for (const r of res.data.results) {
+      const sent = batch.find((b) => b.mutation_id === r.mutation_id);
       if (
         r.status === "APPLIED" ||
         r.status === "ALREADY_APPLIED" ||
         r.status === "MERGED_WITH_CONFLICT"
       ) {
         await localDb.sync_outbox.delete(r.mutation_id);
+        if (sent?.entity_type === "RegistrationRequest") {
+          const existingReq = await localDb.registration_requests.get(sent.entity_id);
+          if (existingReq) {
+            await localDb.registration_requests.update(sent.entity_id, {
+              sync_pending: false,
+              sync_error: undefined,
+              previous_status: undefined,
+            });
+          }
+        }
         pushed += 1;
       } else {
         await localDb.sync_outbox.update(r.mutation_id, {
           status: "REJECTED",
           error_message: r.detail || r.status,
         });
+        if (sent?.entity_type === "RegistrationRequest") {
+          const existingReq = await localDb.registration_requests.get(sent.entity_id);
+          if (existingReq) {
+            await localDb.registration_requests.update(sent.entity_id, {
+              sync_pending: false,
+              sync_error: r.detail || r.status,
+              ...(existingReq.previous_status
+                ? { status: existingReq.previous_status, previous_status: undefined }
+                : {}),
+            });
+          }
+        }
       }
     }
 
@@ -561,15 +660,26 @@ export function runSyncNow(): Promise<SyncRunOutcome> {
 }
 
 export async function dismissRejectedMutation(mutationId: string): Promise<void> {
+  const item = await localDb.sync_outbox.get(mutationId);
   await localDb.sync_outbox.delete(mutationId);
+  if (item?.entity_type === "RegistrationRequest") {
+    await localDb.registration_requests.update(item.entity_id, { sync_error: undefined });
+  }
 }
 
 export async function retryRejectedMutation(mutationId: string): Promise<void> {
+  const item = await localDb.sync_outbox.get(mutationId);
   await localDb.sync_outbox.update(mutationId, {
     status: "QUEUED",
     error_message: undefined,
     retry_count: 0,
   });
+  if (item?.entity_type === "RegistrationRequest") {
+    await localDb.registration_requests.update(item.entity_id, {
+      sync_error: undefined,
+      sync_pending: true,
+    });
+  }
 }
 
 export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; reason?: string }> {

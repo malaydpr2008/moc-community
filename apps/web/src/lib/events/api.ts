@@ -137,6 +137,7 @@ export async function updateFestival(
     is_published: boolean;
     status: string;
     who_can_join: "MEMBERS" | "STAFF";
+    public_intake_open: boolean;
     event_type_id: string | null;
     entries_open_at: string | null;
     entries_close_at: string | null;
@@ -309,6 +310,8 @@ export async function createCategoryPair(
     member_b_id?: string | null;
     guest_b_name?: string;
     pair_name?: string;
+    needs_partner?: boolean;
+    requested_partner_name?: string;
   },
 ) {
   return apiFetch<PairEntryResult>(`/api/v1/categories/${categoryId}/pairs/`, {

@@ -610,7 +610,10 @@ class CategoryRegistrationListCreateView(APIView):
 
         try:
             with transaction.atomic():
-                if category.entry_type == EventCategory.EntryType.SOLO:
+                if category.entry_type == EventCategory.EntryType.SOLO or (
+                    category.entry_type == EventCategory.EntryType.DOUBLES
+                    and data.get("needs_partner")
+                ):
                     target_member_id = data.get("member_id") or profile.id
                     if not is_staff_scorer and target_member_id != profile.id:
                         return Response(
@@ -618,12 +621,44 @@ class CategoryRegistrationListCreateView(APIView):
                             status=status.HTTP_403_FORBIDDEN,
                         )
                     target_member = get_object_or_404(MemberProfile, pk=target_member_id)
+                    if (
+                        TeamMember.objects.filter(
+                            team__category=category,
+                            team__registrations__status__in=[
+                                EventRegistration.Status.REGISTERED,
+                                EventRegistration.Status.CHECKED_IN,
+                            ],
+                            member=target_member,
+                        ).exists()
+                        or EventRegistration.objects.filter(
+                            category=category,
+                            member=target_member,
+                            status__in=[
+                                EventRegistration.Status.REGISTERED,
+                                EventRegistration.Status.CHECKED_IN,
+                            ],
+                        ).exists()
+                    ):
+                        return Response(
+                            {
+                                "code": "already_entered",
+                                "detail": "This participant is already in this list.",
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
                     registration = EventRegistration.objects.create(
                         category=category,
                         member=target_member,
                         status=reg_status,
                         seed_number=seed_number,
                         performance_title=performance_title,
+                        needs_partner=bool(
+                            category.entry_type == EventCategory.EntryType.DOUBLES
+                            and data.get("needs_partner")
+                        ),
+                        requested_partner_name=str(
+                            data.get("requested_partner_name") or ""
+                        ).strip()[:150],
                         registered_by=profile,
                         version=1,
                         field_updated_at={"status": now_iso},
@@ -635,16 +670,42 @@ class CategoryRegistrationListCreateView(APIView):
                             {"detail": "team_name is required for Doubles/Team categories."},
                             status=status.HTTP_400_BAD_REQUEST,
                         )
-                    team = Team.objects.create(
-                        category=category,
-                        name=team_name,
-                        captain_member=profile,
-                    )
                     teammates = list(data.get("teammates") or [])
                     if not is_staff_scorer:
                         # Always include the registering member if not already in teammates
                         if not any(tm.get("member_id") == profile.id for tm in teammates):
                             teammates.insert(0, {"member_id": profile.id, "role_label": "Captain"})
+                    tm_member_ids = [tm["member_id"] for tm in teammates if tm.get("member_id")]
+                    if tm_member_ids and (
+                        TeamMember.objects.filter(
+                            team__category=category,
+                            team__registrations__status__in=[
+                                EventRegistration.Status.REGISTERED,
+                                EventRegistration.Status.CHECKED_IN,
+                            ],
+                            member_id__in=tm_member_ids,
+                        ).exists()
+                        or EventRegistration.objects.filter(
+                            category=category,
+                            member_id__in=tm_member_ids,
+                            status__in=[
+                                EventRegistration.Status.REGISTERED,
+                                EventRegistration.Status.CHECKED_IN,
+                            ],
+                        ).exists()
+                    ):
+                        return Response(
+                            {
+                                "code": "already_entered",
+                                "detail": "One of the selected players is already in this list.",
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
+                    team = Team.objects.create(
+                        category=category,
+                        name=team_name,
+                        captain_member=profile,
+                    )
                     for tm in teammates:
                         tm_member_id = tm.get("member_id")
                         tm_guest_name = str(tm.get("guest_name") or "").strip()
@@ -848,24 +909,35 @@ class CategoryPairCreateView(APIView):
         )
         mem_b = (
             get_object_or_404(MemberProfile, pk=data["member_b_id"], deleted_at__isnull=True)
-            if data.get("member_b_id")
+            if data.get("member_b_id") and not data.get("needs_partner")
             else None
         )
         selected_members = [m for m in (mem_a, mem_b) if m is not None]
 
-        # Reject duplicate member already entered in an active pair of this category.
+        # Reject duplicate member already entered in an active pair OR unpaired solo row here.
         if selected_members:
-            existing_member_ids = set(
+            sel_ids = [m.id for m in selected_members]
+            existing_team_member_ids = set(
                 TeamMember.objects.filter(
                     team__category=category,
                     team__registrations__status__in=[
                         EventRegistration.Status.REGISTERED,
                         EventRegistration.Status.CHECKED_IN,
                     ],
-                    member_id__in=[m.id for m in selected_members],
+                    member_id__in=sel_ids,
                 ).values_list("member_id", flat=True)
             )
-            if existing_member_ids:
+            existing_solo_ids = set(
+                EventRegistration.objects.filter(
+                    category=category,
+                    member_id__in=sel_ids,
+                    status__in=[
+                        EventRegistration.Status.REGISTERED,
+                        EventRegistration.Status.CHECKED_IN,
+                    ],
+                ).values_list("member_id", flat=True)
+            )
+            if existing_team_member_ids or existing_solo_ids:
                 return Response(
                     {
                         "code": "already_entered",
@@ -873,6 +945,41 @@ class CategoryPairCreateView(APIView):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
+
+        if data.get("needs_partner") and mem_a is not None:
+            now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+            registration = EventRegistration.objects.create(
+                category=category,
+                member=mem_a,
+                status=EventRegistration.Status.REGISTERED,
+                needs_partner=True,
+                requested_partner_name=str(data.get("requested_partner_name") or "").strip()[:150],
+                registered_by=profile,
+                version=1,
+                field_updated_at={"status": now_iso},
+            )
+            fit = eligibility.fits(mem_a, category)
+            misfits = (
+                [
+                    {
+                        "member_id": str(mem_a.id),
+                        "name": mem_a.full_name,
+                        "problems": fit.problems,
+                        "unknown": fit.unknown,
+                    }
+                ]
+                if (not fit.ok or fit.unknown)
+                else []
+            )
+            return Response(
+                {
+                    "registration": EventRegistrationPublicSerializer(
+                        registration, context={"request": request}
+                    ).data,
+                    "misfits": misfits,
+                },
+                status=status.HTTP_201_CREATED,
+            )
 
         name_a = mem_a.full_name if mem_a is not None else data["guest_a_name"]
         name_b = mem_b.full_name if mem_b is not None else data["guest_b_name"]

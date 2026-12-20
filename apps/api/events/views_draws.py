@@ -77,6 +77,9 @@ class DrawStateSerializer(serializers.Serializer):
     group_size = serializers.IntegerField(help_text="Places in each group (groups kind only).")
     groups_done = serializers.BooleanField(help_text="Every group match is finished.")
     knockout_filled = serializers.BooleanField(help_text="The knockout's first round has players.")
+    unpaired_count = serializers.IntegerField(
+        help_text="Spec 023: active Doubles entries needing a partner (excluded from draw)."
+    )
 
 
 class DrawStartSerializer(serializers.Serializer):
@@ -165,6 +168,7 @@ def _state(request: Request, category: EventCategory) -> Response:
             "started": svc._started(category),
             "has_matches": Match.objects.filter(category=category).exists(),
             "group_size": svc.group_size(draw) if draw and draw.kind == "GROUPS_KNOCKOUT" else 0,
+            "unpaired_count": svc.unpaired_count(category),
             **svc.groups_progress(draw),
         }
     )

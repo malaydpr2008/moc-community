@@ -19,20 +19,79 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, community_today
 from accounts.services.guests import generate_claim_code
 from accounts.services.phones import normalize_phone
 from core.history import record
 
 MAX_ROWS = 2000
 MAX_BYTES = 2 * 1024 * 1024
-FIELDS = ["full_name", "phone", "email", "gender", "date_of_birth", "address", "work_occupation"]
+FIELDS = [
+    "full_name",
+    "phone",
+    "email",
+    "gender",
+    "date_of_birth",
+    "address",
+    "work_occupation",
+    "father_or_spouse_name",
+    "village_unit",
+    "district",
+    "approx_age",
+]
+
+SENSITIVE_IGNORED_HEADERS = {
+    "aadhaar",
+    "aadhaar no",
+    "aadhaar number",
+    "aadhaar card",
+    "aadhaar id",
+    "aadhar",
+    "aadhar no",
+    "aadhar number",
+    "aadhar card",
+    "aadhar id",
+    "uid",
+    "uidai",
+    "आधार",
+    "आधार नंबर",
+    "आधार नम्बर",
+    "आधार संख्या",
+    "आधार कार्ड",
+    "pan",
+    "pan no",
+    "pan number",
+    "pan card",
+    "passport",
+    "passport no",
+    "passport number",
+}
+
+LOOKING_FOR_PARTNER_MARKERS = (
+    "looking for partner",
+    "looking for a partner",
+    "partner needed",
+    "needs partner",
+    "tbd",
+    "जोड़ीदार चाहिए",
+    "पार्टनर चाहिए",
+)
 
 # Header words people use, matched after lower-casing and dropping marks like "*" and ":".
 HEADERS: dict[str, list[str]] = {
     "full_name": ["name", "full name", "member name", "member", "नाम", "पूरा नाम", "सदस्य का नाम"],
+    "father_or_spouse_name": [
+        "father name",
+        "father's name",
+        "father/husband name",
+        "father's/husband's name",
+        "husband name",
+        "guardian",
+        "पिता का नाम",
+        "पति का नाम",
+        "पिता/पति का नाम",
+    ],
     "phone": [
         "phone",
         "mobile",
@@ -59,6 +118,18 @@ HEADERS: dict[str, list[str]] = {
         "जन्मतिथि",
         "जन्म दिनांक",
     ],
+    "approx_age": ["age", "approx age", "approx. age", "आयु", "अनुमानित आयु", "उम्र"],
+    "village_unit": [
+        "village",
+        "unit",
+        "village/unit",
+        "village / unit",
+        "गाँव",
+        "गांव",
+        "इकाई",
+        "गाँव / इकाई",
+    ],
+    "district": ["district", "जिला"],
     "address": ["address", "पता"],
     "work_occupation": [
         "occupation",
@@ -71,16 +142,22 @@ HEADERS: dict[str, list[str]] = {
         "पेशा",
     ],
     "entries": ["entries", "entry", "games", "events", "प्रविष्टियाँ", "प्रविष्टि", "खेल"],
+    "partner": ["partner", "doubles partner", "जोड़ीदार", "पार्टनर"],
 }
 SAMPLE_HEADERS = {
     "full_name": "Name / नाम",
+    "father_or_spouse_name": "Father's/husband's name / पिता/पति का नाम",
     "phone": "Phone / फ़ोन",
     "email": "Email / ईमेल",
     "gender": "Gender / लिंग",
     "date_of_birth": "Date of birth / जन्म तिथि",
+    "approx_age": "Approx. age / आयु",
+    "village_unit": "Village/unit / गाँव / इकाई",
+    "district": "District / जिला",
     "address": "Address / पता",
     "work_occupation": "Occupation / व्यवसाय",
     "entries": "Entries / प्रविष्टियाँ",
+    "partner": "Partner / जोड़ीदार",
 }
 GENDERS = {
     "male": "MALE",
@@ -124,6 +201,14 @@ def match_header(text: Any) -> str | None:
         if key in _ALIASES:
             return _ALIASES[key]
     return None
+
+
+def is_sensitive_ignored_header(text: Any) -> bool:
+    for part in [text, *str(text or "").split("/")]:
+        key = _key(part).rstrip(".")
+        if key in SENSITIVE_IGNORED_HEADERS:
+            return True
+    return False
 
 
 def read_sheet(name: str, content: bytes) -> list[list[Any]]:
@@ -183,10 +268,12 @@ class Row:
     number: int
     values: dict[str, Any] = field(default_factory=dict)
     problems: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[dict[str, Any]] = field(default_factory=list)
     status: str = "new"
     existing: MemberProfile | None = None
     changes: list[str] = field(default_factory=list)
     entry_text: str = ""
+    partner_text: str = ""
     entries: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -194,8 +281,12 @@ class Row:
             "row": self.number,
             "name": self.values.get("full_name", ""),
             "phone": self.values.get("phone", ""),
+            "father_or_spouse_name": self.values.get("father_or_spouse_name", ""),
+            "village_unit": self.values.get("village_unit", ""),
+            "district": self.values.get("district", ""),
             "status": self.status,
             "problems": self.problems,
+            "warnings": self.warnings,
             "changes": self.changes,
             "existing_id": str(self.existing.pk) if self.existing else None,
             "existing_name": self.existing.full_name if self.existing else "",
@@ -231,11 +322,30 @@ def _clean(number: int, raw: dict[str, Any]) -> Row:
     row.values["gender"] = gender
 
     dob = _date(raw.get("date_of_birth"))
-    if dob == "bad" or (isinstance(dob, date) and dob > date.today()):
+    if dob == "bad" or (isinstance(dob, date) and dob > community_today()):
         row.problems.append({"code": "date", "value": str(raw.get("date_of_birth"))[:30]})
         dob = None
     row.values["date_of_birth"] = dob
 
+    approx_age_raw = raw.get("approx_age")
+    approx_age_val: int | None = None
+    if not _blank(approx_age_raw):
+        cleaned_age = re.sub(r"\+$", "", str(approx_age_raw).strip())
+        if cleaned_age.endswith(".0"):
+            cleaned_age = cleaned_age[:-2]
+        try:
+            parsed_age = int(cleaned_age)
+            if 1 <= parsed_age <= 120:
+                approx_age_val = parsed_age
+            else:
+                row.problems.append({"code": "approx_age", "value": str(approx_age_raw)[:20]})
+        except ValueError:
+            row.problems.append({"code": "approx_age", "value": str(approx_age_raw)[:20]})
+    row.values["approx_age"] = approx_age_val
+
+    row.values["father_or_spouse_name"] = str(raw.get("father_or_spouse_name") or "").strip()[:150]
+    row.values["village_unit"] = str(raw.get("village_unit") or "").strip()[:120]
+    row.values["district"] = str(raw.get("district") or "").strip()[:120]
     row.values["address"] = str(raw.get("address") or "").strip()[:500]
     row.values["work_occupation"] = str(raw.get("work_occupation") or "").strip()[:120]
     return row
@@ -260,6 +370,7 @@ class ImportResult:
     rows: list[Row]
     matched: list[str]
     unknown: list[str]
+    ignored_sensitive: list[str] = field(default_factory=list)
 
     @property
     def counts(self) -> dict[str, int]:
@@ -267,13 +378,19 @@ class ImportResult:
         for row in self.rows:
             out[row.status] += 1
             if row.status != "problem":
-                out["entries_new"] += sum(1 for e in row.entries if e["status"] == "new")
+                out["entries_new"] += sum(
+                    1 for e in row.entries if e["status"] in ("new", "looking_for_partner")
+                )
         return out
 
     def as_dict(self, saved: bool) -> dict[str, Any]:
         return {
             "saved": saved,
-            "columns": {"matched": self.matched, "unknown": self.unknown},
+            "columns": {
+                "matched": self.matched,
+                "unknown": self.unknown,
+                "ignored_sensitive": self.ignored_sensitive,
+            },
             "counts": self.counts,
             "rows": [r.as_dict() for r in self.rows],
         }
@@ -291,7 +408,11 @@ def preview(
     header, body = rows[0], rows[1:]
     columns: dict[int, str] = {}
     unknown: list[str] = []
+    ignored_sensitive: list[str] = []
     for index, cell in enumerate(header):
+        if is_sensitive_ignored_header(cell):
+            ignored_sensitive.append(str(cell)[:60])
+            continue
         name = match_header(cell)
         if name and name not in columns.values():
             columns[index] = name
@@ -307,47 +428,94 @@ def preview(
         raw = {columns[i]: cells[i] for i in columns if i < len(cells)}
         row = _clean(offset, raw)
         row.entry_text = str(raw.get("entries") or "").strip()
+        row.partner_text = str(raw.get("partner") or "").strip()
         parsed.append(row)
 
-    phones = {r.values["phone"] for r in parsed if r.values["phone"]}
-    emails = {r.values["email"] for r in parsed if r.values["email"]}
-    existing = list(
-        MemberProfile.objects.filter(deleted_at__isnull=True).filter(
-            Q(phone__in=phones) | Q(email__in=emails)
-        )
-    )
+    # T067: load active profiles so Unicode NFC/case/whitespace matching works reliably.
+    existing = list(MemberProfile.objects.filter(deleted_at__isnull=True))
     by_phone = {m.phone: m for m in existing if m.phone}
-    by_email = {m.email: m for m in existing if m.email}
+    by_email = {m.email.lower(): m for m in existing if m.email}
+    by_name_key: dict[str, list[MemberProfile]] = {}
+    for m in existing:
+        by_name_key.setdefault(_key(m.full_name), []).append(m)
 
     seen_phone: dict[str, int] = {}
     seen_email: dict[str, int] = {}
+    seen_name: dict[str, int] = {}
     for row in parsed:
         phone, email = row.values["phone"], row.values["email"]
+        name_k = _key(row.values["full_name"])
+        father_k = _key(row.values["father_or_spouse_name"])
+        village_k = _key(row.values["village_unit"])
         if phone and phone in seen_phone:
             row.problems.append({"code": "same_phone", "row": seen_phone[phone]})
         if email and email in seen_email:
             row.problems.append({"code": "same_email", "row": seen_email[email]})
+        if name_k and name_k in seen_name:
+            row.warnings.append({"code": "possible_duplicate_row", "row": seen_name[name_k]})
         if phone:
             seen_phone.setdefault(phone, row.number)
         if email:
             seen_email.setdefault(email, row.number)
+        if name_k:
+            seen_name.setdefault(name_k, row.number)
         if row.problems:
             row.status = "problem"
             continue
         row.existing = by_phone.get(phone) if phone else None
+        matched_by_email = False
         if row.existing is None and email:
-            row.existing = by_email.get(email)
+            row.existing = by_email.get(email.lower())
+            matched_by_email = row.existing is not None
         if row.existing is None:
+            # Flag phone conflicts & possible duplicates on same-name records (no auto-overwrite).
+            for cand in by_name_key.get(name_k, []):
+                same_father = bool(father_k and _key(cand.father_or_spouse_name) == father_k)
+                same_village = bool(village_k and _key(cand.village_unit) == village_k)
+                if (same_father or same_village) and phone and cand.phone and cand.phone != phone:
+                    row.warnings.append(
+                        {
+                            "code": "phone_conflict",
+                            "existing_name": cand.full_name,
+                            "existing_village": cand.village_unit,
+                            "existing_father": cand.father_or_spouse_name,
+                        }
+                    )
+                else:
+                    row.warnings.append(
+                        {
+                            "code": "possible_duplicate",
+                            "existing_name": cand.full_name,
+                            "existing_village": cand.village_unit,
+                            "existing_father": cand.father_or_spouse_name,
+                        }
+                    )
             row.status = "new"
             continue
         row.changes = _changes(row.existing, row.values)
+        # T055/T097: email-matched rows with differing phone emit phone_conflict & keep stored.
+        if matched_by_email and phone and row.existing.phone and row.existing.phone != phone:
+            row.warnings.append(
+                {
+                    "code": "phone_conflict",
+                    "existing_name": row.existing.full_name,
+                    "existing_village": row.existing.village_unit,
+                    "existing_father": row.existing.father_or_spouse_name,
+                }
+            )
+            row.changes = [c for c in row.changes if c != "phone"]
         if on_match == "skip":
             row.status = "skip"
         else:
             row.status = "update" if row.changes else "same"
     _match_entries(parsed, festival, entries_allowed)
-    order = [*FIELDS, "entries"]
-    return ImportResult(parsed, sorted(set(columns.values()), key=order.index), unknown)
+    order = [*FIELDS, "entries", "partner"]
+    return ImportResult(
+        parsed,
+        sorted(set(columns.values()), key=order.index),
+        unknown,
+        ignored_sensitive,
+    )
 
 
 ENTRY_SPLIT = re.compile(r"[;,\n]+")
@@ -398,12 +566,16 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
         return
     pairs, single = entry_index(festival)
     existing_ids = [r.existing.pk for r in rows if r.existing is not None]
+    active_regs = EventRegistration.objects.filter(
+        category__module__festival=festival,
+        status__in=[EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN],
+    )
     already = set(
-        EventRegistration.objects.filter(
-            member_id__in=existing_ids,
-            category__module__festival=festival,
-            status__in=[EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN],
-        ).values_list("member_id", "category_id")
+        active_regs.filter(member_id__in=existing_ids).values_list("member_id", "category_id")
+    ) | set(
+        active_regs.filter(team__members__member_id__in=existing_ids).values_list(
+            "team__members__member_id", "category_id"
+        )
     )
     for row in texts:
         seen: set[Any] = set()
@@ -411,15 +583,29 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
             text = part.strip()
             if not text:
                 continue
-            group = find_group(text, pairs, single)
+            # Spec 023: strip optional parenthetical partner hint e.g. "(Looking for partner)".
+            partner_hint = ""
+            paren_match = re.search(r"\(([^)]+)\)\s*$", text)
+            lookup_text = text
+            if paren_match:
+                partner_hint = paren_match.group(1).strip()
+                lookup_text = text[: paren_match.start()].strip()
+            group = find_group(lookup_text, pairs, single)
             entry: dict[str, Any] = {"text": text[:120], "status": "not_found"}
             if group is not None:
                 if group.id in seen:
                     continue
                 seen.add(group.id)
                 entry.update(game=group.module.display_name, group=group.display_name)
+                is_looking = _key(partner_hint or row.partner_text) in LOOKING_FOR_PARTNER_MARKERS
                 if not allowed:
                     entry["status"] = "not_allowed"
+                elif group.entry_type == EventCategory.EntryType.DOUBLES and is_looking:
+                    if row.existing is not None and (row.existing.pk, group.id) in already:
+                        entry["status"] = "already"
+                    else:
+                        entry["status"] = "looking_for_partner"
+                        entry["category"] = group
                 elif group.entry_type != EventCategory.EntryType.SOLO:
                     entry["status"] = "team_group"
                 elif row.existing is not None and (row.existing.pk, group.id) in already:
@@ -453,7 +639,10 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
             )
         elif row.status == "update" and row.existing is not None:
             stamps = dict(card.field_updated_at or {})
+            has_phone_conflict = any(w.get("code") == "phone_conflict" for w in row.warnings)
             for name in row.changes:
+                if name == "phone" and has_phone_conflict:
+                    continue
                 setattr(card, name, row.values[name])
                 stamps[name] = now
             card.field_updated_at = stamps
@@ -467,6 +656,16 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
                     category=entry["category"],
                     member=card,
                     status=EventRegistration.Status.REGISTERED,
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at={"status": now},
+                )
+            elif entry["status"] == "looking_for_partner":
+                EventRegistration.objects.create(
+                    category=entry["category"],
+                    member=card,
+                    status=EventRegistration.Status.REGISTERED,
+                    needs_partner=True,
                     registered_by=actor,
                     version=1,
                     field_updated_at={"status": now},
@@ -490,6 +689,7 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
 def sample_workbook(festival: Any = None) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
 
     book = Workbook()
     sheet = book.active
@@ -499,24 +699,39 @@ def sample_workbook(festival: Any = None) -> bytes:
         from events.models import EventCategory
 
         for group in EventCategory.objects.filter(
-            module__festival=festival, entry_type=EventCategory.EntryType.SOLO
+            module__festival=festival,
+            entry_type__in=[EventCategory.EntryType.SOLO, EventCategory.EntryType.DOUBLES],
         ).select_related("module"):
             module = group.module
             en = " - ".join(n for n in (module.name, group.name) if n)
             hi = " - ".join(n for n in (module.name_hi, group.name_hi) if n)
             names.append((en, hi if module.name_hi and group.name_hi else ""))
     headers = [SAMPLE_HEADERS[f] for f in FIELDS]
-    example = ["Ramesh Kumar", "98765 43210", "", "Male", "15-08-1985", "Main road", "Farmer"]
+    example = [
+        "Ramesh Kumar",
+        "98765 43210",
+        "",
+        "Male",
+        "15-08-1985",
+        "Main road",
+        "Farmer",
+        "Mohan Lal",
+        "Example Village",
+        "Example District",
+        "",
+    ]
+    widths = [24, 16, 26, 12, 18, 30, 20, 26, 22, 20, 12]
     if festival is not None:
-        headers.append(SAMPLE_HEADERS["entries"])
-        example.append("; ".join(n[0] for n in names[:2]))
+        headers.extend([SAMPLE_HEADERS["entries"], SAMPLE_HEADERS["partner"]])
+        example.extend(["; ".join(n[0] for n in names[:2]), "Looking for partner"])
+        widths.extend([40, 24])
     sheet.append(headers)
     sheet.append(example)
     for cell in sheet[1]:
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="FDE68A")
-    for column, width in zip("ABCDEFGH", [24, 16, 26, 12, 18, 30, 20, 40], strict=True):
-        sheet.column_dimensions[column].width = width
+    for idx, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(idx)].width = width
     if festival is not None:
         names_sheet = book.create_sheet("Entry names")
         names_sheet.append(["Entry name (English)", "प्रविष्टि का नाम (हिंदी)"])

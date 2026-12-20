@@ -75,8 +75,12 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     fillable_fields = [
         "phone",
         "date_of_birth",
+        "approx_age",
         "age_group",
         "gender",
+        "father_or_spouse_name",
+        "village_unit",
+        "district",
         "address",
         "work_occupation",
     ]

@@ -98,8 +98,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find existing cards with the same phone, or the same name and date of birth
-         * @description Cards that look like the one being typed: same phone, or same name and date of birth.
+         * Find existing cards with the same phone, name and date of birth, or normalized name with father/spouse name, village/unit, or district
+         * @description Cards matching phone, name+DOB, or normalized name+father/village/district.
          */
         get: operations["checkMemberDuplicates"];
         put?: never;
@@ -606,6 +606,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/pairs/combine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Combine two unpaired Doubles entries into one pair
+         * @description Spec 023 US5: combine two unpaired needs_partner=True entries into one Team pair.
+         */
+        post: operations["combineCategoryPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/performances/": {
         parameters: {
             query?: never;
@@ -948,6 +968,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/intake/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a public pre-registration, add-event, or correction request
+         * @description Public no-login multi-event registration, add-event, or correction submission.
+         */
+        post: operations["submitIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/intake/check-duplicate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Privacy-safe duplicate pre-check (returns boolean only)
+         * @description Privacy-safe duplicate pre-check returning only {possible_match: bool}.
+         */
+        post: operations["checkIntakeDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/intake/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public pre-registration form options for an event
+         * @description Public form options for a published event (no login, zero private data).
+         */
+        get: operations["getIntakeOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/intake/status/{reference_code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check registration request status strictly by reference code
+         * @description Privacy-safe reference-code-only receipt status checker (zero phone/email lookup).
+         */
+        get: operations["getIntakeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/library-activities/": {
         parameters: {
             query?: never;
@@ -1071,6 +1171,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pre-registration intake requests for staff review
+         * @description Staff review inbox list & status counts (Admin / scoped Organizer / Member Manager).
+         */
+        get: operations["listFestivalIntakeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/sections/": {
         parameters: {
             query?: never;
@@ -1080,6 +1200,26 @@ export interface paths {
         };
         /** Which of the event mini-site's sub-pages have content */
         get: operations["getFestivalSections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/verification-summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Privacy-safe pre-event verification summary grouped by activity and village/unit
+         * @description Spec 023 US6: privacy-safe pre-event verification summary for staff.
+         */
+        get: operations["getFestivalVerificationSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1657,6 +1797,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests/{request_id}/apply-correction/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a waiting correction or add-events request to an existing participant */
+        post: operations["applyIntakeCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a waiting request as a new participant and add entries */
+        post: operations["approveIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a waiting or auto-added request into an existing participant */
+        post: operations["mergeIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a waiting pre-registration request */
+        post: operations["rejectIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{request_id}/undo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse an auto-added registration request (respecting locked brackets) */
+        post: operations["undoAutoAddedIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site/": {
         parameters: {
             query?: never;
@@ -2053,8 +2278,12 @@ export interface components {
             readonly avatar_url: string | null;
             /** Format: date */
             readonly date_of_birth: string | null;
+            readonly approx_age: number | null;
             readonly age_group: components["schemas"]["AgeGroupEnum"];
             readonly gender: components["schemas"]["GenderEnum"];
+            readonly father_or_spouse_name: string;
+            readonly village_unit: string;
+            readonly district: string;
             readonly address: string;
             readonly work_occupation: string;
             readonly skills_interests: unknown;
@@ -2082,6 +2311,29 @@ export interface components {
          * @enum {string}
          */
         AgeGroupEnum: "UNDER_12" | "UNDER_16" | "UNDER_19" | "OPEN" | "SENIOR_45_PLUS";
+        ApplyCorrection: {
+            base_version?: number | null;
+            /** Format: uuid */
+            target_member_id: string;
+            field_choices?: {
+                [key: string]: "existing" | "incoming";
+            };
+            add_category_ids?: string[] | null;
+            remove_registration_ids?: string[];
+            /** @default  */
+            review_note: string;
+        };
+        ApproveRequest: {
+            base_version?: number | null;
+            /** @default  */
+            review_note: string;
+            category_ids?: string[] | null;
+            partner_links?: {
+                [key: string]: string;
+            };
+            /** @default false */
+            allow_non_new: boolean;
+        };
         AssignedCulturalCategory: {
             /** Format: uuid */
             category_id: string;
@@ -2243,6 +2495,7 @@ export interface components {
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
+            readonly unpaired_count: number;
             readonly registrations: {
                 [key: string]: unknown;
             }[];
@@ -2371,6 +2624,9 @@ export interface components {
             readonly full_name: string;
             readonly avatar_url: string | null;
             readonly age_group: components["schemas"]["AgeGroupEnum"];
+            readonly father_or_spouse_name: string;
+            readonly village_unit: string;
+            readonly district: string;
             readonly skills_interests: unknown;
             readonly work_occupation: string;
             readonly phone: string;
@@ -2426,6 +2682,8 @@ export interface components {
             groups_done: boolean;
             /** @description The knockout's first round has players. */
             knockout_filled: boolean;
+            /** @description Spec 023: active Doubles entries needing a partner (excluded from draw). */
+            unpaired_count: number;
         };
         /**
          * @description * `DRAFT` - Draft
@@ -2665,10 +2923,14 @@ export interface components {
             seed_number?: number | null;
             /** @default  */
             performance_title: string;
+            /** @default false */
+            needs_partner: boolean;
+            /** @default  */
+            requested_partner_name: string;
             /** @default REGISTERED */
             status: components["schemas"]["RegistrationStatusEnum"];
         };
-        /** @description Privacy-safe registration projection (omits phone, email, address, DOB, claim_code). */
+        /** @description Privacy-safe registration view (no phone, email, address, DOB, age, father, or district). */
         EventRegistrationPublic: {
             /** Format: uuid */
             readonly id: string;
@@ -2681,6 +2943,8 @@ export interface components {
             readonly display_name: string;
             readonly age_group: string;
             readonly avatar_url: string | null;
+            readonly village_unit: string;
+            needs_partner?: boolean;
             readonly is_guest: boolean;
             readonly team_members: {
                 [key: string]: unknown;
@@ -2738,6 +3002,7 @@ export interface components {
             /** Format: uuid */
             event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            public_intake_open?: boolean;
             /** Format: date-time */
             entries_open_at?: string | null;
             /** Format: date-time */
@@ -2785,6 +3050,7 @@ export interface components {
             /** Format: uuid */
             event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            public_intake_open?: boolean;
             /** Format: date-time */
             entries_open_at?: string | null;
             /** Format: date-time */
@@ -2796,6 +3062,10 @@ export interface components {
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        FestivalRequestsResponse: {
+            counts: components["schemas"]["RequestCounts"];
+            results: components["schemas"]["RegistrationRequestStaff"][];
         };
         FestivalSections: {
             games: boolean;
@@ -2955,6 +3225,7 @@ export interface components {
         ImportColumns: {
             matched: string[];
             unknown: string[];
+            ignored_sensitive?: string[];
         };
         ImportCounts: {
             new: number;
@@ -2964,7 +3235,7 @@ export interface components {
             problem: number;
             entries_new: number;
         };
-        /** @description Spec 021: one game entry from the sheet and what happens to it. */
+        /** @description Spec 021/023: one game entry from the sheet and what happens to it. */
         ImportEntry: {
             text: string;
             status: components["schemas"]["ImportEntryStatusEnum"];
@@ -2976,11 +3247,12 @@ export interface components {
          *     * `already` - already
          *     * `not_found` - not_found
          *     * `team_group` - team_group
+         *     * `looking_for_partner` - looking_for_partner
          *     * `not_allowed` - not_allowed
          *     * `no_event` - no_event
          * @enum {string}
          */
-        ImportEntryStatusEnum: "new" | "already" | "not_found" | "team_group" | "not_allowed" | "no_event";
+        ImportEntryStatusEnum: "new" | "already" | "not_found" | "team_group" | "looking_for_partner" | "not_allowed" | "no_event";
         ImportProblem: {
             code: string;
             value?: string;
@@ -2990,8 +3262,15 @@ export interface components {
             row: number;
             name: string;
             phone: string;
+            /** @default  */
+            father_or_spouse_name: string;
+            /** @default  */
+            village_unit: string;
+            /** @default  */
+            district: string;
             status: components["schemas"]["ImportRowStatusEnum"];
             problems: components["schemas"]["ImportProblem"][];
+            warnings?: components["schemas"]["ImportWarning"][];
             changes: string[];
             existing_id: string | null;
             existing_name: string;
@@ -3006,6 +3285,14 @@ export interface components {
          * @enum {string}
          */
         ImportRowStatusEnum: "new" | "update" | "same" | "skip" | "problem";
+        ImportWarning: {
+            code: string;
+            value?: string;
+            row?: number;
+            existing_name?: string;
+            existing_village?: string;
+            existing_father?: string;
+        };
         InfoContact: {
             name: string;
             /** @default  */
@@ -3082,6 +3369,135 @@ export interface components {
             leaders: components["schemas"]["InningsLeaders"];
             events: components["schemas"]["StatsEvent"][];
             years: number[];
+        };
+        IntakeCategoryOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            entry_type: string;
+            age_min: number | null;
+            age_max: number | null;
+            age_group_filter: string;
+            gender_filter: string;
+            registration_open: boolean;
+            is_locked: boolean;
+            max_participants: number | null;
+            active_count: number;
+        };
+        IntakeDuplicateCheck: {
+            full_name: string;
+            /** @default  */
+            father_or_spouse_name: string;
+            /** @default  */
+            village_unit: string;
+            /** @default  */
+            phone: string;
+        };
+        IntakeDuplicateCheckResponse: {
+            possible_match: boolean;
+        };
+        IntakeFestivalOption: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            venue: string;
+            venue_hi: string;
+            public_intake_open: boolean;
+        };
+        IntakeModuleOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            kind: string;
+            template_type: string;
+            categories: components["schemas"]["IntakeCategoryOption"][];
+        };
+        IntakeOptions: {
+            festival: components["schemas"]["IntakeFestivalOption"];
+            modules: components["schemas"]["IntakeModuleOption"][];
+            /** Format: date */
+            age_on: string;
+        };
+        /**
+         * @description * `NONE` - None
+         *     * `NAMED` - I have a partner
+         *     * `LOOKING` - Looking for a partner
+         * @enum {string}
+         */
+        IntakePartnerModeEnum: "NONE" | "NAMED" | "LOOKING";
+        /** @description Strictly non-private receipt/status view (never exposes phone, DOB, father, or district). */
+        IntakeReceipt: {
+            reference_code: string;
+            request_type: components["schemas"]["RegistrationRequestTypeEnum"];
+            status: components["schemas"]["RegistrationRequestStatusEnum"];
+            full_name: string;
+            village_unit: string;
+            items: components["schemas"]["IntakeReceiptItem"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at?: string;
+            has_warnings: boolean;
+            review_note?: string;
+        };
+        IntakeReceiptItem: {
+            module_label: string;
+            /** @default  */
+            module_label_hi: string;
+            category_label: string;
+            /** @default  */
+            category_label_hi: string;
+            partner_mode: string;
+        };
+        IntakeSubmit: {
+            /** @default  */
+            idempotency_key: string;
+            /** @default  */
+            website: string;
+            /** @default NEW */
+            request_type: components["schemas"]["RegistrationRequestTypeEnum"];
+            full_name: string;
+            /** @default  */
+            father_or_spouse_name: string;
+            /** @default  */
+            gender: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            date_of_birth?: string | null;
+            approx_age?: number | null;
+            /** @default  */
+            village_unit: string;
+            /** @default  */
+            district: string;
+            /** @default  */
+            phone: string;
+            /** @default false */
+            is_on_behalf: boolean;
+            /** @default  */
+            submitted_by_name: string;
+            /** @default  */
+            submitted_by_phone: string;
+            /** @default  */
+            correction_note: string;
+            items?: components["schemas"]["IntakeSubmitItem"][];
+        };
+        IntakeSubmitItem: {
+            /** Format: uuid */
+            category_id: string;
+            /** @default NONE */
+            partner_mode: components["schemas"]["IntakePartnerModeEnum"];
+            /** @default  */
+            partner_name: string;
+            /** @default  */
+            partner_phone: string;
+            /** @default  */
+            performance_title: string;
         };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
@@ -3405,6 +3821,9 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             readonly full_name: string;
+            readonly father_or_spouse_name: string;
+            readonly village_unit: string;
+            readonly district: string;
             readonly phone: string;
             /** Format: date */
             readonly date_of_birth: string | null;
@@ -3418,6 +3837,18 @@ export interface components {
             full_name: string;
             avatar_url: string | null;
             medals: components["schemas"]["Medal"][];
+        };
+        MergeRequest: {
+            base_version?: number | null;
+            /** Format: uuid */
+            target_member_id: string;
+            field_choices?: {
+                [key: string]: "existing" | "incoming";
+            };
+            /** @default true */
+            add_items: boolean;
+            /** @default  */
+            review_note: string;
         };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
@@ -3476,6 +3907,14 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        PairCombine: {
+            /** Format: uuid */
+            registration_a_id: string;
+            /** Format: uuid */
+            registration_b_id: string;
+            /** @default  */
+            pair_name: string;
+        };
         /** @description Spec 022 US2: add a Doubles pair by picking two people or typing a quick pair name. */
         PairEntry: {
             /** Format: uuid */
@@ -3488,6 +3927,10 @@ export interface components {
             guest_b_name: string;
             /** @default  */
             pair_name: string;
+            /** @default false */
+            needs_partner: boolean;
+            /** @default  */
+            requested_partner_name: string;
         };
         PairEntryMisfit: {
             member_id: string;
@@ -3665,6 +4108,7 @@ export interface components {
             /** Format: uuid */
             event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            public_intake_open?: boolean;
             /** Format: date-time */
             entries_open_at?: string | null;
             /** Format: date-time */
@@ -3709,8 +4153,12 @@ export interface components {
             readonly avatar_url?: string | null;
             /** Format: date */
             date_of_birth?: string | null;
+            approx_age?: number | null;
             age_group?: components["schemas"]["AgeGroupEnum"] | components["schemas"]["BlankEnum"];
             gender?: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            father_or_spouse_name?: string;
+            village_unit?: string;
+            district?: string;
             address?: string;
             work_occupation?: string;
             skills_interests?: string[];
@@ -3943,6 +4391,67 @@ export interface components {
             years: number[];
             games: components["schemas"]["GameRanking"][];
         };
+        RegistrationRequestStaff: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly festival_id: string;
+            readonly reference_code: string;
+            readonly request_type: components["schemas"]["RegistrationRequestTypeEnum"];
+            readonly status: components["schemas"]["RegistrationRequestStatusEnum"];
+            readonly full_name: string;
+            readonly father_or_spouse_name: string;
+            readonly gender: string;
+            /** Format: date */
+            readonly date_of_birth: string | null;
+            readonly approx_age: number | null;
+            readonly village_unit: string;
+            readonly district: string;
+            readonly phone: string;
+            readonly phone_raw: string;
+            readonly is_on_behalf: boolean;
+            readonly submitted_by_name: string;
+            readonly submitted_by_phone: string;
+            readonly submitted_by_phone_raw: string;
+            readonly items: unknown;
+            readonly correction_note: string;
+            readonly warnings: unknown;
+            /** Format: uuid */
+            readonly matched_member_id: string | null;
+            readonly matched_member_summary: {
+                [key: string]: unknown;
+            } | null;
+            readonly candidate_matches: {
+                [key: string]: unknown;
+            }[];
+            readonly created_registration_ids: unknown;
+            readonly reviewed_by_name: string;
+            /** Format: date-time */
+            readonly reviewed_at: string | null;
+            readonly review_note: string;
+            readonly version: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `WAITING` - Waiting
+         *     * `AUTO_ADDED` - Auto-added
+         *     * `APPROVED` - Approved
+         *     * `MERGED` - Merged
+         *     * `REJECTED` - Rejected
+         *     * `UNDONE` - Undone
+         * @enum {string}
+         */
+        RegistrationRequestStatusEnum: "WAITING" | "AUTO_ADDED" | "APPROVED" | "MERGED" | "REJECTED" | "UNDONE";
+        /**
+         * @description * `NEW` - New entry
+         *     * `ADD_EVENTS` - Add events
+         *     * `CORRECTION` - Correction
+         * @enum {string}
+         */
+        RegistrationRequestTypeEnum: "NEW" | "ADD_EVENTS" | "CORRECTION";
         /**
          * @description * `REGISTERED` - Registered
          *     * `CHECKED_IN` - Checked In
@@ -3951,6 +4460,19 @@ export interface components {
          * @enum {string}
          */
         RegistrationStatusEnum: "REGISTERED" | "CHECKED_IN" | "WITHDRAWN" | "DISQUALIFIED";
+        RejectUndoRequest: {
+            base_version?: number | null;
+            /** @default  */
+            review_note: string;
+        };
+        RequestCounts: {
+            waiting: number;
+            auto_added: number;
+            approved: number;
+            merged: number;
+            rejected: number;
+            undone: number;
+        };
         /**
          * @description * `OPEN` - Open
          *     * `ACCEPTED` - Accepted
@@ -4030,8 +4552,12 @@ export interface components {
             readonly avatar_url: string | null;
             /** Format: date */
             date_of_birth?: string | null;
+            approx_age?: number | null;
             age_group?: components["schemas"]["AgeGroupEnum"] | components["schemas"]["BlankEnum"];
             gender?: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            father_or_spouse_name?: string;
+            village_unit?: string;
+            district?: string;
             address?: string;
             work_occupation?: string;
             skills_interests?: string[];
@@ -4229,6 +4755,9 @@ export interface components {
             lineups?: {
                 [key: string]: unknown;
             }[];
+            registration_requests?: {
+                [key: string]: unknown;
+            }[];
         };
         SyncPushRequest: {
             mutations: components["schemas"]["SyncMutationItem"][];
@@ -4337,6 +4866,59 @@ export interface components {
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
         UnpublishWinnersResponse: {
             winners_published: boolean;
+        };
+        VerificationActivityEntry: {
+            display_name: string;
+            village_unit: string;
+            needs_partner: boolean;
+            team_members: components["schemas"]["VerificationTeamMember"][];
+        };
+        VerificationActivityGroup: {
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            entry_type: components["schemas"]["EntryTypeEnum"];
+            entry_count: number;
+            unpaired_count: number;
+            entries: components["schemas"]["VerificationActivityEntry"][];
+        };
+        VerificationCounts: {
+            approved_entries: number;
+            waiting_requests: number;
+            auto_added_requests: number;
+            unpaired_doubles: number;
+            missing_dob: number;
+            missing_phone: number;
+            missing_village: number;
+        };
+        VerificationShareLinks: {
+            list_url: string;
+            register_url: string;
+        };
+        VerificationSummary: {
+            counts: components["schemas"]["VerificationCounts"];
+            by_activity: components["schemas"]["VerificationActivityGroup"][];
+            by_village: components["schemas"]["VerificationVillageGroup"][];
+            share_links: components["schemas"]["VerificationShareLinks"];
+        };
+        VerificationTeamMember: {
+            display_name: string;
+            village_unit: string;
+        };
+        VerificationVillageEntry: {
+            display_name: string;
+            activities: string[];
+            activities_hi?: string[];
+        };
+        VerificationVillageGroup: {
+            village_unit: string;
+            people_count: number;
+            entries: components["schemas"]["VerificationVillageEntry"][];
         };
         /**
          * @description * `MEMBERS` - Members join themselves
@@ -4510,9 +5092,12 @@ export interface operations {
         parameters: {
             query?: {
                 date_of_birth?: string;
+                district?: string;
                 exclude?: string;
+                father_or_spouse_name?: string;
                 name?: string;
                 phone?: string;
+                village_unit?: string;
             };
             header?: never;
             path?: never;
@@ -5566,6 +6151,33 @@ export interface operations {
             };
         };
     };
+    combineCategoryPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairCombine"];
+                "application/x-www-form-urlencoded": components["schemas"]["PairCombine"];
+                "multipart/form-data": components["schemas"]["PairCombine"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
     listCategoryPerformances: {
         parameters: {
             query?: never;
@@ -6251,6 +6863,111 @@ export interface operations {
             };
         };
     };
+    submitIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeSubmit"];
+                "application/x-www-form-urlencoded": components["schemas"]["IntakeSubmit"];
+                "multipart/form-data": components["schemas"]["IntakeSubmit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeReceipt"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeReceipt"];
+                };
+            };
+        };
+    };
+    checkIntakeDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeDuplicateCheck"];
+                "application/x-www-form-urlencoded": components["schemas"]["IntakeDuplicateCheck"];
+                "multipart/form-data": components["schemas"]["IntakeDuplicateCheck"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeDuplicateCheckResponse"];
+                };
+            };
+        };
+    };
+    getIntakeOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeOptions"];
+                };
+            };
+        };
+    };
+    getIntakeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference_code: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeReceipt"];
+                };
+            };
+        };
+    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -6447,6 +7164,31 @@ export interface operations {
             };
         };
     };
+    listFestivalIntakeRequests: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: string;
+                type?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalRequestsResponse"];
+                };
+            };
+        };
+    };
     getFestivalSections: {
         parameters: {
             query?: never;
@@ -6464,6 +7206,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalSections"];
+                };
+            };
+        };
+    };
+    getFestivalVerificationSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationSummary"];
                 };
             };
         };
@@ -7537,6 +8300,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    applyIntakeCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyCorrection"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApplyCorrection"];
+                "multipart/form-data": components["schemas"]["ApplyCorrection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationRequestStaff"];
+                };
+            };
+        };
+    };
+    approveIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApproveRequest"];
+                "multipart/form-data": components["schemas"]["ApproveRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationRequestStaff"];
+                };
+            };
+        };
+    };
+    mergeIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MergeRequest"];
+                "multipart/form-data": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationRequestStaff"];
+                };
+            };
+        };
+    };
+    rejectIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RejectUndoRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RejectUndoRequest"];
+                "multipart/form-data": components["schemas"]["RejectUndoRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationRequestStaff"];
+                };
+            };
+        };
+    };
+    undoAutoAddedIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RejectUndoRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RejectUndoRequest"];
+                "multipart/form-data": components["schemas"]["RejectUndoRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationRequestStaff"];
                 };
             };
         };

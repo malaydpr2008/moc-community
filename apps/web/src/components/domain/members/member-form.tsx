@@ -16,7 +16,21 @@ import { generateLocalClaimCode } from "@/lib/offline/claim-code";
 import { localDb, type LocalMemberRecord } from "@/lib/offline/db";
 import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 
-type Match = { id: string; full_name: string; phone?: string; date_of_birth?: string | null; address?: string };
+type Match = {
+  id: string;
+  full_name: string;
+  father_or_spouse_name?: string;
+  village_unit?: string;
+  district?: string;
+  phone?: string;
+  date_of_birth?: string | null;
+  address?: string;
+};
+
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 export type SavedCard = { id: string; full_name: string };
 
@@ -34,10 +48,14 @@ export function MemberForm({
     if (!card) return EMPTY_MEMBER;
     return {
       full_name: card.full_name ?? "",
+      father_or_spouse_name: card.father_or_spouse_name ?? "",
       phone: card.phone ?? "",
       email: card.email ?? "",
       gender: card.gender ?? "",
       date_of_birth: card.date_of_birth ?? "",
+      approx_age: card.approx_age != null ? String(card.approx_age) : "",
+      village_unit: card.village_unit ?? "",
+      district: card.district ?? "",
       address: card.address ?? "",
       work_occupation: card.work_occupation ?? "",
     };
@@ -53,18 +71,37 @@ export function MemberForm({
 
   const set = (key: MemberField) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setDraft((d) => ({ ...d, [key]: e.target.value }));
-    if (key === "phone" || key === "full_name" || key === "date_of_birth") setMatches(null);
+    if (
+      key === "phone" ||
+      key === "full_name" ||
+      key === "date_of_birth" ||
+      key === "father_or_spouse_name" ||
+      key === "village_unit" ||
+      key === "district"
+    ) {
+      setMatches(null);
+    }
   };
+
+  function normalizeMatchText(value: string | null | undefined): string {
+    return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  }
 
   async function findMatches(phone: string): Promise<Match[]> {
     const name = draft.full_name.trim();
     const dob = draft.date_of_birth;
+    const father = draft.father_or_spouse_name.trim();
+    const village = draft.village_unit.trim();
+    const district = draft.district.trim();
     if (isOnline) {
       const qs = new URLSearchParams();
       if (phone) qs.set("phone", phone);
-      if (name && dob) {
+      if (name && (dob || father || village || district)) {
         qs.set("name", name);
-        qs.set("date_of_birth", dob);
+        if (dob) qs.set("date_of_birth", dob);
+        if (father) qs.set("father_or_spouse_name", father);
+        if (village) qs.set("village_unit", village);
+        if (district) qs.set("district", district);
       }
       if (card?.id) qs.set("exclude", card.id);
       if (!qs.has("phone") && !qs.has("name")) return [];
@@ -72,16 +109,33 @@ export function MemberForm({
       if (res.ok && res.data) return res.data;
     }
     // Offline: look in the cards this phone has downloaded.
+    const normName = normalizeMatchText(name);
+    const normFather = normalizeMatchText(father);
+    const normVillage = normalizeMatchText(village);
+    const normDistrict = normalizeMatchText(district);
     const all = await localDb.members.toArray();
     return all
       .filter((m) => m.id !== card?.id)
-      .filter(
-        (m) =>
-          (phone && m.phone === phone) ||
-          (name && dob && m.full_name.toLowerCase() === name.toLowerCase() && m.date_of_birth === dob),
-      )
+      .filter((m) => {
+        if (phone && m.phone === phone) return true;
+        if (!normName || normalizeMatchText(m.full_name) !== normName) return false;
+        if (dob && m.date_of_birth === dob) return true;
+        if (normFather && normalizeMatchText(m.father_or_spouse_name) === normFather) return true;
+        if (normVillage && normalizeMatchText(m.village_unit) === normVillage) return true;
+        if (normDistrict && normalizeMatchText(m.district) === normDistrict) return true;
+        return false;
+      })
       .slice(0, 5)
-      .map((m) => ({ id: m.id, full_name: m.full_name, phone: m.phone, date_of_birth: m.date_of_birth, address: m.address }));
+      .map((m) => ({
+        id: m.id,
+        full_name: m.full_name,
+        father_or_spouse_name: m.father_or_spouse_name,
+        village_unit: m.village_unit,
+        district: m.district,
+        phone: m.phone,
+        date_of_birth: m.date_of_birth,
+        address: m.address,
+      }));
   }
 
   async function save(addNext: boolean, anyway = false) {
@@ -102,9 +156,20 @@ export function MemberForm({
       setProblem(t("form.emailWrong"));
       return;
     }
+    const approxStr = draft.approx_age.trim();
+    const approxNum = approxStr ? Number(approxStr) : null;
+    if (approxNum !== null && (!Number.isInteger(approxNum) || approxNum < 1 || approxNum > 120)) {
+      setProblem(t("form.approxAgeWrong"));
+      return;
+    }
     setBusy(true);
     try {
       const clean: MemberDraft = { ...draft, full_name: name, phone, email };
+      const localPatch = {
+        ...clean,
+        date_of_birth: clean.date_of_birth || null,
+        approx_age: approxNum,
+      };
       if (!anyway) {
         const found = await findMatches(phone);
         if (found.length) {
@@ -121,7 +186,7 @@ export function MemberForm({
             entityId: card.id,
             baseVersion: card.version ?? 1,
             payload,
-            localRecord: { ...card, ...clean, date_of_birth: clean.date_of_birth || null },
+            localRecord: { ...card, ...localPatch },
             summary: t("form.summaryEdit", { name }),
           });
         }
@@ -130,7 +195,7 @@ export function MemberForm({
         const id = generateUuidV4();
         const payload: Record<string, unknown> = { is_guest_profile: true, claim_code: generateLocalClaimCode() };
         for (const [key, value] of Object.entries(clean)) {
-          if (value) payload[key] = value;
+          if (value) payload[key] = key === "approx_age" ? Number(value) : value;
         }
         await enqueueMemberMutation({
           entityId: id,
@@ -138,8 +203,7 @@ export function MemberForm({
           payload,
           localRecord: {
             id,
-            ...clean,
-            date_of_birth: clean.date_of_birth || null,
+            ...localPatch,
             is_guest_profile: true,
             claim_code: payload.claim_code as string,
             directory_opt_in: false,
@@ -178,7 +242,19 @@ export function MemberForm({
         </Label>
         <Input id="m-name" ref={nameRef} className={field} value={draft.full_name} onChange={set("full_name")} autoComplete="off" maxLength={150} />
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="m-father">{t("form.fatherName")}</Label>
+        <Input id="m-father" className={field} value={draft.father_or_spouse_name} onChange={set("father_or_spouse_name")} maxLength={150} />
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="m-village">{t("form.villageUnit")}</Label>
+          <Input id="m-village" className={field} value={draft.village_unit} onChange={set("village_unit")} maxLength={120} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="m-district">{t("form.district")}</Label>
+          <Input id="m-district" className={field} value={draft.district} onChange={set("district")} maxLength={120} />
+        </div>
         <div className="space-y-1.5">
           <Label htmlFor="m-phone">{t("form.phone")}</Label>
           <Input id="m-phone" className={field} type="tel" inputMode="tel" value={draft.phone} onChange={set("phone")} placeholder="98765 43210" />
@@ -198,7 +274,11 @@ export function MemberForm({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="m-dob">{t("form.dateOfBirth")}</Label>
-          <Input id="m-dob" className={field} type="date" value={draft.date_of_birth} onChange={set("date_of_birth")} max={new Date().toISOString().slice(0, 10)} />
+          <Input id="m-dob" className={field} type="date" value={draft.date_of_birth} onChange={set("date_of_birth")} max={localTodayIso()} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="m-approx-age">{t("form.approxAge")}</Label>
+          <Input id="m-approx-age" className={field} type="number" min={1} max={120} value={draft.approx_age} onChange={set("approx_age")} />
         </div>
       </div>
       <div className="space-y-1.5">
@@ -225,7 +305,16 @@ export function MemberForm({
                 <span>
                   <span className="font-semibold">{m.full_name}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {[m.phone, m.date_of_birth, m.address].filter(Boolean).join(" · ")}
+                    {[
+                      m.father_or_spouse_name,
+                      m.village_unit,
+                      m.district,
+                      m.phone,
+                      m.date_of_birth,
+                      m.address,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </span>
                 <Link href={`/work/members/${m.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary">

@@ -144,6 +144,14 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               }
             />
             <OfflineFestivalButton slug={festival.slug} />
+            {festival.public_intake_open && (
+              <Link
+                href={`/events/${festival.slug}/register`}
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
+              >
+                {t("registerOrFix")}
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -152,6 +160,17 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
       )}
 
       {withHeader && <LiveCricketBanner slug={festival.slug} hasInnings={hasInnings} />}
+
+      {!withHeader && festival.public_intake_open && (
+        <div className="flex justify-end">
+          <Link
+            href={`/events/${festival.slug}/register`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
+          >
+            {t("registerOrFix")}
+          </Link>
+        </div>
+      )}
 
       {modules.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

@@ -25,10 +25,14 @@ export function normalizePhone(raw: string | null | undefined, countryCode = "91
 
 export const MEMBER_FIELDS = [
   "full_name",
+  "father_or_spouse_name",
   "phone",
   "email",
   "gender",
   "date_of_birth",
+  "approx_age",
+  "village_unit",
+  "district",
   "address",
   "work_occupation",
 ] as const;
@@ -38,21 +42,29 @@ export type MemberDraft = Record<MemberField, string>;
 
 export const EMPTY_MEMBER: MemberDraft = {
   full_name: "",
+  father_or_spouse_name: "",
   phone: "",
   email: "",
   gender: "",
   date_of_birth: "",
+  approx_age: "",
+  village_unit: "",
+  district: "",
   address: "",
   work_occupation: "",
 };
 
-/** The fields that differ from the saved card (for an edit), with empty dates sent as null. */
-export function changedFields(before: Partial<Record<MemberField, string | null>>, after: MemberDraft) {
-  const out: Record<string, string | null> = {};
+/** The fields that differ from the saved card (for an edit), with empty dates/ages sent as null. */
+export function changedFields(before: Partial<Record<MemberField, string | number | null>>, after: MemberDraft) {
+  const out: Record<string, string | number | null> = {};
   for (const key of MEMBER_FIELDS) {
-    const old = (before[key] ?? "") as string;
+    const old = before[key] == null ? "" : String(before[key]);
     const next = after[key].trim();
-    if (old !== next) out[key] = key === "date_of_birth" && !next ? null : next;
+    if (old !== next) {
+      if (key === "date_of_birth") out[key] = next || null;
+      else if (key === "approx_age") out[key] = next ? Number(next) : null;
+      else out[key] = next;
+    }
   }
   return out;
 }

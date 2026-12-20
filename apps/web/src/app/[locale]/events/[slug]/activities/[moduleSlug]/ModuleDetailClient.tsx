@@ -51,6 +51,7 @@ export function ModuleDetailClient() {
   const { session } = useAuth();
 
   const [whoCanJoin, setWhoCanJoin] = useState<string>("STAFF");
+  const [publicIntakeOpen, setPublicIntakeOpen] = useState(false);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
@@ -135,14 +136,9 @@ export function ModuleDetailClient() {
       const fest = await localDb.festivals.where("slug").equals(slug).first();
       let localMod: LocalModuleRecord | undefined;
       if (fest) {
-        localMod = await localDb.modules
-          .where("[festival_id+slug]")
-          .equals([fest.id, moduleSlug])
-          .first()
-          .catch(async () => {
-            const list = await localDb.modules.where("festival_id").equals(fest.id).toArray();
-            return list.find((m) => m.slug === moduleSlug);
-          });
+        if (active) setPublicIntakeOpen(Boolean(fest.public_intake_open));
+        const modList = await localDb.modules.where("festival_id").equals(fest.id).toArray();
+        localMod = modList.find((m) => m.slug === moduleSlug);
         if (active && localMod) {
           setModuleData(localMod);
           const localCats = await localDb.categories
@@ -170,6 +166,7 @@ export function ModuleDetailClient() {
       ]);
       if (active && festRes && festRes.ok && festRes.data) {
         setWhoCanJoin(festRes.data.who_can_join ?? "STAFF");
+        setPublicIntakeOpen(Boolean(festRes.data.public_intake_open));
       }
       if (active && res.ok && res.data) {
         const modRec = res.data as unknown as LocalModuleRecord;
@@ -299,7 +296,7 @@ export function ModuleDetailClient() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <span
-              className={`inline-flex rounded-full px-3 py-0.5 text-xs font-bold ${
+              className={`inline-flex rounded-full px-3 py-0.5 text-sm font-bold ${
                 isCulturalModule
                   ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                   : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
@@ -353,7 +350,7 @@ export function ModuleDetailClient() {
         <div className="space-y-5">
           {/* Category Info & Self-Register CTA */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
               <span className="rounded-full bg-muted px-2.5 py-1">{activeCategory.entry_type}</span>
               <span className="rounded-full bg-muted px-2.5 py-1">{activeCategory.format}</span>
               {activeCategory.age_group_filter && (
@@ -413,7 +410,7 @@ export function ModuleDetailClient() {
               {activeCategory.entry_type !== "SOLO" && (
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs font-semibold text-muted-foreground uppercase">
+                    <label className="text-sm font-semibold text-muted-foreground uppercase">
                       {t("teamName")}
                     </label>
                     <input
@@ -427,7 +424,7 @@ export function ModuleDetailClient() {
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-muted-foreground uppercase">
+                      <span className="text-sm font-semibold text-muted-foreground uppercase">
                         {t("teammatesLabel")}
                       </span>
                       <button
@@ -438,7 +435,7 @@ export function ModuleDetailClient() {
                             { member_id: "", guest_name: "", role_label: "" },
                           ])
                         }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary"
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-primary"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         {t("addTeammate")}
@@ -511,7 +508,7 @@ export function ModuleDetailClient() {
 
               {isCulturalModule && (
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground uppercase">
+                  <label className="text-sm font-semibold text-muted-foreground uppercase">
                     {tCultural("performanceTitleOptional")}
                   </label>
                   <input
@@ -536,11 +533,37 @@ export function ModuleDetailClient() {
           )}
 
           {isCulturalModule ? (
-            <CulturalLineupView
-              templateType={moduleData.template_type}
-              winnersPublished={Boolean(activeCategory.winners_published)}
-              performances={performances}
-            />
+            <div className="space-y-4">
+              {publicIntakeOpen && (
+                <div className="flex justify-end">
+                  <Link
+                    href={`/events/${slug}/register?mode=add_events`}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/5 px-4 text-base font-semibold text-primary hover:bg-primary/10"
+                  >
+                    {t("addEventOrFix")}
+                  </Link>
+                </div>
+              )}
+              <CulturalLineupView
+                templateType={moduleData.template_type}
+                winnersPublished={Boolean(activeCategory.winners_published)}
+                performances={performances}
+                villageByRegId={Object.fromEntries(
+                  registrations.flatMap((r) => {
+                    const direct = r.village_unit?.trim();
+                    if (direct) return [[r.id, direct] as const];
+                    const teamVillages = Array.from(
+                      new Set(
+                        (r.team_members ?? [])
+                          .map((tm) => tm.village_unit?.trim())
+                          .filter((v): v is string => Boolean(v)),
+                      ),
+                    ).join(" · ");
+                    return teamVillages ? [[r.id, teamVillages] as const] : [];
+                  }),
+                )}
+              />
+            </div>
           ) : (
             <>
           {/* Sub-view Tabs */}
@@ -660,7 +683,7 @@ export function ModuleDetailClient() {
                       className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-xs"
                     >
                       <div>
-                        <div className="text-xs font-semibold text-muted-foreground">
+                        <div className="text-sm font-semibold text-muted-foreground">
                           {pickField(locale, m, "round_label")}
                           {m.court_or_table ? ` • ${m.court_or_table}` : ""} •{" "}
                           {t(`matchStatus.${m.status}`, { defaultValue: m.status })}
@@ -717,58 +740,86 @@ export function ModuleDetailClient() {
           )}
 
           {activeTab === "participants" && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {registrations.map((reg) => {
-                const avatar = mediaPath(reg.avatar_url);
-                const partnerAvatars = (reg.team_members ?? [])
-                  .map((tm) => ({
-                    name: tm.display_name,
-                    url: mediaPath(tm.avatar_url),
-                  }))
-                  .filter((p) => Boolean(p.url));
-                return (
-                  <div
-                    key={reg.id}
-                    className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
+            <div className="space-y-4">
+              {publicIntakeOpen && (
+                <div className="flex justify-end">
+                  <Link
+                    href={`/events/${slug}/register?mode=add_events`}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/5 px-4 text-base font-semibold text-primary hover:bg-primary/10"
                   >
-                    {avatar ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatar}
-                        alt={reg.display_name}
-                        className="h-10 w-10 shrink-0 rounded-full object-cover border border-border"
-                      />
-                    ) : partnerAvatars.length > 0 ? (
-                      <div className="flex -space-x-2 shrink-0">
-                        {partnerAvatars.slice(0, 2).map((p, idx) => (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            key={`${reg.id}-p-${idx}`}
-                            src={p.url!}
-                            alt={p.name}
-                            className="h-9 w-9 rounded-full object-cover border-2 border-card"
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                        <Users className="h-4 w-4" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="truncate text-base font-semibold text-foreground">
-                        {reg.seed_number ? `#${reg.seed_number} ` : ""}
-                        {reg.display_name}
-                      </div>
-                      {reg.team_members && reg.team_members.length > 0 && (
-                        <div className="mt-0.5 truncate text-sm text-muted-foreground">
-                          {reg.team_members.map((tm) => tm.display_name).join(" · ")}
+                    {t("addEventOrFix")}
+                  </Link>
+                </div>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {registrations.map((reg) => {
+                  const avatar = mediaPath(reg.avatar_url);
+                  const partnerAvatars = (reg.team_members ?? [])
+                    .map((tm) => ({
+                      name: tm.display_name,
+                      url: mediaPath(tm.avatar_url),
+                    }))
+                    .filter((p) => Boolean(p.url));
+                  return (
+                    <div
+                      key={reg.id}
+                      className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
+                    >
+                      {avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatar}
+                          alt={reg.display_name}
+                          className="h-10 w-10 shrink-0 rounded-full object-cover border border-border"
+                        />
+                      ) : partnerAvatars.length > 0 ? (
+                        <div className="flex -space-x-2 shrink-0">
+                          {partnerAvatars.slice(0, 2).map((p, idx) => (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              key={`${reg.id}-p-${idx}`}
+                              src={p.url!}
+                              alt={p.name}
+                              className="h-9 w-9 rounded-full object-cover border-2 border-card"
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                          <Users className="h-4 w-4" />
                         </div>
                       )}
+                      <div className="min-w-0">
+                        <div className="truncate text-base font-semibold text-foreground">
+                          {reg.seed_number ? `#${reg.seed_number} ` : ""}
+                          {reg.display_name}
+                        </div>
+                        {reg.village_unit && (
+                          <div className="truncate text-sm text-muted-foreground">
+                            {reg.village_unit}
+                          </div>
+                        )}
+                        {reg.needs_partner && (
+                          <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                            {t("lookingForPartner")}
+                          </span>
+                        )}
+                        {reg.team_members && reg.team_members.length > 0 && (
+                          <div className="mt-0.5 truncate text-sm text-muted-foreground">
+                            {reg.team_members
+                              .map((tm) =>
+                                tm.village_unit
+                                  ? `${tm.display_name} (${tm.village_unit})`
+                                  : tm.display_name,
+                              )
+                              .join(" · ")}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
 

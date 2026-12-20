@@ -236,7 +236,7 @@ export default function WorkMembersPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
         >
           {error}
         </div>
@@ -402,8 +402,19 @@ export default function WorkMembersPage() {
                         </Badge>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {[m.email, m.phone, m.age_group, m.address].filter(Boolean).join(" • ")}
+                    <p className="text-sm text-muted-foreground">
+                      {[
+                        m.village_unit,
+                        m.district,
+                        m.father_or_spouse_name,
+                        m.approx_age != null ? t("approxAgeChip", { age: m.approx_age }) : "",
+                        m.email,
+                        m.phone,
+                        m.age_group,
+                        m.address,
+                      ]
+                        .filter(Boolean)
+                        .join(" • ")}
                     </p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {(m.roles || []).map((r) => (
@@ -452,12 +463,20 @@ export default function WorkMembersPage() {
                             onChange={(e) =>
                               setMergeTargets((prev) => ({ ...prev, [m.id]: e.target.value }))
                             }
-                            className="h-10 rounded-lg border border-input bg-background px-2 text-xs"
+                            className="min-h-12 rounded-lg border border-input bg-background px-3 text-base"
                           >
                             <option value="">{t("selectTargetMember")}</option>
                             {nonGuestMembers.map((target) => (
                               <option key={target.id} value={target.id}>
-                                {target.full_name} ({target.email})
+                                {[
+                                  target.full_name,
+                                  target.village_unit,
+                                  target.father_or_spouse_name,
+                                  target.district,
+                                  target.email,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </option>
                             ))}
                           </select>
@@ -511,7 +530,7 @@ export default function WorkMembersPage() {
               <CardContent className="flex items-center justify-between p-4">
                 <div>
                   <p className="font-bold">{g.full_name}</p>
-                  <p className="text-xs text-muted-foreground">{g.age_group}</p>
+                  <p className="text-sm text-muted-foreground">{g.age_group}</p>
                 </div>
                 {g.claim_code && (
                   <Badge variant="preview" className="font-mono">

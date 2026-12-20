@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { apiFetch, type FestivalList, type MemberImportResult } from "@moc-community/api-client";
 
@@ -29,9 +30,11 @@ function Step({ n, title, active, children }: { n: number; title: string; active
 }
 
 /** Spec 010 US2: download the sample, upload, check the preview, import. */
-export default function ImportMembersPage() {
+function ImportMembersContent() {
   const t = useTranslations("register.import");
   const tf = useTranslations("register.form");
+  const searchParams = useSearchParams();
+  const initialEvent = (searchParams.get("event") ?? "").trim();
   const [file, setFile] = React.useState<File | null>(null);
   const [onMatch, setOnMatch] = React.useState<"update" | "skip">("update");
   const [result, setResult] = React.useState<MemberImportResult | null>(null);
@@ -39,16 +42,16 @@ export default function ImportMembersPage() {
   const [busy, setBusy] = React.useState(false);
   const locale = useLocale();
   const [events, setEvents] = React.useState<FestivalList[]>([]);
-  const [eventSlug, setEventSlug] = React.useState("");
+  const [eventSlug, setEventSlug] = React.useState(initialEvent);
 
   React.useEffect(() => {
     void fetchFestivals(true).then((res) => {
       if (!res.ok || !res.data) return;
       const list = res.data.filter((f) => !f.is_casual_bucket && f.status !== "ARCHIVED");
       setEvents(list);
-      setEventSlug((old) => old || list.find((f) => f.is_current)?.slug || "");
+      setEventSlug((old) => old || initialEvent || list.find((f) => f.is_current)?.slug || "");
     });
-  }, []);
+  }, [initialEvent]);
 
   async function send(chosen: File, mode: "preview" | "import", match = onMatch, event = eventSlug) {
     setBusy(true);
@@ -77,10 +80,14 @@ export default function ImportMembersPage() {
   const fieldName = (name: string) => {
     const map: Record<string, string> = {
       full_name: tf("name"),
+      father_or_spouse_name: tf("fatherName"),
       phone: tf("phone"),
       email: tf("email"),
       gender: tf("gender"),
       date_of_birth: tf("dateOfBirth"),
+      approx_age: tf("approxAge"),
+      village_unit: tf("villageUnit"),
+      district: tf("district"),
       address: tf("address"),
       work_occupation: tf("occupation"),
     };
@@ -98,8 +105,24 @@ export default function ImportMembersPage() {
   const entryIssues =
     result?.rows
       .filter((r) => r.status !== "problem")
-      .map((r) => ({ row: r, bad: r.entries.filter((e) => e.status !== "new" && e.status !== "already") }))
+      .map((r) => ({
+        row: r,
+        bad: r.entries.filter(
+          (e) => e.status !== "new" && e.status !== "already" && e.status !== "looking_for_partner",
+        ),
+      }))
       .filter((x) => x.bad.length > 0) ?? [];
+  const lookingRows =
+    result?.rows
+      .filter((r) => r.status !== "problem")
+      .map((r) => ({
+        row: r,
+        items: r.entries.filter((e) => e.status === "looking_for_partner"),
+      }))
+      .filter((x) => x.items.length > 0) ?? [];
+  const warningRows =
+    result?.rows.filter((r) => r.status !== "problem" && (r.warnings?.length ?? 0) > 0) ?? [];
+  const ignoredSensitive = result?.columns.ignored_sensitive ?? [];
   const entryText = (e: Entry) =>
     e.game ? t(`entry.${e.status}`, { name: `${e.game} - ${e.group ?? ""}` }) : t(`entry.${e.status}`, { name: e.text });
 
@@ -207,8 +230,67 @@ export default function ImportMembersPage() {
               </fieldset>
             )}
 
+            {ignoredSensitive.length > 0 && (
+              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                {t("ignoredSensitive", { columns: ignoredSensitive.join(", ") })}
+              </p>
+            )}
+
             {result.columns.unknown.length > 0 && (
               <p className="mt-4 text-sm text-muted-foreground">{t("unknownColumns", { columns: result.columns.unknown.join(", ") })}</p>
+            )}
+
+            {warningRows.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <h3 className="font-bold text-amber-700 dark:text-amber-400">{t("warningsTitle")}</h3>
+                {warningRows.slice(0, 50).map((r) => (
+                  <div key={r.row} className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40">
+                    <p className="font-semibold">
+                      {t("rowLabel", { row: r.row })} · {r.name}
+                      {r.village_unit ? ` (${r.village_unit})` : ""}
+                    </p>
+                    <ul className="mt-1 space-y-0.5">
+                      {(r.warnings ?? []).map((w, i) => {
+                        if (w.code === "possible_duplicate_row") {
+                          return (
+                            <li key={i}>
+                              {t("warning.possible_duplicate_row", { row: w.row ?? 0 })}
+                            </li>
+                          );
+                        }
+                        if (w.code === "possible_duplicate" || w.code === "phone_conflict") {
+                          const detail =
+                            [w.existing_name, w.existing_village, w.existing_father]
+                              .filter(Boolean)
+                              .join(" · ") || "—";
+                          return (
+                            <li key={i}>
+                              {t(`warning.${w.code}`, {
+                                name: w.existing_name ?? "",
+                                village: w.existing_village ?? "",
+                                father: w.existing_father ?? "",
+                                detail,
+                              })}
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={i}>
+                            {t.has(`warning.${w.code}`)
+                              ? t(`warning.${w.code}`, {
+                                  name: w.existing_name ?? "",
+                                  village: w.existing_village ?? "",
+                                  father: w.existing_father ?? "",
+                                  row: w.row ?? 0,
+                                })
+                              : w.code}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
             )}
 
             {problems.length > 0 && (
@@ -228,6 +310,29 @@ export default function ImportMembersPage() {
                   </div>
                 ))}
                 <p className="text-sm text-muted-foreground">{t("problemsHint")}</p>
+              </div>
+            )}
+
+            {lookingRows.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <h3 className="font-bold text-amber-800 dark:text-amber-300">
+                  {t("lookingSectionTitle", { count: lookingRows.reduce((s, x) => s + x.items.length, 0) })}
+                </h3>
+                <p className="text-sm text-muted-foreground">{t("lookingSectionHint")}</p>
+                {lookingRows.slice(0, 50).map(({ row, items }) => (
+                  <div key={row.row} className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+                    <p className="font-semibold">
+                      {t("rowLabel", { row: row.row })}
+                      {row.name ? ` · ${row.name}` : ""}
+                      {row.village_unit ? ` (${row.village_unit})` : ""}
+                    </p>
+                    <ul className="text-sm">
+                      {items.map((e, i) => (
+                        <li key={i}>{entryText(e)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -317,5 +422,13 @@ function Tile({ label, value, tone }: { label: string; value: number; tone: keyo
       <p className="text-2xl font-extrabold tabular-nums">{value}</p>
       <p className="text-sm font-semibold">{label}</p>
     </div>
+  );
+}
+
+export default function ImportMembersPage() {
+  return (
+    <React.Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
+      <ImportMembersContent />
+    </React.Suspense>
   );
 }

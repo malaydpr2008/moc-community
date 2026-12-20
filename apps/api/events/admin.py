@@ -8,6 +8,7 @@ from events.models import (
     JudgeScore,
     Match,
     PerformanceEntry,
+    RegistrationRequest,
     Team,
     TeamMember,
 )
@@ -74,3 +75,17 @@ class PerformanceEntryAdmin(admin.ModelAdmin):
 class JudgeScoreAdmin(admin.ModelAdmin):
     list_display = ("entry", "judge_member", "total_score", "is_submitted", "updated_at")
     list_filter = ("is_submitted",)
+
+
+@admin.register(RegistrationRequest)
+class RegistrationRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "reference_code",
+        "festival",
+        "request_type",
+        "status",
+        "full_name",
+        "created_at",
+    )
+    list_filter = ("status", "request_type")
+    search_fields = ("reference_code", "full_name", "village_unit")

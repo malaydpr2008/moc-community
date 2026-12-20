@@ -6,6 +6,7 @@ import uuid
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils.text import slugify
@@ -52,6 +53,8 @@ class Festival(models.Model):
     who_can_join = models.CharField(
         max_length=8, choices=WhoCanJoin.choices, default=WhoCanJoin.STAFF
     )
+    # Spec 023: independent switch enabling the public no-login registration/correction form.
+    public_intake_open = models.BooleanField(default=False)
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
     # Spec 011 Part D: the New event helper's step (1-5) to come back to; 0 = set up.
@@ -430,6 +433,9 @@ class EventRegistration(models.Model):
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.REGISTERED)
     seed_number = models.PositiveIntegerField(null=True, blank=True)
     performance_title = models.CharField(max_length=200, blank=True, default="")
+    # Spec 023: explicit "Looking for a partner" flag on unpaired DOUBLES entries (member set).
+    needs_partner = models.BooleanField(default=False)
+    requested_partner_name = models.CharField(max_length=150, blank=True, default="")
     registered_by = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -459,6 +465,17 @@ class EventRegistration(models.Model):
                 fields=["category", "team"],
                 condition=Q(team__isnull=False, status__in=["REGISTERED", "CHECKED_IN"]),
                 name="unique_active_team_registration_per_category",
+            ),
+            models.CheckConstraint(
+                condition=Q(needs_partner=False) | Q(member__isnull=False),
+                name="needs_partner_requires_member",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["category", "needs_partner"],
+                condition=Q(needs_partner=True),
+                name="idx_reg_cat_needs_partner",
             ),
         ]
 
@@ -1126,3 +1143,106 @@ class CategoryPodium(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.rank} {self.registration.display_name} ({self.category.display_name})"
+
+
+class RegistrationRequest(models.Model):
+    """Spec 023: public no-login registration, add-event, or correction intake item."""
+
+    class RequestType(models.TextChoices):
+        NEW = "NEW", "New entry"
+        ADD_EVENTS = "ADD_EVENTS", "Add events"
+        CORRECTION = "CORRECTION", "Correction"
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        AUTO_ADDED = "AUTO_ADDED", "Auto-added"
+        APPROVED = "APPROVED", "Approved"
+        MERGED = "MERGED", "Merged"
+        REJECTED = "REJECTED", "Rejected"
+        UNDONE = "UNDONE", "Undone"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="registration_requests",
+    )
+    reference_code = models.CharField(max_length=12, unique=True)
+    request_type = models.CharField(
+        max_length=16, choices=RequestType.choices, default=RequestType.NEW
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+
+    # Participant snapshot (verbatim EN/HI; phone/DOB/approx_age/father/district never public)
+    full_name = models.CharField(max_length=150)
+    father_or_spouse_name = models.CharField(max_length=150, blank=True, default="")
+    gender = models.CharField(max_length=24, blank=True, default="")
+    date_of_birth = models.DateField(null=True, blank=True)
+    approx_age = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    village_unit = models.CharField(max_length=120, blank=True, default="")
+    district = models.CharField(max_length=120, blank=True, default="")
+    phone = models.CharField(max_length=20, blank=True, default="")
+    phone_raw = models.CharField(max_length=40, blank=True, default="")
+
+    # Submitter contact for on-behalf submissions (staff-only)
+    is_on_behalf = models.BooleanField(default=False)
+    submitted_by_name = models.CharField(max_length=150, blank=True, default="")
+    submitted_by_phone = models.CharField(max_length=20, blank=True, default="")
+    submitted_by_phone_raw = models.CharField(max_length=40, blank=True, default="")
+
+    # Requested activities & review metadata
+    items = models.JSONField(default=list, blank=True)
+    correction_note = models.TextField(max_length=1000, blank=True, default="")
+    warnings = models.JSONField(default=list, blank=True)
+    matched_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="intake_requests",
+    )
+    created_registration_ids = models.JSONField(default=list, blank=True)
+    idempotency_key = models.CharField(max_length=64, blank=True, default="")
+
+    reviewed_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_intake_requests",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default="")
+
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_intake_fest_status_created",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "idempotency_key"],
+                condition=~Q(idempotency_key=""),
+                name="unique_intake_idempotency_per_festival",
+            ),
+            models.CheckConstraint(
+                condition=Q(approx_age__isnull=True)
+                | (Q(approx_age__gte=1) & Q(approx_age__lte=120)),
+                name="intake_approx_age_1_to_120",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference_code} — {self.full_name} ({self.status})"

@@ -277,6 +277,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "event_type",
             "event_type_id",
             "who_can_join",
+            "public_intake_open",
             "entries_open_at",
             "entries_close_at",
             "setup_step",
@@ -361,6 +362,7 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(read_only=True)
     age_group = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
+    village_unit = serializers.SerializerMethodField()
 
     class Meta:
         model = TeamMember
@@ -373,6 +375,7 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
             "roles",
             "age_group",
             "avatar_url",
+            "village_unit",
         ]
 
     def get_age_group(self, obj: TeamMember) -> str:
@@ -381,9 +384,12 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
     def get_avatar_url(self, obj: TeamMember) -> str | None:
         return _member_avatar_url(obj.member, self.context.get("request"))
 
+    def get_village_unit(self, obj: TeamMember) -> str:
+        return obj.member.village_unit if obj.member else ""
+
 
 class EventRegistrationPublicSerializer(serializers.ModelSerializer):
-    """Privacy-safe registration projection (omits phone, email, address, DOB, claim_code)."""
+    """Privacy-safe registration view (no phone, email, address, DOB, age, father, or district)."""
 
     category_id = serializers.UUIDField(read_only=True)
     member_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -391,6 +397,7 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(read_only=True)
     age_group = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
+    village_unit = serializers.SerializerMethodField()
     is_guest = serializers.SerializerMethodField()
     team_members = serializers.SerializerMethodField()
     team_roles = serializers.SerializerMethodField(help_text="Spec 017: the team game's roles.")
@@ -410,6 +417,8 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             "display_name",
             "age_group",
             "avatar_url",
+            "village_unit",
+            "needs_partner",
             "is_guest",
             "team_members",
             "team_roles",
@@ -428,6 +437,9 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
 
     def get_avatar_url(self, obj: EventRegistration) -> str | None:
         return _member_avatar_url(obj.member, self.context.get("request"))
+
+    def get_village_unit(self, obj: EventRegistration) -> str:
+        return obj.member.village_unit if obj.member else ""
 
     def get_is_guest(self, obj: EventRegistration) -> bool:
         return bool(obj.member and obj.member.is_guest_profile)
@@ -493,6 +505,10 @@ class EventRegistrationCreateSerializer(serializers.Serializer):
     )
     performance_title = serializers.CharField(
         required=False, allow_blank=True, max_length=200, default=""
+    )
+    needs_partner = serializers.BooleanField(required=False, default=False)
+    requested_partner_name = serializers.CharField(
+        required=False, allow_blank=True, max_length=150, default=""
     )
     status = serializers.ChoiceField(
         choices=EventRegistration.Status.choices,
@@ -908,16 +924,23 @@ class CategoryDetailSerializer(EventCategorySerializer):
     standings = serializers.SerializerMethodField()
     group_standings = serializers.SerializerMethodField()
     performances = serializers.SerializerMethodField()
+    unpaired_count = serializers.SerializerMethodField()
 
     class Meta(EventCategorySerializer.Meta):
         fields = [
             *EventCategorySerializer.Meta.fields,
+            "unpaired_count",
             "registrations",
             "matches",
             "standings",
             "group_standings",
             "performances",
         ]
+
+    def get_unpaired_count(self, obj: EventCategory) -> int:
+        from events.services.draws import unpaired_count
+
+        return unpaired_count(obj)
 
     def get_registrations(self, obj: EventCategory) -> list[dict[str, Any]]:
         qs = obj.registrations.select_related("member", "team").prefetch_related(
@@ -1616,6 +1639,10 @@ class PairEntrySerializer(serializers.Serializer):
         max_length=120, required=False, allow_blank=True, default=""
     )
     pair_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    needs_partner = serializers.BooleanField(required=False, default=False)
+    requested_partner_name = serializers.CharField(
+        max_length=150, required=False, allow_blank=True, default=""
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         pair_name = (attrs.get("pair_name") or "").strip()
@@ -1623,9 +1650,18 @@ class PairEntrySerializer(serializers.Serializer):
         guest_b = (attrs.get("guest_b_name") or "").strip()
         mem_a = attrs.get("member_a_id")
         mem_b = attrs.get("member_b_id")
+        needs_partner = bool(attrs.get("needs_partner", False))
         attrs["pair_name"] = pair_name
         attrs["guest_a_name"] = guest_a
         attrs["guest_b_name"] = guest_b
+        attrs["requested_partner_name"] = (attrs.get("requested_partner_name") or "").strip()
+
+        if needs_partner:
+            if not mem_a:
+                raise serializers.ValidationError(
+                    {"member_a_id": "Pick a player looking for a partner."}
+                )
+            return attrs
 
         has_a = bool(mem_a or guest_a)
         has_b = bool(mem_b or guest_b)

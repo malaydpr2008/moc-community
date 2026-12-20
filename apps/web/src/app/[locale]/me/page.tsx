@@ -8,6 +8,7 @@ import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
 import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
@@ -412,6 +413,9 @@ export default function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Spec 011: what I joined, with withdraw before the draw. */}
+      <MyEntriesCard />
 
       {/* Spec 017: start a team, or run the ones you manage. */}
       <Card>

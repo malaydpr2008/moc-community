@@ -99,9 +99,12 @@ def test_rights_entries_closed_and_the_organizer_steps_in():
     res = ravi.post(_url(group), {"team_id": str(theirs.id)}, format="json")
     assert res.status_code == 403
     assert [t["name"] for t in ravi.get(_url(group)).json()["teams"]] == ["Bhatt XI"]
-    # Nobody's gender is filled in: everyone is flagged, but the entry is not stopped.
+    # Spec 011: a gender not filled in is allowed; a woman in a men's group is flagged only.
     state = ravi.get(_url(group)).json()["teams"][0]
-    assert all(p["misfit"] == ["gender"] for p in state["players"])
+    assert all(p["misfit"] == [] for p in state["players"])
+    MemberProfile.objects.filter(pk=state["players"][0]["member_id"]).update(gender="FEMALE")
+    state = ravi.get(_url(group)).json()["teams"][0]
+    assert sum(p["misfit"] == ["gender"] for p in state["players"]) == 1
 
     group.registration_open = False
     group.save()

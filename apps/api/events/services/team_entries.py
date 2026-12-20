@@ -37,13 +37,10 @@ def limits(category: EventCategory, team: LastingTeam | None = None) -> dict[str
 
 
 def fits(member: MemberProfile, category: EventCategory) -> list[str]:
-    """What does not match the group: 'age', 'gender' (a missing detail does not match)."""
-    out = []
-    if category.age_group_filter and member.age_group != category.age_group_filter:
-        out.append("age")
-    if category.gender_filter and member.gender != category.gender_filter:
-        out.append("gender")
-    return out
+    """What does not match the group: 'age', 'gender' (spec 011: a missing detail is allowed)."""
+    from events.services.eligibility import fits as group_fits
+
+    return group_fits(member, category).problems
 
 
 def clashes(

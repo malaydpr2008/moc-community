@@ -117,3 +117,20 @@ The spec says the live site has no events. **That is no longer true**: "Cultural
   library groups are "up to" (Under 16 = up to 15), as the spec says. The grep test checks games and programmes
   in code and screen texts, and event types in code only (they are ordinary words such as "meeting"). Migration
   `0004` now reads the starter file instead of the removed presets.
+
+### Part B (done)
+
+- `events/services/eligibility.py`: `fits()` (library group first, else the old filters; age on the event's first
+  day; a missing age or gender is allowed and reported as `unknown`), `entries_state()`, `join_check()`,
+  `draw_made()` (matches or a performance order), `can_withdraw()` (own entry or team captain, before the draw).
+- API: `GET categories/<id>/join/` (what the Join button says), `GET me/entries/`; member Join returns 400 with the
+  code (`not_fit`, `closed`, `not_yet`, `staff_only`, `full`) and 409 `already_joined`; member withdraw after the draw
+  returns 400 `draw_made`. Enter many returns `misfits` (entered, but do not fit). Staff entries are never blocked.
+- Festival `who_can_join`, `entries_open_at`, `entries_close_at`; group `division_id` (+ read-only `division`,
+  `age_on`).
+- Changed rule: spec 017 team entries flagged a player whose gender was not filled in; now only a known mismatch is
+  flagged (as the spec says for age). `MemberProfile.age_group` stays for now (still shown in places and used by the
+  old filters when a date of birth is missing); it goes when every live group uses a library group.
+- Web: Join panel on the activity page (Join / why not / withdraw with ask and Undo), My entries on `/me`, Entries
+  settings and "Who can join this group" in the event workspace, and a staff warning when the person does not fit.
+

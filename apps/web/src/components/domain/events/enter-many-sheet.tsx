@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   entryChoices,
   fitsGroup,
+  hasRule,
   type EntryGroup,
   type EntryPerson,
 } from "@/lib/entries";
@@ -42,7 +43,7 @@ export function EnterManySheet({
   onDone: () => void | Promise<void>;
 }) {
   const t = useTranslations("enterMany");
-  const hasFilter = Boolean(group.age_group_filter || group.gender_filter);
+  const hasFilter = hasRule(group);
   const [search, setSearch] = useState("");
   const [onlyFits, setOnlyFits] = useState(true);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -88,7 +89,9 @@ export function EnterManySheet({
       setError(res.status === 403 ? t("noRights") : (res.error ?? t("failed")));
       return;
     }
-    setMessage(t("done", { added: res.data.added, already: res.data.already }));
+    const done = t("done", { added: res.data.added, already: res.data.already });
+    const misfits = res.data.misfits ?? 0;
+    setMessage(misfits ? `${done} ${t("misfits", { count: misfits })}` : done);
     setTicked(new Set());
     await onDone();
   };

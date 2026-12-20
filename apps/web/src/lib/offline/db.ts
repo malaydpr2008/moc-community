@@ -70,6 +70,16 @@ export interface LocalCategoryRecord {
   format: string;
   age_group_filter?: string;
   gender_filter?: string;
+  /** Spec 011: the library group (who fits) and the day ages are counted on. */
+  division?: {
+    id: string;
+    name: string;
+    name_hi: string;
+    age_min: number | null;
+    age_max: number | null;
+    gender: string;
+  } | null;
+  age_on?: string | null;
   max_participants?: number | null;
   registration_open: boolean;
   winners_published?: boolean;

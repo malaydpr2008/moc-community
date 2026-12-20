@@ -58,6 +58,7 @@ from events.serializers import (
     CategoryWinnersSerializer,
     CurrentFestivalSerializer,
     EventCategorySerializer,
+    EventDashboardSerializer,
     EventInfoSerializer,
     EventNoticeListSerializer,
     EventNoticeSerializer,
@@ -94,12 +95,15 @@ from events.serializers import (
     PushSubscribeSerializer,
     PushUnsubscribeSerializer,
     RankingsSerializer,
+    SetActivitiesSerializer,
+    SetGroupsSerializer,
+    SetupResultSerializer,
     StandingsRowSerializer,
     UnpublishWinnersResponseSerializer,
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
-from events.services import eligibility, push
+from events.services import eligibility, push, setup
 from events.services.brackets import (
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
@@ -2498,3 +2502,76 @@ class MemberMedalsView(APIView):
             "medals": member_medals(member),
         }
         return Response(MemberMedalsSerializer(data).data)
+
+
+def _managed_festival(request: Request, slug: str) -> tuple[Festival | None, Response | None]:
+    festival = Festival.objects.filter(slug=slug, is_casual_bucket=False).first()
+    if festival is None:
+        return None, Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
+    if not can_manage_festival(_request_profile(request), festival.id):
+        return None, Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+    return festival, None
+
+
+class FestivalSetActivitiesView(APIView):
+    """Spec 011 Part D, helper step 2: the event's activities are the ticked library ones."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="setEventActivities",
+        summary="Set the event's activities from the library",
+        tags=["Events"],
+        request=SetActivitiesSerializer,
+        responses={200: SetupResultSerializer},
+    )
+    def put(self, request: Request, slug: str) -> Response:
+        festival, refusal = _managed_festival(request, slug)
+        if refusal is not None:
+            return refusal
+        serializer = SetActivitiesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = setup.set_activities(festival, serializer.validated_data["activity_type_ids"])
+        return Response(SetupResultSerializer(result).data)
+
+
+class ModuleSetGroupsView(APIView):
+    """Spec 011 Part D, helper step 3: the activity's groups are the ticked library ones."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="setActivityGroups",
+        summary="Set an activity's groups from the library",
+        tags=["Events"],
+        request=SetGroupsSerializer,
+        responses={200: SetupResultSerializer},
+    )
+    def put(self, request: Request, module_id: str) -> Response:
+        module = get_object_or_404(
+            ActivityModule.objects.select_related("activity_type"), pk=module_id
+        )
+        if not can_manage_festival(_request_profile(request), module.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = SetGroupsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = setup.set_groups(module, serializer.validated_data["division_ids"])
+        return Response(SetupResultSerializer(result).data)
+
+
+class FestivalDashboardView(APIView):
+    """Spec 011 Part D: the event's jobs in order (for the event's managers)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getEventDashboard",
+        summary="The event's jobs in order",
+        tags=["Events"],
+        responses={200: EventDashboardSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival, refusal = _managed_festival(request, slug)
+        if refusal is not None:
+            return refusal
+        return Response(EventDashboardSerializer(setup.dashboard(festival)).data)

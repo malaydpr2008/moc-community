@@ -794,6 +794,26 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The event's jobs in order
+         * @description Spec 011 Part D: the event's jobs in order (for the event's managers).
+         */
+        get: operations["getEventDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/follows/": {
         parameters: {
             query?: never;
@@ -829,6 +849,26 @@ export interface paths {
         get: operations["getFestivalInfo"];
         /** Save the event's info desk (the event's Organizers and the site's Editors) */
         put: operations["updateFestivalInfo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/library-activities/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the event's activities from the library
+         * @description Spec 011 Part D, helper step 2: the event's activities are the ticked library ones.
+         */
+        put: operations["setEventActivities"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1256,6 +1296,26 @@ export interface paths {
         put?: never;
         /** Create an EventCategory under an ActivityModule */
         post: operations["createEventCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{module_id}/library-groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an activity's groups from the library
+         * @description Spec 011 Part D, helper step 3: the activity's groups are the ticked library ones.
+         */
+        put: operations["setActivityGroups"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2028,6 +2088,26 @@ export interface components {
             sections: components["schemas"]["FestivalSections"] | null;
             live: components["schemas"]["LiveCounts"] | null;
         };
+        DashboardGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            module_name: string;
+            module_name_hi: string;
+            module_slug: string;
+            entries: number;
+            stage: boolean;
+            needs_draw: boolean;
+            drawn: boolean;
+            has_winners: boolean;
+        };
+        DashboardJob: {
+            key: components["schemas"]["KeyEnum"];
+            count: number;
+            total: number;
+            done: boolean;
+        };
         /**
          * @description * `ok` - ok
          *     * `error` - error
@@ -2238,6 +2318,17 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /** @description Spec 011 Part D: the event's jobs in order. */
+        EventDashboard: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            is_published: boolean;
+            setup_step: number;
+            activities: number;
+            jobs: components["schemas"]["DashboardJob"][];
+            groups: components["schemas"]["DashboardGroup"][];
+        };
         /** @description Spec 019 US7. Read: a contact's phone only when they agreed to show it. Write: Organizers. */
         EventInfo: {
             /** @default  */
@@ -2374,6 +2465,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            /** Format: int64 */
+            setup_step?: number;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
@@ -2419,6 +2512,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            /** Format: int64 */
+            setup_step?: number;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
@@ -2716,6 +2811,16 @@ export interface components {
             performances: components["schemas"]["PerformanceEntry"][];
             my_scores: components["schemas"]["JudgeScore"][];
         };
+        /**
+         * @description * `entries` - entries
+         *     * `draws` - draws
+         *     * `schedule` - schedule
+         *     * `staff` - staff
+         *     * `results` - results
+         *     * `winners` - winners
+         * @enum {string}
+         */
+        KeyEnum: "entries" | "draws" | "schedule" | "staff" | "results" | "winners";
         /**
          * @description * `GAME` - Game
          *     * `CULTURAL` - Cultural
@@ -3170,6 +3275,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            /** Format: int64 */
+            setup_step?: number;
             readonly modules_count?: number;
             readonly activities?: components["schemas"]["FestivalActivity"][];
             readonly version?: number;
@@ -3518,6 +3625,18 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        SetActivities: {
+            activity_type_ids: string[];
+        };
+        SetGroups: {
+            division_ids: string[];
+        };
+        /** @description Spec 011 Part D: what changed; `kept` are unticked items that already have people in them. */
+        SetupResult: {
+            added: number;
+            removed: number;
+            kept: string[];
         };
         /** @description Public site settings (spec 015); Admins send the same fields to change them. */
         SiteSettings: {
@@ -5386,6 +5505,27 @@ export interface operations {
             };
         };
     };
+    getEventDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDashboard"];
+                };
+            };
+        };
+    };
     getFestivalFollows: {
         parameters: {
             query?: {
@@ -5481,6 +5621,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventInfo"];
+                };
+            };
+        };
+    };
+    setEventActivities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActivities"];
+                "application/x-www-form-urlencoded": components["schemas"]["SetActivities"];
+                "multipart/form-data": components["schemas"]["SetActivities"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupResult"];
                 };
             };
         };
@@ -6275,6 +6442,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    setActivityGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetGroups"];
+                "application/x-www-form-urlencoded": components["schemas"]["SetGroups"];
+                "multipart/form-data": components["schemas"]["SetGroups"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupResult"];
                 };
             };
         };

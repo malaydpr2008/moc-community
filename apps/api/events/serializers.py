@@ -263,6 +263,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "who_can_join",
             "entries_open_at",
             "entries_close_at",
+            "setup_step",
             "modules_count",
             "activities",
             "version",
@@ -283,6 +284,11 @@ class FestivalListSerializer(serializers.ModelSerializer):
         if e is None:
             return None
         return {"slug": e.slug, "name": e.name, "name_hi": e.name_hi, "icon": e.icon}
+
+    def validate_setup_step(self, value: int) -> int:
+        if value > 5:
+            raise serializers.ValidationError("bad_step")
+        return value
 
     def validate_event_type_id(self, value: Any) -> Any:
         if value and not EventType.objects.filter(pk=value).exists():
@@ -1345,3 +1351,55 @@ class MyEntrySerializer(serializers.Serializer):
     category_name = serializers.CharField(allow_blank=True)
     category_name_hi = serializers.CharField(allow_blank=True)
     can_withdraw = serializers.BooleanField()
+
+
+class SetActivitiesSerializer(serializers.Serializer):
+    activity_type_ids = serializers.ListField(child=serializers.UUIDField(), max_length=100)
+
+
+class SetGroupsSerializer(serializers.Serializer):
+    division_ids = serializers.ListField(child=serializers.UUIDField(), max_length=100)
+
+
+class SetupResultSerializer(serializers.Serializer):
+    """Spec 011 Part D: what changed; `kept` are unticked items that already have people in them."""
+
+    added = serializers.IntegerField()
+    removed = serializers.IntegerField()
+    kept = serializers.ListField(child=serializers.CharField())
+
+
+class DashboardJobSerializer(serializers.Serializer):
+    key = serializers.ChoiceField(
+        choices=["entries", "draws", "schedule", "staff", "results", "winners"]
+    )
+    count = serializers.IntegerField()
+    total = serializers.IntegerField()
+    done = serializers.BooleanField()
+
+
+class DashboardGroupSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    module_slug = serializers.CharField()
+    entries = serializers.IntegerField()
+    stage = serializers.BooleanField()
+    needs_draw = serializers.BooleanField()
+    drawn = serializers.BooleanField()
+    has_winners = serializers.BooleanField()
+
+
+class EventDashboardSerializer(serializers.Serializer):
+    """Spec 011 Part D: the event's jobs in order."""
+
+    slug = serializers.CharField()
+    title = serializers.CharField(allow_blank=True)
+    title_hi = serializers.CharField(allow_blank=True)
+    is_published = serializers.BooleanField()
+    setup_step = serializers.IntegerField()
+    activities = serializers.IntegerField()
+    jobs = DashboardJobSerializer(many=True)
+    groups = DashboardGroupSerializer(many=True)

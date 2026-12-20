@@ -88,12 +88,13 @@ export default function WorkspacePage() {
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
               <CalendarRange className="h-5 w-5" />
             </div>
-            <CardTitle className="pt-2">{t("festivalsCardTitle")}</CardTitle>
-            <CardDescription>{t("festivalsCardDesc")}</CardDescription>
+            <CardTitle className="pt-2">{t("eventsCardTitle")}</CardTitle>
+            <CardDescription>{t("eventsCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
+            {/* Spec 011 Part D: events open their dashboard; New event starts the helper. */}
             <Button asChild>
-              <Link href="/work/festivals">{t("openFestivals")}</Link>
+              <Link href="/work/events">{t("openEvents")}</Link>
             </Button>
           </CardContent>
         </Card>

@@ -153,11 +153,13 @@ export default function WorkspaceFestivalsPage() {
       setFestivals(list);
       if (list[0]) {
         const current = list.find((f) => (f as unknown as { is_current?: boolean }).is_current);
+        // Spec 011 Part D: the event dashboard opens this page with ?event=<slug>.
+        const asked = new URLSearchParams(window.location.search).get("event") ?? undefined;
         setSelectedSlug((prev) =>
           choose(
             list.map((f) => f.slug),
             prev,
-            savedPick().event,
+            asked && list.some((f) => f.slug === asked) ? asked : savedPick().event,
             (current ?? list[0]).slug,
           ),
         );

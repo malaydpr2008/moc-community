@@ -67,6 +67,7 @@ export default function WorkspaceFestivalsPage() {
   const tCultural = useTranslations("cultural");
   const tBi = useTranslations("bilingual");
   const tDraw = useTranslations("draw");
+  const tTeams = useTranslations("teams");
   const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -1413,6 +1414,16 @@ export default function WorkspaceFestivalsPage() {
                       onDone={() => loadCategory(activeCategory.id)}
                     />
                   </>
+                )}
+
+                {(activeCategory.entry_type === "TEAM" || activeCategory.entry_type === "DOUBLES") && (
+                  <Link
+                    href={`/work/teams/enter/${activeCategory.id}`}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 text-sm font-semibold text-primary hover:bg-primary/10"
+                  >
+                    <Users className="h-4 w-4" />
+                    {tTeams("enterTeamsHint")}
+                  </Link>
                 )}
 
                 <div className="max-h-72 space-y-2 overflow-y-auto">

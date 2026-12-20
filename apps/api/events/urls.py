@@ -59,6 +59,8 @@ from events.views_draws import (
     DrawView,
 )
 from events.views_teams import (
+    CategoryTeamEntryView,
+    RegistrationSquadView,
     TeamDetailView,
     TeamGameDetailView,
     TeamGameListView,
@@ -226,6 +228,16 @@ urlpatterns = [
     ),
     # Spec 012: draws
     path("team-games/", TeamGameListView.as_view(), name="team-games"),
+    path(
+        "categories/<uuid:category_id>/team-entry/",
+        CategoryTeamEntryView.as_view(),
+        name="team-entry",
+    ),
+    path(
+        "registrations/<uuid:registration_id>/squad/",
+        RegistrationSquadView.as_view(),
+        name="registration-squad",
+    ),
     path("team-games/<uuid:game_id>/", TeamGameDetailView.as_view(), name="team-game-detail"),
     path("teams/", TeamListView.as_view(), name="teams"),
     path("teams/<uuid:team_id>/", TeamDetailView.as_view(), name="team-detail"),

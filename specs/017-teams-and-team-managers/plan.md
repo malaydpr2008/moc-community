@@ -117,3 +117,13 @@ A and B before the event on 2–3 January 2027; C should too (cricket); D may fo
   photos only); the member directory leaves cards out.
 - The roles screen refuses `TEAM_MANAGER`; managers are chosen on the team's page.
 
+## Part B notes (as built)
+
+- Own endpoints instead of the old entry form: `GET/POST /categories/{id}/team-entry/` (teams I can enter, each
+  player with `misfit`, `other_team`, `in_entry`, `in_squad`) and `PUT /registrations/{id}/squad/`.
+- "Same game in the same event" = another team entry in the same activity (module) of the event.
+- Before spec 011 a group has no link to a team game, so every team I run is offered; teams whose game name
+  matches the activity's name come first.
+- Page `/work/teams/enter/[categoryId]`, linked from the organizer's group (Team / Doubles) and the public
+  group's team form. Organizers set squad limits there.
+

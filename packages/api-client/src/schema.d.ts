@@ -652,6 +652,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/team-entry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Teams I can enter into this group, their squads and checks */
+        get: operations["getTeamEntries"];
+        put?: never;
+        /** Enter a team into this group: its squad (or the chosen players) is copied */
+        post: operations["enterTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/unpublish-winners/": {
         parameters: {
             query?: never;
@@ -1268,6 +1286,23 @@ export interface paths {
         patch: operations["updateEventRegistration"];
         trace?: never;
     };
+    "/api/v1/registrations/{registration_id}/squad/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change who is in a team's entry, and their roles (the team's squad stays) */
+        put: operations["setEntrySquad"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site/": {
         parameters: {
             query?: never;
@@ -1750,6 +1785,12 @@ export interface components {
             gender_filter?: string;
             /** Format: int64 */
             max_participants?: number | null;
+            /** Format: int64 */
+            squad_min?: number | null;
+            /** Format: int64 */
+            squad_max?: number | null;
+            /** Format: int64 */
+            playing?: number | null;
             registration_open?: boolean;
             readonly winners_published: boolean;
             /** Format: date-time */
@@ -1914,6 +1955,49 @@ export interface components {
             byes: number;
             matches: number;
         };
+        EntryLimits: {
+            squad_min: number | null;
+            squad_max: number | null;
+            playing: number | null;
+        };
+        EntryPlayer: {
+            /** Format: uuid */
+            member_id: string;
+            full_name: string;
+            avatar_url: string | null;
+            roles: string[];
+            /** @description In this team's entry for the group. */
+            in_entry: boolean;
+            /** @description In the team's squad now. */
+            in_squad: boolean;
+            /** @description 'age' / 'gender' when the player doesn't match. */
+            misfit: string[];
+            /** @description Already in this team entry of the same activity. */
+            other_team: string | null;
+        };
+        EntrySquadInput: {
+            players: components["schemas"]["EntrySquadRow"][];
+        };
+        EntrySquadRow: {
+            /** Format: uuid */
+            member_id: string;
+            roles?: string[];
+        };
+        EntryTeam: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            colour: string;
+            logo_url: string | null;
+            game_name: string;
+            game_name_hi: string;
+            roles: components["schemas"]["TeamRole"][];
+            limits: components["schemas"]["EntryLimits"];
+            /** Format: uuid */
+            registration_id: string | null;
+            players: components["schemas"]["EntryPlayer"][];
+        };
         /**
          * @description * `SOLO` - Solo
          *     * `DOUBLES` - Doubles
@@ -1935,6 +2019,12 @@ export interface components {
             gender_filter?: string;
             /** Format: int64 */
             max_participants?: number | null;
+            /** Format: int64 */
+            squad_min?: number | null;
+            /** Format: int64 */
+            squad_max?: number | null;
+            /** Format: int64 */
+            playing?: number | null;
             registration_open?: boolean;
             readonly winners_published: boolean;
             /** Format: date-time */
@@ -2677,6 +2767,12 @@ export interface components {
             gender_filter?: string;
             /** Format: int64 */
             max_participants?: number | null;
+            /** Format: int64 */
+            squad_min?: number | null;
+            /** Format: int64 */
+            squad_max?: number | null;
+            /** Format: int64 */
+            playing?: number | null;
             registration_open?: boolean;
             readonly winners_published?: boolean;
             /** Format: date-time */
@@ -3184,6 +3280,22 @@ export interface components {
         };
         SyncPushResponse: {
             results: components["schemas"]["SyncMutationResult"][];
+        };
+        TeamEntryInput: {
+            /** Format: uuid */
+            team_id: string;
+            member_ids?: string[];
+        };
+        TeamEntryState: {
+            /** Format: uuid */
+            group_id: string;
+            entries_open: boolean;
+            /** @description An Organizer of this event: may enter any team. */
+            runs_event: boolean;
+            limits: components["schemas"]["EntryLimits"];
+            age_group_filter: string;
+            gender_filter: string;
+            teams: components["schemas"]["EntryTeam"][];
         };
         TeamGame: {
             /** Format: uuid */
@@ -4572,6 +4684,78 @@ export interface operations {
             };
         };
     };
+    getTeamEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamEntryState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    enterTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamEntryInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamEntryInput"];
+                "multipart/form-data": components["schemas"]["TeamEntryInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
     unpublishCategoryWinners: {
         parameters: {
             query?: never;
@@ -5664,6 +5848,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRegistrationPublic"];
+                };
+            };
+        };
+    };
+    setEntrySquad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntrySquadInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["EntrySquadInput"];
+                "multipart/form-data": components["schemas"]["EntrySquadInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
                 };
             };
         };

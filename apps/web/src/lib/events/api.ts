@@ -37,6 +37,8 @@ import {
   type TeamGame,
   type TeamList,
   type TeamPerson,
+  type TeamEntryState,
+  type EntryTeam,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
 
@@ -161,7 +163,14 @@ export async function createEventCategory(
 
 export async function updateCategory(
   categoryId: string,
-  payload: Partial<{ name: string; name_hi: string; registration_open: boolean }>,
+  payload: Partial<{
+    name: string;
+    name_hi: string;
+    registration_open: boolean;
+    squad_min: number | null;
+    squad_max: number | null;
+    playing: number | null;
+  }>,
 ) {
   return apiFetch<EventCategory>(`/api/v1/categories/${categoryId}/`, {
     method: "PATCH",
@@ -688,3 +697,17 @@ export async function removeTeamPlayer(id: string, playerId: string) {
 export async function bringBackTeamPlayer(id: string, playerId: string) {
   return apiFetch<LastingTeam>(`/api/v1/teams/${id}/players/${playerId}/back/`, { method: "POST" });
 }
+
+export async function fetchTeamEntries(categoryId: string) {
+  return apiFetch<TeamEntryState>(`/api/v1/categories/${categoryId}/team-entry/`);
+}
+export async function enterTeam(categoryId: string, teamId: string, memberIds?: string[]) {
+  return apiFetch<EntryTeam>(
+    `/api/v1/categories/${categoryId}/team-entry/`,
+    json("POST", { team_id: teamId, member_ids: memberIds }),
+  );
+}
+export async function setEntrySquad(registrationId: string, players: Array<{ member_id: string; roles: string[] }>) {
+  return apiFetch<EntryTeam>(`/api/v1/registrations/${registrationId}/squad/`, json("PUT", { players }));
+}
+

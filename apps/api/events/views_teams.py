@@ -18,7 +18,8 @@ from accounts.models import MemberProfile
 from accounts.serializers import AvatarUploadSerializer
 from accounts.services.roles import member_is_global_admin
 from core.history import record
-from events.models import LastingTeam, LastingTeamPlayer, TeamGame
+from events.models import EventCategory, EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
+from events.services import team_entries as te
 from events.services import teams as svc
 from events.services.teams import TeamError
 
@@ -660,3 +661,219 @@ class TeamPlayerBackView(APIView):
         except TeamError as exc:
             return _problem(exc)
         return Response(_team(team, member))
+
+
+# --- Part B: entering a team into an event group --------------------------------------------
+
+
+class EntryPlayerSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+    roles = serializers.ListField(child=serializers.CharField())
+    in_entry = serializers.BooleanField(help_text="In this team's entry for the group.")
+    in_squad = serializers.BooleanField(help_text="In the team's squad now.")
+    misfit = serializers.ListField(
+        child=serializers.CharField(), help_text="'age' / 'gender' when the player doesn't match."
+    )
+    other_team = serializers.CharField(
+        allow_null=True, help_text="Already in this team entry of the same activity."
+    )
+
+
+class EntryLimitsSerializer(serializers.Serializer):
+    squad_min = serializers.IntegerField(allow_null=True)
+    squad_max = serializers.IntegerField(allow_null=True)
+    playing = serializers.IntegerField(allow_null=True)
+
+
+class EntryTeamSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    colour = serializers.CharField(allow_blank=True)
+    logo_url = serializers.CharField(allow_null=True)
+    game_name = serializers.CharField()
+    game_name_hi = serializers.CharField(allow_blank=True)
+    roles = TeamRoleSerializer(many=True)
+    limits = EntryLimitsSerializer()
+    registration_id = serializers.UUIDField(allow_null=True)
+    players = EntryPlayerSerializer(many=True)
+
+
+class TeamEntryStateSerializer(serializers.Serializer):
+    group_id = serializers.UUIDField()
+    entries_open = serializers.BooleanField()
+    runs_event = serializers.BooleanField(
+        help_text="An Organizer of this event: may enter any team."
+    )
+    limits = EntryLimitsSerializer()
+    age_group_filter = serializers.CharField(allow_blank=True)
+    gender_filter = serializers.CharField(allow_blank=True)
+    teams = EntryTeamSerializer(many=True)
+
+
+class TeamEntryInputSerializer(serializers.Serializer):
+    team_id = serializers.UUIDField()
+    member_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+
+
+class EntrySquadRowSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField()
+    roles = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class EntrySquadInputSerializer(serializers.Serializer):
+    players = EntrySquadRowSerializer(many=True)
+
+
+def _entry_team(category: EventCategory, team: LastingTeam) -> dict[str, Any]:
+    entry = te.entry_of(category, team)
+    rows: dict[Any, dict[str, Any]] = {}
+    for p in svc.squad(team):
+        rows[p.member_id] = {"member": p.member, "roles": list(p.roles or []), "in_squad": True}
+    if entry:
+        for m in entry.team.members.select_related("member"):
+            if m.member_id is None:
+                continue
+            row = rows.setdefault(m.member_id, {"member": m.member, "in_squad": False})
+            row["roles"] = list(m.roles or [])
+            row["in_entry"] = True
+    clash = te.clashes(category, list(rows), entry.team if entry else None)
+    players = [
+        {
+            "member_id": mid,
+            "full_name": r["member"].full_name,
+            "avatar_url": _url(r["member"].avatar),
+            "roles": r.get("roles", []),
+            "in_entry": bool(r.get("in_entry")),
+            "in_squad": r["in_squad"],
+            "misfit": te.fits(r["member"], category),
+            "other_team": clash.get(mid),
+        }
+        for mid, r in rows.items()
+    ]
+    players.sort(key=lambda p: p["full_name"].lower())
+    return {
+        "id": team.pk,
+        "name": team.name,
+        "name_hi": team.name_hi,
+        "colour": team.colour,
+        "logo_url": _url(team.logo),
+        "game_name": team.game.name,
+        "game_name_hi": team.game.name_hi,
+        "roles": team.game.roles or [],
+        "limits": te.limits(category, team),
+        "registration_id": entry.pk if entry else None,
+        "players": players,
+    }
+
+
+class CategoryTeamEntryView(APIView):
+    permission_classes = [AllowAny]
+
+    def _group(self, request: Request, category_id: str) -> tuple[Any, Any, Response | None]:
+        member, denied = _signed_in(request)
+        if denied:
+            return None, None, denied
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        return member, category, None
+
+    @extend_schema(
+        operation_id="getTeamEntries",
+        summary="Teams I can enter into this group, their squads and checks",
+        tags=["Teams"],
+        responses={200: TeamEntryStateSerializer, 403: TeamProblemSerializer},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        member, category, denied = self._group(request, category_id)
+        if denied:
+            return denied
+        runs = te.runs_event(member, category)
+        qs = LastingTeam.objects.select_related("game").filter(active=True)
+        if not runs:
+            qs = qs.filter(pk__in=svc.managed_team_ids(member))
+        module_names = {
+            n.strip().lower() for n in (category.module.name, category.module.name_hi) if n
+        }
+        teams = sorted(
+            qs,
+            key=lambda t: (
+                not ({t.game.name.lower(), t.game.name_hi.lower()} & module_names),
+                t.name.lower(),
+            ),
+        )
+        festival = category.module.festival
+        return Response(
+            {
+                "group_id": category.pk,
+                "entries_open": bool(festival.is_published and category.registration_open),
+                "runs_event": runs,
+                "limits": te.limits(category),
+                "age_group_filter": category.age_group_filter,
+                "gender_filter": category.gender_filter,
+                "teams": [_entry_team(category, t) for t in teams],
+            }
+        )
+
+    @extend_schema(
+        operation_id="enterTeam",
+        summary="Enter a team into this group: its squad (or the chosen players) is copied",
+        tags=["Teams"],
+        request=TeamEntryInputSerializer,
+        responses={
+            201: EntryTeamSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        member, category, denied = self._group(request, category_id)
+        if denied:
+            return denied
+        s = TeamEntryInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        team = get_object_or_404(
+            LastingTeam.objects.select_related("game"), pk=s.validated_data["team_id"]
+        )
+        try:
+            te.enter_team(member, category, team, s.validated_data.get("member_ids"))
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_entry_team(category, team), status=status.HTTP_201_CREATED)
+
+
+class RegistrationSquadView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="setEntrySquad",
+        summary="Change who is in a team's entry, and their roles (the team's squad stays)",
+        tags=["Teams"],
+        request=EntrySquadInputSerializer,
+        responses={
+            200: EntryTeamSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+        },
+    )
+    def put(self, request: Request, registration_id: str) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        registration = get_object_or_404(
+            EventRegistration.objects.select_related(
+                "category__module__festival", "team__lasting_team__game"
+            ),
+            pk=registration_id,
+        )
+        s = EntrySquadInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        try:
+            te.change_entry_squad(member, registration, s.validated_data["players"])
+        except TeamError as exc:
+            return _problem(exc)
+        lasting = registration.team.lasting_team
+        return Response(_entry_team(registration.category, lasting))

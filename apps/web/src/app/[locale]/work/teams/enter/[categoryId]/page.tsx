@@ -1,0 +1,289 @@
+"use client";
+
+import type { EntryTeam, TeamEntryState } from "@moc-community/api-client";
+import { AlertTriangle, ArrowLeft, Check, Plus } from "lucide-react";
+import { useParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+
+import { useAuth } from "@/components/domain/auth-provider";
+import { Face } from "@/components/domain/teams/person-picker";
+import { btn, input, primary, TeamBadge } from "@/components/domain/teams/team-bits";
+import { Link, useRouter } from "@/i18n/routing";
+import { enterTeam, fetchTeamEntries, setEntrySquad, updateCategory } from "@/lib/events/api";
+import { pickField } from "@/lib/pick";
+import { entryPick, roleLabel } from "@/lib/teams";
+import { cn } from "@/lib/utils";
+
+/** Spec 017 Part B: enter a lasting team into a group; its squad is copied and can be trimmed. */
+export default function TeamEntryPage() {
+  const t = useTranslations("teams");
+  const te = useTranslations("teams.entry");
+  const params = useParams<{ categoryId: string }>();
+  const categoryId = String(params?.categoryId ?? "");
+  const router = useRouter();
+  const { session, isLoading } = useAuth();
+  const [state, setState] = useState<TeamEntryState | null>(null);
+  const [limits, setLimits] = useState({ squad_min: "", squad_max: "", playing: "" });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetchTeamEntries(categoryId);
+    if (res.ok && res.data) {
+      setState(res.data);
+      setLimits({
+        squad_min: res.data.limits.squad_min ? String(res.data.limits.squad_min) : "",
+        squad_max: res.data.limits.squad_max ? String(res.data.limits.squad_max) : "",
+        playing: res.data.limits.playing ? String(res.data.limits.playing) : "",
+      });
+    }
+  }, [categoryId]);
+
+  useEffect(() => {
+    if (!isLoading && !session.authenticated) router.replace(`/auth/login?next=/work/teams/enter/${categoryId}`);
+    if (!isLoading && session.authenticated && categoryId) void load();
+  }, [isLoading, session.authenticated, categoryId, load, router]);
+
+  const saveLimits = async () => {
+    const num = (v: string) => (v.trim() ? Number(v) : null);
+    const res = await updateCategory(categoryId, {
+      squad_min: num(limits.squad_min),
+      squad_max: num(limits.squad_max),
+      playing: num(limits.playing),
+    });
+    if (res.ok) {
+      setNotice(t("saved"));
+      void load();
+    } else setError(te("problem.other"));
+  };
+
+  if (isLoading || !session.authenticated) return null;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-8">
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {t("back")}
+      </button>
+      <div>
+        <h1 className="font-heading text-2xl font-bold">{te("title")}</h1>
+        <p className="text-base text-muted-foreground">{te("hint")}</p>
+      </div>
+      {state && !state.entries_open && (
+        <p className="rounded-lg bg-amber-100 px-3 py-2 text-base font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+          {state.runs_event ? te("closedStaff") : te("closed")}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-lg bg-emerald-100 px-3 py-2 text-base text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+        >
+          {notice}
+        </p>
+      )}
+
+      {state?.runs_event && (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-lg font-bold">{te("limitsTitle")}</h2>
+          <p className="text-sm text-muted-foreground">{te("limitsHint")}</p>
+          <div className="grid grid-cols-3 gap-2">
+            {(["squad_min", "squad_max", "playing"] as const).map((key) => (
+              <label key={key} className="block space-y-1">
+                <span className="text-sm font-semibold">{te(key)}</span>
+                <input
+                  className={input}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={60}
+                  value={limits[key]}
+                  onChange={(e) => setLimits({ ...limits, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <button type="button" className={btn} onClick={() => void saveLimits()}>
+            {t("save")}
+          </button>
+        </section>
+      )}
+
+      {state && state.teams.length === 0 && (
+        <section className="space-y-3 rounded-xl border border-dashed border-border p-5">
+          <p className="text-base">{te("noTeams")}</p>
+          <Link href="/work/teams" className={primary}>
+            <Plus className="h-5 w-5" />
+            {t("newTeam")}
+          </Link>
+        </section>
+      )}
+      {state?.teams.map((team) => (
+        <TeamCard
+          key={team.id}
+          team={team}
+          categoryId={categoryId}
+          canAct={state.entries_open || state.runs_event}
+          onDone={(next, text) => {
+            setState((s) => (s ? { ...s, teams: s.teams.map((x) => (x.id === next.id ? next : x)) } : s));
+            setNotice(text);
+            setError(null);
+          }}
+          onError={(text) => {
+            setError(text);
+            setNotice(null);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TeamCard({
+  team,
+  categoryId,
+  canAct,
+  onDone,
+  onError,
+}: {
+  team: EntryTeam;
+  categoryId: string;
+  canAct: boolean;
+  onDone: (team: EntryTeam, text: string) => void;
+  onError: (text: string) => void;
+}) {
+  const t = useTranslations("teams");
+  const te = useTranslations("teams.entry");
+  const locale = useLocale();
+  const entered = Boolean(team.registration_id);
+  const [picked, setPicked] = useState<Set<string>>(() => entryPick(team.players, team.limits.squad_max, entered));
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setPicked(entryPick(team.players, team.limits.squad_max, Boolean(team.registration_id)));
+  }, [team]);
+
+  const max = team.limits.squad_max;
+  const min = team.limits.squad_min;
+  const tooMany = Boolean(max && picked.size > max);
+  const tooFew = Boolean(min && picked.size < min) || picked.size === 0;
+
+  const problem = (code: string | null) => {
+    const key = `problem.${(code ?? "").trim()}`;
+    if (code === "squad_too_big") return te("problem.squad_too_big", { n: max ?? 0 });
+    if (code === "squad_too_small") return te("problem.squad_too_small", { n: min ?? 1 });
+    return te.has(key) ? te(key) : t.has(key) ? t(key) : te("problem.other");
+  };
+
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const submit = async () => {
+    setBusy(true);
+    const ids = team.players.filter((p) => picked.has(p.member_id)).map((p) => p.member_id);
+    const res = entered
+      ? await setEntrySquad(
+          team.registration_id as string,
+          team.players.filter((p) => picked.has(p.member_id)).map((p) => ({ member_id: p.member_id, roles: p.roles })),
+        )
+      : await enterTeam(categoryId, team.id, ids);
+    setBusy(false);
+    if (res.ok && res.data) onDone(res.data, entered ? te("squadSaved") : te("entered", { name: team.name }));
+    else onError(problem(res.error));
+  };
+
+  return (
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center gap-3">
+        <TeamBadge name={team.name} colour={team.colour} logo={team.logo_url} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-bold">{pickField(locale, team, "name")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {locale === "hi" && team.game_name_hi ? team.game_name_hi : team.game_name}
+          </p>
+        </div>
+        {entered && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+            <Check className="h-4 w-4" />
+            {te("isEntered")}
+          </span>
+        )}
+      </div>
+      <p className={cn("text-base font-semibold", (tooMany || tooFew) && "text-destructive")}>
+        {max ? te("countOfMax", { count: picked.size, max }) : te("count", { count: picked.size })}
+        {team.limits.playing ? ` · ${te("playingN", { n: team.limits.playing })}` : ""}
+      </p>
+      <ul className="space-y-2">
+        {team.players.map((p) => {
+          const blocked = Boolean(p.other_team);
+          return (
+            <li key={p.member_id}>
+              <label
+                className={cn(
+                  "flex min-h-14 items-center gap-3 rounded-lg border border-border p-2",
+                  blocked ? "opacity-60" : "cursor-pointer hover:border-primary",
+                  picked.has(p.member_id) && "border-primary bg-primary/5",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  className="h-6 w-6 shrink-0"
+                  disabled={blocked || !canAct}
+                  checked={picked.has(p.member_id)}
+                  onChange={() => toggle(p.member_id)}
+                />
+                <Face name={p.full_name} url={p.avatar_url} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-semibold">{p.full_name}</p>
+                  {p.roles.length > 0 && (
+                    <p className="truncate text-sm text-muted-foreground">
+                      {p.roles.map((c) => roleLabel(team.roles, c, locale)).join(" · ")}
+                    </p>
+                  )}
+                  {(blocked || p.misfit.length > 0 || !p.in_squad) && (
+                    <p className="flex flex-wrap items-center gap-1 text-sm text-amber-800 dark:text-amber-300">
+                      <AlertTriangle className="h-4 w-4" />
+                      {[
+                        blocked ? te("otherTeam", { name: p.other_team ?? "" }) : "",
+                        p.misfit.includes("age") ? te("misfitAge") : "",
+                        p.misfit.includes("gender") ? te("misfitGender") : "",
+                        !p.in_squad ? te("leftSquad") : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {canAct && (
+        <button
+          type="button"
+          className={cn(primary, "w-full")}
+          disabled={busy || tooMany || tooFew}
+          onClick={() => void submit()}
+        >
+          {entered ? te("saveSquad") : te("enter")}
+        </button>
+      )}
+    </section>
+  );
+}

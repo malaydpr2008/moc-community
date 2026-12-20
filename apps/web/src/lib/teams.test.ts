@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { initials, roleLabel, squadOrder, toggleRole } from "./teams.ts";
+import { entryPick, initials, roleLabel, squadOrder, toggleRole } from "./teams.ts";
 
 const ROLES = [
   { code: "captain", en: "Captain", hi: "कप्तान", one: true },
@@ -36,4 +36,17 @@ test("squadOrder puts the captain and vice-captain first", () => {
 test("initials", () => {
   assert.equal(initials("Ravi Kumar Bhatt"), "RB");
   assert.equal(initials("Sita"), "S");
+});
+
+test("entryPick ticks the free squad up to the limit, or the entry once entered", () => {
+  const players = [
+    { member_id: "a", in_entry: false, in_squad: true },
+    { member_id: "b", in_entry: true, in_squad: true, other_team: "Joshi XI" },
+    { member_id: "c", in_entry: true, in_squad: false },
+    { member_id: "d", in_entry: false, in_squad: true },
+    { member_id: "e", in_entry: false, in_squad: true },
+  ];
+  assert.deepEqual([...entryPick(players, 2, false)], ["a", "d"]);
+  assert.deepEqual([...entryPick(players, null, false)], ["a", "d", "e"]);
+  assert.deepEqual([...entryPick(players, 2, true)], ["b", "c"]);
 });

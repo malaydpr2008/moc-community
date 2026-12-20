@@ -180,6 +180,10 @@ class EventCategory(models.Model):
     age_group_filter = models.CharField(max_length=32, blank=True)
     gender_filter = models.CharField(max_length=32, blank=True)
     max_participants = models.PositiveIntegerField(null=True, blank=True)
+    # Spec 017: team entries. Null = no lower limit / the team game's usual numbers.
+    squad_min = models.PositiveIntegerField(null=True, blank=True)
+    squad_max = models.PositiveIntegerField(null=True, blank=True)
+    playing = models.PositiveIntegerField(null=True, blank=True)
     registration_open = models.BooleanField(default=True)
     winners_published = models.BooleanField(default=False)
     winners_published_at = models.DateTimeField(null=True, blank=True)

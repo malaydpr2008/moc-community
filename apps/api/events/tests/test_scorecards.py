@@ -201,3 +201,20 @@ def test_one_scorer_at_a_time_with_take_over():
     assert first.post(url, {}, format="json").status_code == 200
     stranger, _ = _person("x@samaj.test", "Stranger")
     assert stranger.post(url, {}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_public_scorecard_has_names_only_and_respects_hidden_events():
+    """Part C (US3): anyone can read a published match's scorecard; names, no contact details."""
+    fest, match, (ravi, _), _, ids_a, ids_b = _setup()
+    match.score_payload = {"mode": "FULL", "innings": [{"side": "A", "runs": 10, "wickets": 0}]}
+    match.save()
+    res = APIClient().get(f"/api/v1/matches/{match.id}/scorecard/")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["players"][ids_a[0]].startswith("Bhatt XI") and ids_b[0] in data["players"]
+    assert data["match"]["score_payload"]["innings"][0]["runs"] == 10
+    assert "@" not in res.content.decode()
+    fest.is_published = False
+    fest.save()
+    assert APIClient().get(f"/api/v1/matches/{match.id}/scorecard/").status_code == 404

@@ -382,6 +382,12 @@ export default function ScorecardPage() {
         )}
       </section>
 
+      {match.festival_slug && (
+        <Link href={`/events/${match.festival_slug}/matches/${match.id}`} className={btn}>
+          {t("viewPublic")}
+        </Link>
+      )}
+
       {toast && (
         <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-base font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           {toast}

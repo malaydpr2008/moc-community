@@ -42,6 +42,7 @@ export type OrganizerJudgeScoreDetail = components["schemas"]["OrganizerJudgeSco
 export type PopulateLineupResponse = components["schemas"]["PopulateLineupResponse"];
 export type ScoringHold = components["schemas"]["ScoringHold"];
 export type ScoringTake = components["schemas"]["ScoringTake"];
+export type MatchScorecard = components["schemas"]["MatchScorecard"];
 export type AssignedCulturalCategory = components["schemas"]["AssignedCulturalCategory"];
 export type SiteSettings = components["schemas"]["SiteSettings"];
 export type CurrentFestival = components["schemas"]["CurrentFestival"];

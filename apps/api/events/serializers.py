@@ -1413,6 +1413,17 @@ class EventDashboardSerializer(serializers.Serializer):
     groups = DashboardGroupSerializer(many=True)
 
 
+class MatchScorecardSerializer(serializers.Serializer):
+    """Spec 018 Part C: a match with the names of its players, for the public scorecard."""
+
+    match = MatchPublicSerializer()
+    players = serializers.DictField(
+        child=serializers.CharField(), help_text="member id -> name, both sides."
+    )
+    festival_title = serializers.CharField()
+    festival_title_hi = serializers.CharField()
+
+
 class ScoringHoldSerializer(serializers.Serializer):
     """Spec 018: who is entering this match's scorecard."""
 

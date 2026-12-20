@@ -114,3 +114,12 @@ innings: [{
   count. The phone mirrors this offline from its saved lineups.
 - Innings tables order by points, NRR, wins, name; group tables give "ahead on net run rate" as the reason.
 - The league table is cards on phones and a table from `sm` up.
+
+## Part C notes (built)
+
+- `GET matches/<id>/scorecard/` (public, hidden events 404): the match plus `players` (member id → name, both
+  squads; names only) and the event title.
+- `/events/<slug>/matches/<id>`: server-rendered, so the link preview carries "A vs B" and the result in the
+  reader's language. Innings stack on phones and sit side by side from `lg`. Batting as rows (how out, runs and
+  balls, 4s, 6s, strike rate), extras, did not bat, fall of wickets, bowling (wickets/runs, overs, maidens, economy).
+- Linked from the activity's match list (innings games with a score) and from the scorecard entry page.

@@ -2540,6 +2540,31 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/matches/{match_id}/scorecard/:
+    get:
+      operationId: getMatchScorecard
+      description: 'Spec 018 Part C: the public scorecard of a match (names only,
+        no contact details).'
+      summary: A match's scorecard with its players' names
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchScorecard'
+          description: ''
   /api/v1/matches/{match_id}/scoring/:
     post:
       operationId: takeMatchScoring
@@ -7061,6 +7086,27 @@ components:
       - side_b_seed
       - updated_at
       - winner_registration_id
+    MatchScorecard:
+      type: object
+      description: 'Spec 018 Part C: a match with the names of its players, for the
+        public scorecard.'
+      properties:
+        match:
+          $ref: '#/components/schemas/MatchPublic'
+        players:
+          type: object
+          additionalProperties:
+            type: string
+          description: member id -> name, both sides.
+        festival_title:
+          type: string
+        festival_title_hi:
+          type: string
+      required:
+      - festival_title
+      - festival_title_hi
+      - match
+      - players
     MatchSideEnum:
       enum:
       - A

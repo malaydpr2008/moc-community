@@ -13,6 +13,9 @@ import {
   netRunRate,
   nrrText,
   runRateParts,
+  strikeRate,
+  economy,
+  dismissal,
   oversText,
   totals,
   type Innings,
@@ -112,4 +115,17 @@ test("run rate: a side bowled out counts the full overs; no result does not coun
   assert.equal(netRunRate(322, 144, 330, 180), 2.417);
   assert.equal(nrrText(0.3), "+0.300");
   assert.equal(nrrText(null), "–");
+});
+
+test("strike rate, economy and how out read like a scorecard", () => {
+  assert.equal(strikeRate(30, 20), "150.0");
+  assert.equal(strikeRate(0, 0), "–");
+  assert.equal(economy(45, "5.0"), "9.00");
+  assert.equal(economy(10, "1.3"), "6.67");
+  const names = (id: string) => ({ b1: "Asha", f1: "Ravi" })[id] ?? "?";
+  assert.deepEqual(dismissal({ how_out: "caught", bowler_id: "b1", fielder_id: "f1" }, names), {
+    key: "caught",
+    values: { bowler: "Asha", fielder: "Ravi" },
+  });
+  assert.equal(dismissal({ how_out: "caught", bowler_id: "b1", fielder_id: "b1" }, names).key, "caught_and_bowled");
 });

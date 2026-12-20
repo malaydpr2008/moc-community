@@ -394,3 +394,18 @@ def net_run_rate(
     if not balls_faced or not balls_bowled:
         return None
     return round(runs_for * 6 / balls_faced - runs_against * 6 / balls_bowled, 3)
+
+
+def player_names(match: Any) -> dict[str, str]:
+    """Spec 018 Part C: the names of both sides' players for the public scorecard (names only)."""
+    from events.models import TeamMember
+
+    teams = [
+        reg.team_id
+        for reg in (match.side_a_registration, match.side_b_registration)
+        if reg is not None and reg.team_id
+    ]
+    rows = TeamMember.objects.filter(team_id__in=teams, member__isnull=False).select_related(
+        "member"
+    )
+    return {str(row.member_id): row.member.full_name for row in rows}

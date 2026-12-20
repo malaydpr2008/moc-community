@@ -41,6 +41,7 @@ export function ModuleDetailClient() {
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
   const t = useTranslations("events");
+  const tsc = useTranslations("scorecardPublic");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
@@ -635,6 +636,17 @@ export function ModuleDetailClient() {
                           </div>
                         )}
                       </div>
+                      {/* Spec 018 Part C: the public scorecard of an innings game. */}
+                      {moduleData?.template_type === "CRICKET_INNINGS" &&
+                        Array.isArray(m.score_payload?.innings) &&
+                        (m.score_payload.innings as unknown[]).length > 0 && (
+                          <Link
+                            href={`/events/${slug}/matches/${m.id}`}
+                            className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                          >
+                            {tsc("open")}
+                          </Link>
+                        )}
                       {canScore && !m.score_payload?.bye && (
                         <Link
                           href={`/work/score/${m.id}`}

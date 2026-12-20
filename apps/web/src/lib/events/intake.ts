@@ -214,3 +214,91 @@ export function buildVerificationShareText(opts: {
     `Register / Add event / Fix details: ${opts.registerUrl}`,
   ].join("\n");
 }
+
+/** Spec 024: Pure helpers for sport-vs-cultural classification and distinct-module cap counting. */
+export interface CapModuleLike {
+  id: string;
+  kind?: string | null;
+  template_type?: string | null;
+  is_cultural?: boolean | null;
+  categories: ReadonlyArray<{ id: string }>;
+}
+
+export interface CapLimitsLike {
+  max_sports_per_person?: number | null;
+  max_cultural_per_person?: number | null;
+}
+
+export interface CapCountsResult {
+  sportsCount: number;
+  culturalCount: number;
+  sportsModuleIds: string[];
+  culturalModuleIds: string[];
+  sportsLimit: number | null;
+  culturalLimit: number | null;
+  sportsFull: boolean;
+  culturalFull: boolean;
+  sportsExceeded: boolean;
+  culturalExceeded: boolean;
+}
+
+export function isCulturalModule(mod: {
+  kind?: string | null;
+  template_type?: string | null;
+  is_cultural?: boolean | null;
+}): boolean {
+  if (typeof mod.is_cultural === "boolean") {
+    return mod.is_cultural;
+  }
+  const kind = (mod.kind ?? "").toUpperCase();
+  const template = (mod.template_type ?? "").toUpperCase();
+  return (
+    kind === "CULTURAL" ||
+    kind === "OTHER" ||
+    template === "JUDGE_RUBRIC" ||
+    template === "PARTICIPATION"
+  );
+}
+
+/**
+ * Counts distinct modules per bucket (Q1: A — multiple categories inside the same
+ * sport module count as 1 distinct sport; null limits mean unlimited).
+ */
+export function computeCapCounts(
+  modules: ReadonlyArray<CapModuleLike>,
+  selectedCategoryIds: Iterable<string>,
+  limits?: CapLimitsLike | null,
+): CapCountsResult {
+  const selected = new Set(selectedCategoryIds);
+  const sportsIds = new Set<string>();
+  const culturalIds = new Set<string>();
+
+  for (const mod of modules) {
+    if (!mod.categories.some((cat) => selected.has(cat.id))) continue;
+    if (isCulturalModule(mod)) {
+      culturalIds.add(mod.id);
+    } else {
+      sportsIds.add(mod.id);
+    }
+  }
+
+  const sportsLimit =
+    limits?.max_sports_per_person === undefined ? null : limits.max_sports_per_person;
+  const culturalLimit =
+    limits?.max_cultural_per_person === undefined ? null : limits.max_cultural_per_person;
+  const sportsCount = sportsIds.size;
+  const culturalCount = culturalIds.size;
+
+  return {
+    sportsCount,
+    culturalCount,
+    sportsModuleIds: [...sportsIds],
+    culturalModuleIds: [...culturalIds],
+    sportsLimit,
+    culturalLimit,
+    sportsFull: sportsLimit !== null && sportsCount >= sportsLimit,
+    culturalFull: culturalLimit !== null && culturalCount >= culturalLimit,
+    sportsExceeded: sportsLimit !== null && sportsCount > sportsLimit,
+    culturalExceeded: culturalLimit !== null && culturalCount > culturalLimit,
+  };
+}

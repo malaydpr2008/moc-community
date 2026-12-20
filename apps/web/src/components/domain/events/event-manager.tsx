@@ -12,8 +12,10 @@ import {
 import {
   ArrowLeft,
   Award,
+  CalendarClock,
   Check,
   ExternalLink,
+  FileSpreadsheet,
   GitBranch,
   Globe,
   Info,
@@ -22,6 +24,7 @@ import {
   Mic2,
   Plus,
   Printer,
+  Radio,
   Settings,
   Trash2,
   Trophy,
@@ -31,14 +34,25 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
+import { BracketExcelDialog } from "@/components/domain/events/bracket-excel-dialog";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel } from "@/components/domain/events/category-list-panel";
 import { EntrySettings } from "@/components/domain/events/entry-settings";
+import { EventLifecycleBar } from "@/components/domain/events/event-lifecycle-bar";
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
+import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
+import { useSync } from "@/components/domain/sync-provider";
 import { fetchFestivalRequests } from "@/lib/events/intake-api";
+import {
+  downloadBracketsExcel,
+  downloadRegistrationsExcel,
+  setModuleLiveStatus,
+  type ActivityLiveStatus,
+} from "@/lib/events/ops-api";
+import { enqueueModuleLiveStatus } from "@/lib/offline/sync-client";
 import { Link, useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import type { EntryPerson } from "@/lib/entries";
@@ -54,9 +68,9 @@ import type { LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-type ManagerTab = "details" | "lists" | "requests" | "brackets" | "winners";
+type ManagerTab = "details" | "lists" | "requests" | "brackets" | "schedule" | "winners";
 
-const TABS: ManagerTab[] = ["details", "lists", "requests", "brackets", "winners"];
+const TABS: ManagerTab[] = ["details", "lists", "requests", "brackets", "schedule", "winners"];
 
 function clampTab(raw: string | null): ManagerTab {
   if (
@@ -64,6 +78,7 @@ function clampTab(raw: string | null): ManagerTab {
     raw === "lists" ||
     raw === "requests" ||
     raw === "brackets" ||
+    raw === "schedule" ||
     raw === "winners"
   )
     return raw;
@@ -80,9 +95,12 @@ function isStageTemplate(templateType: string | undefined): boolean {
  */
 export function EventManager({ slug }: { slug: string }) {
   const t = useTranslations("eventManager");
+  const tExcel = useTranslations("bracketExcel");
+  const tLive = useTranslations("live");
   const locale = useLocale();
   const router = useRouter();
   const search = useSearchParams();
+  const { isOnline, refreshLocalState } = useSync();
   const tab = clampTab(search.get("tab"));
 
   const [festival, setFestival] = useState<FestivalDetail | null | undefined>(undefined);
@@ -96,6 +114,8 @@ export function EventManager({ slug }: { slug: string }) {
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
+  const [bracketExcelOpen, setBracketExcelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -173,6 +193,72 @@ export function EventManager({ slug }: { slug: string }) {
     setError(null);
     setNotice(null);
     router.replace(`/work/events/${slug}?tab=${next}`);
+  };
+
+  const handleExportExcel = async (mode: "public" | "staff") => {
+    setExportBusy(mode);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await downloadRegistrationsExcel(slug, mode);
+      if (res && !res.ok) {
+        setError(t("exportExcelFailed"));
+        return;
+      }
+      setNotice(t("exportExcelDone"));
+    } catch {
+      setError(t("exportExcelFailed"));
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
+  const handleExportAllBrackets = async () => {
+    setExportBusy("brackets");
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await downloadBracketsExcel(slug);
+      if (!res.ok) {
+        setError(tExcel("exportFailed"));
+        return;
+      }
+      setNotice(tExcel("exportDone"));
+    } catch {
+      setError(tExcel("exportFailed"));
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
+  const handleToggleModuleLive = async (
+    mod: ActivityModule & { live_status?: ActivityLiveStatus; version?: number },
+    nextStatus: ActivityLiveStatus,
+  ) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    if (!isOnline) {
+      await enqueueModuleLiveStatus({
+        moduleId: mod.id,
+        baseVersion: mod.version ?? 0,
+        liveStatus: nextStatus,
+        summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
+      });
+      await refreshLocalState();
+      setNotice(tLive("liveStatusQueued"));
+      setBusy(false);
+      await loadFestival();
+      return;
+    }
+    const res = await setModuleLiveStatus(mod.id, nextStatus, mod.version);
+    setBusy(false);
+    if (!res.ok) {
+      setError(tLive("liveStatusFailed"));
+      return;
+    }
+    setNotice(tLive("liveStatusUpdated"));
+    await loadFestival();
   };
 
   const handleTogglePublish = async () => {
@@ -326,8 +412,20 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       </header>
 
-      {/* 5 Ordered Tabs */}
-      <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5 print:hidden">
+      {/* Spec 024 (T020): Unified 5-stage Event Lifecycle Bar */}
+      <EventLifecycleBar
+        festival={festival}
+        waitingCount={waitingCount}
+        onChanged={async (msg, err) => {
+          if (msg) setNotice(msg);
+          if (err) setError(err);
+          await loadFestival();
+        }}
+        onJumpTab={(next) => switchTab(next)}
+      />
+
+      {/* 6 Ordered Tabs: Details → Lists → Requests → Draws & Results → Schedule & Live → Winners */}
+      <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
         {TABS.map((k) => {
           const Icon =
             k === "details"
@@ -338,7 +436,9 @@ export function EventManager({ slug }: { slug: string }) {
                   ? Award
                   : k === "brackets"
                     ? GitBranch
-                    : Trophy;
+                    : k === "schedule"
+                      ? CalendarClock
+                      : Trophy;
           return (
             <button
               key={k}
@@ -414,11 +514,35 @@ export function EventManager({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={() => setAddingGameOpen((v) => !v)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
               >
                 <Plus className="h-4 w-4" />
                 {t("addGame")}
               </button>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={exportBusy !== null}
+                  onClick={() => void handleExportExcel("public")}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
+                >
+                  <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {exportBusy === "public" ? t("exportExcelDownloading") : t("exportExcelPublic")}
+                </button>
+                <button
+                  type="button"
+                  disabled={exportBusy !== null}
+                  onClick={() => void handleExportExcel("staff")}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
+                >
+                  <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {exportBusy === "staff" ? t("exportExcelDownloading") : t("exportExcelStaff")}
+                </button>
+              </div>
+              <p className="text-sm text-muted-foreground">{t("exportExcelPublicHint")}</p>
             </div>
 
             {addingGameOpen && (
@@ -572,22 +696,33 @@ export function EventManager({ slug }: { slug: string }) {
             </p>
           ) : (
             <>
-              <div className="flex flex-wrap gap-2">
-                {modules.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedModId(m.id)}
-                    className={cn(
-                      "min-h-11 rounded-full px-4 text-sm font-bold",
-                      m.id === activeModule?.id
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-border bg-card hover:border-primary",
-                    )}
-                  >
-                    {pickField(locale, m, "name")}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {modules.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedModId(m.id)}
+                      className={cn(
+                        "min-h-12 rounded-full px-4 text-sm font-bold",
+                        m.id === activeModule?.id
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-border bg-card hover:border-primary",
+                      )}
+                    >
+                      {pickField(locale, m, "name")}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={exportBusy !== null}
+                  onClick={() => void handleExportAllBrackets()}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
+                >
+                  <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {tExcel("exportAll")}
+                </button>
               </div>
 
               {categories.length > 0 && (
@@ -614,14 +749,51 @@ export function EventManager({ slug }: { slug: string }) {
                 <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-heading text-lg font-bold">
-                        {pickField(locale, activeModule, "name")} · {pickField(locale, activeCategory, "name")}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-heading text-lg font-bold">
+                          {pickField(locale, activeModule, "name")} · {pickField(locale, activeCategory, "name")}
+                        </h2>
+                        <span
+                          className={cn(
+                            "rounded-full px-2.5 py-0.5 text-sm font-bold",
+                            activeModule.live_status === "LIVE"
+                              ? "bg-emerald-600 text-white"
+                              : activeModule.live_status === "COMPLETED"
+                                ? "bg-stone-200 text-stone-800 dark:bg-stone-800 dark:text-stone-200"
+                                : "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
+                          )}
+                        >
+                          {tLive(`status.${activeModule.live_status ?? "UPCOMING"}`)}
+                        </span>
+                      </div>
                       <p className="text-sm text-muted-foreground">
                         {t("matchCount", { count: matches.length })}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {activeModule.live_status !== "LIVE" ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleModuleLive(activeModule, "LIVE")}
+                          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <Radio className="h-4 w-4" aria-hidden="true" />
+                          {activeModule.live_status === "COMPLETED"
+                            ? tLive("reopenLive")
+                            : tLive("markLive")}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleModuleLive(activeModule, "COMPLETED")}
+                          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-stone-700 px-4 text-sm font-bold text-white hover:bg-stone-800 disabled:opacity-60"
+                        >
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          {tLive("endLive")}
+                        </button>
+                      )}
                       {isStageTemplate(activeModule.template_type) ? (
                         <Link
                           href={`/work/judge/${activeCategory.id}`}
@@ -639,6 +811,14 @@ export function EventManager({ slug }: { slug: string }) {
                             <GitBranch className="h-4 w-4" />
                             {matches.length > 0 ? t("editDraw") : t("buildDraw")}
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => setBracketExcelOpen(true)}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                          >
+                            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                            {tExcel("button")}
+                          </button>
                           {matches.length > 0 && (
                             <Link
                               href={`/events/${slug}/bracket/${activeCategory.id}`}
@@ -734,7 +914,19 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* TAB 4: WINNERS */}
+      {/* TAB: SCHEDULE & LIVE (Spec 024 T034 + T040) */}
+      {tab === "schedule" && (
+        <div className={verifyOpen ? "print:hidden" : undefined}>
+          <ScheduleLiveTab
+            festivalId={festival.id}
+            slug={slug}
+            modules={modules}
+            onFestivalChanged={loadFestival}
+          />
+        </div>
+      )}
+
+      {/* TAB 5: WINNERS */}
       {tab === "winners" && (
         <div className={cn("space-y-5", verifyOpen && "print:hidden")}>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4">
@@ -828,6 +1020,18 @@ export function EventManager({ slug }: { slug: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {activeCategory && activeModule && !isStageTemplate(activeModule.template_type) && (
+        <BracketExcelDialog
+          open={bracketExcelOpen}
+          onOpenChange={setBracketExcelOpen}
+          categoryId={activeCategory.id}
+          categoryName={`${pickField(locale, activeModule, "name")} · ${pickField(locale, activeCategory, "name")}`}
+          onImported={async () => {
+            await Promise.all([loadCategory(), loadFestival()]);
+          }}
+        />
       )}
 
       <QuickResultSheet

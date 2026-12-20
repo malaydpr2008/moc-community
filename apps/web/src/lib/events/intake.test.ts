@@ -6,6 +6,8 @@ import {
   buildVerificationShareText,
   checkCategoryEligibility,
   computeAgeOn,
+  computeCapCounts,
+  isCulturalModule,
   validateDobInput,
 } from "./intake.ts";
 
@@ -108,4 +110,103 @@ test("WhatsApp share text builders stay concise, bilingual, and non-private", ()
   });
   assert.ok(v.includes("Total entries: 12"));
   assert.ok(v.includes("/register"));
+});
+
+test("isCulturalModule classifies explicit flags and kind/template fallbacks", () => {
+  assert.equal(isCulturalModule({ kind: "GAME", template_type: "SETS_POINTS" }), false);
+  assert.equal(isCulturalModule({ kind: "CULTURAL", template_type: "GENERIC_SCORE" }), true);
+  assert.equal(isCulturalModule({ kind: "OTHER", template_type: "WIN_DRAW_LOSS" }), true);
+  assert.equal(isCulturalModule({ kind: "GAME", template_type: "JUDGE_RUBRIC" }), true);
+  assert.equal(isCulturalModule({ kind: "GAME", template_type: "PARTICIPATION" }), true);
+  assert.equal(
+    isCulturalModule({ kind: "GAME", template_type: "SETS_POINTS", is_cultural: true }),
+    true,
+  );
+  assert.equal(
+    isCulturalModule({ kind: "CULTURAL", template_type: "JUDGE_RUBRIC", is_cultural: false }),
+    false,
+  );
+});
+
+test("computeCapCounts counts distinct modules per bucket (Q1: A) and handles null unlimited caps", () => {
+  const modules = [
+    {
+      id: "sport-1",
+      kind: "GAME",
+      template_type: "SETS_POINTS",
+      categories: [{ id: "s1-a" }, { id: "s1-b" }],
+    },
+    {
+      id: "sport-2",
+      kind: "GAME",
+      template_type: "WIN_DRAW_LOSS",
+      categories: [{ id: "s2-a" }],
+    },
+    {
+      id: "sport-3",
+      kind: "GAME",
+      template_type: "GENERIC_SCORE",
+      categories: [{ id: "s3-a" }],
+    },
+    {
+      id: "stage-1",
+      kind: "CULTURAL",
+      template_type: "JUDGE_RUBRIC",
+      categories: [{ id: "c1-a" }, { id: "c1-b" }],
+    },
+    {
+      id: "stage-2",
+      kind: "OTHER",
+      template_type: "PARTICIPATION",
+      categories: [{ id: "c2-a" }],
+    },
+  ];
+
+  // Two categories in sport-1 count as 1 distinct sport; one in sport-2 makes 2/2.
+  const atLimit = computeCapCounts(modules, ["s1-a", "s1-b", "s2-a", "c1-a", "c1-b", "unknown"], {
+    max_sports_per_person: 2,
+    max_cultural_per_person: 1,
+  });
+  assert.deepEqual(atLimit, {
+    sportsCount: 2,
+    culturalCount: 1,
+    sportsModuleIds: ["sport-1", "sport-2"],
+    culturalModuleIds: ["stage-1"],
+    sportsLimit: 2,
+    culturalLimit: 1,
+    sportsFull: true,
+    culturalFull: true,
+    sportsExceeded: false,
+    culturalExceeded: false,
+  });
+
+  // Adding a 3rd distinct sport and 2nd distinct cultural event marks both exceeded.
+  const exceeded = computeCapCounts(modules, ["s1-a", "s2-a", "s3-a", "c1-a", "c2-a"], {
+    max_sports_per_person: 2,
+    max_cultural_per_person: 1,
+  });
+  assert.equal(exceeded.sportsCount, 3);
+  assert.equal(exceeded.culturalCount, 2);
+  assert.equal(exceeded.sportsFull, true);
+  assert.equal(exceeded.culturalFull, true);
+  assert.equal(exceeded.sportsExceeded, true);
+  assert.equal(exceeded.culturalExceeded, true);
+
+  // Null caps (or omitted limits) mean unlimited.
+  const unlimited = computeCapCounts(modules, ["s1-a", "s2-a", "s3-a", "c1-a", "c2-a"], {
+    max_sports_per_person: null,
+    max_cultural_per_person: null,
+  });
+  assert.equal(unlimited.sportsLimit, null);
+  assert.equal(unlimited.culturalLimit, null);
+  assert.equal(unlimited.sportsFull, false);
+  assert.equal(unlimited.culturalFull, false);
+  assert.equal(unlimited.sportsExceeded, false);
+  assert.equal(unlimited.culturalExceeded, false);
+
+  const omitted = computeCapCounts(modules, ["s1-a", "c1-a"]);
+  assert.equal(omitted.sportsCount, 1);
+  assert.equal(omitted.culturalCount, 1);
+  assert.equal(omitted.sportsFull, false);
+  assert.equal(omitted.culturalFull, false);
 });

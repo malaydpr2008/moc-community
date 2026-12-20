@@ -10,6 +10,7 @@ import {
   ArrowLeftRight,
   Dices,
   Eraser,
+  FileSpreadsheet,
   Lock,
   ListOrdered,
   Search,
@@ -20,6 +21,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { BracketExcelDialog } from "@/components/domain/events/bracket-excel-dialog";
 import {
   Sheet,
   SheetContent,
@@ -69,6 +71,7 @@ export default function DrawPage() {
   const eventSlug = searchParams.get("event") || "";
   const backHref = eventSlug ? `/work/events/${eventSlug}?tab=brackets` : "/work/events";
   const t = useTranslations("draw");
+  const tExcel = useTranslations("bracketExcel");
   const locale = useLocale();
 
   const [state, setState] = useState<DrawState | null>(null);
@@ -88,6 +91,7 @@ export default function DrawPage() {
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [unpairedAck, setUnpairedAck] = useState(false);
+  const [excelOpen, setExcelOpen] = useState(false);
 
   const version = useRef(0);
   const pending = useRef<Slot[] | null>(null);
@@ -305,12 +309,22 @@ export default function DrawPage() {
 
   return (
     <Shell back={t("back")} backHref={backHref}>
-      <div>
-        <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
-        <p className="text-base text-muted-foreground">
-          {groupName ? `${groupName} · ` : ""}
-          {t("entries", { count: entries.length })}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
+          <p className="text-base text-muted-foreground">
+            {groupName ? `${groupName} · ` : ""}
+            {t("entries", { count: entries.length })}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setExcelOpen(true)}
+          className={btn}
+        >
+          <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {tExcel("button")}
+        </button>
       </div>
 
       {error && (
@@ -751,7 +765,7 @@ export default function DrawPage() {
 
           {locked && (
             <Link
-              href="/work/festivals"
+              href={backHref}
               className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
             >
               {t("toMatches")}
@@ -901,6 +915,14 @@ export default function DrawPage() {
           </div>
         </div>
       )}
+      <BracketExcelDialog
+        open={excelOpen}
+        onOpenChange={setExcelOpen}
+        categoryId={categoryId}
+        categoryName={groupName || undefined}
+        isLocked={Boolean(locked || state?.started)}
+        onImported={load}
+      />
     </Shell>
   );
 }

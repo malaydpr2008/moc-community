@@ -117,7 +117,10 @@ def test_cultural_presets_rubric_validation_and_lineup_carryover():
     )
     assert reg2.status_code == 201
 
-    # Populate lineup carries over performance_title
+    # Populate lineup carries over performance_title (mark module LIVE for Q3: A edit guard)
+    ActivityModule.objects.filter(pk=mod_data["id"]).update(
+        live_status=ActivityModule.LiveStatus.LIVE
+    )
     pop_res = admin_client.post(f"/api/v1/categories/{cat_id}/populate-lineup/")
     assert pop_res.status_code == 200
     assert pop_res.json()["created_count"] == 2
@@ -151,6 +154,7 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
             ],
             "show_individual_judge_scores_publicly": False,
         },
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(module=mod, name="Solo", entry_type="SOLO", format="MANUAL")
 
@@ -395,6 +399,7 @@ def test_cultural_sync_conflicts_and_guest_profile_merge_continuity():
             "criteria": [{"key": "content", "label": "Content", "max_score": 10, "weight": 1.0}],
             "show_individual_judge_scores_publicly": False,
         },
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     RoleAssignment.objects.create(
         member=j_profile, role=RoleAssignment.Role.JUDGE, scope_module_id=mod.id

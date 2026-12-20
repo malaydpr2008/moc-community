@@ -258,21 +258,31 @@ class MemberProfileSyncHandler:
 def _build_handlers() -> dict[str, Any]:
     from events.services.lineups import MatchLineupSyncHandler
     from events.services.sync_handlers import (
+        ActivityModuleSyncHandler,
         EventRegistrationSyncHandler,
+        FestivalSyncHandler,
         JudgeScoreSyncHandler,
         MatchSyncHandler,
         PerformanceEntrySyncHandler,
         RegistrationRequestSyncHandler,
+        ScheduleBlockSyncHandler,
+        ScheduleBreakSyncHandler,
+        ScheduleTrackSyncHandler,
     )
 
     return {
         "MemberProfile": MemberProfileSyncHandler(),
+        "Festival": FestivalSyncHandler(),
+        "ActivityModule": ActivityModuleSyncHandler(),
         "Match": MatchSyncHandler(),
         "EventRegistration": EventRegistrationSyncHandler(),
         "PerformanceEntry": PerformanceEntrySyncHandler(),
         "JudgeScore": JudgeScoreSyncHandler(),
         "MatchLineup": MatchLineupSyncHandler(),
         "RegistrationRequest": RegistrationRequestSyncHandler(),
+        "ScheduleTrack": ScheduleTrackSyncHandler(),
+        "ScheduleBlock": ScheduleBlockSyncHandler(),
+        "ScheduleBreak": ScheduleBreakSyncHandler(),
     }
 
 

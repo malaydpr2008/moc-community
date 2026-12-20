@@ -1,37 +1,106 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import type { AuthSession } from "@moc-community/api-client";
+import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
-import { fetchMatchDetail } from "@/lib/events/api";
+import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { enqueueMatchMutation } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+
+type SavePayload = {
+  score_payload: Record<string, unknown>;
+  status: "IN_PROGRESS" | "COMPLETED" | "WALKOVER";
+  winner_side: "" | "A" | "B";
+  is_draw: boolean;
+  notes: string;
+};
+
+type PendingOverride = {
+  result: SavePayload;
+  prevMatch: LocalMatchRecord;
+  rejectedMutationId: string;
+};
+
+function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
+  if (session.is_global_admin) return true;
+  const roles = session.profile?.roles ?? [];
+  return roles.some(
+    (r) =>
+      r.role === "ADMIN" ||
+      (r.role === "ORGANIZER" &&
+        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
+  );
+}
 
 export default function MatchScorerPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const t = useTranslations("scorer");
+  const tLive = useTranslations("live");
   const locale = useLocale();
+  const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
+  const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
+  const [isCasual, setIsCasual] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
 
   useEffect(() => {
     let active = true;
+    async function resolveModuleState(rec: LocalMatchRecord) {
+      if (rec.is_casual) {
+        if (active) {
+          setIsCasual(true);
+          setModuleLiveStatus("LIVE");
+        }
+        return;
+      }
+      if (rec.festival_id) {
+        const fest = await localDb.festivals.get(rec.festival_id).catch(() => undefined);
+        if (fest?.is_casual_bucket && active) {
+          setIsCasual(true);
+          setModuleLiveStatus("LIVE");
+          return;
+        }
+      }
+      if (rec.module_id) {
+        const mod = await localDb.modules.get(rec.module_id).catch(() => undefined);
+        if (mod?.live_status && active) {
+          setModuleLiveStatus(mod.live_status);
+        }
+      }
+      if ((typeof navigator === "undefined" || navigator.onLine) && rec.festival_slug && rec.module_id) {
+        const festRes = await fetchFestivalDetail(rec.festival_slug).catch(() => null);
+        if (active && festRes?.ok && festRes.data) {
+          const casual = Boolean(festRes.data.is_casual_bucket);
+          setIsCasual(casual);
+          const found = (festRes.data.modules ?? []).find((m) => m.id === rec.module_id);
+          if (found) {
+            setModuleLiveStatus(found.live_status ?? null);
+          }
+        }
+      }
+    }
+
     async function load() {
       const cached = await localDb.matches.get(matchId);
       if (active && cached) {
         setMatch(cached);
         setLoading(false);
+        void resolveModuleState(cached);
       }
 
       if (typeof navigator === "undefined" || navigator.onLine) {
@@ -48,6 +117,7 @@ export default function MatchScorerPage() {
             setMatch(rec);
             await localDb.matches.put(rec).catch(() => {});
           }
+          void resolveModuleState(rec);
         }
       }
       if (active) setLoading(false);
@@ -58,6 +128,22 @@ export default function MatchScorerPage() {
     };
   }, [matchId]);
 
+  useEffect(() => {
+    if (!pendingOverride) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        const pending = pendingOverride;
+        setPendingOverride(null);
+        void localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+        void localDb.matches.put(pending.prevMatch).catch(() => {});
+        setMatch(pending.prevMatch);
+        void refreshLocalState();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingOverride, refreshLocalState]);
+
   if (loading && !match) {
     return <div className="h-64 animate-pulse rounded-xl border border-border bg-card" />;
   }
@@ -65,23 +151,29 @@ export default function MatchScorerPage() {
   if (!match) {
     return (
       <div className="rounded-xl border border-border bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">{t("matchNotFound")}</p>
-        <Link href="/work" className="mt-4 inline-flex text-sm font-semibold text-primary">
+        <p className="text-base text-muted-foreground">{t("matchNotFound")}</p>
+        <Link href="/work" className="mt-4 inline-flex min-h-12 items-center text-base font-semibold text-primary">
           {t("backToWork")}
         </Link>
       </div>
     );
   }
 
-  const handleSave = async (result: {
-    score_payload: Record<string, unknown>;
-    status: "IN_PROGRESS" | "COMPLETED" | "WALKOVER";
-    winner_side: "" | "A" | "B";
-    is_draw: boolean;
-    notes: string;
-  }) => {
+  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const lockedForUser = nonLive && !canOverride;
+  const nonLiveMessage =
+    moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
+
+  const persistScore = async (result: SavePayload, overrideNotLive = false) => {
+    if (lockedForUser) {
+      setLockNotice(nonLiveMessage);
+      return;
+    }
+    const prevMatch = match;
     setSaving(true);
     setToast(null);
+    setLockNotice(null);
     try {
       const updatedLocal: LocalMatchRecord = {
         ...match,
@@ -91,16 +183,18 @@ export default function MatchScorerPage() {
         is_draw: result.is_draw,
         notes: result.notes,
       };
-      await enqueueMatchMutation({
+      const payload: Record<string, unknown> = {
+        score_payload: result.score_payload,
+        status: result.status,
+        winner_side: result.winner_side,
+        is_draw: result.is_draw,
+        notes: result.notes,
+        ...(overrideNotLive ? { override_not_live: true } : {}),
+      };
+      const outboxItem = await enqueueMatchMutation({
         entityId: match.id,
         baseVersion: match.version ?? 1,
-        payload: {
-          score_payload: result.score_payload,
-          status: result.status,
-          winner_side: result.winner_side,
-          is_draw: result.is_draw,
-          notes: result.notes,
-        },
+        payload,
         localRecord: updatedLocal,
         summary: `${match.module_name || "Match"}: ${match.side_a_name} vs ${match.side_b_name} (${result.status})`,
       });
@@ -109,6 +203,26 @@ export default function MatchScorerPage() {
 
       if (isOnline) {
         await syncNow();
+        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (rejected?.status === "REJECTED") {
+          const code = rejected.error_message ?? "";
+          if (code === "activity_not_live_confirm_override") {
+            setPendingOverride({
+              result,
+              prevMatch,
+              rejectedMutationId: outboxItem.mutation_id,
+            });
+            return;
+          }
+          if (code === "activity_not_live") {
+            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
+            await localDb.matches.put(prevMatch).catch(() => {});
+            setMatch(prevMatch);
+            setLockNotice(nonLiveMessage);
+            await refreshLocalState();
+            return;
+          }
+        }
         const refreshed = await localDb.matches.get(match.id);
         if (refreshed) setMatch(refreshed);
         setToast(t("savedAndSynced"));
@@ -120,6 +234,25 @@ export default function MatchScorerPage() {
     }
   };
 
+  const confirmOverrideSave = async () => {
+    const pending = pendingOverride;
+    if (!pending) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+    await refreshLocalState();
+    await persistScore(pending.result, true);
+  };
+
+  const cancelOverrideSave = async () => {
+    const pending = pendingOverride;
+    if (!pending) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+    await localDb.matches.put(pending.prevMatch).catch(() => {});
+    setMatch(pending.prevMatch);
+    await refreshLocalState();
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="flex items-center justify-between gap-3">
@@ -129,7 +262,7 @@ export default function MatchScorerPage() {
               ? `/events/${match.festival_slug}/activities/${match.module_slug}`
               : "/work"
           }
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
           {t("back")}
@@ -142,7 +275,7 @@ export default function MatchScorerPage() {
       </div>
 
       <div>
-        <div className="text-xs font-semibold text-primary uppercase">
+        <div className="text-xs font-semibold uppercase text-primary">
           {pickField(locale, match, "module_name")} • {pickField(locale, match, "category_name")} •{" "}
           {match.round_label}
         </div>
@@ -150,6 +283,26 @@ export default function MatchScorerPage() {
           {match.side_a_name} vs {match.side_b_name}
         </h1>
       </div>
+
+      {(lockedForUser || lockNotice) && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>{lockNotice || nonLiveMessage}</span>
+        </div>
+      )}
+
+      {nonLive && canOverride && !lockNotice && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-bold">{tLive("overrideBadge")}</p>
+            <p className="text-sm">{nonLiveMessage}</p>
+          </div>
+        </div>
+      )}
 
       {/* Spec 017: team games pick each side's playing players first. */}
       <LineupLink
@@ -161,25 +314,59 @@ export default function MatchScorerPage() {
       {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} />}
 
       {toast && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-base font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           {toast}
         </div>
       )}
 
-      <MatchScorerPanel
-        templateType={match.module_template_type || "SETS_POINTS"}
-        templateConfig={match.module_template_config || {}}
-        sideAName={match.side_a_name}
-        sideBName={match.side_b_name}
-        initialPayload={match.score_payload || {}}
-        initialNotes={match.notes || ""}
-        isKnockout={
-          match.category_format === "KNOCKOUT" ||
-          (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
-        }
-        saving={saving}
-        onSave={handleSave}
-      />
+      <div className={lockedForUser ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockedForUser}>
+        <MatchScorerPanel
+          templateType={match.module_template_type || "SETS_POINTS"}
+          templateConfig={match.module_template_config || {}}
+          sideAName={match.side_a_name}
+          sideBName={match.side_b_name}
+          initialPayload={match.score_payload || {}}
+          initialNotes={match.notes || ""}
+          isKnockout={
+            match.category_format === "KNOCKOUT" ||
+            (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
+          }
+          saving={saving || lockedForUser}
+          onSave={(result) => persistScore(result, false)}
+        />
+      </div>
+
+      {pendingOverride && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="override-score-title"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h2 id="override-score-title" className="text-xl font-extrabold text-foreground">
+              {tLive("overrideConfirmTitle")}
+            </h2>
+            <p className="text-base text-muted-foreground">{tLive("overrideConfirmBody")}</p>
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => void confirmOverrideSave()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95"
+              >
+                {tLive("overrideConfirmAction")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void cancelOverrideSave()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 text-base font-semibold hover:bg-muted"
+              >
+                {tLive("overrideCancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -201,7 +388,6 @@ function LineupLink({ matchId, registrationIds }: { matchId: string; registratio
     </Link>
   );
 }
-
 
 function ScorecardLink({ matchId }: { matchId: string }) {
   const ts = useTranslations("scorecard");

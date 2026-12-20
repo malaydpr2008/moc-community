@@ -77,14 +77,43 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
     # 2. RBAC check
     try:
         handler.check_permission(actor, instance, payload)
+        if entity_type == "MatchLineup":
+            from events.models import Match as SyncMatch
+            from events.services.live_guard import LiveGuardError, assert_activity_editable
+
+            match_id = instance.match_id if instance is not None else payload.get("match_id")
+            if match_id:
+                try:
+                    sync_match = (
+                        SyncMatch.objects.select_related("category__module__festival")
+                        .filter(pk=match_id)
+                        .first()
+                    )
+                except (ValueError, TypeError):
+                    sync_match = None
+                if sync_match is not None:
+                    try:
+                        assert_activity_editable(
+                            actor,
+                            sync_match.category.module,
+                            override_not_live=bool(payload.get("override_not_live", False)),
+                            action_label="sync.match_lineup",
+                        )
+                    except LiveGuardError as lg_exc:
+                        raise ForbiddenSyncError(lg_exc.code) from lg_exc
     except ForbiddenSyncError as exc:
+        detail = str(exc)
+        error_code = (
+            detail if detail in ("activity_not_live", "activity_not_live_confirm_override") else ""
+        )
         return {
             "mutation_id": str(mutation_id),
             "status": "REJECTED_FORBIDDEN",
             "entity_id": str(entity_id),
             "server_version": instance.version if instance else None,
             "conflict_id": None,
-            "detail": str(exc),
+            "detail": detail,
+            "error_code": error_code,
         }
 
     # 3. New entity creation (e.g., offline walk-in Guest, Match, EventRegistration)
@@ -310,6 +339,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         JudgeScore,
         Match,
         PerformanceEntry,
+        ScheduleBlock,
+        ScheduleBreak,
+        ScheduleTrack,
     )
     from events.serializers import (
         ActivityModuleSerializer,
@@ -426,6 +458,20 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     else:
         intake_qs = RegistrationRequest.objects.none()
 
+    # Spec 024 (C4): pull non-PII schedule tables strictly for published festivals OR festivals
+    # where the actor satisfies can_manage_festival (never leak unpublished draft schedules).
+    if is_admin_or_org:
+        schedule_fest_ids = list(Festival.objects.values_list("id", flat=True))
+    else:
+        schedule_fest_ids = list(
+            Festival.objects.filter(Q(is_published=True) | Q(id__in=managed_fest_ids)).values_list(
+                "id", flat=True
+            )
+        )
+    track_qs = ScheduleTrack.objects.filter(festival_id__in=schedule_fest_ids)
+    block_qs = ScheduleBlock.objects.filter(track__festival_id__in=schedule_fest_ids)
+    break_qs = ScheduleBreak.objects.filter(festival_id__in=schedule_fest_ids)
+
     if since_dt is not None:
         # A lineup becomes visible to everyone when its match starts: send it then too.
         lineup_qs = lineup_qs.filter(
@@ -439,6 +485,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         perf_qs = perf_qs.filter(updated_at__gte=since_dt)
         judge_score_qs = judge_score_qs.filter(updated_at__gte=since_dt)
         intake_qs = intake_qs.filter(updated_at__gte=since_dt)
+        track_qs = track_qs.filter(updated_at__gte=since_dt)
+        block_qs = block_qs.filter(updated_at__gte=since_dt)
+        break_qs = break_qs.filter(updated_at__gte=since_dt)
 
     return {
         "next_cursor": next_cursor,
@@ -455,6 +504,78 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
         "lineups": MatchLineupSerializer(lineup_qs, many=True).data,
         "registration_requests": RegistrationRequestStaffSerializer(intake_qs, many=True).data,
+        "schedule_tracks": [
+            {
+                "id": str(t.id),
+                "festival_id": str(t.festival_id),
+                "activity_module_id": str(t.activity_module_id) if t.activity_module_id else None,
+                "title": t.title,
+                "title_hi": t.title_hi,
+                "day_number": t.day_number,
+                "default_item_minutes": t.default_item_minutes,
+                "state": t.state,
+                "planned_start_time": t.planned_start_time.isoformat()
+                if t.planned_start_time
+                else None,
+                "anchor_started_at": t.anchor_started_at.isoformat()
+                if t.anchor_started_at
+                else None,
+                "active_offset_minutes": t.active_offset_minutes,
+                "display_order": t.display_order,
+                "version": t.version,
+                "field_updated_at": dict(t.field_updated_at or {}),
+                "created_at": t.created_at.isoformat(),
+                "updated_at": t.updated_at.isoformat(),
+            }
+            for t in track_qs
+        ],
+        "schedule_blocks": [
+            {
+                "id": str(b.id),
+                "track_id": str(b.track_id),
+                "category_id": str(b.category_id) if b.category_id else None,
+                "match_id": str(b.match_id) if b.match_id else None,
+                "performance_id": str(b.performance_id) if b.performance_id else None,
+                "title": b.title,
+                "title_hi": b.title_hi,
+                "order_index": b.order_index,
+                "duration_minutes": b.duration_minutes,
+                "state": b.state,
+                "actual_started_at": b.actual_started_at.isoformat()
+                if b.actual_started_at
+                else None,
+                "actual_ended_at": b.actual_ended_at.isoformat() if b.actual_ended_at else None,
+                "after_break_id": str(b.after_break_id) if b.after_break_id else None,
+                "version": b.version,
+                "field_updated_at": dict(b.field_updated_at or {}),
+                "created_at": b.created_at.isoformat(),
+                "updated_at": b.updated_at.isoformat(),
+            }
+            for b in block_qs
+        ],
+        "schedule_breaks": [
+            {
+                "id": str(br.id),
+                "festival_id": str(br.festival_id),
+                "day_number": br.day_number,
+                "title": br.title,
+                "title_hi": br.title_hi,
+                "planned_duration_minutes": br.planned_duration_minutes,
+                "state": br.state,
+                "actual_started_at": br.actual_started_at.isoformat()
+                if br.actual_started_at
+                else None,
+                "actual_resumed_at": br.actual_resumed_at.isoformat()
+                if br.actual_resumed_at
+                else None,
+                "display_order": br.display_order,
+                "version": br.version,
+                "field_updated_at": dict(br.field_updated_at or {}),
+                "created_at": br.created_at.isoformat(),
+                "updated_at": br.updated_at.isoformat(),
+            }
+            for br in break_qs
+        ],
     }
 
 

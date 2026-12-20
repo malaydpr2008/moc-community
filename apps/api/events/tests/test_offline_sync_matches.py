@@ -26,7 +26,10 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
 
     fest = Festival.objects.create(title="Offline Sync Fest", is_published=True)
     mod = ActivityModule.objects.create(
-        festival=fest, name="Table Tennis", template_type=ActivityModule.TemplateType.SETS_POINTS
+        festival=fest,
+        name="Table Tennis",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=mod,

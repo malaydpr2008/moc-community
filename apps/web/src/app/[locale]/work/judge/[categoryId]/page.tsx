@@ -1,34 +1,56 @@
 "use client";
 
+import type { AuthSession } from "@moc-community/api-client";
+import { Lock, ShieldAlert } from "lucide-react";
 import { use, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Link } from "@/i18n/routing";
+
 import { useAuth } from "@/components/domain/auth-provider";
 import { JudgeRubricSheet } from "@/components/domain/JudgeRubricSheet";
+import { useSync } from "@/components/domain/sync-provider";
+import { Link } from "@/i18n/routing";
 import { fetchCategoryJudgeSheet } from "@/lib/events/api";
 import { parseRubricConfig } from "@/lib/events/templates";
 import {
   localDb,
   type LocalJudgeScoreRecord,
+  type LocalOutboxItem,
   type LocalPerformanceRecord,
 } from "@/lib/offline/db";
+import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 
 interface PageProps {
   params: Promise<{ categoryId: string; locale: string }>;
 }
 
+function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
+  if (session.is_global_admin) return true;
+  const roles = session.profile?.roles ?? [];
+  return roles.some(
+    (r) =>
+      r.role === "ADMIN" ||
+      (r.role === "ORGANIZER" &&
+        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
+  );
+}
+
 export default function JudgeCategoryPage({ params }: PageProps) {
   const { categoryId } = use(params);
   const t = useTranslations("cultural");
+  const tLive = useTranslations("live");
   const locale = useLocale();
   const tWork = useTranslations("workFestivals");
   const { session, isLoading: authLoading } = useAuth();
+  const { outboxItems, syncNow, refreshLocalState } = useSync();
 
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<"FORBIDDEN" | "NOT_RUBRIC" | "ERROR" | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
+  const [festivalId, setFestivalId] = useState<string | null>(null);
+  const [isCasual, setIsCasual] = useState(false);
+  const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState("");
   const [moduleName, setModuleName] = useState("");
   const [festivalTitle, setFestivalTitle] = useState("");
@@ -36,6 +58,9 @@ export default function JudgeCategoryPage({ params }: PageProps) {
   const [templateConfig, setTemplateConfig] = useState<Record<string, unknown>>({});
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [scoresByEntryId, setScoresByEntryId] = useState<Record<string, LocalJudgeScoreRecord>>({});
+  const [runtimeLockNotice, setRuntimeLockNotice] = useState<string | null>(null);
+  const [overrideItem, setOverrideItem] = useState<LocalOutboxItem | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   const judgeMemberId = session?.profile?.id ?? "";
   const judgeName = session?.profile?.full_name ?? "";
@@ -52,11 +77,16 @@ export default function JudgeCategoryPage({ params }: PageProps) {
         if (localMod) {
           setModuleName(pickField(locale, localMod, "name"));
           setTemplateConfig(localMod.template_config || {});
+          setModuleLiveStatus(localMod.live_status ?? null);
+          setFestivalId(localMod.festival_id);
           if (localMod.template_type !== "JUDGE_RUBRIC") {
             setErrorCode("NOT_RUBRIC");
           }
           const localFest = await localDb.festivals.get(localMod.festival_id);
-          if (localFest) setFestivalTitle(pickField(locale, localFest, "title"));
+          if (localFest) {
+            setFestivalTitle(pickField(locale, localFest, "title"));
+            setIsCasual(Boolean(localFest.is_casual_bucket));
+          }
         }
         const localPerfs = await localDb.performances
           .where("category_id")
@@ -88,6 +118,18 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           setLoading(false);
           return;
         }
+        if (res.status === 409) {
+          const code = String(res.errorBody?.code ?? "");
+          const liveSt = String(res.errorBody?.live_status ?? "");
+          if (liveSt) setModuleLiveStatus(liveSt);
+          if (code === "activity_not_live") {
+            setRuntimeLockNotice(
+              liveSt === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive"),
+            );
+          }
+          setLoading(false);
+          return;
+        }
         if (res.status === 400) {
           setErrorCode("NOT_RUBRIC");
           setErrorDetail(res.error);
@@ -100,6 +142,9 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           setCategoryName(pickField(locale, sheet.category, "name"));
           setWinnersPublished(Boolean(sheet.category.winners_published));
           setModuleName(pickField(locale, sheet.module, "name"));
+          setModuleLiveStatus(sheet.module.live_status ?? null);
+          setFestivalId(sheet.festival.id);
+          setIsCasual(Boolean(sheet.festival.is_casual_bucket));
           setTemplateConfig((sheet.module.template_config as Record<string, unknown>) || {});
           setFestivalTitle(pickField(locale, sheet.festival, "title"));
 
@@ -171,13 +216,67 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     return () => {
       active = false;
     };
-  }, [categoryId, authLoading, judgeMemberId, locale]);
+  }, [categoryId, authLoading, judgeMemberId, locale, tLive]);
+
+  const entryIds = useMemo(() => new Set(performances.map((p) => p.id)), [performances]);
+  const nonLiveMessage =
+    moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
+
+  // Surface Q3:A rejections returned asynchronously by syncNow() inside JudgeRubricSheet
+  useEffect(() => {
+    const rejected = outboxItems.find(
+      (item) =>
+        item.entity_type === "JudgeScore" &&
+        item.status === "REJECTED" &&
+        (item.error_message === "activity_not_live" ||
+          item.error_message === "activity_not_live_confirm_override") &&
+        entryIds.has(String(item.payload?.entry_id ?? "")),
+    );
+    if (!rejected) return;
+    if (rejected.error_message === "activity_not_live_confirm_override") {
+      setOverrideItem(rejected);
+    } else {
+      setRuntimeLockNotice(nonLiveMessage);
+    }
+  }, [outboxItems, entryIds, nonLiveMessage]);
+
+  const confirmOverride = async () => {
+    const item = overrideItem;
+    if (!item) return;
+    setRetrying(true);
+    setOverrideItem(null);
+    try {
+      const nowIso = new Date().toISOString();
+      await localDb.sync_outbox.delete(item.mutation_id).catch(() => {});
+      await localDb.sync_outbox.put({
+        ...item,
+        mutation_id: generateUuidV4(),
+        payload: { ...item.payload, override_not_live: true },
+        status: "QUEUED",
+        retry_count: 0,
+        error_message: undefined,
+        created_at: nowIso,
+      });
+      await refreshLocalState();
+      await syncNow();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const cancelOverride = async () => {
+    const item = overrideItem;
+    if (!item) return;
+    setOverrideItem(null);
+    await localDb.sync_outbox.delete(item.mutation_id).catch(() => {});
+    await refreshLocalState();
+  };
 
   const rubricConfig = useMemo(() => parseRubricConfig(templateConfig), [templateConfig]);
 
   if (authLoading || loading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-8 text-sm text-stone-500">...</div>
+      <div className="mx-auto max-w-5xl px-4 py-8 text-base text-stone-500">...</div>
     );
   }
 
@@ -185,12 +284,12 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center dark:border-rose-900 dark:bg-rose-950/40">
-          <p className="text-sm font-semibold text-rose-800 dark:text-rose-200">
+          <p className="text-base font-semibold text-rose-800 dark:text-rose-200">
             {t("judgeAccessDenied")}
           </p>
           <Link
             href="/work"
-            className="mt-4 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-indigo-600 px-5 text-base font-bold text-white"
           >
             {tWork("backToWork")}
           </Link>
@@ -203,12 +302,12 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-6 text-center dark:border-indigo-900 dark:bg-indigo-950/40">
-          <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
+          <p className="text-base font-semibold text-indigo-900 dark:text-indigo-200">
             {t("notJudgeRubricNotice")}
           </p>
           <Link
             href="/work"
-            className="mt-4 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-indigo-600 px-5 text-base font-bold text-white"
           >
             {tWork("backToWork")}
           </Link>
@@ -219,29 +318,53 @@ export default function JudgeCategoryPage({ params }: PageProps) {
 
   if (errorCode === "ERROR") {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-10 text-center text-sm text-rose-600">
+      <div className="mx-auto max-w-2xl px-4 py-10 text-center text-base text-rose-600">
         {errorDetail || "Unable to load Judge Sheet."}
       </div>
     );
   }
 
+  const canOverride = canOverrideNotLive(session, festivalId);
+  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const lockedForUser = (nonLive && !canOverride) || Boolean(runtimeLockNotice);
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
-      <div className="mb-4">
+    <div className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+      <div>
         <Link
           href="/work"
-          className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+          className="inline-flex min-h-12 items-center text-base font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
         >
           ← {tWork("backToWork")}
         </Link>
       </div>
+
+      {lockedForUser && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>{runtimeLockNotice || nonLiveMessage}</span>
+        </div>
+      )}
+
+      {nonLive && canOverride && !runtimeLockNotice && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-bold">{tLive("overrideBadge")}</p>
+            <p className="text-sm">{nonLiveMessage}</p>
+          </div>
+        </div>
+      )}
 
       <JudgeRubricSheet
         categoryId={categoryId}
         categoryName={categoryName}
         moduleName={moduleName}
         festivalTitle={festivalTitle}
-        winnersPublished={winnersPublished}
+        winnersPublished={winnersPublished || lockedForUser}
         rubricConfig={rubricConfig}
         judgeMemberId={judgeMemberId}
         judgeName={judgeName}
@@ -251,6 +374,40 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           setScoresByEntryId((prev) => ({ ...prev, [saved.entry_id]: saved }))
         }
       />
+
+      {overrideItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="override-judge-title"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h2 id="override-judge-title" className="text-xl font-extrabold text-foreground">
+              {tLive("overrideConfirmTitle")}
+            </h2>
+            <p className="text-base text-muted-foreground">{tLive("overrideConfirmBody")}</p>
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void confirmOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95 disabled:opacity-50"
+              >
+                {tLive("overrideConfirmAction")}
+              </button>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void cancelOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 text-base font-semibold hover:bg-muted disabled:opacity-50"
+              >
+                {tLive("overrideCancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

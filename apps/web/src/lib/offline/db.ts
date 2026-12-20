@@ -32,6 +32,8 @@ export interface LocalFestivalRecord {
   event_type?: { slug: string; name: string; name_hi: string; icon: string } | null;
   who_can_join?: "MEMBERS" | "STAFF";
   public_intake_open?: boolean;
+  max_sports_per_person?: number | null;
+  max_cultural_per_person?: number | null;
   entries_open_at?: string | null;
   entries_close_at?: string | null;
   title_hi?: string;
@@ -66,6 +68,9 @@ export interface LocalModuleRecord {
   rules_summary?: string;
   rules_summary_hi?: string;
   display_order?: number;
+  live_status?: "UPCOMING" | "LIVE" | "COMPLETED";
+  live_started_at?: string | null;
+  live_ended_at?: string | null;
   categories_count?: number;
   registrations_count?: number;
   version?: number;
@@ -300,6 +305,62 @@ export interface LocalRegistrationRequestRecord {
   updated_at?: string;
 }
 
+export interface LocalScheduleTrackRecord {
+  id: string;
+  festival_id: string;
+  activity_module_id?: string | null;
+  title: string;
+  title_hi?: string;
+  day_number: number;
+  default_item_minutes: number;
+  state: "NOT_STARTED" | "RUNNING" | "PAUSED_BREAK" | "COMPLETED";
+  planned_start_time?: string | null;
+  anchor_started_at?: string | null;
+  active_offset_minutes: number;
+  display_order: number;
+  version?: number;
+  field_updated_at?: Record<string, string>;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LocalScheduleBlockRecord {
+  id: string;
+  track_id: string;
+  category_id?: string | null;
+  match_id?: string | null;
+  performance_id?: string | null;
+  title?: string;
+  title_hi?: string;
+  order_index: number;
+  duration_minutes: number;
+  state: "QUEUED" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED";
+  actual_started_at?: string | null;
+  actual_ended_at?: string | null;
+  after_break_id?: string | null;
+  version?: number;
+  field_updated_at?: Record<string, string>;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LocalScheduleBreakRecord {
+  id: string;
+  festival_id: string;
+  day_number: number;
+  title: string;
+  title_hi?: string;
+  planned_duration_minutes: number;
+  state: "PLANNED" | "ACTIVE" | "RESUMED";
+  actual_started_at?: string | null;
+  actual_resumed_at?: string | null;
+  display_order: number;
+  version?: number;
+  field_updated_at?: Record<string, string>;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export class CommunityLocalDB extends Dexie {
   members!: Table<LocalMemberRecord, string>;
   festivals!: Table<LocalFestivalRecord, string>;
@@ -311,6 +372,9 @@ export class CommunityLocalDB extends Dexie {
   judge_scores!: Table<LocalJudgeScoreRecord, string>;
   lineups!: Table<LocalLineupRecord, string>;
   registration_requests!: Table<LocalRegistrationRequestRecord, string>;
+  schedule_tracks!: Table<LocalScheduleTrackRecord, string>;
+  schedule_blocks!: Table<LocalScheduleBlockRecord, string>;
+  schedule_breaks!: Table<LocalScheduleBreakRecord, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -359,6 +423,12 @@ export class CommunityLocalDB extends Dexie {
     // Spec 023: staff-only pre-registration review requests.
     this.version(5).stores({
       registration_requests: "id, festival_id, status, request_type, reference_code, updated_at",
+    });
+    // Spec 024: registration caps, live status, and parallel schedule tables.
+    this.version(6).stores({
+      schedule_tracks: "id, festival_id, activity_module_id, day_number, state, updated_at",
+      schedule_blocks: "id, track_id, category_id, match_id, order_index, state, updated_at",
+      schedule_breaks: "id, festival_id, day_number, state, updated_at",
     });
   }
 }

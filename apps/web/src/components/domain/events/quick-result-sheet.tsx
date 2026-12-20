@@ -1,9 +1,11 @@
 "use client";
 
-import { CheckCircle2, Clock, Flag, MapPin, RotateCcw, Trophy } from "lucide-react";
+import type { AuthSession } from "@moc-community/api-client";
+import { CheckCircle2, Clock, Flag, Lock, MapPin, RotateCcw, ShieldAlert, Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import {
   Sheet,
@@ -14,12 +16,24 @@ import {
 } from "@/components/ui/sheet";
 import { sideName } from "@/lib/draw";
 import { toLocalInput } from "@/lib/entries";
+import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { applyLocalKnockoutAdvance } from "@/lib/knockout-local";
 import { enqueueMatchMutation } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
 
 type QuickOutcome = "A" | "B" | "DRAW" | "WALKOVER_A" | "WALKOVER_B" | "SCHEDULED";
+
+function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
+  if (session.is_global_admin) return true;
+  const roles = session.profile?.roles ?? [];
+  return roles.some(
+    (r) =>
+      r.role === "ADMIN" ||
+      (r.role === "ORGANIZER" &&
+        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
+  );
+}
 
 /**
  * Spec 022 US3 / FR-005: offline-first inline Win / Lose / Draw quick-result sheet
@@ -39,13 +53,23 @@ export function QuickResultSheet({
   onSaved: () => void | Promise<void>;
 }) {
   const t = useTranslations("quickResult");
+  const tLive = useTranslations("live");
   const locale = useLocale();
+  const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [outcome, setOutcome] = useState<QuickOutcome>("SCHEDULED");
   const [note, setNote] = useState("");
   const [court, setCourt] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
+  const [isCasual, setIsCasual] = useState(false);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [pendingOverride, setPendingOverride] = useState<{
+    chosen: QuickOutcome;
+    prevMatch: LocalMatchRecord;
+    rejectedMutationId: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -54,6 +78,10 @@ export function QuickResultSheet({
     if (!match) return;
     setError(null);
     setToast(null);
+    setLockNotice(null);
+    setPendingOverride(null);
+    setModuleLiveStatus(null);
+    setIsCasual(Boolean(match.is_casual));
     if (match.status === "WALKOVER" && match.winner_side === "A") setOutcome("WALKOVER_A");
     else if (match.status === "WALKOVER" && match.winner_side === "B") setOutcome("WALKOVER_B");
     else if (match.status === "COMPLETED" && match.is_draw) setOutcome("DRAW");
@@ -65,6 +93,38 @@ export function QuickResultSheet({
     setNote(summary);
     setCourt(match.court_or_table ?? "");
     setScheduledAt(toLocalInput(match.scheduled_at));
+
+    let active = true;
+    async function loadModuleState(m: LocalMatchRecord) {
+      if (m.is_casual) {
+        if (active) setModuleLiveStatus("LIVE");
+        return;
+      }
+      if (m.festival_id) {
+        const fest = await localDb.festivals.get(m.festival_id).catch(() => undefined);
+        if (fest?.is_casual_bucket && active) {
+          setIsCasual(true);
+          setModuleLiveStatus("LIVE");
+          return;
+        }
+      }
+      if (m.module_id) {
+        const mod = await localDb.modules.get(m.module_id).catch(() => undefined);
+        if (mod?.live_status && active) setModuleLiveStatus(mod.live_status);
+      }
+      if ((typeof navigator === "undefined" || navigator.onLine) && m.festival_slug && m.module_id) {
+        const festRes = await fetchFestivalDetail(m.festival_slug).catch(() => null);
+        if (active && festRes?.ok && festRes.data) {
+          setIsCasual(Boolean(festRes.data.is_casual_bucket));
+          const found = (festRes.data.modules ?? []).find((x) => x.id === m.module_id);
+          if (found) setModuleLiveStatus(found.live_status ?? null);
+        }
+      }
+    }
+    void loadModuleState(match);
+    return () => {
+      active = false;
+    };
   }, [match]);
 
   if (!match) return null;
@@ -72,11 +132,22 @@ export function QuickResultSheet({
   const sideA = sideName(match.side_a_name, locale);
   const sideB = sideName(match.side_b_name, locale);
   const isAlreadyDecided = match.status === "COMPLETED" || match.status === "WALKOVER";
+  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const lockedForUser = nonLive && !canOverride;
+  const nonLiveMessage =
+    moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
 
-  const persist = async (chosen: QuickOutcome) => {
+  const persist = async (chosen: QuickOutcome, overrideNotLive = false) => {
+    if (lockedForUser) {
+      setLockNotice(nonLiveMessage);
+      return;
+    }
+    const prevMatch = match;
     setBusy(true);
     setError(null);
     setToast(null);
+    setLockNotice(null);
     try {
       const cleanNote = note.trim().slice(0, 120);
       const isoTime = scheduledAt ? new Date(scheduledAt).toISOString() : null;
@@ -115,6 +186,7 @@ export function QuickResultSheet({
         score_payload,
         court_or_table: court.trim(),
         scheduled_at: isoTime,
+        ...(overrideNotLive ? { override_not_live: true } : {}),
       };
 
       const localRecord: LocalMatchRecord = {
@@ -127,26 +199,45 @@ export function QuickResultSheet({
         scheduled_at: isoTime,
       };
 
-      await enqueueMatchMutation({
+      const outboxItem = await enqueueMatchMutation({
         entityId: match.id,
         baseVersion: match.version ?? 1,
         payload,
         localRecord,
         summary: `${sideA} vs ${sideB} (${status})`,
       });
+      await refreshLocalState();
+      if (isOnline) {
+        await syncNow();
+        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (rejected?.status === "REJECTED") {
+          const code = rejected.error_message ?? "";
+          if (code === "activity_not_live_confirm_override") {
+            setPendingOverride({
+              chosen,
+              prevMatch,
+              rejectedMutationId: outboxItem.mutation_id,
+            });
+            return;
+          }
+          if (code === "activity_not_live") {
+            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
+            await localDb.matches.put(prevMatch).catch(() => {});
+            setLockNotice(nonLiveMessage);
+            await refreshLocalState();
+            return;
+          }
+        }
+        setToast(t("savedSynced"));
+      } else {
+        setToast(t("savedOffline"));
+      }
       if (match.next_match_id && match.next_match_slot) {
         const nextRow = await localDb.matches.get(match.next_match_id).catch(() => undefined);
         const updatedNext = applyLocalKnockoutAdvance(localRecord, nextRow);
         if (updatedNext) {
           await localDb.matches.put(updatedNext).catch(() => {});
         }
-      }
-      await refreshLocalState();
-      if (isOnline) {
-        await syncNow();
-        setToast(t("savedSynced"));
-      } else {
-        setToast(t("savedOffline"));
       }
       await onSaved();
       onOpenChange(false);
@@ -155,6 +246,24 @@ export function QuickResultSheet({
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmOverride = async () => {
+    const p = pendingOverride;
+    if (!p) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await refreshLocalState();
+    await persist(p.chosen, true);
+  };
+
+  const cancelOverride = async () => {
+    const p = pendingOverride;
+    if (!p) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await localDb.matches.put(p.prevMatch).catch(() => {});
+    await refreshLocalState();
   };
 
   return (
@@ -171,6 +280,58 @@ export function QuickResultSheet({
         </SheetHeader>
 
         <div className="mt-4 space-y-4">
+          {(lockedForUser || lockNotice) && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <Lock className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>{lockNotice || nonLiveMessage}</span>
+            </div>
+          )}
+
+          {nonLive && canOverride && !lockNotice && !pendingOverride && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-bold">{tLive("overrideBadge")}</p>
+                <p>{nonLiveMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {pendingOverride && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="override-quick-title"
+              className="space-y-3 rounded-xl border-2 border-primary bg-primary/5 p-4"
+            >
+              <p id="override-quick-title" className="text-base font-extrabold text-foreground">
+                {tLive("overrideConfirmTitle")}
+              </p>
+              <p className="text-base text-muted-foreground">{tLive("overrideConfirmBody")}</p>
+              <div className="flex flex-col gap-2 sm:flex-row-reverse">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void confirmOverride()}
+                  className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+                >
+                  {tLive("overrideConfirmAction")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void cancelOverride()}
+                  className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 text-base font-semibold disabled:opacity-50"
+                >
+                  {tLive("overrideCancel")}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Primary winner buttons */}
           <div className="space-y-2">
             <p className="text-sm font-semibold">{t("whoWon")}</p>
@@ -314,8 +475,8 @@ export function QuickResultSheet({
           <div className="flex flex-col gap-2 pt-2">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void persist(outcome)}
+              disabled={busy || lockedForUser || Boolean(pendingOverride)}
+              onClick={() => void persist(outcome, false)}
               className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-50"
             >
               {outcome === "SCHEDULED" ? t("saveInfoOnly") : t("saveResult")}
@@ -324,8 +485,8 @@ export function QuickResultSheet({
             {isAlreadyDecided && (
               <button
                 type="button"
-                disabled={busy || !canClear}
-                onClick={() => void persist("SCHEDULED")}
+                disabled={busy || !canClear || lockedForUser || Boolean(pendingOverride)}
+                onClick={() => void persist("SCHEDULED", false)}
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold text-muted-foreground hover:border-destructive hover:text-destructive disabled:opacity-50"
               >
                 <RotateCcw className="h-4 w-4" />

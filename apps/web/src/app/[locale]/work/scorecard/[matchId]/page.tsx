@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, ChevronUp, CloudOff, Plus, Trash2 } from "lucide-react";
+import { apiFetch, type AuthSession, type ScoringHold } from "@moc-community/api-client";
+import { ArrowLeft, ChevronDown, ChevronUp, CloudOff, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,7 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
-import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
+import { fetchFestivalDetail, fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import {
   BOWLER_WICKETS,
   EXTRAS,
@@ -48,9 +49,25 @@ import { cn } from "@/lib/utils";
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 type Hold = { state: "checking" | "mine" | "offline" } | { state: "other"; holder: string; since: string };
 
+type OverridePrompt =
+  | { kind: "take"; takeOver: boolean }
+  | { kind: "save"; prevMatch: LocalMatchRecord; rejectedMutationId: string; payload: Record<string, unknown> };
+
+function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
+  if (session.is_global_admin) return true;
+  const roles = session.profile?.roles ?? [];
+  return roles.some(
+    (r) =>
+      r.role === "ADMIN" ||
+      (r.role === "ORGANIZER" &&
+        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
+  );
+}
+
 /** Spec 018 Part A: the full scorecard of a match with innings, phone first; works offline. */
 export default function ScorecardPage() {
   const t = useTranslations("scorecard");
+  const tLive = useTranslations("live");
   const locale = useLocale();
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
@@ -69,6 +86,10 @@ export default function ScorecardPage() {
   const [noResult, setNoResult] = useState(false);
   const [finished, setFinished] = useState(false);
   const [hold, setHold] = useState<Hold>({ state: "checking" });
+  const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
+  const [isCasual, setIsCasual] = useState(false);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [overridePrompt, setOverridePrompt] = useState<OverridePrompt | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -109,6 +130,30 @@ export default function ScorecardPage() {
       setTarget(p.target ? String(p.target) : "");
       setNoResult(Boolean(p.no_result));
       setFinished(m.status === "COMPLETED");
+      if (m.is_casual) {
+        setIsCasual(true);
+        setModuleLiveStatus("LIVE");
+      } else {
+        if (m.festival_id) {
+          const fest = await localDb.festivals.get(m.festival_id).catch(() => undefined);
+          if (fest?.is_casual_bucket) {
+            setIsCasual(true);
+            setModuleLiveStatus("LIVE");
+          }
+        }
+        if (m.module_id) {
+          const mod = await localDb.modules.get(m.module_id).catch(() => undefined);
+          if (mod?.live_status) setModuleLiveStatus(mod.live_status);
+        }
+        if ((typeof navigator === "undefined" || navigator.onLine) && m.festival_slug && m.module_id) {
+          const festRes = await fetchFestivalDetail(m.festival_slug).catch(() => null);
+          if (festRes?.ok && festRes.data) {
+            setIsCasual(Boolean(festRes.data.is_casual_bucket));
+            const found = (festRes.data.modules ?? []).find((x) => x.id === m.module_id);
+            if (found) setModuleLiveStatus(found.live_status ?? null);
+          }
+        }
+      }
     }
     setLoaded(true);
   }, [matchId]);
@@ -119,13 +164,34 @@ export default function ScorecardPage() {
 
   // FR-006: hold the scorecard while it is open; let it go on leaving.
   const take = useCallback(
-    async (takeOver: boolean) => {
+    async (takeOver: boolean, overrideNotLive = false) => {
       if (!navigator.onLine) return setHold({ state: "offline" });
-      const res = await takeMatchScoring(matchId, takeOver);
+      const res = overrideNotLive
+        ? await apiFetch<ScoringHold>(`/api/v1/matches/${matchId}/scoring/`, {
+            method: "POST",
+            body: JSON.stringify({ take_over: takeOver, override_not_live: true }),
+          })
+        : await takeMatchScoring(matchId, takeOver);
+      if (res.status === 409) {
+        const code = String(res.errorBody?.code ?? "");
+        const serverLiveStatus = String(res.errorBody?.live_status ?? "");
+        if (serverLiveStatus) setModuleLiveStatus(serverLiveStatus);
+        if (code === "activity_not_live_confirm_override") {
+          setOverridePrompt({ kind: "take", takeOver });
+          return;
+        }
+        if (code === "activity_not_live") {
+          setLockNotice(
+            serverLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive"),
+          );
+          return;
+        }
+      }
       if (!res.ok || !res.data) return setHold({ state: "offline" });
+      setLockNotice(null);
       setHold(res.data.ok ? { state: "mine" } : { state: "other", holder: res.data.holder_name, since: res.data.since });
     },
-    [matchId],
+    [matchId, tLive],
   );
   const haveMatch = match !== null;
   useEffect(() => {
@@ -186,33 +252,26 @@ export default function ScorecardPage() {
     }
   };
 
-  const save = async () => {
+  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const lockedForUser = nonLive && !canOverride;
+  const nonLiveMessage =
+    moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
+
+  const persist = async (payload: Record<string, unknown>, prevMatch: LocalMatchRecord, overrideNotLive = false) => {
     setSaving(true);
     setToast(null);
+    setLockNotice(null);
     try {
-      const base = (match.score_payload ?? {}) as Record<string, unknown>;
-      const score_payload = {
-        ...base,
-        mode: "FULL",
-        innings: playing.map((s) => inningsPayload(cards[s])),
-        reduced_overs: num(reduced) || null,
-        target: num(target) || null,
-        no_result: noResult,
-        result_text: "",
+      const fullPayload: Record<string, unknown> = {
+        ...payload,
+        ...(overrideNotLive ? { override_not_live: true } : {}),
       };
-      const winner = result.kind === "wickets" || result.kind === "runs" ? result.winner : "";
-      const payload = {
-        score_payload,
-        status: finished ? "COMPLETED" : "IN_PROGRESS",
-        winner_side: winner,
-        is_draw: result.kind === "tie",
-        notes: match.notes ?? "",
-      };
-      const updated = { ...match, ...payload } as LocalMatchRecord;
-      await enqueueMatchMutation({
+      const updated = { ...prevMatch, ...payload } as LocalMatchRecord;
+      const outboxItem = await enqueueMatchMutation({
         entityId: match.id,
-        baseVersion: match.version ?? 1,
-        payload,
+        baseVersion: prevMatch.version ?? 1,
+        payload: fullPayload,
         localRecord: updated,
         summary: `${match.module_name || "Match"}: ${match.side_a_name} vs ${match.side_b_name} (${t("title")})`,
       });
@@ -220,6 +279,27 @@ export default function ScorecardPage() {
       await refreshLocalState();
       if (isOnline) {
         await syncNow();
+        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (rejected?.status === "REJECTED") {
+          const code = rejected.error_message ?? "";
+          if (code === "activity_not_live_confirm_override") {
+            setOverridePrompt({
+              kind: "save",
+              prevMatch,
+              rejectedMutationId: outboxItem.mutation_id,
+              payload,
+            });
+            return;
+          }
+          if (code === "activity_not_live") {
+            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
+            await localDb.matches.put(prevMatch).catch(() => {});
+            setMatch(prevMatch);
+            setLockNotice(nonLiveMessage);
+            await refreshLocalState();
+            return;
+          }
+        }
         const fresh = await localDb.matches.get(match.id);
         if (fresh) setMatch(fresh);
         setToast(t("saved"));
@@ -228,6 +308,57 @@ export default function ScorecardPage() {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const save = async () => {
+    if (lockedForUser) {
+      setLockNotice(nonLiveMessage);
+      return;
+    }
+    const base = (match.score_payload ?? {}) as Record<string, unknown>;
+    const score_payload = {
+      ...base,
+      mode: "FULL",
+      innings: playing.map((s) => inningsPayload(cards[s])),
+      reduced_overs: num(reduced) || null,
+      target: num(target) || null,
+      no_result: noResult,
+      result_text: "",
+    };
+    const winner = result.kind === "wickets" || result.kind === "runs" ? result.winner : "";
+    const payload: Record<string, unknown> = {
+      score_payload,
+      status: finished ? "COMPLETED" : "IN_PROGRESS",
+      winner_side: winner,
+      is_draw: result.kind === "tie",
+      notes: match.notes ?? "",
+    };
+    await persist(payload, match, false);
+  };
+
+  const confirmOverride = async () => {
+    const p = overridePrompt;
+    if (!p) return;
+    setOverridePrompt(null);
+    if (p.kind === "take") {
+      await take(p.takeOver, true);
+      return;
+    }
+    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await refreshLocalState();
+    await persist(p.payload, p.prevMatch, true);
+  };
+
+  const cancelOverride = async () => {
+    const p = overridePrompt;
+    if (!p) return;
+    setOverridePrompt(null);
+    if (p.kind === "save") {
+      await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+      await localDb.matches.put(p.prevMatch).catch(() => {});
+      setMatch(p.prevMatch);
+      await refreshLocalState();
     }
   };
 
@@ -255,6 +386,24 @@ export default function ScorecardPage() {
         <p className="text-base text-muted-foreground">{t("hint")}</p>
       </div>
 
+      {(lockedForUser || lockNotice) && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>{lockNotice || nonLiveMessage}</span>
+        </div>
+      )}
+      {nonLive && canOverride && !lockNotice && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-bold">{tLive("overrideBadge")}</p>
+            <p className="text-sm">{nonLiveMessage}</p>
+          </div>
+        </div>
+      )}
       {hold.state === "other" && (
         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-base dark:border-amber-800 dark:bg-amber-950/40">
           <p>{t("heldBy", { name: hold.holder, time: new Date(hold.since).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</p>
@@ -399,13 +548,45 @@ export default function ScorecardPage() {
           <button
             type="button"
             className={cn(primary, "flex-1")}
-            disabled={saving || problems.length > 0 || hold.state === "other" || playing.length === 0}
+            disabled={saving || lockedForUser || problems.length > 0 || hold.state === "other" || playing.length === 0}
             onClick={() => void save()}
           >
             {saving ? t("saving") : problems.length > 0 ? t("fixFirst", { count: problems.length }) : t("save")}
           </button>
         </div>
       </div>
+
+      {overridePrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="override-scorecard-title"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h2 id="override-scorecard-title" className="text-xl font-extrabold text-foreground">
+              {tLive("overrideConfirmTitle")}
+            </h2>
+            <p className="text-base text-muted-foreground">{tLive("overrideConfirmBody")}</p>
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => void confirmOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95"
+              >
+                {tLive("overrideConfirmAction")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void cancelOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 text-base font-semibold hover:bg-muted"
+              >
+                {tLive("overrideCancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

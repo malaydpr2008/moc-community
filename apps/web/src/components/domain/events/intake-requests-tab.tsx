@@ -76,6 +76,33 @@ function asWarnings(raw: unknown): Array<Record<string, unknown>> {
   return Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
 }
 
+interface CapLimitDetail {
+  bucket: string;
+  current: number | null;
+  combined: number | null;
+  limit: number | null;
+}
+
+function getCapWarning(warnings: Array<Record<string, unknown>>): CapLimitDetail | null {
+  const found = warnings.find((w) => String(w.code) === "entry_limit_exceeded");
+  if (!found) return null;
+  return {
+    bucket: String(found.bucket ?? "sports").toLowerCase(),
+    current: found.current == null ? null : Number(found.current),
+    combined: found.combined == null ? null : Number(found.combined),
+    limit: found.limit == null ? null : Number(found.limit),
+  };
+}
+
+function parseCapErrorBody(errorBody: Record<string, unknown> | null | undefined): CapLimitDetail {
+  return {
+    bucket: String(errorBody?.bucket ?? "sports").toLowerCase(),
+    current: errorBody?.current == null ? null : Number(errorBody.current),
+    combined: errorBody?.combined == null ? null : Number(errorBody.combined),
+    limit: errorBody?.limit == null ? null : Number(errorBody.limit),
+  };
+}
+
 function asMemberMatch(raw: Record<string, unknown>): MemberMatchRow {
   return {
     id: String(raw.id ?? ""),
@@ -284,6 +311,7 @@ export function IntakeRequestsTab({
   const [existingRegs, setExistingRegs] = useState<ExistingRegItem[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(false);
   const [mergeNote, setMergeNote] = useState("");
+  const [mergeOverrideCap, setMergeOverrideCap] = useState(false);
 
   // Approve options panel state per request ID
   const [approvePanelId, setApprovePanelId] = useState<string | null>(null);
@@ -291,6 +319,8 @@ export function IntakeRequestsTab({
   const [approvePartnerLinks, setApprovePartnerLinks] = useState<Record<string, string>>({});
   const [approveNote, setApproveNote] = useState("");
   const [approveAllowNonNew, setApproveAllowNonNew] = useState(false);
+  const [approveOverrideCap, setApproveOverrideCap] = useState(false);
+  const [capConflictByReq, setCapConflictByReq] = useState<Record<string, CapLimitDetail>>({});
   const [partnerChoices, setPartnerChoices] = useState<MemberMatchRow[]>([]);
 
   // Manual member search picker (works when candidate_matches is empty or for AUTO_ADDED)
@@ -409,6 +439,18 @@ export function IntakeRequestsTab({
         if (errCode === "bracket_locked") {
           setLockedModalOpen(true);
           return t("error.bracketLocked");
+        }
+        if (errCode === "entry_limit_exceeded") {
+          const cap = parseCapErrorBody(errorBody);
+          if (cap.current != null && cap.combined != null && cap.limit != null) {
+            return t("error.entryLimitExceeded", {
+              bucket: cap.bucket === "cultural" ? t("bucketCultural") : t("bucketSports"),
+              current: cap.current,
+              combined: cap.combined,
+              limit: cap.limit,
+            });
+          }
+          return t("error.entryLimitExceededShort");
         }
         const by = errorBody?.reviewed_by_name ? String(errorBody.reviewed_by_name) : "";
         const at = errorBody?.reviewed_at
@@ -615,6 +657,7 @@ export function IntakeRequestsTab({
     setApprovePartnerLinks({});
     setApproveNote("");
     setApproveAllowNonNew(req.request_type !== "NEW");
+    setApproveOverrideCap(false);
     if (partnerChoices.length === 0 && items.some((i) => i.partner_mode === "NAMED")) {
       if (isOnline) {
         void apiFetch<AdminMemberProfile[]>("/api/v1/admin/members/")
@@ -672,6 +715,8 @@ export function IntakeRequestsTab({
     setMergeAddCatIds(items.map((i) => i.category_id).filter((id): id is string => Boolean(id)));
     setMergeRemoveRegIds([]);
     setMergeNote("");
+    setMergeOverrideCap(false);
+    setError(null);
     setExistingRegs([]);
     setMergeTarget({ req, member, mode });
 
@@ -753,6 +798,7 @@ export function IntakeRequestsTab({
       categoryIds?: string[];
       partnerLinks?: Record<string, string>;
       allowNonNew?: boolean;
+      overrideCap?: boolean;
     },
   ) => {
     const note = opts?.note ?? "";
@@ -769,6 +815,7 @@ export function IntakeRequestsTab({
           ...(action === "approve" && opts?.categoryIds ? { category_ids: opts.categoryIds } : {}),
           ...(action === "approve" && opts?.partnerLinks ? { partner_links: opts.partnerLinks } : {}),
           ...(action === "approve" && opts?.allowNonNew ? { allow_non_new: true } : {}),
+          ...(action === "approve" && opts?.overrideCap ? { override_cap: true } : {}),
         },
         optimisticStatus:
           action === "approve" ? "APPROVED" : action === "reject" ? "REJECTED" : "UNDONE",
@@ -778,6 +825,7 @@ export function IntakeRequestsTab({
       setNotice(t("queuedOffline"));
       setBusyId(null);
       setApprovePanelId(null);
+      setApproveOverrideCap(false);
       setRejectTarget(null);
       setUndoTarget(null);
       await load();
@@ -794,19 +842,33 @@ export function IntakeRequestsTab({
               ? { partner_links: opts.partnerLinks }
               : {}),
             ...(opts?.allowNonNew ? { allow_non_new: true } : {}),
+            ...(opts?.overrideCap ? { override_cap: true } : {}),
           })
         : action === "reject"
           ? await rejectRequest(req.id, { base_version: req.version, review_note: note })
           : await undoAutoAddedRequest(req.id, { base_version: req.version, review_note: note });
     setBusyId(null);
     if (!res.ok) {
+      if (res.status === 409 && res.error === "entry_limit_exceeded") {
+        setCapConflictByReq((prev) => ({ ...prev, [req.id]: parseCapErrorBody(res.errorBody) }));
+        setError(formatConflictError(res.status, res.error, res.errorBody));
+        if (action === "approve") setApprovePanelId(req.id);
+        return;
+      }
       setError(formatConflictError(res.status, res.error, res.errorBody));
       await load();
       return;
     }
     setNotice(t(`done.${action}`));
+    setCapConflictByReq((prev) => {
+      if (!(req.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[req.id];
+      return next;
+    });
     await clearLocalSyncError(req.id);
     setApprovePanelId(null);
+    setApproveOverrideCap(false);
     setRejectTarget(null);
     setRejectNote("");
     setUndoTarget(null);
@@ -839,12 +901,14 @@ export function IntakeRequestsTab({
                 add_category_ids: mergeAddCatIds,
                 remove_registration_ids: mergeRemoveRegIds,
                 review_note: mergeNote.trim(),
+                ...(mergeOverrideCap ? { override_cap: true } : {}),
               }
             : {
                 target_member_id: member.id,
                 field_choices: fieldChoices,
                 add_items: mergeAddItems,
                 review_note: mergeNote.trim(),
+                ...(mergeOverrideCap ? { override_cap: true } : {}),
               },
         optimisticStatus: mode === "correction" ? "APPROVED" : "MERGED",
         summary: `${mode}: ${req.full_name}`,
@@ -866,6 +930,7 @@ export function IntakeRequestsTab({
             add_category_ids: mergeAddCatIds,
             remove_registration_ids: mergeRemoveRegIds,
             review_note: mergeNote.trim(),
+            ...(mergeOverrideCap ? { override_cap: true } : {}),
           })
         : await mergeRequest(req.id, {
             base_version: req.version,
@@ -873,9 +938,15 @@ export function IntakeRequestsTab({
             field_choices: fieldChoices,
             add_items: mergeAddItems,
             review_note: mergeNote.trim(),
+            ...(mergeOverrideCap ? { override_cap: true } : {}),
           });
     setBusyId(null);
     if (!res.ok) {
+      if (res.status === 409 && res.error === "entry_limit_exceeded") {
+        setCapConflictByReq((prev) => ({ ...prev, [req.id]: parseCapErrorBody(res.errorBody) }));
+        setError(formatConflictError(res.status, res.error, res.errorBody));
+        return;
+      }
       setError(formatConflictError(res.status, res.error, res.errorBody));
       if (res.status === 409) {
         setMergeTarget(null);
@@ -883,8 +954,15 @@ export function IntakeRequestsTab({
       }
       return;
     }
+    setCapConflictByReq((prev) => {
+      if (!(req.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[req.id];
+      return next;
+    });
     await clearLocalSyncError(req.id);
     setMergeTarget(null);
+    setMergeOverrideCap(false);
     setNotice(mode === "correction" ? t("done.correction") : t("done.merge"));
     await load();
   };
@@ -1082,17 +1160,41 @@ export function IntakeRequestsTab({
 
                 {warnings.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {warnings.map((w, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
-                      >
-                        <AlertTriangle className="h-4 w-4" />
-                        {t.has(`warning.${String(w.code)}`)
-                          ? t(`warning.${String(w.code)}`)
-                          : String(w.code)}
-                      </span>
-                    ))}
+                    {warnings.map((w, idx) => {
+                      const code = String(w.code);
+                      const isCap = code === "entry_limit_exceeded";
+                      let label = t.has(`warning.${code}`) ? t(`warning.${code}`) : code;
+                      if (
+                        isCap &&
+                        w.current != null &&
+                        w.combined != null &&
+                        w.limit != null
+                      ) {
+                        const bucket =
+                          String(w.bucket ?? "sports").toLowerCase() === "cultural"
+                            ? t("bucketCultural")
+                            : t("bucketSports");
+                        label = t("capWarningDetail", {
+                          bucket,
+                          current: Number(w.current),
+                          combined: Number(w.combined),
+                          limit: Number(w.limit),
+                        });
+                      }
+                      return (
+                        <span
+                          key={idx}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${
+                            isCap
+                              ? "border border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100"
+                              : "bg-amber-100 font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                          }`}
+                        >
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {label}
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1284,6 +1386,52 @@ export function IntakeRequestsTab({
                         <span>{t("confirmAllowNonNew")}</span>
                       </label>
                     )}
+                    {(getCapWarning(warnings) || capConflictByReq[req.id]) && (() => {
+                      const cap = capConflictByReq[req.id] ?? getCapWarning(warnings);
+                      const bucketLabel =
+                        cap?.bucket === "cultural" ? t("bucketCultural") : t("bucketSports");
+                      return (
+                        <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50/90 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+                          {cap &&
+                            cap.current != null &&
+                            cap.combined != null &&
+                            cap.limit != null && (
+                              <p className="flex items-start gap-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {t("capWarningDetail", {
+                                    bucket: bucketLabel,
+                                    current: cap.current,
+                                    combined: cap.combined,
+                                    limit: cap.limit,
+                                  })}
+                                </span>
+                              </p>
+                            )}
+                          <label className="flex min-h-12 cursor-pointer items-start gap-3">
+                            <input
+                              type="checkbox"
+                              checked={approveOverrideCap}
+                              onChange={(e) => setApproveOverrideCap(e.target.checked)}
+                              className="mt-1 h-5 w-5"
+                            />
+                            <span>
+                              <span className="block text-base font-semibold text-foreground">
+                                {t("overrideCapToggle")}
+                              </span>
+                              <span className="block text-sm text-muted-foreground">
+                                {t("overrideCapHint")}
+                              </span>
+                            </span>
+                          </label>
+                          {approveOverrideCap && (
+                            <p className="rounded bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950 dark:bg-amber-900/50 dark:text-amber-100">
+                              {t("overrideCapConfirm")}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <input
                       type="text"
                       maxLength={300}
@@ -1307,6 +1455,7 @@ export function IntakeRequestsTab({
                               Object.entries(approvePartnerLinks).filter(([, v]) => Boolean(v)),
                             ),
                             allowNonNew: approveAllowNonNew,
+                            overrideCap: approveOverrideCap,
                           })
                         }
                         className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-base font-semibold text-white disabled:opacity-60"
@@ -1627,6 +1776,66 @@ export function IntakeRequestsTab({
                   )
                 )}
               </div>
+            )}
+
+            {(getCapWarning(asWarnings(mergeTarget.req.warnings)) ||
+              capConflictByReq[mergeTarget.req.id]) &&
+              (() => {
+                const cap =
+                  capConflictByReq[mergeTarget.req.id] ??
+                  getCapWarning(asWarnings(mergeTarget.req.warnings));
+                const bucketLabel =
+                  cap?.bucket === "cultural" ? t("bucketCultural") : t("bucketSports");
+                return (
+                  <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50/90 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+                    {cap &&
+                      cap.current != null &&
+                      cap.combined != null &&
+                      cap.limit != null && (
+                        <p className="flex items-start gap-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            {t("capWarningDetail", {
+                              bucket: bucketLabel,
+                              current: cap.current,
+                              combined: cap.combined,
+                              limit: cap.limit,
+                            })}
+                          </span>
+                        </p>
+                      )}
+                    <label className="flex min-h-12 cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={mergeOverrideCap}
+                        onChange={(e) => setMergeOverrideCap(e.target.checked)}
+                        className="mt-1 h-5 w-5"
+                      />
+                      <span>
+                        <span className="block text-base font-semibold text-foreground">
+                          {t("overrideCapToggle")}
+                        </span>
+                        <span className="block text-sm text-muted-foreground">
+                          {t("overrideCapHint")}
+                        </span>
+                      </span>
+                    </label>
+                    {mergeOverrideCap && (
+                      <p className="rounded bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950 dark:bg-amber-900/50 dark:text-amber-100">
+                        {t("overrideCapConfirm")}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-base text-rose-900 dark:bg-rose-950/40 dark:text-rose-100"
+              >
+                {error}
+              </p>
             )}
 
             <input

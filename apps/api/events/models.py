@@ -19,6 +19,7 @@ class Festival(models.Model):
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
         OPEN_FOR_REGISTRATION = "OPEN_FOR_REGISTRATION", "Open for Registration"
+        REGISTRATION_CLOSED = "REGISTRATION_CLOSED", "Registration Closed"
         LIVE = "LIVE", "Live"
         COMPLETED = "COMPLETED", "Completed"
         ARCHIVED = "ARCHIVED", "Archived"
@@ -55,6 +56,19 @@ class Festival(models.Model):
     )
     # Spec 023: independent switch enabling the public no-login registration/correction form.
     public_intake_open = models.BooleanField(default=False)
+    # Spec 024: per-person distinct activity limits (null = unlimited).
+    max_sports_per_person = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        default=2,
+        validators=[MinValueValidator(1), MaxValueValidator(50)],
+    )
+    max_cultural_per_person = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(50)],
+    )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
     # Spec 011 Part D: the New event helper's step (1-5) to come back to; 0 = set up.
@@ -133,6 +147,11 @@ class ActivityModule(models.Model):
         JUDGE_RUBRIC = "JUDGE_RUBRIC", "Judge Rubric"
         PARTICIPATION = "PARTICIPATION", "Participation"
 
+    class LiveStatus(models.TextChoices):
+        UPCOMING = "UPCOMING", "Upcoming"
+        LIVE = "LIVE", "Live"
+        COMPLETED = "COMPLETED", "Completed"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="modules")
     name = models.CharField(max_length=120, blank=True)
@@ -146,6 +165,19 @@ class ActivityModule(models.Model):
     rules_summary = models.TextField(blank=True)
     rules_summary_hi = models.TextField(blank=True, default="")
     display_order = models.PositiveIntegerField(default=0)
+    # Spec 024: operational "Mark Live" switch governing public spotlight & active editing.
+    live_status = models.CharField(
+        max_length=16, choices=LiveStatus.choices, default=LiveStatus.UPCOMING
+    )
+    live_started_at = models.DateTimeField(null=True, blank=True)
+    live_ended_at = models.DateTimeField(null=True, blank=True)
+    live_updated_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="live_status_updates",
+    )
     # Spec 011: the library activity this was made from. Its rules were copied, so later
     # library changes don't change this event.
     activity_type = models.ForeignKey(
@@ -1246,3 +1278,197 @@ class RegistrationRequest(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference_code} — {self.full_name} ({self.status})"
+
+
+class ScheduleBreak(models.Model):
+    """Spec 024: shared event-wide break (e.g. Lunch Break) pausing parallel tracks."""
+
+    class State(models.TextChoices):
+        PLANNED = "PLANNED", "Planned"
+        ACTIVE = "ACTIVE", "Active"
+        RESUMED = "RESUMED", "Resumed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="schedule_breaks",
+    )
+    day_number = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    title = models.CharField(max_length=120, default="Lunch Break")
+    title_hi = models.CharField(max_length=120, blank=True, default="भोजन अवकाश")
+    planned_duration_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(240)],
+    )
+    state = models.CharField(max_length=16, choices=State.choices, default=State.PLANNED)
+    actual_started_at = models.DateTimeField(null=True, blank=True)
+    actual_resumed_at = models.DateTimeField(null=True, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["day_number", "display_order", "created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(day_number__gte=1),
+                name="schedule_break_day_gte_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(planned_duration_minutes__gte=5) & Q(planned_duration_minutes__lte=240),
+                name="schedule_break_duration_5_to_240",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number}: {self.title or self.title_hi} ({self.state})"
+
+
+class ScheduleTrack(models.Model):
+    """Spec 024: parallel court/table/stage lane in an event-day dynamic schedule."""
+
+    class State(models.TextChoices):
+        NOT_STARTED = "NOT_STARTED", "Not Started"
+        RUNNING = "RUNNING", "Running"
+        PAUSED_BREAK = "PAUSED_BREAK", "Paused for Break"
+        COMPLETED = "COMPLETED", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="schedule_tracks",
+    )
+    activity_module = models.ForeignKey(
+        ActivityModule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="schedule_tracks",
+    )
+    title = models.CharField(max_length=120)
+    title_hi = models.CharField(max_length=120, blank=True, default="")
+    day_number = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    default_item_minutes = models.PositiveSmallIntegerField(
+        default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(360)],
+    )
+    state = models.CharField(max_length=16, choices=State.choices, default=State.NOT_STARTED)
+    planned_start_time = models.TimeField(null=True, blank=True)
+    anchor_started_at = models.DateTimeField(null=True, blank=True)
+    active_offset_minutes = models.IntegerField(
+        default=0,
+        validators=[MinValueValidator(-360), MaxValueValidator(360)],
+    )
+    display_order = models.PositiveIntegerField(default=0)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["day_number", "display_order", "created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "day_number", "display_order"],
+                name="idx_sched_track_fest_day_ord",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(day_number__gte=1),
+                name="schedule_track_day_gte_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(default_item_minutes__gte=1) & Q(default_item_minutes__lte=360),
+                name="schedule_track_default_min_1_to_360",
+            ),
+            models.CheckConstraint(
+                condition=Q(active_offset_minutes__gte=-360) & Q(active_offset_minutes__lte=360),
+                name="schedule_track_offset_neg360_to_360",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number}: {self.title or self.title_hi}"
+
+
+class ScheduleBlock(models.Model):
+    """Spec 024: ordered timed item inside a parallel ScheduleTrack."""
+
+    class State(models.TextChoices):
+        QUEUED = "QUEUED", "Queued"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+        SKIPPED = "SKIPPED", "Skipped"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    track = models.ForeignKey(
+        ScheduleTrack,
+        on_delete=models.CASCADE,
+        related_name="blocks",
+    )
+    category = models.ForeignKey(
+        EventCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="schedule_blocks",
+    )
+    match = models.ForeignKey(
+        Match,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="schedule_blocks",
+    )
+    performance = models.ForeignKey(
+        PerformanceEntry,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="schedule_blocks",
+    )
+    title = models.CharField(max_length=160, blank=True, default="")
+    title_hi = models.CharField(max_length=160, blank=True, default="")
+    order_index = models.PositiveIntegerField(default=0)
+    duration_minutes = models.PositiveSmallIntegerField(
+        default=15,
+        validators=[MinValueValidator(1), MaxValueValidator(360)],
+    )
+    state = models.CharField(max_length=16, choices=State.choices, default=State.QUEUED)
+    actual_started_at = models.DateTimeField(null=True, blank=True)
+    actual_ended_at = models.DateTimeField(null=True, blank=True)
+    after_break = models.ForeignKey(
+        ScheduleBreak,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="following_blocks",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order_index", "created_at"]
+        indexes = [
+            models.Index(
+                fields=["track", "order_index"],
+                name="idx_sched_block_track_ord",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(duration_minutes__gte=1) & Q(duration_minutes__lte=360),
+                name="schedule_block_duration_1_to_360",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        label = self.title or self.title_hi or "Block"
+        return f"#{self.order_index} {label} ({self.state})"

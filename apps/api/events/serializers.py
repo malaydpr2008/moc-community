@@ -180,6 +180,9 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "rules_summary",
             "rules_summary_hi",
             "display_order",
+            "live_status",
+            "live_started_at",
+            "live_ended_at",
             "categories_count",
             "registrations_count",
             "has_existing_scores",
@@ -189,7 +192,15 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "version",
             "updated_at",
         ]
-        read_only_fields = ["id", "festival_id", "version", "updated_at"]
+        read_only_fields = [
+            "id",
+            "festival_id",
+            "live_status",
+            "live_started_at",
+            "live_ended_at",
+            "version",
+            "updated_at",
+        ]
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
         }
@@ -280,6 +291,8 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "public_intake_open",
             "entries_open_at",
             "entries_close_at",
+            "max_sports_per_person",
+            "max_cultural_per_person",
             "setup_step",
             "modules_count",
             "activities",
@@ -515,6 +528,7 @@ class EventRegistrationCreateSerializer(serializers.Serializer):
         required=False,
         default=EventRegistration.Status.REGISTERED,
     )
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class EventRegistrationUpdateSerializer(serializers.Serializer):
@@ -637,6 +651,7 @@ class MatchUpdateSerializer(serializers.Serializer):
     round_label = serializers.CharField(max_length=64, required=False)
     scheduled_at = serializers.DateTimeField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True)
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class FixtureGenerateRequestSerializer(serializers.Serializer):
@@ -796,6 +811,7 @@ class PerformanceEntryWriteSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=PerformanceEntry.Status.choices, required=False)
     award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
     remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class PopulateLineupResponseSerializer(serializers.Serializer):
@@ -834,6 +850,7 @@ class JudgeScoreUpsertSerializer(serializers.Serializer):
     )
     comment = serializers.CharField(required=False, allow_blank=True, max_length=1000, default="")
     is_submitted = serializers.BooleanField(required=False, default=False)
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class JudgeSheetResponseSerializer(serializers.Serializer):
@@ -891,6 +908,7 @@ class PublishWinnerRankItemSerializer(serializers.Serializer):
     )
     award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
     remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class PublishWinnersRequestSerializer(serializers.Serializer):
@@ -1230,6 +1248,20 @@ class EventNoticeListSerializer(serializers.Serializer):
     notices = EventNoticeSerializer(many=True)
 
 
+class LiveModuleSerializer(serializers.Serializer):
+    """Spec 024: non-PII summary of an activity currently marked LIVE."""
+
+    id = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    slug = serializers.CharField()
+    kind = serializers.CharField()
+    template_type = serializers.CharField()
+    live_status = serializers.CharField()
+    live_started_at = serializers.DateTimeField(allow_null=True)
+    live_ended_at = serializers.DateTimeField(allow_null=True)
+
+
 class LiveFeedSerializer(serializers.Serializer):
     version = serializers.CharField()
     unchanged = serializers.BooleanField()
@@ -1237,6 +1269,7 @@ class LiveFeedSerializer(serializers.Serializer):
     generated_at = serializers.CharField(required=False)
     notices = EventNoticeSerializer(many=True, required=False)
     live = LiveItemSerializer(many=True, required=False)
+    live_modules = LiveModuleSerializer(many=True, required=False)
     up_next = LiveItemSerializer(many=True, required=False)
     just_finished = LiveItemSerializer(many=True, required=False)
     highlights = CategoryWinnersSerializer(many=True, required=False)
@@ -1340,6 +1373,7 @@ class FollowStateSerializer(serializers.Serializer):
 
 class BulkEntryRequestSerializer(serializers.Serializer):
     member_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=500)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class BulkEntryResultSerializer(serializers.Serializer):
@@ -1482,6 +1516,7 @@ class ScoringHoldSerializer(serializers.Serializer):
 
 class ScoringTakeSerializer(serializers.Serializer):
     take_over = serializers.BooleanField(required=False, default=False)
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 # --- Spec 018 Part D: figures, leaders, awards ---
@@ -1643,6 +1678,7 @@ class PairEntrySerializer(serializers.Serializer):
     requested_partner_name = serializers.CharField(
         max_length=150, required=False, allow_blank=True, default=""
     )
+    override_cap = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         pair_name = (attrs.get("pair_name") or "").strip()

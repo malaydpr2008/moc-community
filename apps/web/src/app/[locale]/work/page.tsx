@@ -228,7 +228,7 @@ export default function WorkspacePage() {
                     )}
                   </div>
                 </div>
-                <Button asChild size="sm" className="min-h-11 bg-indigo-600 hover:bg-indigo-700">
+                <Button asChild size="sm" className="min-h-12 bg-indigo-600 hover:bg-indigo-700">
                   <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
                 </Button>
               </div>
@@ -264,14 +264,14 @@ export default function WorkspacePage() {
                   </div>
                 </div>
                 {m.module_template_type === "CRICKET_INNINGS" ? (
-                  <Button asChild size="sm" className="min-h-11">
+                  <Button asChild size="sm" className="min-h-12">
                     <Link href={`/work/scorecard/${m.id}`}>{tSimple("scoreboard")}</Link>
                   </Button>
                 ) : (
                   <Button
                     type="button"
                     size="sm"
-                    className="min-h-11"
+                    className="min-h-12"
                     onClick={() => setQuickMatch(m)}
                   >
                     {tSimple("enterResult")}
@@ -305,7 +305,7 @@ function WorkRow({
   return (
     <Link
       href={href}
-      className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+      className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
     >
       <span className="flex items-center gap-2.5">
         <span className="text-muted-foreground">{icon}</span>

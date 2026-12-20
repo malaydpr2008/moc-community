@@ -230,6 +230,14 @@ SPECTACULAR_SETTINGS = {
             ("IN_PROGRESS", "In Progress"),
             ("COMPLETED", "Completed"),
         ],
+        "ActivityLiveStatusEnum": "events.models.ActivityModule.LiveStatus",
+        "ScheduleTrackStateEnum": "events.models.ScheduleTrack.State",
+        "ScheduleBlockStateEnum": "events.models.ScheduleBlock.State",
+        "ScheduleBreakStateEnum": "events.models.ScheduleBreak.State",
+        "FestivalRegistrationActionEnum": [
+            ("open", "Open registration"),
+            ("close", "Close registration"),
+        ],
     },
 }
 

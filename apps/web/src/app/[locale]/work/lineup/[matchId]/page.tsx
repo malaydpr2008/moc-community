@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, CloudOff } from "lucide-react";
+import type { AuthSession } from "@moc-community/api-client";
+import { ArrowDown, ArrowLeft, ArrowUp, CloudOff, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,7 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
-import { fetchMatchDetail } from "@/lib/events/api";
+import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { changedFields, movePlayer, setMark, startFromSquad, togglePlayer, type Lineup } from "@/lib/lineup";
 import {
   localDb,
@@ -25,9 +26,21 @@ import { cn } from "@/lib/utils";
 
 type Side = "A" | "B";
 
+function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
+  if (session.is_global_admin) return true;
+  const roles = session.profile?.roles ?? [];
+  return roles.some(
+    (r) =>
+      r.role === "ADMIN" ||
+      (r.role === "ORGANIZER" &&
+        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
+  );
+}
+
 /** Spec 017 Part C: the playing XI of each side; works offline and syncs later. */
 export default function LineupPage() {
   const t = useTranslations("teams.lineup");
+  const tLive = useTranslations("live");
   const locale = useLocale();
   const router = useRouter();
   const params = useParams<{ matchId: string }>();
@@ -36,6 +49,8 @@ export default function LineupPage() {
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
   const [lineups, setLineups] = useState<Record<Side, LocalLineupRecord | undefined>>({ A: undefined, B: undefined });
+  const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
+  const [isCasual, setIsCasual] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
@@ -57,6 +72,30 @@ export default function LineupPage() {
       setRegs({ A: a, B: b });
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
       setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
+      if (m.is_casual) {
+        setIsCasual(true);
+        setModuleLiveStatus("LIVE");
+      } else {
+        if (m.festival_id) {
+          const fest = await localDb.festivals.get(m.festival_id).catch(() => undefined);
+          if (fest?.is_casual_bucket) {
+            setIsCasual(true);
+            setModuleLiveStatus("LIVE");
+          }
+        }
+        if (m.module_id) {
+          const mod = await localDb.modules.get(m.module_id).catch(() => undefined);
+          if (mod?.live_status) setModuleLiveStatus(mod.live_status);
+        }
+        if ((typeof navigator === "undefined" || navigator.onLine) && m.festival_slug && m.module_id) {
+          const festRes = await fetchFestivalDetail(m.festival_slug).catch(() => null);
+          if (festRes?.ok && festRes.data) {
+            setIsCasual(Boolean(festRes.data.is_casual_bucket));
+            const found = (festRes.data.modules ?? []).find((x) => x.id === m.module_id);
+            if (found) setModuleLiveStatus(found.live_status ?? null);
+          }
+        }
+      }
     }
     setLoaded(true);
   }, [matchId]);
@@ -77,9 +116,15 @@ export default function LineupPage() {
 
   if (isLoading || !session.authenticated || !loaded) return null;
 
+  const canOverride = canOverrideNotLive(session, match?.festival_id);
+  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const lockedForUser = nonLive && !canOverride;
+  const nonLiveMessage =
+    moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
+
   const canEdit = (side: Side) => {
     const reg = regs[side];
-    if (!reg) return false;
+    if (!reg || lockedForUser) return false;
     if (session.has_workspace_access) return true;
     return Boolean(reg.lasting_team_id && myTeams.has(reg.lasting_team_id) && match?.status !== "COMPLETED");
   };
@@ -108,6 +153,24 @@ export default function LineupPage() {
             </h1>
             <p className="text-base text-muted-foreground">{t("hint")}</p>
           </div>
+          {lockedForUser && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <Lock className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>{nonLiveMessage}</span>
+            </div>
+          )}
+          {nonLive && canOverride && (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-bold">{tLive("overrideBadge")}</p>
+                <p className="text-sm">{nonLiveMessage}</p>
+              </div>
+            </div>
+          )}
           {(["A", "B"] as const).map((side) =>
             regs[side]?.team_members?.length ? (
               <SideEditor
@@ -117,6 +180,7 @@ export default function LineupPage() {
                 reg={regs[side] as LocalRegistrationRecord}
                 saved={lineups[side]}
                 editable={canEdit(side)}
+                nonLiveMessage={nonLiveMessage}
                 onSaved={(rec) => setLineups((l) => ({ ...l, [side]: rec }))}
               />
             ) : null,
@@ -133,6 +197,7 @@ function SideEditor({
   reg,
   saved,
   editable,
+  nonLiveMessage,
   onSaved,
 }: {
   match: LocalMatchRecord;
@@ -140,9 +205,11 @@ function SideEditor({
   reg: LocalRegistrationRecord;
   saved: LocalLineupRecord | undefined;
   editable: boolean;
+  nonLiveMessage: string;
   onSaved: (rec: LocalLineupRecord) => void;
 }) {
   const t = useTranslations("teams.lineup");
+  const tLive = useTranslations("live");
   const locale = useLocale();
   const { isOnline, syncNow, refreshLocalState } = useSync();
   const squad = useMemo(
@@ -155,6 +222,12 @@ function SideEditor({
     : startFromSquad(squad, limit);
   const [lineup, setLineup] = useState<Lineup>(initial);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [pendingOverride, setPendingOverride] = useState<{
+    record: LocalLineupRecord;
+    changed: Array<"players" | "captain" | "keeper">;
+    rejectedMutationId: string;
+  } | null>(null);
 
   useEffect(() => {
     if (saved) setLineup({ players: saved.players, captain: saved.captain, keeper: saved.keeper });
@@ -165,29 +238,115 @@ function SideEditor({
   const bench = squad.filter((m) => !lineup.players.includes(String(m.member_id)));
   const dirty = !saved || changedFields(saved, lineup).length > 0;
 
-  const save = async () => {
+  const save = async (overrideNotLive = false, retryData?: { record: LocalLineupRecord; changed: Array<"players" | "captain" | "keeper"> }) => {
     const base: Lineup = saved ?? { players: [], captain: "", keeper: "" };
-    const changed = saved ? changedFields(base, lineup) : (["players", "captain", "keeper"] as const).slice();
+    const changed = retryData
+      ? retryData.changed
+      : saved
+        ? changedFields(base, lineup)
+        : (["players", "captain", "keeper"] as const).slice();
     if (changed.length === 0) return;
-    const record: LocalLineupRecord = {
-      key: `${match.id}:${side}`,
-      id: saved?.id ?? generateUuidV4(),
-      match_id: match.id,
-      side,
-      ...lineup,
-      version: saved?.version ?? 0,
-    };
-    await enqueueLineupMutation({
-      record,
-      changed: [...changed],
-      summary: t("summary", { team: reg.display_name, count: lineup.players.length }),
-    });
+    const record: LocalLineupRecord = retryData
+      ? retryData.record
+      : {
+          key: `${match.id}:${side}`,
+          id: saved?.id ?? generateUuidV4(),
+          match_id: match.id,
+          side,
+          ...lineup,
+          version: saved?.version ?? 0,
+        };
+    setNotice(null);
+    setLockNotice(null);
+
+    let mutationId: string;
+    if (overrideNotLive) {
+      const nowIso = new Date().toISOString();
+      const payload: Record<string, unknown> = {
+        match_id: record.match_id,
+        side: record.side,
+        override_not_live: true,
+      };
+      const fieldTimestamps: Record<string, string> = {};
+      for (const key of changed) {
+        payload[key] = record[key];
+        fieldTimestamps[key] = nowIso;
+      }
+      mutationId = generateUuidV4();
+      await localDb.transaction("rw", localDb.lineups, localDb.sync_outbox, async () => {
+        await localDb.lineups.put({ ...record, updated_at: nowIso });
+        await localDb.sync_outbox.put({
+          mutation_id: mutationId,
+          entity_type: "MatchLineup",
+          entity_id: record.id,
+          operation: "UPSERT",
+          base_version: record.version ?? 0,
+          payload,
+          field_timestamps: fieldTimestamps,
+          summary: t("summary", { team: reg.display_name, count: record.players.length }),
+          created_at: nowIso,
+          retry_count: 0,
+          status: "QUEUED",
+        });
+      });
+    } else {
+      const outboxItem = await enqueueLineupMutation({
+        record,
+        changed: [...changed],
+        summary: t("summary", { team: reg.display_name, count: record.players.length }),
+      });
+      mutationId = outboxItem.mutation_id;
+    }
+
     onSaved(record);
     await refreshLocalState();
     if (isOnline) {
       await syncNow();
+      const rejected = await localDb.sync_outbox.get(mutationId);
+      if (rejected?.status === "REJECTED") {
+        const code = rejected.error_message ?? "";
+        if (code === "activity_not_live_confirm_override") {
+          setPendingOverride({ record, changed: [...changed], rejectedMutationId: mutationId });
+          return;
+        }
+        if (code === "activity_not_live") {
+          await localDb.sync_outbox.delete(mutationId).catch(() => {});
+          if (saved) {
+            await localDb.lineups.put(saved).catch(() => {});
+            onSaved(saved);
+          } else {
+            await localDb.lineups.delete(record.key).catch(() => {});
+          }
+          setLockNotice(nonLiveMessage);
+          await refreshLocalState();
+          return;
+        }
+      }
       setNotice(t("saved"));
     } else setNotice(t("savedOffline"));
+  };
+
+  const confirmOverride = async () => {
+    const p = pendingOverride;
+    if (!p) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await refreshLocalState();
+    await save(true, { record: p.record, changed: p.changed });
+  };
+
+  const cancelOverride = async () => {
+    const p = pendingOverride;
+    if (!p) return;
+    setPendingOverride(null);
+    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    if (saved) {
+      await localDb.lineups.put(saved).catch(() => {});
+      onSaved(saved);
+    } else {
+      await localDb.lineups.delete(p.record.key).catch(() => {});
+    }
+    await refreshLocalState();
   };
 
   return (
@@ -277,6 +436,15 @@ function SideEditor({
         </>
       )}
 
+      {lockNotice && (
+        <p
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <Lock className="h-4 w-4 shrink-0" />
+          {lockNotice}
+        </p>
+      )}
       {notice && (
         <p role="status" className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
           {!isOnline && <CloudOff className="h-4 w-4" />}
@@ -284,9 +452,40 @@ function SideEditor({
         </p>
       )}
       {editable && (
-        <button type="button" className={cn(primary, "w-full")} disabled={!dirty} onClick={() => void save()}>
+        <button type="button" className={cn(primary, "w-full")} disabled={!dirty} onClick={() => void save(false)}>
           {t("save")}
         </button>
+      )}
+      {pendingOverride && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`override-lineup-title-${side}`}
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
+            <h2 id={`override-lineup-title-${side}`} className="text-xl font-extrabold text-foreground">
+              {tLive("overrideConfirmTitle")}
+            </h2>
+            <p className="text-base text-muted-foreground">{tLive("overrideConfirmBody")}</p>
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => void confirmOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95"
+              >
+                {tLive("overrideConfirmAction")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void cancelOverride()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 text-base font-semibold hover:bg-muted"
+              >
+                {tLive("overrideCancel")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

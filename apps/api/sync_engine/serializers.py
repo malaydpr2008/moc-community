@@ -34,6 +34,7 @@ class SyncMutationResultSerializer(serializers.Serializer):
     server_version = serializers.IntegerField(allow_null=True)
     conflict_id = serializers.UUIDField(allow_null=True)
     detail = serializers.CharField(allow_blank=True)
+    error_code = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class SyncPushResponseSerializer(serializers.Serializer):
@@ -55,6 +56,9 @@ class SyncPullResponseSerializer(serializers.Serializer):
     judge_scores = serializers.ListField(child=serializers.DictField(), default=list)
     lineups = serializers.ListField(child=serializers.DictField(), default=list)
     registration_requests = serializers.ListField(child=serializers.DictField(), default=list)
+    schedule_tracks = serializers.ListField(child=serializers.DictField(), default=list)
+    schedule_blocks = serializers.ListField(child=serializers.DictField(), default=list)
+    schedule_breaks = serializers.ListField(child=serializers.DictField(), default=list)
 
 
 class SyncConflictSerializer(serializers.ModelSerializer):

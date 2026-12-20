@@ -40,6 +40,8 @@ class IntakeModuleOptionSerializer(serializers.Serializer):
     name_hi = serializers.CharField()
     kind = serializers.CharField()
     template_type = serializers.CharField()
+    is_cultural = serializers.BooleanField()
+    live_status = serializers.CharField()
     categories = IntakeCategoryOptionSerializer(many=True)
 
 
@@ -53,6 +55,8 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     venue = serializers.CharField()
     venue_hi = serializers.CharField()
     public_intake_open = serializers.BooleanField()
+    max_sports_per_person = serializers.IntegerField(allow_null=True)
+    max_cultural_per_person = serializers.IntegerField(allow_null=True)
 
 
 class IntakeOptionsSerializer(serializers.Serializer):
@@ -325,27 +329,34 @@ class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
                 else None
             ),
             limit=5,
+            index=self.context.get("member_index"),
         )
         if not found:
             return []
-        member_ids = [c["member"].id for c in found]
-        member_id_set = {str(mid) for mid in member_ids}
-        active_by_member: dict[str, set[str]] = {}
-        for row in (
-            EventRegistration.objects.filter(
-                category__module__festival_id=obj.festival_id,
-                status__in=[
-                    EventRegistration.Status.REGISTERED,
-                    EventRegistration.Status.CHECKED_IN,
-                ],
-            )
-            .filter(Q(member_id__in=member_ids) | Q(team__members__member_id__in=member_ids))
-            .values("member_id", "team__members__member_id", "category_id")
-        ):
-            cat_str = str(row["category_id"])
-            for mid in (row["member_id"], row["team__members__member_id"]):
-                if mid is not None and str(mid) in member_id_set:
-                    active_by_member.setdefault(str(mid), set()).add(cat_str)
+        preloaded_active: dict[str, set[str]] | None = self.context.get(
+            "active_categories_by_member"
+        )
+        if preloaded_active is not None:
+            active_by_member = preloaded_active
+        else:
+            member_ids = [c["member"].id for c in found]
+            member_id_set = {str(mid) for mid in member_ids}
+            active_by_member = {}
+            for row in (
+                EventRegistration.objects.filter(
+                    category__module__festival_id=obj.festival_id,
+                    status__in=[
+                        EventRegistration.Status.REGISTERED,
+                        EventRegistration.Status.CHECKED_IN,
+                    ],
+                )
+                .filter(Q(member_id__in=member_ids) | Q(team__members__member_id__in=member_ids))
+                .values("member_id", "team__members__member_id", "category_id")
+            ):
+                cat_str = str(row["category_id"])
+                for mid in (row["member_id"], row["team__members__member_id"]):
+                    if mid is not None and str(mid) in member_id_set:
+                        active_by_member.setdefault(str(mid), set()).add(cat_str)
 
         return [
             {
@@ -392,6 +403,7 @@ class ApproveRequestSerializer(serializers.Serializer):
         child=serializers.UUIDField(), required=False, default=dict
     )
     allow_non_new = serializers.BooleanField(required=False, default=False)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class MergeRequestSerializer(serializers.Serializer):
@@ -406,6 +418,7 @@ class MergeRequestSerializer(serializers.Serializer):
     review_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=300
     )
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class ApplyCorrectionSerializer(serializers.Serializer):
@@ -425,6 +438,7 @@ class ApplyCorrectionSerializer(serializers.Serializer):
     review_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=300
     )
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class RejectUndoRequestSerializer(serializers.Serializer):

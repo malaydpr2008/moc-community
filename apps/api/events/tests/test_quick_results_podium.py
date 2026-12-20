@@ -44,6 +44,7 @@ def test_quick_result_knockout_advance_clear_guard_and_live_rejected_on_non_inni
         festival=fest,
         name="Shuttle",
         template_type=ActivityModule.TemplateType.SETS_POINTS,
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=mod,
@@ -187,6 +188,7 @@ def test_league_quick_draw_and_quick_podium_with_member_medals():
         festival=fest,
         name="Board Strategy",
         template_type=ActivityModule.TemplateType.WIN_DRAW_LOSS,
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=mod,

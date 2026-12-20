@@ -17,6 +17,9 @@ import {
   type LocalPerformanceRecord,
   type LocalRegistrationRecord,
   type LocalRegistrationRequestRecord,
+  type LocalScheduleBlockRecord,
+  type LocalScheduleBreakRecord,
+  type LocalScheduleTrackRecord,
 } from "./db";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
@@ -156,6 +159,260 @@ export async function enqueueRegistrationMutation(params: {
 
   await localDb.transaction("rw", localDb.registrations, localDb.sync_outbox, async () => {
     await localDb.registrations.put({ ...params.localRecord, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+/** Spec 024: queue an offline Festival lifecycle or participation-cap update. */
+export async function enqueueFestivalUpdate(params: {
+  festivalId: string;
+  baseVersion: number;
+  payload: Partial<{
+    status: string;
+    is_published: boolean;
+    public_intake_open: boolean;
+    max_sports_per_person: number | null;
+    max_cultural_per_person: number | null;
+  }>;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const cleanPayload: Record<string, unknown> = {};
+  const fieldTimestamps: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params.payload)) {
+    if (value !== undefined) {
+      cleanPayload[key] = value;
+      fieldTimestamps[key] = nowIso;
+    }
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "Festival",
+    entity_id: params.festivalId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: cleanPayload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.festivals, localDb.sync_outbox, async () => {
+    const existing = await localDb.festivals.get(params.festivalId);
+    if (existing) {
+      await localDb.festivals.put({
+        ...existing,
+        ...(params.payload as Partial<LocalFestivalRecord>),
+        updated_at: nowIso,
+      });
+    }
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+/** Spec 024 (Wave 2): queue an offline ActivityModule live_status update. */
+export async function enqueueModuleLiveStatus(params: {
+  moduleId: string;
+  baseVersion: number;
+  liveStatus: "UPCOMING" | "LIVE" | "COMPLETED";
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const payload: Record<string, unknown> = { live_status: params.liveStatus };
+  const fieldTimestamps: Record<string, string> = { live_status: nowIso };
+  if (params.liveStatus === "LIVE") {
+    payload.live_started_at = nowIso;
+    fieldTimestamps.live_started_at = nowIso;
+  } else if (params.liveStatus === "COMPLETED") {
+    payload.live_ended_at = nowIso;
+    fieldTimestamps.live_ended_at = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "ActivityModule",
+    entity_id: params.moduleId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.modules, localDb.sync_outbox, async () => {
+    const existing = await localDb.modules.get(params.moduleId);
+    if (existing) {
+      await localDb.modules.put({
+        ...existing,
+        live_status: params.liveStatus,
+        ...(params.liveStatus === "LIVE" ? { live_started_at: nowIso } : {}),
+        ...(params.liveStatus === "COMPLETED" ? { live_ended_at: nowIso } : {}),
+        updated_at: nowIso,
+      });
+    }
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+/** Spec 024 (Wave 2): queue an offline ScheduleTrack create/update. */
+export async function enqueueScheduleTrackUpdate(params: {
+  trackId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord?: LocalScheduleTrackRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "ScheduleTrack",
+    entity_id: params.trackId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.schedule_tracks, localDb.sync_outbox, async () => {
+    if (params.localRecord) {
+      await localDb.schedule_tracks.put({
+        ...params.localRecord,
+        ...(params.payload as Partial<LocalScheduleTrackRecord>),
+        updated_at: nowIso,
+      });
+    } else {
+      const existing = await localDb.schedule_tracks.get(params.trackId);
+      if (existing) {
+        await localDb.schedule_tracks.put({
+          ...existing,
+          ...(params.payload as Partial<LocalScheduleTrackRecord>),
+          updated_at: nowIso,
+        });
+      }
+    }
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+/** Spec 024 (Wave 2): queue an offline ScheduleBlock create/update. */
+export async function enqueueScheduleBlockUpdate(params: {
+  blockId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord?: LocalScheduleBlockRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "ScheduleBlock",
+    entity_id: params.blockId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.schedule_blocks, localDb.sync_outbox, async () => {
+    if (params.localRecord) {
+      await localDb.schedule_blocks.put({
+        ...params.localRecord,
+        ...(params.payload as Partial<LocalScheduleBlockRecord>),
+        updated_at: nowIso,
+      });
+    } else {
+      const existing = await localDb.schedule_blocks.get(params.blockId);
+      if (existing) {
+        await localDb.schedule_blocks.put({
+          ...existing,
+          ...(params.payload as Partial<LocalScheduleBlockRecord>),
+          updated_at: nowIso,
+        });
+      }
+    }
+    await localDb.sync_outbox.put(item);
+  });
+
+  return item;
+}
+
+/** Spec 024 (Wave 2): queue an offline ScheduleBreak create/update. */
+export async function enqueueScheduleBreakUpdate(params: {
+  breakId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord?: LocalScheduleBreakRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "ScheduleBreak",
+    entity_id: params.breakId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction("rw", localDb.schedule_breaks, localDb.sync_outbox, async () => {
+    if (params.localRecord) {
+      await localDb.schedule_breaks.put({
+        ...params.localRecord,
+        ...(params.payload as Partial<LocalScheduleBreakRecord>),
+        updated_at: nowIso,
+      });
+    } else {
+      const existing = await localDb.schedule_breaks.get(params.breakId);
+      if (existing) {
+        await localDb.schedule_breaks.put({
+          ...existing,
+          ...(params.payload as Partial<LocalScheduleBreakRecord>),
+          updated_at: nowIso,
+        });
+      }
+    }
     await localDb.sync_outbox.put(item);
   });
 
@@ -393,6 +650,9 @@ export async function pullDeltaFromServer(): Promise<{
       localDb.judge_scores,
       localDb.lineups,
       localDb.registration_requests,
+      localDb.schedule_tracks,
+      localDb.schedule_blocks,
+      localDb.schedule_breaks,
       localDb.sync_meta,
     ],
     async () => {
@@ -428,10 +688,34 @@ export async function pullDeltaFromServer(): Promise<{
       }
 
       for (const f of data.festivals || []) {
-        if (f.id) await localDb.festivals.put(f as unknown as LocalFestivalRecord);
+        const id = String(f.id || "");
+        if (!id) continue;
+        const existing = await localDb.festivals.get(id);
+        const protectedFields = unsyncedFields.get(`Festival:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...f };
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        await localDb.festivals.put(merged as unknown as LocalFestivalRecord);
       }
       for (const m of data.modules || []) {
-        if (m.id) await localDb.modules.put(m as unknown as LocalModuleRecord);
+        const id = String(m.id || "");
+        if (!id) continue;
+        const existing = await localDb.modules.get(id);
+        const protectedFields = unsyncedFields.get(`ActivityModule:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...m };
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        await localDb.modules.put(merged as unknown as LocalModuleRecord);
       }
       for (const c of data.categories || []) {
         if (c.id) await localDb.categories.put(c as unknown as LocalCategoryRecord);
@@ -514,6 +798,54 @@ export async function pullDeltaFromServer(): Promise<{
           sync_error: rejectedRequestErrors.get(id),
           previous_status: undefined,
         });
+      }
+
+      for (const tr of data.schedule_tracks || []) {
+        const id = String(tr.id || "");
+        if (!id) continue;
+        const existing = await localDb.schedule_tracks.get(id);
+        const protectedFields = unsyncedFields.get(`ScheduleTrack:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...tr };
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        await localDb.schedule_tracks.put(merged as unknown as LocalScheduleTrackRecord);
+      }
+
+      for (const bl of data.schedule_blocks || []) {
+        const id = String(bl.id || "");
+        if (!id) continue;
+        const existing = await localDb.schedule_blocks.get(id);
+        const protectedFields = unsyncedFields.get(`ScheduleBlock:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...bl };
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        await localDb.schedule_blocks.put(merged as unknown as LocalScheduleBlockRecord);
+      }
+
+      for (const br of data.schedule_breaks || []) {
+        const id = String(br.id || "");
+        if (!id) continue;
+        const existing = await localDb.schedule_breaks.get(id);
+        const protectedFields = unsyncedFields.get(`ScheduleBreak:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...br };
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        await localDb.schedule_breaks.put(merged as unknown as LocalScheduleBreakRecord);
       }
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });

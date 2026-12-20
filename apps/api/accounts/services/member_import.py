@@ -556,6 +556,7 @@ def find_group(text: str, pairs: dict[str, Any], single: dict[str, Any]) -> Any:
 
 def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
     from events.models import EventCategory, EventRegistration
+    from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
 
     texts = [r for r in rows if r.entry_text]
     if not texts:
@@ -614,6 +615,35 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
                     entry["status"] = "new"
                     entry["category"] = group
             row.entries.append(entry)
+        if not festival.is_casual_bucket:
+            incoming_modules = [
+                e["category"].module
+                for e in row.entries
+                if e["status"] in ("new", "looking_for_partner") and "category" in e
+            ]
+            if incoming_modules:
+                if row.existing is not None:
+                    cap = evaluate_member_combined_caps(festival, row.existing, incoming_modules)
+                    for violation in cap["violations"]:
+                        row.warnings.append(
+                            {
+                                "code": "entry_limit_exceeded",
+                                "bucket": violation["bucket"],
+                                "combined": violation["combined"],
+                                "limit": violation["limit"],
+                            }
+                        )
+                else:
+                    cap = evaluate_selection_caps(festival, incoming_modules)
+                    for violation in cap["violations"]:
+                        row.warnings.append(
+                            {
+                                "code": "entry_limit_exceeded",
+                                "bucket": violation["bucket"],
+                                "combined": violation["selected"],
+                                "limit": violation["limit"],
+                            }
+                        )
 
 
 def _stamp() -> str:

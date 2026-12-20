@@ -910,6 +910,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/DrawProblem'
           description: ''
+  /api/v1/categories/{category_id}/draw/export.xlsx:
+    get:
+      operationId: exportCategoryBracket
+      description: Download a single category's bracket/draw as an .xlsx workbook
+        (zero PII).
+      summary: Export one category bracket/draw as .xlsx (zero PII)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/categories/{category_id}/draw/fill/:
     post:
       operationId: fillDraw
@@ -956,6 +981,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/import/commit/:
+    post:
+      operationId: commitDrawImport
+      description: Re-validate and commit a bracket .xlsx upload into the category's
+        Draw.
+      summary: Commit a validated bracket Excel (.xlsx) upload into the draw
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BracketImportUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BracketImportUpload'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draw'
+          description: ''
+  /api/v1/categories/{category_id}/draw/import/preview/:
+    post:
+      operationId: previewDrawImport
+      description: Upload a bracket .xlsx file to preview pairings, validation errors,
+        and warnings.
+      summary: Preview and validate a bracket Excel (.xlsx) upload without saving
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BracketImportUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BracketImportUpload'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BracketImportPreview'
           description: ''
   /api/v1/categories/{category_id}/draw/lock/:
     post:
@@ -1073,6 +1164,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DrawProblem'
+          description: ''
+  /api/v1/categories/{category_id}/draw/template.xlsx:
+    get:
+      operationId: downloadDrawTemplate
+      description: Download an Excel draw import template with a Registered Entries
+        reference sheet.
+      summary: Download draw import .xlsx template with Registered Entries reference
+        sheet
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/v1/categories/{category_id}/draw/templates/:
     get:
@@ -2039,6 +2156,67 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventDashboard'
           description: ''
+  /api/v1/festivals/{slug}/exports/brackets.xlsx:
+    get:
+      operationId: exportFestivalBrackets
+      description: Download all brackets in an event as a multi-sheet .xlsx workbook
+        (zero PII).
+      summary: Export all event brackets as a multi-sheet .xlsx workbook (zero PII)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/festivals/{slug}/exports/registrations.xlsx:
+    get:
+      operationId: exportFestivalRegistrations
+      description: Download festival (or single-category) registrations as an Excel
+        workbook.
+      summary: Export event registrations as .xlsx (public-safe or staff mode)
+      parameters:
+      - in: query
+        name: category_id
+        schema:
+          type: string
+        description: Optional category UUID to export a single group.
+      - in: query
+        name: mode
+        schema:
+          type: string
+          enum:
+          - public
+          - staff
+        description: 'Export mode: ''public'' (no PII) or ''staff'' (full staff columns).'
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/festivals/{slug}/follows/:
     get:
       operationId: getFestivalFollows
@@ -2521,6 +2699,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/OfflineBundle'
           description: ''
+  /api/v1/festivals/{slug}/registration-state/:
+    post:
+      operationId: setFestivalRegistrationState
+      description: One-tap open/close registration lifecycle transition for an event.
+      summary: Open or close registration for a festival
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationStateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegistrationStateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegistrationStateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStateResponse'
+          description: ''
   /api/v1/festivals/{slug}/requests/:
     get:
       operationId: listFestivalIntakeRequests
@@ -2555,6 +2767,224 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FestivalRequestsResponse'
+          description: ''
+  /api/v1/festivals/{slug}/schedule/:
+    get:
+      operationId: getFestivalSchedule
+      description: Public live parallel dynamic schedule (zero PII; published festivals
+        only for anon).
+      summary: Get dynamic parallel event-day schedule with projected times (zero
+        PII)
+      parameters:
+      - in: query
+        name: day
+        schema:
+          type: integer
+        description: Optional day number filter (1, 2, ...).
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalScheduleResponse'
+          description: ''
+  /api/v1/festivals/{slug}/schedule/action/:
+    post:
+      operationId: runFestivalScheduleAction
+      description: 'Dynamic live triggers: start_event, start_track, start_break,
+        resume_break, shift_track.'
+      summary: Run a live dynamic schedule action (start, pause/resume lunch, shift
+        track)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleActionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalScheduleResponse'
+          description: ''
+  /api/v1/festivals/{slug}/schedule/bootstrap/:
+    post:
+      operationId: bootstrapFestivalSchedule
+      description: Idempotently generate parallel tracks, queued blocks, and default
+        Lunch Break.
+      summary: Auto-generate parallel schedule tracks, queued blocks, and optional
+        Lunch Break
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleBootstrapRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleBootstrapRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleBootstrapRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FestivalScheduleResponse'
+          description: ''
+  /api/v1/festivals/{slug}/schedule/breaks/:
+    get:
+      operationId: listScheduleBreaks
+      description: List or create shared event-wide breaks (e.g. Lunch Break).
+      summary: List shared schedule breaks for a festival
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduleBreak'
+          description: ''
+    post:
+      operationId: createScheduleBreak
+      description: List or create shared event-wide breaks (e.g. Lunch Break).
+      summary: Create a shared event-wide schedule break
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleBreakWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleBreakWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleBreakWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleBreak'
+          description: ''
+  /api/v1/festivals/{slug}/schedule/tracks/:
+    get:
+      operationId: listScheduleTracks
+      description: 'List parallel schedule tracks or add a new court/station track
+        (Q2: A).'
+      summary: List parallel schedule tracks for a festival
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduleTrack'
+          description: ''
+    post:
+      operationId: createScheduleTrack
+      description: 'List parallel schedule tracks or add a new court/station track
+        (Q2: A).'
+      summary: Create a parallel schedule track (e.g. extra court/station under an
+        activity)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleTrackWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleTrackWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleTrackWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleTrack'
           description: ''
   /api/v1/festivals/{slug}/sections/:
     get:
@@ -3456,6 +3886,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/SetupResult'
           description: ''
+  /api/v1/modules/{module_id}/live-status/:
+    post:
+      operationId: setModuleLiveStatus
+      description: Toggle an activity module between UPCOMING, LIVE, and COMPLETED.
+      summary: Mark an activity module Upcoming, LIVE, or Completed
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleLiveStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleLiveStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleLiveStatusRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleLiveStatusResponse'
+          description: ''
   /api/v1/notices/{notice_id}/:
     patch:
       operationId: updateNotice
@@ -3934,6 +4399,196 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationRequestStaff'
+          description: ''
+  /api/v1/schedule/blocks/{block_id}/:
+    patch:
+      operationId: updateScheduleBlock
+      description: Update or delete a timed block inside a schedule track.
+      summary: Update a timed schedule block (reorder, duration, complete/skip)
+      parameters:
+      - in: path
+        name: block_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBlockWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBlockWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBlockWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleBlock'
+          description: ''
+    delete:
+      operationId: deleteScheduleBlock
+      description: Update or delete a timed block inside a schedule track.
+      summary: Delete a timed schedule block
+      parameters:
+      - in: path
+        name: block_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/schedule/breaks/{break_id}/:
+    patch:
+      operationId: updateScheduleBreak
+      description: Update or delete a shared event-wide break.
+      summary: Update a shared schedule break
+      parameters:
+      - in: path
+        name: break_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBreakWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBreakWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleBreakWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleBreak'
+          description: ''
+    delete:
+      operationId: deleteScheduleBreak
+      description: Update or delete a shared event-wide break.
+      summary: Delete a shared schedule break
+      parameters:
+      - in: path
+        name: break_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/schedule/tracks/{track_id}/:
+    patch:
+      operationId: updateScheduleTrack
+      description: Update or delete a parallel schedule track.
+      summary: Update a parallel schedule track
+      parameters:
+      - in: path
+        name: track_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleTrackWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleTrackWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedScheduleTrackWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleTrack'
+          description: ''
+    delete:
+      operationId: deleteScheduleTrack
+      description: Update or delete a parallel schedule track.
+      summary: Delete a parallel schedule track
+      parameters:
+      - in: path
+        name: track_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/schedule/tracks/{track_id}/blocks/:
+    post:
+      operationId: createScheduleBlock
+      description: Add an ordered timed block to a parallel schedule track.
+      summary: Add a timed block to a parallel schedule track
+      parameters:
+      - in: path
+        name: track_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleBlockWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleBlockWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleBlockWrite'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleBlock'
           description: ''
   /api/v1/site/:
     get:
@@ -4692,16 +5347,16 @@ paths:
           description: ''
 components:
   schemas:
-    ActionEnum:
+    ActivityLiveStatusEnum:
       enum:
-      - ACCEPTED
-      - REVERTED
-      - MANUALLY_EDITED
+      - UPCOMING
+      - LIVE
+      - COMPLETED
       type: string
       description: |-
-        * `ACCEPTED` - ACCEPTED
-        * `REVERTED` - REVERTED
-        * `MANUALLY_EDITED` - MANUALLY_EDITED
+        * `UPCOMING` - Upcoming
+        * `LIVE` - Live
+        * `COMPLETED` - Completed
     ActivityModule:
       type: object
       properties:
@@ -4737,6 +5392,20 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        live_status:
+          allOf:
+          - $ref: '#/components/schemas/ActivityLiveStatusEnum'
+          readOnly: true
+        live_started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        live_ended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         categories_count:
           type: integer
           readOnly: true
@@ -4774,6 +5443,9 @@ components:
       - festival_id
       - has_existing_scores
       - id
+      - live_ended_at
+      - live_started_at
+      - live_status
       - registrations_count
       - updated_at
       - version
@@ -4998,6 +5670,9 @@ components:
           type: string
           default: ''
           maxLength: 300
+        override_cap:
+          type: boolean
+          default: false
       required:
       - target_member_id
     ApproveRequest:
@@ -5023,6 +5698,9 @@ components:
             type: string
             format: uuid
         allow_non_new:
+          type: boolean
+          default: false
+        override_cap:
           type: boolean
           default: false
     AssignedCulturalCategory:
@@ -5138,6 +5816,83 @@ components:
     BlankEnum:
       enum:
       - ''
+    BracketImportPairing:
+      type: object
+      properties:
+        match_number:
+          type: integer
+        group:
+          type: string
+        side_a:
+          type: string
+        side_a_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        side_b:
+          type: string
+        side_b_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - group
+      - match_number
+      - side_a
+      - side_a_registration_id
+      - side_b
+      - side_b_registration_id
+    BracketImportPreview:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/BracketKindEnum'
+        is_locked:
+          type: boolean
+        has_started_matches:
+          type: boolean
+        places:
+          type: integer
+        pairings:
+          type: array
+          items:
+            $ref: '#/components/schemas/BracketImportPairing'
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        can_commit:
+          type: boolean
+      required:
+      - can_commit
+      - category_id
+      - errors
+      - has_started_matches
+      - is_locked
+      - kind
+      - pairings
+      - places
+      - warnings
+    BracketImportUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+        lock_draw:
+          type: boolean
+          default: false
+      required:
+      - file
     BracketKindEnum:
       enum:
       - KNOCKOUT
@@ -5241,6 +5996,9 @@ components:
             format: uuid
           maxItems: 500
           minItems: 1
+        override_cap:
+          type: boolean
+          default: false
       required:
       - member_ids
     BulkEntryResult:
@@ -5630,13 +6388,23 @@ components:
       type: object
       properties:
         action:
-          $ref: '#/components/schemas/ActionEnum'
+          $ref: '#/components/schemas/ConflictResolveRequestActionEnum'
         manual_overrides:
           type: object
           additionalProperties: {}
           nullable: true
       required:
       - action
+    ConflictResolveRequestActionEnum:
+      enum:
+      - ACCEPTED
+      - REVERTED
+      - MANUALLY_EDITED
+      type: string
+      description: |-
+        * `ACCEPTED` - ACCEPTED
+        * `REVERTED` - REVERTED
+        * `MANUALLY_EDITED` - MANUALLY_EDITED
     CulturalResultEntry:
       type: object
       properties:
@@ -6569,6 +7337,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/RegistrationStatusEnum'
           default: REGISTERED
+        override_cap:
+          type: boolean
+          default: false
     EventRegistrationPublic:
       type: object
       description: Privacy-safe registration view (no phone, email, address, DOB,
@@ -6772,6 +7543,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        max_sports_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
+        max_cultural_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -6909,6 +7690,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        max_sports_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
+        max_cultural_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -6940,6 +7731,14 @@ components:
       - phase
       - updated_at
       - version
+    FestivalRegistrationActionEnum:
+      enum:
+      - open
+      - close
+      type: string
+      description: |-
+        * `open` - Open registration
+        * `close` - Close registration
     FestivalRequestsResponse:
       type: object
       properties:
@@ -6952,6 +7751,32 @@ components:
       required:
       - counts
       - results
+    FestivalScheduleResponse:
+      type: object
+      properties:
+        festival:
+          $ref: '#/components/schemas/ScheduleFestivalSummary'
+        server_now:
+          type: string
+          format: date-time
+        active_break:
+          allOf:
+          - $ref: '#/components/schemas/ScheduleBreak'
+          nullable: true
+        breaks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleBreak'
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleTrack'
+      required:
+      - active_break
+      - breaks
+      - festival
+      - server_now
+      - tracks
     FestivalSections:
       type: object
       properties:
@@ -6990,6 +7815,7 @@ components:
       enum:
       - DRAFT
       - OPEN_FOR_REGISTRATION
+      - REGISTRATION_CLOSED
       - LIVE
       - COMPLETED
       - ARCHIVED
@@ -6997,6 +7823,7 @@ components:
       description: |-
         * `DRAFT` - Draft
         * `OPEN_FOR_REGISTRATION` - Open for Registration
+        * `REGISTRATION_CLOSED` - Registration Closed
         * `LIVE` - Live
         * `COMPLETED` - Completed
         * `ARCHIVED` - Archived
@@ -7780,9 +8607,17 @@ components:
           type: string
         public_intake_open:
           type: boolean
+        max_sports_per_person:
+          type: integer
+          nullable: true
+        max_cultural_per_person:
+          type: integer
+          nullable: true
       required:
       - end_date
       - id
+      - max_cultural_per_person
+      - max_sports_per_person
       - public_intake_open
       - slug
       - start_date
@@ -7804,6 +8639,10 @@ components:
           type: string
         template_type:
           type: string
+        is_cultural:
+          type: boolean
+        live_status:
+          type: string
         categories:
           type: array
           items:
@@ -7811,7 +8650,9 @@ components:
       required:
       - categories
       - id
+      - is_cultural
       - kind
+      - live_status
       - name
       - name_hi
       - template_type
@@ -8111,6 +8952,9 @@ components:
         is_submitted:
           type: boolean
           default: false
+        override_not_live:
+          type: boolean
+          default: false
     JudgeSheetResponse:
       type: object
       properties:
@@ -8332,6 +9176,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LiveItem'
+        live_modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveModule'
         up_next:
           type: array
           items:
@@ -8461,6 +9309,42 @@ components:
       description: |-
         * `match` - match
         * `performance` - performance
+    LiveModule:
+      type: object
+      description: 'Spec 024: non-PII summary of an activity currently marked LIVE.'
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        slug:
+          type: string
+        kind:
+          type: string
+        template_type:
+          type: string
+        live_status:
+          type: string
+        live_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        live_ended_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - kind
+      - live_ended_at
+      - live_started_at
+      - live_status
+      - name
+      - name_hi
+      - slug
+      - template_type
     LogoutResponse:
       type: object
       properties:
@@ -8880,8 +9764,53 @@ components:
           type: string
           default: ''
           maxLength: 300
+        override_cap:
+          type: boolean
+          default: false
       required:
       - target_member_id
+    ModuleLiveStatusRequest:
+      type: object
+      properties:
+        live_status:
+          $ref: '#/components/schemas/ActivityLiveStatusEnum'
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - live_status
+    ModuleLiveStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        festival_id:
+          type: string
+          format: uuid
+        festival_status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        live_status:
+          $ref: '#/components/schemas/ActivityLiveStatusEnum'
+        live_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        live_ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+      required:
+      - festival_id
+      - festival_status
+      - id
+      - live_ended_at
+      - live_started_at
+      - live_status
+      - version
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -8942,6 +9871,9 @@ components:
       - start_date
       - status
       - team_name
+    NullEnum:
+      enum:
+      - null
     OfflineBundle:
       type: object
       properties:
@@ -9079,6 +10011,9 @@ components:
           type: string
           default: ''
           maxLength: 150
+        override_cap:
+          type: boolean
+          default: false
     PairEntryMisfit:
       type: object
       properties:
@@ -9146,6 +10081,20 @@ components:
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+        live_status:
+          allOf:
+          - $ref: '#/components/schemas/ActivityLiveStatusEnum'
+          readOnly: true
+        live_started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        live_ended_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         categories_count:
           type: integer
           readOnly: true
@@ -9520,6 +10469,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        max_sports_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
+        max_cultural_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -9564,6 +10523,9 @@ components:
           nullable: true
         notes:
           type: string
+        override_not_live:
+          type: boolean
+          default: false
     PatchedPerformanceEntryWrite:
       type: object
       properties:
@@ -9588,6 +10550,117 @@ components:
         remarks:
           type: string
           maxLength: 1000
+        override_not_live:
+          type: boolean
+          default: false
+    PatchedScheduleBlockWrite:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        performance_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          maxLength: 160
+        title_hi:
+          type: string
+          maxLength: 160
+        order_index:
+          type: integer
+          minimum: 0
+        duration_minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+        state:
+          $ref: '#/components/schemas/ScheduleBlockStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        after_break_id:
+          type: string
+          format: uuid
+          nullable: true
+    PatchedScheduleBreakWrite:
+      type: object
+      properties:
+        day_number:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        planned_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+        state:
+          $ref: '#/components/schemas/ScheduleBreakStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_resumed_at:
+          type: string
+          format: date-time
+          nullable: true
+        display_order:
+          type: integer
+          minimum: 0
+    PatchedScheduleTrackWrite:
+      type: object
+      properties:
+        activity_module_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        day_number:
+          type: integer
+          minimum: 1
+        default_item_minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+        state:
+          $ref: '#/components/schemas/ScheduleTrackStateEnum'
+        planned_start_time:
+          type: string
+          format: time
+          nullable: true
+        anchor_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        active_offset_minutes:
+          type: integer
+          maximum: 360
+          minimum: -360
+        display_order:
+          type: integer
+          minimum: 0
     PatchedSelfMemberProfile:
       type: object
       properties:
@@ -9896,6 +10969,9 @@ components:
         remarks:
           type: string
           maxLength: 1000
+        override_not_live:
+          type: boolean
+          default: false
     Person:
       type: object
       properties:
@@ -10093,6 +11169,9 @@ components:
         remarks:
           type: string
           maxLength: 1000
+        override_not_live:
+          type: boolean
+          default: false
       required:
       - entry_id
     PublishWinnersRequest:
@@ -10424,6 +11503,45 @@ components:
         * `NEW` - New entry
         * `ADD_EVENTS` - Add events
         * `CORRECTION` - Correction
+    RegistrationStateRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/FestivalRegistrationActionEnum'
+        publish_if_draft:
+          type: boolean
+          default: true
+      required:
+      - action
+    RegistrationStateResponse:
+      type: object
+      properties:
+        festival_id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        is_published:
+          type: boolean
+        public_intake_open:
+          type: boolean
+        waiting_requests_count:
+          type: integer
+        unpaired_doubles_count:
+          type: integer
+        version:
+          type: integer
+      required:
+      - festival_id
+      - is_published
+      - public_intake_open
+      - slug
+      - status
+      - unpaired_doubles_count
+      - version
+      - waiting_requests_count
     RegistrationStatusEnum:
       enum:
       - REGISTERED
@@ -10559,6 +11677,400 @@ components:
       required:
       - en
       - hi
+    ScheduleActionRequest:
+      type: object
+      properties:
+        action:
+          $ref: '#/components/schemas/ScheduleActionRequestActionEnum'
+        day_number:
+          type: integer
+          minimum: 1
+          default: 1
+        track_id:
+          type: string
+          format: uuid
+          nullable: true
+        break_id:
+          type: string
+          format: uuid
+          nullable: true
+        delta_minutes:
+          type: integer
+          maximum: 360
+          minimum: -360
+          default: 0
+        at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - action
+    ScheduleActionRequestActionEnum:
+      enum:
+      - start_event
+      - start_track
+      - start_break
+      - resume_break
+      - shift_track
+      type: string
+      description: |-
+        * `start_event` - start_event
+        * `start_track` - start_track
+        * `start_break` - start_break
+        * `resume_break` - resume_break
+        * `shift_track` - shift_track
+    ScheduleBlock:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        track_id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        performance_id:
+          type: string
+          format: uuid
+          nullable: true
+        order_index:
+          type: integer
+        title:
+          type: string
+        title_hi:
+          type: string
+        duration_minutes:
+          type: integer
+        state:
+          $ref: '#/components/schemas/ScheduleBlockStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        projected_start_at:
+          type: string
+          format: date-time
+          nullable: true
+        projected_end_at:
+          type: string
+          format: date-time
+          nullable: true
+        after_break_id:
+          type: string
+          format: uuid
+          nullable: true
+        version:
+          type: integer
+      required:
+      - actual_ended_at
+      - actual_started_at
+      - after_break_id
+      - category_id
+      - duration_minutes
+      - id
+      - match_id
+      - order_index
+      - performance_id
+      - projected_end_at
+      - projected_start_at
+      - state
+      - title
+      - title_hi
+      - track_id
+      - version
+    ScheduleBlockStateEnum:
+      enum:
+      - QUEUED
+      - IN_PROGRESS
+      - COMPLETED
+      - SKIPPED
+      type: string
+      description: |-
+        * `QUEUED` - Queued
+        * `IN_PROGRESS` - In Progress
+        * `COMPLETED` - Completed
+        * `SKIPPED` - Skipped
+    ScheduleBlockWrite:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        performance_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          maxLength: 160
+        title_hi:
+          type: string
+          maxLength: 160
+        order_index:
+          type: integer
+          minimum: 0
+        duration_minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+        state:
+          $ref: '#/components/schemas/ScheduleBlockStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        after_break_id:
+          type: string
+          format: uuid
+          nullable: true
+    ScheduleBootstrapRequest:
+      type: object
+      properties:
+        day_number:
+          type: integer
+          minimum: 1
+          default: 1
+        default_minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+          default: 15
+        include_lunch:
+          type: boolean
+          default: true
+    ScheduleBreak:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        festival_id:
+          type: string
+          format: uuid
+        day_number:
+          type: integer
+        title:
+          type: string
+        title_hi:
+          type: string
+        planned_duration_minutes:
+          type: integer
+        state:
+          $ref: '#/components/schemas/ScheduleBreakStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_resumed_at:
+          type: string
+          format: date-time
+          nullable: true
+        display_order:
+          type: integer
+        version:
+          type: integer
+      required:
+      - actual_resumed_at
+      - actual_started_at
+      - day_number
+      - display_order
+      - festival_id
+      - id
+      - planned_duration_minutes
+      - state
+      - title
+      - title_hi
+      - version
+    ScheduleBreakStateEnum:
+      enum:
+      - PLANNED
+      - ACTIVE
+      - RESUMED
+      type: string
+      description: |-
+        * `PLANNED` - Planned
+        * `ACTIVE` - Active
+        * `RESUMED` - Resumed
+    ScheduleBreakWrite:
+      type: object
+      properties:
+        day_number:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        planned_duration_minutes:
+          type: integer
+          maximum: 240
+          minimum: 5
+        state:
+          $ref: '#/components/schemas/ScheduleBreakStateEnum'
+        actual_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        actual_resumed_at:
+          type: string
+          format: date-time
+          nullable: true
+        display_order:
+          type: integer
+          minimum: 0
+    ScheduleFestivalSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+      required:
+      - id
+      - slug
+      - status
+      - title
+      - title_hi
+    ScheduleTrack:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        festival_id:
+          type: string
+          format: uuid
+        activity_module_id:
+          type: string
+          format: uuid
+          nullable: true
+        activity_live_status:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ActivityLiveStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        title:
+          type: string
+        title_hi:
+          type: string
+        day_number:
+          type: integer
+        default_item_minutes:
+          type: integer
+        state:
+          $ref: '#/components/schemas/ScheduleTrackStateEnum'
+        planned_start_time:
+          type: string
+          format: time
+          nullable: true
+        anchor_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        active_offset_minutes:
+          type: integer
+        display_order:
+          type: integer
+        version:
+          type: integer
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleBlock'
+      required:
+      - active_offset_minutes
+      - activity_live_status
+      - activity_module_id
+      - anchor_started_at
+      - blocks
+      - day_number
+      - default_item_minutes
+      - display_order
+      - festival_id
+      - id
+      - planned_start_time
+      - state
+      - title
+      - title_hi
+      - version
+    ScheduleTrackStateEnum:
+      enum:
+      - NOT_STARTED
+      - RUNNING
+      - PAUSED_BREAK
+      - COMPLETED
+      type: string
+      description: |-
+        * `NOT_STARTED` - Not Started
+        * `RUNNING` - Running
+        * `PAUSED_BREAK` - Paused for Break
+        * `COMPLETED` - Completed
+    ScheduleTrackWrite:
+      type: object
+      properties:
+        activity_module_id:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        day_number:
+          type: integer
+          minimum: 1
+        default_item_minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+        state:
+          $ref: '#/components/schemas/ScheduleTrackStateEnum'
+        planned_start_time:
+          type: string
+          format: time
+          nullable: true
+        anchor_started_at:
+          type: string
+          format: date-time
+          nullable: true
+        active_offset_minutes:
+          type: integer
+          maximum: 360
+          minimum: -360
+        display_order:
+          type: integer
+          minimum: 0
     ScorerGuest:
       type: object
       description: Walk-in Guest serializer for Scorers — never exposes address or
@@ -10617,6 +12129,9 @@ components:
       type: object
       properties:
         take_over:
+          type: boolean
+          default: false
+        override_not_live:
           type: boolean
           default: false
     SelfMemberProfile:
@@ -11062,6 +12577,9 @@ components:
           nullable: true
         detail:
           type: string
+        error_code:
+          type: string
+          default: ''
       required:
       - conflict_id
       - detail
@@ -11144,6 +12662,21 @@ components:
             type: object
             additionalProperties: {}
         registration_requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        schedule_tracks:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        schedule_blocks:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        schedule_breaks:
           type: array
           items:
             type: object

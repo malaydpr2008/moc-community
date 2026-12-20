@@ -35,6 +35,7 @@ from events.serializers_intake import (
     build_receipt_payload,
 )
 from events.services import intake as svc
+from events.services.caps import is_cultural_module
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -91,6 +92,7 @@ class IntakeOptionsView(APIView):
             .values("category_id")
             .annotate(cnt=Count("id"))
         }
+        locked_ids = svc.locked_category_ids_for_festival(festival)
         modules_out = []
         for mod in festival.modules.all().order_by("display_order", "name"):
             cats_out = []
@@ -113,7 +115,7 @@ class IntakeOptionsView(APIView):
                         "age_group_filter": cat.age_group_filter,
                         "gender_filter": gender_filter,
                         "registration_open": cat.registration_open,
-                        "is_locked": svc.is_category_locked(cat),
+                        "is_locked": cat.id in locked_ids,
                         "max_participants": cat.max_participants,
                         "active_count": active_counts.get(str(cat.id), 0),
                     }
@@ -125,6 +127,8 @@ class IntakeOptionsView(APIView):
                     "name_hi": mod.name_hi,
                     "kind": mod.kind,
                     "template_type": mod.template_type,
+                    "is_cultural": is_cultural_module(mod),
+                    "live_status": mod.live_status,
                     "categories": cats_out,
                 }
             )
@@ -140,6 +144,8 @@ class IntakeOptionsView(APIView):
                     "venue": festival.venue,
                     "venue_hi": festival.venue_hi,
                     "public_intake_open": festival.public_intake_open,
+                    "max_sports_per_person": festival.max_sports_per_person,
+                    "max_cultural_per_person": festival.max_cultural_per_person,
                 },
                 "modules": modules_out,
                 "age_on": festival.start_date or community_today(),
@@ -297,10 +303,29 @@ class FestivalRequestsListView(APIView):
                 | Q(phone__icontains=q)
                 | Q(phone_raw__icontains=q)
             )
+        requests_list = list(qs)
+        serializer_context: dict[str, object] = {}
+        if any(
+            r.status in (RegistrationRequest.Status.WAITING, RegistrationRequest.Status.AUTO_ADDED)
+            for r in requests_list
+        ):
+            active_by_member: dict[str, set[str]] = {}
+            for row in EventRegistration.objects.filter(
+                category__module__festival=festival,
+                status__in=svc.ACTIVE_STATUSES,
+            ).values("member_id", "team__members__member_id", "category_id"):
+                cat_str = str(row["category_id"])
+                for mid in (row["member_id"], row["team__members__member_id"]):
+                    if mid is not None:
+                        active_by_member.setdefault(str(mid), set()).add(cat_str)
+            serializer_context["member_index"] = svc.build_member_match_index()
+            serializer_context["active_categories_by_member"] = active_by_member
         return Response(
             {
                 "counts": counts,
-                "results": RegistrationRequestStaffSerializer(qs, many=True).data,
+                "results": RegistrationRequestStaffSerializer(
+                    requests_list, many=True, context=serializer_context
+                ).data,
             }
         )
 
@@ -347,6 +372,7 @@ class RequestApproveView(APIView):
                 partner_links={str(k): str(v) for k, v in (d.get("partner_links") or {}).items()},
                 allow_non_new=bool(d.get("allow_non_new", False)),
                 review_note=d.get("review_note", ""),
+                override_cap=bool(d.get("override_cap", False)),
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
@@ -381,6 +407,7 @@ class RequestMergeView(APIView):
                 add_items=d.get("add_items", True),
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
+                override_cap=bool(d.get("override_cap", False)),
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -420,6 +447,7 @@ class RequestApplyCorrectionView(APIView):
                 remove_registration_ids=[str(x) for x in d.get("remove_registration_ids", [])],
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
+                override_cap=bool(d.get("override_cap", False)),
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)

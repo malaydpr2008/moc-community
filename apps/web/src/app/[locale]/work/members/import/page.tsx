@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { apiFetch, type FestivalList, type MemberImportResult } from "@moc-community/api-client";
@@ -33,6 +33,7 @@ function Step({ n, title, active, children }: { n: number; title: string; active
 function ImportMembersContent() {
   const t = useTranslations("register.import");
   const tf = useTranslations("register.form");
+  const tReq = useTranslations("requests");
   const searchParams = useSearchParams();
   const initialEvent = (searchParams.get("event") ?? "").trim();
   const [file, setFile] = React.useState<File | null>(null);
@@ -251,6 +252,28 @@ function ImportMembersContent() {
                     </p>
                     <ul className="mt-1 space-y-0.5">
                       {(r.warnings ?? []).map((w, i) => {
+                        if (w.code === "entry_limit_exceeded") {
+                          const wRec = w as Record<string, unknown>;
+                          const rawBucket = String(wRec.bucket ?? "sports").toLowerCase();
+                          const bucketLabel =
+                            rawBucket === "cultural"
+                              ? tReq("bucketCultural")
+                              : tReq("bucketSports");
+                          const combined = Number(wRec.combined ?? 0);
+                          const limit = Number(wRec.limit ?? 0);
+                          return (
+                            <li key={i} className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
+                                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                {t("warning.entry_limit_exceeded", {
+                                  bucket: bucketLabel,
+                                  combined,
+                                  limit,
+                                })}
+                              </span>
+                            </li>
+                          );
+                        }
                         if (w.code === "possible_duplicate_row") {
                           return (
                             <li key={i}>

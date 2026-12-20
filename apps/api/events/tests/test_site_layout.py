@@ -141,6 +141,7 @@ def _knockout_with_results(admin_user: User, admin_profile: MemberProfile) -> Fe
         name="Badminton",
         template_type=ActivityModule.TemplateType.SETS_POINTS,
         template_config={"unit_label": "Set", "best_of": 3, "points_to_win": 21},
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=module,
@@ -209,6 +210,7 @@ def test_unfinished_league_has_no_winners_and_finished_one_does():
         name="Chess",
         template_type=ActivityModule.TemplateType.WIN_DRAW_LOSS,
         template_config={"allow_draw": True, "points_win": 1.0, "points_draw": 0.5},
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=module,

@@ -1,0 +1,453 @@
+"""Spec 024 (Wave 2): bracket/draw Excel export, template, validated import & RBAC tests."""
+
+from __future__ import annotations
+
+import io
+from datetime import date
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from openpyxl import Workbook, load_workbook
+from rest_framework.test import APIClient
+
+from accounts.models import MemberProfile, RoleAssignment
+from core.models import HistoryEntry
+from events.models import (
+    ActivityModule,
+    BracketTemplate,
+    Draw,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
+    Team,
+    TeamMember,
+)
+from events.services import draws
+
+pytestmark = pytest.mark.django_db
+User = get_user_model()
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _user_client(
+    email: str,
+    name: str,
+    role: str | None = None,
+    scope_festival_id=None,
+) -> tuple[APIClient, MemberProfile]:
+    user = User.objects.create_user(email=email, password="pw")
+    profile, _ = MemberProfile.objects.get_or_create(user=user, defaults={"full_name": name})
+    if role:
+        RoleAssignment.objects.create(
+            member=profile,
+            role=role,
+            scope_festival_id=scope_festival_id,
+        )
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client, profile
+
+
+def _xlsx_upload(rows: list[list], *, sheet_name: str = "Bracket", filename: str = "draw.xlsx"):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = sheet_name
+    for row in rows:
+        sheet.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    return SimpleUploadedFile(filename, out.getvalue(), content_type=XLSX_MIME)
+
+
+def _setup_bracket_event():
+    fest = Festival.objects.create(
+        title="Bracket Fest",
+        slug="bracket-fest",
+        start_date=date(2027, 2, 10),
+        is_published=True,
+    )
+    long_mod_name = "Championship Activity With Very Long Title"
+    mod = ActivityModule.objects.create(
+        festival=fest,
+        name=long_mod_name,
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+        live_status=ActivityModule.LiveStatus.LIVE,
+    )
+    cat_ko = EventCategory.objects.create(
+        module=mod,
+        name="Knockout Open Division",
+        entry_type=EventCategory.EntryType.SOLO,
+        format=EventCategory.Format.KNOCKOUT,
+    )
+    cat_dbl = EventCategory.objects.create(
+        module=mod,
+        name="Pairs Knockout Division",
+        entry_type=EventCategory.EntryType.DOUBLES,
+        format=EventCategory.Format.KNOCKOUT,
+    )
+    cat_league = EventCategory.objects.create(
+        module=mod,
+        name="League Round Division",
+        entry_type=EventCategory.EntryType.SOLO,
+        format=EventCategory.Format.ROUND_ROBIN,
+    )
+    cat_groups = EventCategory.objects.create(
+        module=mod,
+        name="Groups Plus Knockout Division",
+        entry_type=EventCategory.EntryType.SOLO,
+        format=EventCategory.Format.GROUPS_KNOCKOUT,
+    )
+    return fest, mod, cat_ko, cat_dbl, cat_league, cat_groups
+
+
+def _make_secret_member(name: str, idx: int) -> MemberProfile:
+    return MemberProfile.objects.create(
+        full_name=name,
+        father_or_spouse_name=f"Secret Father {idx}",
+        village_unit=f"Unit {idx}",
+        district=f"Secret District {idx}",
+        phone=f"+91987650010{idx}",
+        email=f"secret{idx}@example.com",
+        address=f"{idx} Hidden Lane",
+        date_of_birth=date(1990, 1, 10 + (idx % 15)),
+        approx_age=36,
+    )
+
+
+def test_bracket_export_single_multi_sheet_draft_locked_and_zero_pii():
+    fest, _, cat_ko, _, cat_league, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "brk-org@samaj.test",
+        "Bracket Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    scorer_client, _ = _user_client(
+        "brk-sc@samaj.test",
+        "Scorer",
+        RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+    )
+    member_client, _ = _user_client(
+        "brk-mem@samaj.test",
+        "Member",
+        RoleAssignment.Role.MEMBER,
+    )
+
+    members = [_make_secret_member(f"Player {i}", i) for i in range(1, 5)]
+    for m in members:
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+        EventRegistration.objects.create(category=cat_league, member=m, registered_by=org_profile)
+
+    # Draft draw export for Knockout
+    ko_tpl = BracketTemplate.objects.filter(kind=BracketTemplate.Kind.KNOCKOUT).first()
+    assert ko_tpl is not None
+    ko_draw = draws.start_draw(cat_ko, ko_tpl, org_profile)
+    ko_draw = draws.fill_draw(ko_draw, "lots", org_profile)
+    assert ko_draw.state == Draw.State.DRAFT
+
+    single_url = f"/api/v1/categories/{cat_ko.id}/draw/export.xlsx"
+    multi_url = f"/api/v1/festivals/{fest.slug}/exports/brackets.xlsx"
+
+    assert APIClient().get(single_url).status_code in (401, 403)
+    assert APIClient().get(multi_url).status_code in (401, 403)
+    assert member_client.get(single_url).status_code == 403
+    assert member_client.get(multi_url).status_code == 403
+    # Contract §3.2: SCORER satisfies can_enter_people so bracket export (zero PII) is allowed.
+    assert scorer_client.get(multi_url).status_code == 200
+
+    draft_res = org_client.get(single_url)
+    assert draft_res.status_code == 200
+    assert draft_res["Content-Type"] == XLSX_MIME
+    draft_book = load_workbook(io.BytesIO(draft_res.content))
+    draft_sheet = draft_book.active
+    assert len(draft_sheet.title) <= 31
+    draft_rows = list(draft_sheet.iter_rows(values_only=True))
+    assert list(draft_rows[0]) == [
+        "Round",
+        "Round #",
+        "Match #",
+        "Stage",
+        "Group",
+        "Side A",
+        "Side B",
+        "Status",
+        "Winner",
+        "Score Summary",
+    ]
+    assert len(draft_rows) == 3  # header + 2 draft Round 1 matches
+    draft_flat = "\n".join(str(c or "") for r in draft_rows for c in r)
+    assert "Player 1" in draft_flat
+    assert "Draft" in draft_flat
+    for secret in ("Secret Father 1", "Secret District 1", "9876500101", "secret1@example.com"):
+        assert secret not in draft_flat
+
+    # Lock draw -> export includes Match rows + winner/score summary with zero PII
+    ko_draw = draws.lock_draw(ko_draw, org_profile)
+    first_match = Match.objects.filter(category=cat_ko, round_number=1).order_by("id").first()
+    assert first_match is not None
+    first_match.status = Match.Status.COMPLETED
+    first_match.winner_registration = first_match.side_a_registration
+    first_match.score_payload = {"sets": [{"a": 11, "b": 5}, {"a": 11, "b": 7}]}
+    first_match.save()
+
+    multi_res = org_client.get(multi_url)
+    assert multi_res.status_code == 200
+    multi_book = load_workbook(io.BytesIO(multi_res.content))
+    assert len(multi_book.sheetnames) == 4
+    # Every sheet name sanitized <= 31 chars and unique
+    assert all(len(name) <= 31 for name in multi_book.sheetnames)
+    assert len({name.lower() for name in multi_book.sheetnames}) == 4
+
+    all_cells = "\n".join(
+        str(c or "")
+        for name in multi_book.sheetnames
+        for row in multi_book[name].iter_rows(values_only=True)
+        for c in row
+    )
+    assert "11-5, 11-7" in all_cells
+    for secret in (
+        "Secret Father 1",
+        "Secret District 1",
+        "9876500101",
+        "secret1@example.com",
+        "1 Hidden Lane",
+        "1990-01-11",
+    ):
+        assert secret not in all_cells
+
+
+def test_draw_template_and_knockout_import_devanagari_doubles_bye_and_errors():
+    fest, _, cat_ko, cat_dbl, _, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "imp-org@samaj.test",
+        "Import Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    member_client, _ = _user_client("imp-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)
+
+    # 3 solo players (triggers power-of-2 auto-pad warning when 2 matches -> 4 slots,
+    # and we test 3 matches -> padded to 8 slots below).
+    p_hi = MemberProfile.objects.create(full_name="आरव शर्मा", village_unit="इकाई १")
+    p_en1 = MemberProfile.objects.create(full_name="Meera Patel", village_unit="Unit Two")
+    p_en2 = MemberProfile.objects.create(full_name="Vikram Joshi", village_unit="Unit Three")
+    p_extra = MemberProfile.objects.create(full_name="Unplaced Player", village_unit="Unit Four")
+    for m in (p_hi, p_en1, p_en2, p_extra):
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+
+    # Template includes Bracket + Registered Entries sheets
+    tpl_url = f"/api/v1/categories/{cat_ko.id}/draw/template.xlsx"
+    assert member_client.get(tpl_url).status_code == 403
+    tpl_res = org_client.get(tpl_url)
+    assert tpl_res.status_code == 200
+    tpl_book = load_workbook(io.BytesIO(tpl_res.content))
+    assert "Bracket" in tpl_book.sheetnames
+    assert "Registered Entries" in tpl_book.sheetnames
+    ref_flat = "\n".join(
+        str(c or "") for r in tpl_book["Registered Entries"].iter_rows(values_only=True) for c in r
+    )
+    assert "आरव शर्मा" in ref_flat
+    assert "Meera Patel" in ref_flat
+
+    # Upload Knockout sheet with Devanagari name, BYE, 3 matches (auto-pads to 8),
+    # and 1 unplaced registered player warning.
+    preview_url = f"/api/v1/categories/{cat_ko.id}/draw/import/preview/"
+    commit_url = f"/api/v1/categories/{cat_ko.id}/draw/import/commit/"
+
+    ko_file = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Round 1", 1, 1, "KNOCKOUT", "", "आरव शर्मा", "Meera Patel"],
+            ["Round 1", 1, 2, "KNOCKOUT", "", "Vikram Joshi", "BYE"],
+            ["Round 1", 1, 3, "KNOCKOUT", "", "", "BYE"],
+        ]
+    )
+    assert member_client.post(preview_url, {"file": ko_file}, format="multipart").status_code == 403
+    ko_file.seek(0)
+    prev = org_client.post(preview_url, {"file": ko_file}, format="multipart")
+    assert prev.status_code == 200, prev.content
+    pdata = prev.json()
+    assert pdata["kind"] == "KNOCKOUT"
+    assert pdata["can_commit"] is True
+    assert pdata["places"] == 8
+    assert pdata["errors"] == []
+    warning_codes = {w["code"] for w in pdata["warnings"]}
+    assert "padded_to_power_of_two" in warning_codes
+    assert "unplaced_registered_entries" in warning_codes
+    unplaced_w = next(w for w in pdata["warnings"] if w["code"] == "unplaced_registered_entries")
+    assert "Unplaced Player" in unplaced_w["names"]
+
+    # Commit valid Knockout draw with lock_draw=false
+    ko_file.seek(0)
+    com = org_client.post(commit_url, {"file": ko_file, "lock_draw": "false"}, format="multipart")
+    assert com.status_code == 200, com.content
+    draw = Draw.objects.get(category=cat_ko)
+    assert draw.state == Draw.State.DRAFT
+    assert draw.places == 8
+    assert draw.fills[-1]["how"] == "excel_import"
+    assert HistoryEntry.objects.filter(actor=org_profile, action="draw.imported").exists()
+
+    # Unknown name + duplicate entry errors block commit
+    bad_file = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Round 1", 1, 1, "KNOCKOUT", "", "आरव शर्मा", "Unknown Typo"],
+            ["Round 1", 1, 2, "KNOCKOUT", "", "आरव शर्मा", "BYE"],
+        ]
+    )
+    bad_prev = org_client.post(preview_url, {"file": bad_file}, format="multipart")
+    assert bad_prev.status_code == 200
+    bp = bad_prev.json()
+    assert bp["can_commit"] is False
+    err_codes = {e["code"] for e in bp["errors"]}
+    assert "unknown_entry" in err_codes
+    assert "duplicate_entry" in err_codes
+
+    bad_file.seek(0)
+    bad_commit = org_client.post(commit_url, {"file": bad_file}, format="multipart")
+    assert bad_commit.status_code == 400
+    assert bad_commit.json()["code"] == "invalid_bracket_sheet"
+
+    # Doubles pair import + unpaired player rejected
+    dm1 = MemberProfile.objects.create(full_name="Asha")
+    dm2 = MemberProfile.objects.create(full_name="Kavita")
+    dm3 = MemberProfile.objects.create(full_name="Ramesh")
+    dm4 = MemberProfile.objects.create(full_name="Suresh")
+    t1 = Team.objects.create(category=cat_dbl, name="Asha & Kavita")
+    TeamMember.objects.create(team=t1, member=dm1)
+    TeamMember.objects.create(team=t1, member=dm2)
+    EventRegistration.objects.create(category=cat_dbl, team=t1, registered_by=org_profile)
+    t2 = Team.objects.create(category=cat_dbl, name="Ramesh & Suresh")
+    TeamMember.objects.create(team=t2, member=dm3)
+    TeamMember.objects.create(team=t2, member=dm4)
+    EventRegistration.objects.create(category=cat_dbl, team=t2, registered_by=org_profile)
+
+    waiting_solo = MemberProfile.objects.create(full_name="Solo Waiting")
+    EventRegistration.objects.create(
+        category=cat_dbl, member=waiting_solo, needs_partner=True, registered_by=org_profile
+    )
+
+    dbl_bad = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Side A", "Side B"],
+            ["Round 1", 1, 1, "Asha & Kavita", "Solo Waiting"],
+        ]
+    )
+    dbl_prev = org_client.post(
+        f"/api/v1/categories/{cat_dbl.id}/draw/import/preview/",
+        {"file": dbl_bad},
+        format="multipart",
+    )
+    assert dbl_prev.status_code == 200
+    assert any(e["code"] == "unpaired_entry" for e in dbl_prev.json()["errors"])
+
+    dbl_ok = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Side A", "Side B"],
+            ["Round 1", 1, 1, "Asha & Kavita", "Ramesh & Suresh"],
+        ]
+    )
+    dbl_com = org_client.post(
+        f"/api/v1/categories/{cat_dbl.id}/draw/import/commit/",
+        {"file": dbl_ok, "lock_draw": "true"},
+        format="multipart",
+    )
+    assert dbl_com.status_code == 200, dbl_com.content
+    dbl_draw = Draw.objects.get(category=cat_dbl)
+    assert dbl_draw.state == Draw.State.LOCKED
+
+    # Locked bracket rejects subsequent import commit with 409 draw_locked
+    dbl_ok.seek(0)
+    locked_res = org_client.post(
+        f"/api/v1/categories/{cat_dbl.id}/draw/import/commit/",
+        {"file": dbl_ok},
+        format="multipart",
+    )
+    assert locked_res.status_code == 409
+    assert locked_res.json()["code"] == "draw_locked"
+
+
+def test_league_and_groups_knockout_import_round_trip():
+    fest, _, _, _, cat_league, cat_groups = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "lg-org@samaj.test",
+        "League Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+
+    names = ["Alpha One", "Beta Two", "Gamma Three", "Delta Four"]
+    for n in names:
+        m = MemberProfile.objects.create(full_name=n)
+        EventRegistration.objects.create(category=cat_league, member=m, registered_by=org_profile)
+        EventRegistration.objects.create(category=cat_groups, member=m, registered_by=org_profile)
+
+    # LEAGUE single-entry sheet
+    league_file = _xlsx_upload(
+        [
+            ["Entry"],
+            ["Alpha One"],
+            ["Beta Two"],
+            ["Gamma Three"],
+            ["Delta Four"],
+        ]
+    )
+    lg_com = org_client.post(
+        f"/api/v1/categories/{cat_league.id}/draw/import/commit/",
+        {"file": league_file},
+        format="multipart",
+    )
+    assert lg_com.status_code == 200, lg_com.content
+    lg_draw = Draw.objects.get(category=cat_league)
+    assert lg_draw.kind == BracketTemplate.Kind.LEAGUE
+    assert lg_draw.places == 4
+    assert len(lg_draw.slots) == 4
+
+    # GROUPS_KNOCKOUT sheet with Group A & Group B
+    gk_file = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Group A", 1, 1, "GROUP", "A", "Alpha One", ""],
+            ["Group A", 1, 2, "GROUP", "A", "Beta Two", ""],
+            ["Group B", 1, 1, "GROUP", "B", "Gamma Three", ""],
+            ["Group B", 1, 2, "GROUP", "B", "Delta Four", ""],
+        ]
+    )
+    gk_prev = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/preview/",
+        {"file": gk_file},
+        format="multipart",
+    )
+    assert gk_prev.status_code == 200, gk_prev.content
+    assert gk_prev.json()["can_commit"] is True
+    assert gk_prev.json()["places"] == 4
+
+    gk_file.seek(0)
+    gk_com = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/commit/",
+        {"file": gk_file},
+        format="multipart",
+    )
+    assert gk_com.status_code == 200, gk_com.content
+    gk_draw = Draw.objects.get(category=cat_groups)
+    assert gk_draw.kind == BracketTemplate.Kind.GROUPS_KNOCKOUT
+    assert gk_draw.places == 4
+    gm = draws.group_members(gk_draw)
+    assert len(gm["A"]) == 2
+    assert len(gm["B"]) == 2
+
+    # Exported GROUPS_KNOCKOUT draft re-imports cleanly
+    exp = org_client.get(f"/api/v1/categories/{cat_groups.id}/draw/export.xlsx")
+    assert exp.status_code == 200
+    re_upload = SimpleUploadedFile("roundtrip.xlsx", exp.content, content_type=XLSX_MIME)
+    rt_prev = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/preview/",
+        {"file": re_upload},
+        format="multipart",
+    )
+    assert rt_prev.status_code == 200
+    assert rt_prev.json()["can_commit"] is True

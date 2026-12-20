@@ -285,6 +285,7 @@
     "festivalStatus": {
       "DRAFT": "Draft",
       "OPEN_FOR_REGISTRATION": "Open for Registration",
+      "REGISTRATION_CLOSED": "Registration Closed",
       "LIVE": "Live",
       "COMPLETED": "Completed",
       "ARCHIVED": "Archived"
@@ -865,7 +866,30 @@
       "iphone3": "Choose \"Add to Home Screen\".",
       "iphone4": "Open the site from the Home Screen and tap \"Notify me\" here.",
       "starHint": "Tip: tap ☆ next to a player or team to follow them. They show up in My event at the top."
-    }
+    },
+    "status": {
+      "UPCOMING": "Upcoming",
+      "LIVE": "LIVE",
+      "COMPLETED": "Completed"
+    },
+    "markLive": "Mark Live",
+    "endLive": "End Live",
+    "reopenLive": "Reopen Live",
+    "resetUpcoming": "Reset to Upcoming",
+    "liveNowBadge": "Live Now",
+    "liveActivitiesTitle": "Live now",
+    "noLiveActivities": "No activities are live right now.",
+    "openSchedule": "Live Schedule",
+    "liveStatusUpdated": "Activity status updated.",
+    "liveStatusQueued": "Saved on this device — will sync when online.",
+    "liveStatusFailed": "Could not update activity status. Please try again.",
+    "activityNotLive": "Waiting for the organizer to mark this activity Live.",
+    "activityEnded": "This activity has ended. Ask an organizer if a change is needed.",
+    "overrideConfirmTitle": "This activity is not Live",
+    "overrideConfirmBody": "Only organizers can change scores or lineups while an activity is Upcoming or Completed. Save this change anyway? It will be recorded in the event history.",
+    "overrideConfirmAction": "Save anyway",
+    "overrideCancel": "Cancel",
+    "overrideBadge": "Organizer override"
   },
   "register": {
     "backToList": "Back to participants and members",
@@ -997,7 +1021,8 @@
       "warning": {
         "phone_conflict": "Different phone number than saved entry ({detail}). Saved phone will NOT be overwritten.",
         "possible_duplicate": "Possible duplicate saved participant ({detail}).",
-        "possible_duplicate_row": "Possible duplicate name within this sheet (same as row {row})."
+        "possible_duplicate_row": "Possible duplicate name within this sheet (same as row {row}).",
+        "entry_limit_exceeded": "Over {bucket} limit ({combined} / {limit} including saved entries)."
       },
       "lookingSectionTitle": "{count, plural, one {# entry needs a partner} other {# entries need a partner}}",
       "lookingSectionHint": "These players will be added to the Doubles list as Looking for a partner. Pair them later from the Lists tab."
@@ -1595,7 +1620,8 @@
     "notFit": "You cannot join this group. {why}",
     "why": {
       "age": "Your age on the event's first day is outside this group's ages.",
-      "gender": "This group is for a different gender."
+      "gender": "This group is for a different gender.",
+      "entry_limit_exceeded": "You have already reached the activity limit for this event."
     },
     "detail": {
       "age": "your age",
@@ -1618,7 +1644,8 @@
       "full": "This group is full.",
       "already_joined": "You are already in this group.",
       "draw_made": "The draw is made, so you cannot withdraw. Please ask the organisers.",
-      "close_before_open": "The closing time must be after the opening time."
+      "close_before_open": "The closing time must be after the opening time.",
+      "entry_limit_exceeded": "You have already reached the activity limit for this event."
     },
     "myEntriesTitle": "My entries",
     "myEntriesDesc": "The event groups you have joined.",
@@ -1639,7 +1666,13 @@
     "ruleNone": "Anyone (or the old age and gender choice)",
     "ruleHint": "Groups come from Workspace → Library. Age is counted on the event's first day.",
     "ruleSaved": "Who can join is saved.",
-    "staffWarn": "{name} does not fit this group: {why} You may still enter them."
+    "staffWarn": "{name} does not fit this group: {why} You may still enter them.",
+    "maxSportsLabel": "Max sports per person",
+    "maxCulturalLabel": "Max cultural events per person",
+    "capsHint": "Leave blank for no limit. Multiple groups in the same sport count as 1 sport.",
+    "capsInvalid": "Enter a whole number from 1 to 50, or leave blank for no limit.",
+    "advancedTitle": "Advanced entry settings",
+    "advancedHint": "Optional rules for signed-in self-join and automatic opening or closing dates."
   },
   "winnersPage": {
     "title": "Winners",
@@ -2109,6 +2142,7 @@
       "details": "Details",
       "lists": "Lists",
       "brackets": "Draws & Results",
+      "schedule": "Schedule & Live",
       "winners": "Winners",
       "requests": "Requests"
     },
@@ -2145,7 +2179,13 @@
     "viewWinnersPage": "Public winners page",
     "noListsForWinners": "Create game lists first in the Lists tab before picking winners.",
     "verifySummary": "Verification summary",
-    "close": "Close"
+    "close": "Close",
+    "exportExcelPublic": "Export Excel (Public-Safe)",
+    "exportExcelStaff": "Export Excel (Staff)",
+    "exportExcelDownloading": "Preparing Excel…",
+    "exportExcelDone": "Excel file downloaded.",
+    "exportExcelFailed": "Could not download the Excel file. Please try again.",
+    "exportExcelPublicHint": "Public-safe hides phone, email, address, DOB, approx. age, father's/husband's name, and district."
   },
   "intake": {
     "pageTitle": "Register / Add Event / Fix Details",
@@ -2235,7 +2275,10 @@
       "rateLimited": "Too many requests from this network. Please wait a minute and try again.",
       "networkError": "Network error. Please check your connection and try again.",
       "full_name_required": "Please enter the participant's full name.",
-      "category_not_found": "One selected activity could not be found."
+      "category_not_found": "One selected activity could not be found.",
+      "entry_limit_exceeded": "You reached the limit for this event. Unselect one activity to choose another.",
+      "entryLimitSports": "You can pick at most {limit} sports. You picked {selected}.",
+      "entryLimitCultural": "You can pick at most {limit} cultural events. You picked {selected}."
     },
     "genderPreferNotToSay": "Prefer not to say",
     "categoryClosed": "Closed",
@@ -2243,7 +2286,23 @@
     "notEligibleChecked": "Not eligible — please review your selection",
     "statusFetchError": "Could not check status right now. Please check your connection and try again.",
     "categoryFull": "Full",
-    "copyFailed": "Could not copy link automatically. Please copy it manually."
+    "copyFailed": "Could not copy link automatically. Please copy it manually.",
+    "expandActivity": "Expand {name}",
+    "collapseActivity": "Collapse {name}",
+    "typeSport": "Sport",
+    "typeCultural": "Cultural",
+    "groupsCount": "{count, plural, =0 {No groups} one {# group} other {# groups}}",
+    "selectedBadge": "{count} selected",
+    "noGroupsOpenYet": "No groups open yet",
+    "capSports": "Sports: {count} / {limit}",
+    "capSportsUnlimited": "Sports: {count} (no limit)",
+    "capCultural": "Cultural: {count} / {limit}",
+    "capCulturalUnlimited": "Cultural: {count} (no limit)",
+    "limitReached": "Limit reached",
+    "limitReachedHint": "You can still pick another group inside an activity you already chose.",
+    "bucketSports": "sports",
+    "bucketCultural": "cultural events",
+    "closedDescription": "New registrations are closed. If you already registered, you can still check your status."
   },
   "requests": {
     "status": {
@@ -2272,7 +2331,8 @@
       "team_needs_review": "Team needs review",
       "request_type_needs_review": "Needs review",
       "category_full": "List full",
-      "missing_gender": "Missing gender"
+      "missing_gender": "Missing gender",
+      "entry_limit_exceeded": "Over limit"
     },
     "field": {
       "full_name": "Full name",
@@ -2323,7 +2383,9 @@
       "useMergeOrCorrection": "Use Merge or Apply correction for this request type.",
       "partner_not_found": "Linked partner could not be found.",
       "registration_not_found": "One selected entry could not be found for this participant.",
-      "already_entered": "That partner is already entered in this activity."
+      "already_entered": "That partner is already entered in this activity.",
+      "entryLimitExceeded": "This would go over the {bucket} limit ({current} → {combined} of {limit}). Turn on Override limit to proceed.",
+      "entryLimitExceededShort": "This would go over the event limit. Turn on Override limit to proceed."
     },
     "filterType": {
       "ALL": "All types",
@@ -2360,7 +2422,13 @@
     "lockedGuideBody": "Open the Draws tab to unlock the draw before changing entries, or award a win on the match instead.",
     "openDrawsLink": "Open Draws tab",
     "phoneInvalidKeepSaved": "Submitted phone is invalid — keeping saved number.",
-    "syncError": "Sync failed"
+    "syncError": "Sync failed",
+    "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
+    "bucketSports": "sports",
+    "bucketCultural": "cultural",
+    "overrideCapToggle": "Override limit",
+    "overrideCapHint": "Allow this person above the usual limit. This will be noted in the event history.",
+    "overrideCapConfirm": "Are you sure you want to allow this entry above the limit?"
   },
   "verification": {
     "approvedEntries": "Approved entries",
@@ -2381,5 +2449,167 @@
     "fetchError": "Could not load the verification summary.",
     "retry": "Retry",
     "shareFailed": "Could not share or copy automatically. Please copy manually."
+  },
+  "lifecycle": {
+    "ariaLabel": "Event progress",
+    "stage": {
+      "DRAFT": "Draft",
+      "OPEN_FOR_REGISTRATION": "Registration Open",
+      "REGISTRATION_CLOSED": "Registration Closed",
+      "LIVE": "Live",
+      "COMPLETED": "Finished"
+    },
+    "openRegistration": "Open Registration",
+    "closeRegistration": "Close Registration",
+    "reopenRegistration": "Reopen Registration",
+    "updating": "Updating…",
+    "openedNotice": "Registration is now open. Share the link below.",
+    "closedNotice": "Registration is now closed.",
+    "queuedOffline": "Saved on this device — will sync when online.",
+    "actionFailed": "Could not update registration status. Please try again.",
+    "registerLinkLabel": "Public registration link",
+    "copyLink": "Copy link",
+    "copied": "Copied!",
+    "copyFailed": "Could not copy link automatically. Please copy it manually.",
+    "closeModalTitle": "Close registration?",
+    "closeModalBody": "People will no longer be able to submit new entries. Existing participants can still check their status.",
+    "closeWaitingCount": "{count, plural, =0 {No waiting requests} one {# waiting request to review} other {# waiting requests to review}}",
+    "closeUnpairedCount": "{count, plural, =0 {No unpaired doubles} one {# unpaired doubles entry} other {# unpaired doubles entries}}",
+    "reviewWaitingLink": "Review requests",
+    "confirmClose": "Yes, close registration",
+    "cancel": "Cancel",
+    "nextStepTitle": "Next step: Create Brackets",
+    "nextStepBody": "Registration is closed. You can now review final lists and build the draws.",
+    "nextStepAction": "Create Brackets"
+  },
+  "bracketExcel": {
+    "button": "Import / Export Bracket",
+    "exportAll": "Export All Brackets (.xlsx)",
+    "exportSingle": "Export Current Bracket",
+    "downloadTemplate": "Download Template",
+    "dialogTitle": "Bracket Excel Import & Export",
+    "dialogHint": "Download the template (includes registered names), fill pairings in Excel, check the preview, then import.",
+    "uploadLabel": "Choose filled Excel file (.xlsx)",
+    "previewBtn": "Check file",
+    "previewing": "Checking file…",
+    "previewTitle": "Import preview",
+    "pairingsCount": "{count, plural, one {# pairing found} other {# pairings found}}",
+    "placesCount": "{count} slots",
+    "matchLabel": "Match {number}",
+    "groupLabel": "Group {group}",
+    "bye": "BYE",
+    "errorsTitle": "Fix these problems in Excel before importing",
+    "warningsTitle": "Warnings",
+    "error": {
+      "unknown_entry": "Row {row}: \"{value}\" was not found in the active entries.",
+      "duplicate_entry": "Row {row}: \"{value}\" appears more than once.",
+      "draw_locked": "This draw is locked or a match has started. Unlock it before importing.",
+      "invalid_bracket_sheet": "This file could not be imported. Please check the errors listed below.",
+      "generic": "Row {row}: {value}"
+    },
+    "warning": {
+      "unplaced_registered_entries": "Unplaced entries: {names}",
+      "padded_to_power_of_two": "Slots padded to {places} with BYEs.",
+      "generic": "Row {row}: {code}"
+    },
+    "lockedWarning": "This draw is locked or a match has already started. Importing is disabled until it is unlocked.",
+    "lockAfterImport": "Lock the draw right after importing (creates matches)",
+    "commitBtn": "Confirm Import",
+    "committing": "Importing…",
+    "importSuccess": "Bracket imported from Excel.",
+    "exportDone": "Bracket Excel file downloaded.",
+    "exportFailed": "Could not download the Excel file. Please try again.",
+    "downloadFailed": "Could not download the template. Please try again.",
+    "uploadFailed": "Could not read the Excel file. Please try again.",
+    "close": "Close"
+  },
+  "schedule": {
+    "tabTitle": "Schedule & Live",
+    "publicTitle": "Live Schedule",
+    "publicSubtitle": "Parallel live timetable updated as games and breaks move.",
+    "tvTitle": "Live Venue Board",
+    "tvSubtitle": "Auto-refreshes every 20 seconds.",
+    "backToEvent": "Back to event",
+    "openTv": "TV Display",
+    "openPublic": "Public schedule",
+    "dayLabel": "Day {day}",
+    "allDays": "All days",
+    "bootstrapBtn": "Generate Parallel Tracks",
+    "bootstrapping": "Generating…",
+    "bootstrappedNotice": "Parallel tracks and lunch break are ready.",
+    "addTrackBtn": "+ Add Extra Court / Station",
+    "trackTitleLabel": "Court / station name",
+    "trackTitlePlaceholder": "e.g. Court 2 or Stage",
+    "trackActivityLabel": "Activity (optional)",
+    "noLinkedActivity": "General / No activity",
+    "defaultMinutesLabel": "Default minutes per item",
+    "saveTrack": "Add track",
+    "deleteTrack": "Delete track",
+    "confirmDeleteTrack": "Delete \"{title}\" and its items?",
+    "addBlockBtn": "+ Add item",
+    "blockTitleLabel": "Item title",
+    "blockMinutesLabel": "Minutes",
+    "saveBlock": "Save item",
+    "deleteBlock": "Remove item",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "markDone": "Mark Done",
+    "startEvent": "Start Event",
+    "startTrack": "Start Track",
+    "startBreak": "Start Lunch",
+    "resumeBreak": "Resume After Lunch",
+    "shiftTrack": "Shift time",
+    "shiftMinus5": "-5 min",
+    "shiftPlus5": "+5 min",
+    "shiftPlus10": "+10 min",
+    "offsetLabel": "Shift: {minutes} min",
+    "breaksTitle": "Breaks",
+    "addBreakBtn": "+ Add Break",
+    "breakTitleLabel": "Break title",
+    "breakTitleDefault": "Lunch Break",
+    "breakMinutesLabel": "Planned minutes",
+    "saveBreak": "Save break",
+    "deleteBreak": "Delete break",
+    "lunchBannerTitle": "{title} in progress",
+    "lunchBannerPlanned": "Planned duration: {minutes} min",
+    "trackState": {
+      "NOT_STARTED": "Not started",
+      "RUNNING": "Running",
+      "PAUSED_BREAK": "Paused for break",
+      "COMPLETED": "Finished"
+    },
+    "blockState": {
+      "QUEUED": "Up Next",
+      "IN_PROGRESS": "Live Now",
+      "COMPLETED": "Completed",
+      "SKIPPED": "Skipped"
+    },
+    "breakState": {
+      "PLANNED": "Planned",
+      "ACTIVE": "On break now",
+      "RESUMED": "Resumed"
+    },
+    "minutesShort": "{minutes} min",
+    "timeTba": "Time will appear after Start",
+    "emptyStaff": "No tracks yet. Tap Generate Parallel Tracks to create one lane per activity.",
+    "emptyPublic": "The schedule has not been published yet. Check back soon.",
+    "emptyBlocks": "No items scheduled on this track yet.",
+    "liveNow": "Live Now",
+    "upNext": "Up Next",
+    "noLiveNow": "Nothing is live right now.",
+    "noUpNext": "Nothing queued next.",
+    "actionDone": "Schedule updated.",
+    "actionFailed": "Could not update the schedule. Please try again.",
+    "queuedOffline": "Saved on this device — will sync when online.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "refresh": "Refresh",
+    "lastUpdated": "Updated {time}",
+    "offlineNotice": "Showing saved schedule on this device.",
+    "notFound": "Event schedule not found.",
+    "tvFooter": "No contact details are shown on this public display.",
+    "afterBreakBadge": "After break",
+    "activityLiveLabel": "Live status",
+    "activitiesHeading": "Activity Live Switches"
   }
 }

@@ -88,6 +88,25 @@ from events.views_intake import (
     RequestUndoView,
 )
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
+from events.views_ops import (
+    CategoryDrawImportCommitView,
+    CategoryDrawImportPreviewView,
+    CategoryDrawTemplateView,
+    CategoryExportBracketView,
+    FestivalExportBracketsView,
+    FestivalExportRegistrationsView,
+    FestivalRegistrationStateView,
+    FestivalScheduleActionView,
+    FestivalScheduleBootstrapView,
+    FestivalScheduleView,
+    ModuleLiveStatusView,
+    ScheduleBlockDetailView,
+    ScheduleBlockListCreateView,
+    ScheduleBreakDetailView,
+    ScheduleBreakListCreateView,
+    ScheduleTrackDetailView,
+    ScheduleTrackListCreateView,
+)
 from events.views_teams import (
     CategoryTeamEntryView,
     PublicTeamView,
@@ -421,5 +440,92 @@ urlpatterns = [
         "categories/<uuid:category_id>/pairs/combine/",
         CategoryPairCombineView.as_view(),
         name="category-pair-combine",
+    ),
+    # Spec 024 (Wave 1): registration lifecycle control & registrations Excel export
+    path(
+        "festivals/<slug:slug>/registration-state/",
+        FestivalRegistrationStateView.as_view(),
+        name="festival-registration-state",
+    ),
+    path(
+        "festivals/<slug:slug>/exports/registrations.xlsx",
+        FestivalExportRegistrationsView.as_view(),
+        name="festival-export-registrations",
+    ),
+    # Spec 024 (Wave 2): bracket Excel round-trip, dynamic schedule, and Mark Live switch
+    path(
+        "festivals/<slug:slug>/exports/brackets.xlsx",
+        FestivalExportBracketsView.as_view(),
+        name="festival-export-brackets",
+    ),
+    path(
+        "categories/<uuid:category_id>/draw/export.xlsx",
+        CategoryExportBracketView.as_view(),
+        name="category-export-bracket",
+    ),
+    path(
+        "categories/<uuid:category_id>/draw/template.xlsx",
+        CategoryDrawTemplateView.as_view(),
+        name="category-draw-template",
+    ),
+    path(
+        "categories/<uuid:category_id>/draw/import/preview/",
+        CategoryDrawImportPreviewView.as_view(),
+        name="category-draw-import-preview",
+    ),
+    path(
+        "categories/<uuid:category_id>/draw/import/commit/",
+        CategoryDrawImportCommitView.as_view(),
+        name="category-draw-import-commit",
+    ),
+    path(
+        "festivals/<slug:slug>/schedule/",
+        FestivalScheduleView.as_view(),
+        name="festival-schedule",
+    ),
+    path(
+        "festivals/<slug:slug>/schedule/bootstrap/",
+        FestivalScheduleBootstrapView.as_view(),
+        name="festival-schedule-bootstrap",
+    ),
+    path(
+        "festivals/<slug:slug>/schedule/tracks/",
+        ScheduleTrackListCreateView.as_view(),
+        name="festival-schedule-tracks",
+    ),
+    path(
+        "schedule/tracks/<uuid:track_id>/",
+        ScheduleTrackDetailView.as_view(),
+        name="schedule-track-detail",
+    ),
+    path(
+        "schedule/tracks/<uuid:track_id>/blocks/",
+        ScheduleBlockListCreateView.as_view(),
+        name="schedule-track-blocks",
+    ),
+    path(
+        "schedule/blocks/<uuid:block_id>/",
+        ScheduleBlockDetailView.as_view(),
+        name="schedule-block-detail",
+    ),
+    path(
+        "festivals/<slug:slug>/schedule/breaks/",
+        ScheduleBreakListCreateView.as_view(),
+        name="festival-schedule-breaks",
+    ),
+    path(
+        "schedule/breaks/<uuid:break_id>/",
+        ScheduleBreakDetailView.as_view(),
+        name="schedule-break-detail",
+    ),
+    path(
+        "festivals/<slug:slug>/schedule/action/",
+        FestivalScheduleActionView.as_view(),
+        name="festival-schedule-action",
+    ),
+    path(
+        "modules/<uuid:module_id>/live-status/",
+        ModuleLiveStatusView.as_view(),
+        name="module-live-status",
     ),
 ]

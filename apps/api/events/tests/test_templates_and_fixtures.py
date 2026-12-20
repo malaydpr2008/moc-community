@@ -72,6 +72,7 @@ def test_knockout_five_participants_byes_auto_advance_and_regeneration_guard():
         name="Badminton",
         template_type=ActivityModule.TemplateType.SETS_POINTS,
         template_config={"unit_label": "Set", "best_of": 3, "points_to_win": 21},
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=module,
@@ -158,6 +159,7 @@ def test_round_robin_schedule_and_standings_across_chess_and_cricket():
             "points_draw": 0.5,
             "points_loss": 0.0,
         },
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(
         module=chess_mod,

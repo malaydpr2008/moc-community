@@ -35,6 +35,8 @@ def _setup():  # noqa: ANN202
     ravi, ravi_p = _person("ravi@samaj.test", "Ravi")
     sita, sita_p = _person("sita@samaj.test", "Sita")
     fest, _, group = _event()
+    group.module.live_status = "LIVE"
+    group.module.save(update_fields=["live_status"])
     home = _team(ravi_p, "Bhatt XI", 14)
     away = _team(sita_p, "Joshi XI", 12, start=20)
     reg_a = enter_team(ravi_p, group, home)

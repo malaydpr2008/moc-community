@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Calendar, MapPin, Sparkles, Trophy } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarClock, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -19,6 +19,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug ?? "");
   const t = useTranslations("events");
+  const tLive = useTranslations("live");
   const locale = useLocale();
 
   const [festival, setFestival] = useState<LocalFestivalRecord | null>(null);
@@ -90,6 +91,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
   );
 
   const hasInnings = modules.some((m) => m.template_type === "CRICKET_INNINGS");
+  const liveModules = modules.filter((m) => m.live_status === "LIVE");
 
   return (
     <div className="space-y-6">
@@ -144,6 +146,13 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               }
             />
             <OfflineFestivalButton slug={festival.slug} />
+            <Link
+              href={`/events/${festival.slug}/schedule`}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold text-foreground hover:border-primary"
+            >
+              <CalendarClock className="h-4 w-4" />
+              {tLive("openSchedule")}
+            </Link>
             {festival.public_intake_open && (
               <Link
                 href={`/events/${festival.slug}/register`}
@@ -161,15 +170,57 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
 
       {withHeader && <LiveCricketBanner slug={festival.slug} hasInnings={hasInnings} />}
 
-      {!withHeader && festival.public_intake_open && (
-        <div className="flex justify-end">
+      {!withHeader && (
+        <div className="flex flex-wrap justify-end gap-2">
           <Link
-            href={`/events/${festival.slug}/register`}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
+            href={`/events/${festival.slug}/schedule`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold text-foreground hover:border-primary"
           >
-            {t("registerOrFix")}
+            <CalendarClock className="h-4 w-4" />
+            {tLive("openSchedule")}
           </Link>
+          {festival.public_intake_open && (
+            <Link
+              href={`/events/${festival.slug}/register`}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
+            >
+              {t("registerOrFix")}
+            </Link>
+          )}
         </div>
+      )}
+
+      {liveModules.length > 0 && (
+        <section
+          aria-label={tLive("liveActivitiesTitle")}
+          className="rounded-2xl border-2 border-red-500/70 bg-red-50/70 p-4 dark:bg-red-950/30"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-red-900 dark:text-red-200">
+              <Radio className="h-5 w-5 animate-pulse text-red-600 dark:text-red-400" />
+              {tLive("liveActivitiesTitle")}
+            </h2>
+            <Link
+              href={`/events/${festival.slug}/schedule`}
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-red-400/70 bg-background px-3 text-base font-semibold text-red-800 hover:bg-red-100 dark:text-red-200 dark:hover:bg-red-950/60"
+            >
+              <CalendarClock className="h-4 w-4" />
+              {tLive("openSchedule")}
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {liveModules.map((mod) => (
+              <Link
+                key={mod.id}
+                href={`/events/${festival.slug}/activities/${mod.slug}`}
+                className="inline-flex min-h-12 items-center gap-2 rounded-full bg-red-600 px-4 text-base font-bold text-white shadow-xs hover:bg-red-700"
+              >
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" />
+                {pickField(locale, mod, "name")}
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {modules.length === 0 ? (
@@ -188,9 +239,22 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                 </span>
               </h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {sportsModules.map((mod) => (
-                  <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
-                ))}
+                {sportsModules.map((mod) =>
+                  mod.live_status === "LIVE" ? (
+                    <div
+                      key={mod.id}
+                      className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
+                    >
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                        <Radio className="h-3.5 w-3.5 animate-pulse" />
+                        {tLive("liveNowBadge")}
+                      </div>
+                      <ModuleCard festivalSlug={festival.slug} module={mod} />
+                    </div>
+                  ) : (
+                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                  ),
+                )}
               </div>
             </section>
           )}
@@ -205,9 +269,22 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                 </span>
               </h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {culturalModules.map((mod) => (
-                  <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
-                ))}
+                {culturalModules.map((mod) =>
+                  mod.live_status === "LIVE" ? (
+                    <div
+                      key={mod.id}
+                      className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
+                    >
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                        <Radio className="h-3.5 w-3.5 animate-pulse" />
+                        {tLive("liveNowBadge")}
+                      </div>
+                      <ModuleCard festivalSlug={festival.slug} module={mod} />
+                    </div>
+                  ) : (
+                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                  ),
+                )}
               </div>
             </section>
           )}

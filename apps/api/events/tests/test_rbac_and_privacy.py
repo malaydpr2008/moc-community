@@ -90,9 +90,14 @@ def test_unpublished_festival_hidden_and_public_endpoints_zero_pii():
 @pytest.mark.django_db
 def test_scoped_scorer_cannot_score_outside_assigned_module():
     f1 = Festival.objects.create(title="Fest 1", is_published=True)
-    mod_carrom = ActivityModule.objects.create(festival=f1, name="Carrom")
+    mod_carrom = ActivityModule.objects.create(
+        festival=f1, name="Carrom", live_status=ActivityModule.LiveStatus.LIVE
+    )
     mod_chess = ActivityModule.objects.create(
-        festival=f1, name="Chess", template_type=ActivityModule.TemplateType.WIN_DRAW_LOSS
+        festival=f1,
+        name="Chess",
+        template_type=ActivityModule.TemplateType.WIN_DRAW_LOSS,
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat_carrom = EventCategory.objects.create(module=mod_carrom, name="Carrom Open")
     cat_chess = EventCategory.objects.create(module=mod_chess, name="Chess Open")

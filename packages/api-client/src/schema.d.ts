@@ -396,6 +396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/draw/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export one category bracket/draw as .xlsx (zero PII)
+         * @description Download a single category's bracket/draw as an .xlsx workbook (zero PII).
+         */
+        get: operations["exportCategoryBracket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/draw/fill/": {
         parameters: {
             query?: never;
@@ -407,6 +427,46 @@ export interface paths {
         put?: never;
         /** Fill the empty slots by seeding or by drawing lots */
         post: operations["fillDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/import/commit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Commit a validated bracket Excel (.xlsx) upload into the draw
+         * @description Re-validate and commit a bracket .xlsx upload into the category's Draw.
+         */
+        post: operations["commitDrawImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/import/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview and validate a bracket Excel (.xlsx) upload without saving
+         * @description Upload a bracket .xlsx file to preview pairings, validation errors, and warnings.
+         */
+        post: operations["previewDrawImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -458,6 +518,26 @@ export interface paths {
         put?: never;
         /** Swap two first-round entries after the lock (unplayed matches only) */
         post: operations["swapDraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/draw/template.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download draw import .xlsx template with Registered Entries reference sheet
+         * @description Download an Excel draw import template with a Registered Entries reference sheet.
+         */
+        get: operations["downloadDrawTemplate"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -926,6 +1006,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/exports/brackets.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export all event brackets as a multi-sheet .xlsx workbook (zero PII)
+         * @description Download all brackets in an event as a multi-sheet .xlsx workbook (zero PII).
+         */
+        get: operations["exportFestivalBrackets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/exports/registrations.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export event registrations as .xlsx (public-safe or staff mode)
+         * @description Download festival (or single-category) registrations as an Excel workbook.
+         */
+        get: operations["exportFestivalRegistrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/follows/": {
         parameters: {
             query?: never;
@@ -1171,6 +1291,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/registration-state/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open or close registration for a festival
+         * @description One-tap open/close registration lifecycle transition for an event.
+         */
+        post: operations["setFestivalRegistrationState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/requests/": {
         parameters: {
             query?: never;
@@ -1185,6 +1325,114 @@ export interface paths {
         get: operations["listFestivalIntakeRequests"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/schedule/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get dynamic parallel event-day schedule with projected times (zero PII)
+         * @description Public live parallel dynamic schedule (zero PII; published festivals only for anon).
+         */
+        get: operations["getFestivalSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/schedule/action/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a live dynamic schedule action (start, pause/resume lunch, shift track)
+         * @description Dynamic live triggers: start_event, start_track, start_break, resume_break, shift_track.
+         */
+        post: operations["runFestivalScheduleAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/schedule/bootstrap/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto-generate parallel schedule tracks, queued blocks, and optional Lunch Break
+         * @description Idempotently generate parallel tracks, queued blocks, and default Lunch Break.
+         */
+        post: operations["bootstrapFestivalSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/schedule/breaks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List shared schedule breaks for a festival
+         * @description List or create shared event-wide breaks (e.g. Lunch Break).
+         */
+        get: operations["listScheduleBreaks"];
+        put?: never;
+        /**
+         * Create a shared event-wide schedule break
+         * @description List or create shared event-wide breaks (e.g. Lunch Break).
+         */
+        post: operations["createScheduleBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/schedule/tracks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List parallel schedule tracks for a festival
+         * @description List parallel schedule tracks or add a new court/station track (Q2: A).
+         */
+        get: operations["listScheduleTracks"];
+        put?: never;
+        /**
+         * Create a parallel schedule track (e.g. extra court/station under an activity)
+         * @description List parallel schedule tracks or add a new court/station track (Q2: A).
+         */
+        post: operations["createScheduleTrack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1658,6 +1906,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/modules/{module_id}/live-status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an activity module Upcoming, LIVE, or Completed
+         * @description Toggle an activity module between UPCOMING, LIVE, and COMPLETED.
+         */
+        post: operations["setModuleLiveStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notices/{notice_id}/": {
         parameters: {
             query?: never;
@@ -1876,6 +2144,98 @@ export interface paths {
         put?: never;
         /** Reverse an auto-added registration request (respecting locked brackets) */
         post: operations["undoAutoAddedIntakeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule/blocks/{block_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a timed schedule block
+         * @description Update or delete a timed block inside a schedule track.
+         */
+        delete: operations["deleteScheduleBlock"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a timed schedule block (reorder, duration, complete/skip)
+         * @description Update or delete a timed block inside a schedule track.
+         */
+        patch: operations["updateScheduleBlock"];
+        trace?: never;
+    };
+    "/api/v1/schedule/breaks/{break_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a shared schedule break
+         * @description Update or delete a shared event-wide break.
+         */
+        delete: operations["deleteScheduleBreak"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a shared schedule break
+         * @description Update or delete a shared event-wide break.
+         */
+        patch: operations["updateScheduleBreak"];
+        trace?: never;
+    };
+    "/api/v1/schedule/tracks/{track_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a parallel schedule track
+         * @description Update or delete a parallel schedule track.
+         */
+        delete: operations["deleteScheduleTrack"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a parallel schedule track
+         * @description Update or delete a parallel schedule track.
+         */
+        patch: operations["updateScheduleTrack"];
+        trace?: never;
+    };
+    "/api/v1/schedule/tracks/{track_id}/blocks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a timed block to a parallel schedule track
+         * @description Add an ordered timed block to a parallel schedule track.
+         */
+        post: operations["createScheduleBlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2211,12 +2571,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description * `ACCEPTED` - ACCEPTED
-         *     * `REVERTED` - REVERTED
-         *     * `MANUALLY_EDITED` - MANUALLY_EDITED
+         * @description * `UPCOMING` - Upcoming
+         *     * `LIVE` - Live
+         *     * `COMPLETED` - Completed
          * @enum {string}
          */
-        ActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
+        ActivityLiveStatusEnum: "UPCOMING" | "LIVE" | "COMPLETED";
         ActivityModule: {
             /** Format: uuid */
             readonly id: string;
@@ -2232,6 +2592,11 @@ export interface components {
             rules_summary_hi?: string;
             /** Format: int64 */
             display_order?: number;
+            readonly live_status: components["schemas"]["ActivityLiveStatusEnum"];
+            /** Format: date-time */
+            readonly live_started_at: string | null;
+            /** Format: date-time */
+            readonly live_ended_at: string | null;
             readonly categories_count: number;
             readonly registrations_count: number;
             readonly has_existing_scores: boolean;
@@ -2322,6 +2687,8 @@ export interface components {
             remove_registration_ids?: string[];
             /** @default  */
             review_note: string;
+            /** @default false */
+            override_cap: boolean;
         };
         ApproveRequest: {
             base_version?: number | null;
@@ -2333,6 +2700,8 @@ export interface components {
             };
             /** @default false */
             allow_non_new: boolean;
+            /** @default false */
+            override_cap: boolean;
         };
         AssignedCulturalCategory: {
             /** Format: uuid */
@@ -2378,6 +2747,38 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        BracketImportPairing: {
+            match_number: number;
+            group: string;
+            side_a: string;
+            /** Format: uuid */
+            side_a_registration_id: string | null;
+            side_b: string;
+            /** Format: uuid */
+            side_b_registration_id: string | null;
+        };
+        BracketImportPreview: {
+            /** Format: uuid */
+            category_id: string;
+            kind: components["schemas"]["BracketKindEnum"];
+            is_locked: boolean;
+            has_started_matches: boolean;
+            places: number;
+            pairings: components["schemas"]["BracketImportPairing"][];
+            errors: {
+                [key: string]: unknown;
+            }[];
+            warnings: {
+                [key: string]: unknown;
+            }[];
+            can_commit: boolean;
+        };
+        BracketImportUpload: {
+            /** Format: uri */
+            file: string;
+            /** @default false */
+            lock_draw: boolean;
+        };
         /**
          * @description * `KNOCKOUT` - Knockout
          *     * `LEAGUE` - League
@@ -2417,6 +2818,8 @@ export interface components {
         };
         BulkEntryRequest: {
             member_ids: string[];
+            /** @default false */
+            override_cap: boolean;
         };
         BulkEntryResult: {
             added: number;
@@ -2571,11 +2974,18 @@ export interface components {
             format: components["schemas"]["FormatEnum"] | components["schemas"]["BlankEnum"];
         };
         ConflictResolveRequest: {
-            action: components["schemas"]["ActionEnum"];
+            action: components["schemas"]["ConflictResolveRequestActionEnum"];
             manual_overrides?: {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * @description * `ACCEPTED` - ACCEPTED
+         *     * `REVERTED` - REVERTED
+         *     * `MANUALLY_EDITED` - MANUALLY_EDITED
+         * @enum {string}
+         */
+        ConflictResolveRequestActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
         CulturalResultEntry: {
             performance: components["schemas"]["PerformanceEntry"];
             submitted_judges_count: number;
@@ -2929,6 +3339,8 @@ export interface components {
             requested_partner_name: string;
             /** @default REGISTERED */
             status: components["schemas"]["RegistrationStatusEnum"];
+            /** @default false */
+            override_cap: boolean;
         };
         /** @description Privacy-safe registration view (no phone, email, address, DOB, age, father, or district). */
         EventRegistrationPublic: {
@@ -3007,6 +3419,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            max_sports_per_person?: number | null;
+            max_cultural_per_person?: number | null;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
@@ -3055,6 +3469,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            max_sports_per_person?: number | null;
+            max_cultural_per_person?: number | null;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
@@ -3063,9 +3479,23 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description * `open` - Open registration
+         *     * `close` - Close registration
+         * @enum {string}
+         */
+        FestivalRegistrationActionEnum: "open" | "close";
         FestivalRequestsResponse: {
             counts: components["schemas"]["RequestCounts"];
             results: components["schemas"]["RegistrationRequestStaff"][];
+        };
+        FestivalScheduleResponse: {
+            festival: components["schemas"]["ScheduleFestivalSummary"];
+            /** Format: date-time */
+            server_now: string;
+            active_break: components["schemas"]["ScheduleBreak"] | null;
+            breaks: components["schemas"]["ScheduleBreak"][];
+            tracks: components["schemas"]["ScheduleTrack"][];
         };
         FestivalSections: {
             games: boolean;
@@ -3082,12 +3512,13 @@ export interface components {
         /**
          * @description * `DRAFT` - Draft
          *     * `OPEN_FOR_REGISTRATION` - Open for Registration
+         *     * `REGISTRATION_CLOSED` - Registration Closed
          *     * `LIVE` - Live
          *     * `COMPLETED` - Completed
          *     * `ARCHIVED` - Archived
          * @enum {string}
          */
-        FestivalStatusEnum: "DRAFT" | "OPEN_FOR_REGISTRATION" | "LIVE" | "COMPLETED" | "ARCHIVED";
+        FestivalStatusEnum: "DRAFT" | "OPEN_FOR_REGISTRATION" | "REGISTRATION_CLOSED" | "LIVE" | "COMPLETED" | "ARCHIVED";
         FixtureGenerateRequest: {
             /** @default false */
             checked_in_only: boolean;
@@ -3410,6 +3841,8 @@ export interface components {
             venue: string;
             venue_hi: string;
             public_intake_open: boolean;
+            max_sports_per_person: number | null;
+            max_cultural_per_person: number | null;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -3418,6 +3851,8 @@ export interface components {
             name_hi: string;
             kind: string;
             template_type: string;
+            is_cultural: boolean;
+            live_status: string;
             categories: components["schemas"]["IntakeCategoryOption"][];
         };
         IntakeOptions: {
@@ -3554,6 +3989,8 @@ export interface components {
             comment: string;
             /** @default false */
             is_submitted: boolean;
+            /** @default false */
+            override_not_live: boolean;
         };
         JudgeSheetResponse: {
             category: components["schemas"]["EventCategory"];
@@ -3645,6 +4082,7 @@ export interface components {
             generated_at?: string;
             notices?: components["schemas"]["EventNotice"][];
             live?: components["schemas"]["LiveItem"][];
+            live_modules?: components["schemas"]["LiveModule"][];
             up_next?: components["schemas"]["LiveItem"][];
             just_finished?: components["schemas"]["LiveItem"][];
             highlights?: components["schemas"]["CategoryWinners"][];
@@ -3689,6 +4127,20 @@ export interface components {
          * @enum {string}
          */
         LiveItemKindEnum: "match" | "performance";
+        /** @description Spec 024: non-PII summary of an activity currently marked LIVE. */
+        LiveModule: {
+            id: string;
+            name: string;
+            name_hi: string;
+            slug: string;
+            kind: string;
+            template_type: string;
+            live_status: string;
+            /** Format: date-time */
+            live_started_at: string | null;
+            /** Format: date-time */
+            live_ended_at: string | null;
+        };
         LogoutResponse: {
             /** @description The main site's sign-out page; the browser goes there next. */
             redirect: string;
@@ -3849,6 +4301,25 @@ export interface components {
             add_items: boolean;
             /** @default  */
             review_note: string;
+            /** @default false */
+            override_cap: boolean;
+        };
+        ModuleLiveStatusRequest: {
+            live_status: components["schemas"]["ActivityLiveStatusEnum"];
+            base_version?: number | null;
+        };
+        ModuleLiveStatusResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            festival_id: string;
+            festival_status: components["schemas"]["FestivalStatusEnum"];
+            live_status: components["schemas"]["ActivityLiveStatusEnum"];
+            /** Format: date-time */
+            live_started_at: string | null;
+            /** Format: date-time */
+            live_ended_at: string | null;
+            version: number;
         };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
@@ -3873,6 +4344,8 @@ export interface components {
             category_name_hi: string;
             can_withdraw: boolean;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -3931,6 +4404,8 @@ export interface components {
             needs_partner: boolean;
             /** @default  */
             requested_partner_name: string;
+            /** @default false */
+            override_cap: boolean;
         };
         PairEntryMisfit: {
             member_id: string;
@@ -3957,6 +4432,11 @@ export interface components {
             rules_summary_hi?: string;
             /** Format: int64 */
             display_order?: number;
+            readonly live_status?: components["schemas"]["ActivityLiveStatusEnum"];
+            /** Format: date-time */
+            readonly live_started_at?: string | null;
+            /** Format: date-time */
+            readonly live_ended_at?: string | null;
             readonly categories_count?: number;
             readonly registrations_count?: number;
             readonly has_existing_scores?: boolean;
@@ -4113,6 +4593,8 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            max_sports_per_person?: number | null;
+            max_cultural_per_person?: number | null;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count?: number;
@@ -4131,6 +4613,8 @@ export interface components {
             /** Format: date-time */
             scheduled_at?: string | null;
             notes?: string;
+            /** @default false */
+            override_not_live: boolean;
         };
         PatchedPerformanceEntryWrite: {
             /** Format: uuid */
@@ -4142,6 +4626,54 @@ export interface components {
             status?: components["schemas"]["PerformanceEntryStatusEnum"];
             award_label?: string;
             remarks?: string;
+            /** @default false */
+            override_not_live: boolean;
+        };
+        PatchedScheduleBlockWrite: {
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: uuid */
+            match_id?: string | null;
+            /** Format: uuid */
+            performance_id?: string | null;
+            title?: string;
+            title_hi?: string;
+            order_index?: number;
+            duration_minutes?: number;
+            state?: components["schemas"]["ScheduleBlockStateEnum"];
+            /** Format: date-time */
+            actual_started_at?: string | null;
+            /** Format: date-time */
+            actual_ended_at?: string | null;
+            /** Format: uuid */
+            after_break_id?: string | null;
+        };
+        PatchedScheduleBreakWrite: {
+            day_number?: number;
+            title?: string;
+            title_hi?: string;
+            planned_duration_minutes?: number;
+            state?: components["schemas"]["ScheduleBreakStateEnum"];
+            /** Format: date-time */
+            actual_started_at?: string | null;
+            /** Format: date-time */
+            actual_resumed_at?: string | null;
+            display_order?: number;
+        };
+        PatchedScheduleTrackWrite: {
+            /** Format: uuid */
+            activity_module_id?: string | null;
+            title?: string;
+            title_hi?: string;
+            day_number?: number;
+            default_item_minutes?: number;
+            state?: components["schemas"]["ScheduleTrackStateEnum"];
+            /** Format: time */
+            planned_start_time?: string | null;
+            /** Format: date-time */
+            anchor_started_at?: string | null;
+            active_offset_minutes?: number;
+            display_order?: number;
         };
         PatchedSelfMemberProfile: {
             /** Format: uuid */
@@ -4261,6 +4793,8 @@ export interface components {
             status?: components["schemas"]["PerformanceEntryStatusEnum"];
             award_label?: string;
             remarks?: string;
+            /** @default false */
+            override_not_live: boolean;
         };
         Person: {
             /** Format: uuid */
@@ -4332,6 +4866,8 @@ export interface components {
             final_rank?: number | null;
             award_label?: string;
             remarks?: string;
+            /** @default false */
+            override_not_live: boolean;
         };
         PublishWinnersRequest: {
             rankings: components["schemas"]["PublishWinnerRankItem"][];
@@ -4452,6 +4988,22 @@ export interface components {
          * @enum {string}
          */
         RegistrationRequestTypeEnum: "NEW" | "ADD_EVENTS" | "CORRECTION";
+        RegistrationStateRequest: {
+            action: components["schemas"]["FestivalRegistrationActionEnum"];
+            /** @default true */
+            publish_if_draft: boolean;
+        };
+        RegistrationStateResponse: {
+            /** Format: uuid */
+            festival_id: string;
+            slug: string;
+            status: components["schemas"]["FestivalStatusEnum"];
+            is_published: boolean;
+            public_intake_open: boolean;
+            waiting_requests_count: number;
+            unpaired_doubles_count: number;
+            version: number;
+        };
         /**
          * @description * `REGISTERED` - Registered
          *     * `CHECKED_IN` - Checked In
@@ -4519,6 +5071,180 @@ export interface components {
             en: string;
             hi: string;
         };
+        ScheduleActionRequest: {
+            action: components["schemas"]["ScheduleActionRequestActionEnum"];
+            /** @default 1 */
+            day_number: number;
+            /** Format: uuid */
+            track_id?: string | null;
+            /** Format: uuid */
+            break_id?: string | null;
+            /** @default 0 */
+            delta_minutes: number;
+            /** Format: date-time */
+            at?: string | null;
+        };
+        /**
+         * @description * `start_event` - start_event
+         *     * `start_track` - start_track
+         *     * `start_break` - start_break
+         *     * `resume_break` - resume_break
+         *     * `shift_track` - shift_track
+         * @enum {string}
+         */
+        ScheduleActionRequestActionEnum: "start_event" | "start_track" | "start_break" | "resume_break" | "shift_track";
+        ScheduleBlock: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            track_id: string;
+            /** Format: uuid */
+            category_id: string | null;
+            /** Format: uuid */
+            match_id: string | null;
+            /** Format: uuid */
+            performance_id: string | null;
+            order_index: number;
+            title: string;
+            title_hi: string;
+            duration_minutes: number;
+            state: components["schemas"]["ScheduleBlockStateEnum"];
+            /** Format: date-time */
+            actual_started_at: string | null;
+            /** Format: date-time */
+            actual_ended_at: string | null;
+            /** Format: date-time */
+            projected_start_at: string | null;
+            /** Format: date-time */
+            projected_end_at: string | null;
+            /** Format: uuid */
+            after_break_id: string | null;
+            version: number;
+        };
+        /**
+         * @description * `QUEUED` - Queued
+         *     * `IN_PROGRESS` - In Progress
+         *     * `COMPLETED` - Completed
+         *     * `SKIPPED` - Skipped
+         * @enum {string}
+         */
+        ScheduleBlockStateEnum: "QUEUED" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED";
+        ScheduleBlockWrite: {
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: uuid */
+            match_id?: string | null;
+            /** Format: uuid */
+            performance_id?: string | null;
+            title?: string;
+            title_hi?: string;
+            order_index?: number;
+            duration_minutes?: number;
+            state?: components["schemas"]["ScheduleBlockStateEnum"];
+            /** Format: date-time */
+            actual_started_at?: string | null;
+            /** Format: date-time */
+            actual_ended_at?: string | null;
+            /** Format: uuid */
+            after_break_id?: string | null;
+        };
+        ScheduleBootstrapRequest: {
+            /** @default 1 */
+            day_number: number;
+            /** @default 15 */
+            default_minutes: number;
+            /** @default true */
+            include_lunch: boolean;
+        };
+        ScheduleBreak: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            festival_id: string;
+            day_number: number;
+            title: string;
+            title_hi: string;
+            planned_duration_minutes: number;
+            state: components["schemas"]["ScheduleBreakStateEnum"];
+            /** Format: date-time */
+            actual_started_at: string | null;
+            /** Format: date-time */
+            actual_resumed_at: string | null;
+            display_order: number;
+            version: number;
+        };
+        /**
+         * @description * `PLANNED` - Planned
+         *     * `ACTIVE` - Active
+         *     * `RESUMED` - Resumed
+         * @enum {string}
+         */
+        ScheduleBreakStateEnum: "PLANNED" | "ACTIVE" | "RESUMED";
+        ScheduleBreakWrite: {
+            day_number?: number;
+            title?: string;
+            title_hi?: string;
+            planned_duration_minutes?: number;
+            state?: components["schemas"]["ScheduleBreakStateEnum"];
+            /** Format: date-time */
+            actual_started_at?: string | null;
+            /** Format: date-time */
+            actual_resumed_at?: string | null;
+            display_order?: number;
+        };
+        ScheduleFestivalSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            title_hi: string;
+            status: components["schemas"]["FestivalStatusEnum"];
+        };
+        ScheduleTrack: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            festival_id: string;
+            /** Format: uuid */
+            activity_module_id: string | null;
+            activity_live_status: (components["schemas"]["ActivityLiveStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            title: string;
+            title_hi: string;
+            day_number: number;
+            default_item_minutes: number;
+            state: components["schemas"]["ScheduleTrackStateEnum"];
+            /** Format: time */
+            planned_start_time: string | null;
+            /** Format: date-time */
+            anchor_started_at: string | null;
+            active_offset_minutes: number;
+            display_order: number;
+            version: number;
+            blocks: components["schemas"]["ScheduleBlock"][];
+        };
+        /**
+         * @description * `NOT_STARTED` - Not Started
+         *     * `RUNNING` - Running
+         *     * `PAUSED_BREAK` - Paused for Break
+         *     * `COMPLETED` - Completed
+         * @enum {string}
+         */
+        ScheduleTrackStateEnum: "NOT_STARTED" | "RUNNING" | "PAUSED_BREAK" | "COMPLETED";
+        ScheduleTrackWrite: {
+            /** Format: uuid */
+            activity_module_id?: string | null;
+            title?: string;
+            title_hi?: string;
+            day_number?: number;
+            default_item_minutes?: number;
+            state?: components["schemas"]["ScheduleTrackStateEnum"];
+            /** Format: time */
+            planned_start_time?: string | null;
+            /** Format: date-time */
+            anchor_started_at?: string | null;
+            active_offset_minutes?: number;
+            display_order?: number;
+        };
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
             /** Format: uuid */
@@ -4541,6 +5267,8 @@ export interface components {
         ScoringTake: {
             /** @default false */
             take_over: boolean;
+            /** @default false */
+            override_not_live: boolean;
         };
         SelfMemberProfile: {
             /** Format: uuid */
@@ -4709,6 +5437,8 @@ export interface components {
             /** Format: uuid */
             conflict_id: string | null;
             detail: string;
+            /** @default  */
+            error_code: string;
         };
         /**
          * @description * `APPLIED` - APPLIED
@@ -4756,6 +5486,15 @@ export interface components {
                 [key: string]: unknown;
             }[];
             registration_requests?: {
+                [key: string]: unknown;
+            }[];
+            schedule_tracks?: {
+                [key: string]: unknown;
+            }[];
+            schedule_blocks?: {
+                [key: string]: unknown;
+            }[];
+            schedule_breaks?: {
                 [key: string]: unknown;
             }[];
         };
@@ -5783,6 +6522,27 @@ export interface operations {
             };
         };
     };
+    exportCategoryBracket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     fillDraw: {
         parameters: {
             query?: never;
@@ -5822,6 +6582,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    commitDrawImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BracketImportUpload"];
+                "application/x-www-form-urlencoded": components["schemas"]["BracketImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draw"];
+                };
+            };
+        };
+    };
+    previewDrawImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BracketImportUpload"];
+                "application/x-www-form-urlencoded": components["schemas"]["BracketImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketImportPreview"];
                 };
             };
         };
@@ -5939,6 +6751,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    downloadDrawTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };
@@ -6764,6 +7597,53 @@ export interface operations {
             };
         };
     };
+    exportFestivalBrackets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    exportFestivalRegistrations: {
+        parameters: {
+            query?: {
+                /** @description Optional category UUID to export a single group. */
+                category_id?: string;
+                /** @description Export mode: 'public' (no PII) or 'staff' (full staff columns). */
+                mode?: "public" | "staff";
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     getFestivalFollows: {
         parameters: {
             query?: {
@@ -7164,6 +8044,33 @@ export interface operations {
             };
         };
     };
+    setFestivalRegistrationState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationStateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegistrationStateRequest"];
+                "multipart/form-data": components["schemas"]["RegistrationStateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationStateResponse"];
+                };
+            };
+        };
+    };
     listFestivalIntakeRequests: {
         parameters: {
             query?: {
@@ -7185,6 +8092,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalRequestsResponse"];
+                };
+            };
+        };
+    };
+    getFestivalSchedule: {
+        parameters: {
+            query?: {
+                /** @description Optional day number filter (1, 2, ...). */
+                day?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalScheduleResponse"];
+                };
+            };
+        };
+    };
+    runFestivalScheduleAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScheduleActionRequest"];
+                "multipart/form-data": components["schemas"]["ScheduleActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalScheduleResponse"];
+                };
+            };
+        };
+    };
+    bootstrapFestivalSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScheduleBootstrapRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScheduleBootstrapRequest"];
+                "multipart/form-data": components["schemas"]["ScheduleBootstrapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalScheduleResponse"];
+                };
+            };
+        };
+    };
+    listScheduleBreaks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBreak"][];
+                };
+            };
+        };
+    };
+    createScheduleBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScheduleBreakWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScheduleBreakWrite"];
+                "multipart/form-data": components["schemas"]["ScheduleBreakWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBreak"];
+                };
+            };
+        };
+    };
+    listScheduleTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleTrack"][];
+                };
+            };
+        };
+    };
+    createScheduleTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScheduleTrackWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScheduleTrackWrite"];
+                "multipart/form-data": components["schemas"]["ScheduleTrackWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleTrack"];
                 };
             };
         };
@@ -8009,6 +9090,33 @@ export interface operations {
             };
         };
     };
+    setModuleLiveStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModuleLiveStatusRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ModuleLiveStatusRequest"];
+                "multipart/form-data": components["schemas"]["ModuleLiveStatusRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleLiveStatusResponse"];
+                };
+            };
+        };
+    };
     removeNotice: {
         parameters: {
             query?: never;
@@ -8435,6 +9543,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationRequestStaff"];
+                };
+            };
+        };
+    };
+    deleteScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedScheduleBlockWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedScheduleBlockWrite"];
+                "multipart/form-data": components["schemas"]["PatchedScheduleBlockWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+        };
+    };
+    deleteScheduleBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                break_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateScheduleBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                break_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedScheduleBreakWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedScheduleBreakWrite"];
+                "multipart/form-data": components["schemas"]["PatchedScheduleBreakWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBreak"];
+                };
+            };
+        };
+    };
+    deleteScheduleTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateScheduleTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedScheduleTrackWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedScheduleTrackWrite"];
+                "multipart/form-data": components["schemas"]["PatchedScheduleTrackWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleTrack"];
+                };
+            };
+        };
+    };
+    createScheduleBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScheduleBlockWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScheduleBlockWrite"];
+                "multipart/form-data": components["schemas"]["ScheduleBlockWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleBlock"];
                 };
             };
         };

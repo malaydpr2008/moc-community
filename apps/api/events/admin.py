@@ -9,6 +9,9 @@ from events.models import (
     Match,
     PerformanceEntry,
     RegistrationRequest,
+    ScheduleBlock,
+    ScheduleBreak,
+    ScheduleTrack,
     Team,
     TeamMember,
 )
@@ -89,3 +92,37 @@ class RegistrationRequestAdmin(admin.ModelAdmin):
     )
     list_filter = ("status", "request_type")
     search_fields = ("reference_code", "full_name", "village_unit")
+
+
+@admin.register(ScheduleTrack)
+class ScheduleTrackAdmin(admin.ModelAdmin):
+    list_display = (
+        "title",
+        "festival",
+        "activity_module",
+        "day_number",
+        "state",
+        "display_order",
+    )
+    list_filter = ("state", "day_number")
+    search_fields = ("title", "title_hi")
+
+
+@admin.register(ScheduleBlock)
+class ScheduleBlockAdmin(admin.ModelAdmin):
+    list_display = ("title", "track", "order_index", "duration_minutes", "state")
+    list_filter = ("state",)
+    search_fields = ("title", "title_hi")
+
+
+@admin.register(ScheduleBreak)
+class ScheduleBreakAdmin(admin.ModelAdmin):
+    list_display = (
+        "title",
+        "festival",
+        "day_number",
+        "planned_duration_minutes",
+        "state",
+    )
+    list_filter = ("state", "day_number")
+    search_fields = ("title", "title_hi")

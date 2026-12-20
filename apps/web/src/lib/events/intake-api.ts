@@ -16,6 +16,7 @@ export type {
   VerificationSummary,
 };
 
+export type IntakeFestivalOption = IntakeOptions["festival"];
 export type IntakeCategoryOption = IntakeOptions["modules"][number]["categories"][number];
 export type IntakeModuleOption = IntakeOptions["modules"][number];
 export type IntakeCandidateMatch = RegistrationRequestStaff["candidate_matches"][number];
@@ -111,6 +112,7 @@ export function approveRequest(
     category_ids?: string[];
     partner_links?: Record<string, string>;
     allow_non_new?: boolean;
+    override_cap?: boolean;
   },
 ) {
   return apiFetch<RegistrationRequestStaff>(
@@ -127,6 +129,7 @@ export function mergeRequest(
     field_choices?: Record<string, "existing" | "incoming">;
     add_items?: boolean;
     review_note?: string;
+    override_cap?: boolean;
   },
 ) {
   return apiFetch<RegistrationRequestStaff>(
@@ -144,6 +147,7 @@ export function applyCorrectionRequest(
     add_category_ids?: string[];
     remove_registration_ids?: string[];
     review_note?: string;
+    override_cap?: boolean;
   },
 ) {
   return apiFetch<RegistrationRequestStaff>(

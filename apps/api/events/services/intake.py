@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -17,15 +18,19 @@ from accounts.services.member_import import _key as normalize_text_key
 from accounts.services.phones import normalize_phone
 from core.history import diff, record
 from events.models import (
+    ActivityModule,
     Draw,
     EventCategory,
     EventRegistration,
     Festival,
+    Match,
+    PerformanceEntry,
     RegistrationRequest,
     Team,
     TeamMember,
 )
 from events.services import draws, eligibility
+from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 IDENTITY_MERGE_FIELDS = (
@@ -96,6 +101,59 @@ def is_category_locked(category: EventCategory) -> bool:
     return eligibility.draw_made(category)
 
 
+def locked_category_ids_for_festival(festival: Festival) -> set[uuid.UUID]:
+    """Batch equivalent of is_category_locked() for all categories in a festival (3 queries)."""
+    locked: set[uuid.UUID] = set(
+        Draw.objects.filter(
+            category__module__festival=festival,
+            state=Draw.State.LOCKED,
+        ).values_list("category_id", flat=True)
+    )
+    locked.update(
+        Match.objects.filter(category__module__festival=festival).values_list(
+            "category_id", flat=True
+        )
+    )
+    locked.update(
+        PerformanceEntry.objects.filter(category__module__festival=festival).values_list(
+            "category_id", flat=True
+        )
+    )
+    return locked
+
+
+@dataclass(frozen=True)
+class MemberMatchIndex:
+    """Pre-indexed active member profiles for O(1) duplicate matching across a batch of requests."""
+
+    by_phone: dict[str, list[MemberProfile]]
+    by_name: dict[str, list[MemberProfile]]
+
+
+def build_member_match_index() -> MemberMatchIndex:
+    """Load active member profiles once and index by phone and normalized full_name."""
+    by_phone: dict[str, list[MemberProfile]] = {}
+    by_name: dict[str, list[MemberProfile]] = {}
+    for m in MemberProfile.objects.filter(deleted_at__isnull=True).only(
+        "id",
+        "full_name",
+        "father_or_spouse_name",
+        "village_unit",
+        "district",
+        "phone",
+        "date_of_birth",
+        "approx_age",
+        "gender",
+        "user_id",
+    ):
+        if m.phone:
+            by_phone.setdefault(m.phone, []).append(m)
+        name_k = normalize_text_key(m.full_name)
+        if name_k:
+            by_name.setdefault(name_k, []).append(m)
+    return MemberMatchIndex(by_phone=by_phone, by_name=by_name)
+
+
 def _norm_phone_pair(raw: str | None) -> tuple[str, str, bool]:
     """Return (normalized_e164, raw_trimmed_on_error, is_valid)."""
     text = str(raw or "").strip()
@@ -116,6 +174,7 @@ def find_member_matches(
     exclude_member_id: Any = None,
     require_name_match: bool = False,
     limit: int = 8,
+    index: MemberMatchIndex | None = None,
 ) -> list[dict[str, Any]]:
     """Find probable existing participants using normalized Devanagari/English matching."""
     name_k = normalize_text_key(full_name)
@@ -128,36 +187,52 @@ def find_member_matches(
     if not name_k and (require_name_match or not norm_phone):
         return []
 
-    qs = MemberProfile.objects.filter(deleted_at__isnull=True)
-    if exclude_member_id:
-        qs = qs.exclude(pk=exclude_member_id)
-
-    # T067/T105/T112: load exact phone hits unconditionally, and scan all active profiles
-    # when matching by name (matching member_import.py) so neither >200 common-first-token pools
-    # nor NFC/NFD Devanagari differences can miss duplicates.
     seen_pks: set[Any] = set()
     pool: list[MemberProfile] = []
-    if norm_phone:
-        for m in qs.filter(phone=norm_phone)[:50]:
-            if m.pk not in seen_pks:
-                seen_pks.add(m.pk)
-                pool.append(m)
-    if name_k:
-        for m in qs.only(
-            "id",
-            "full_name",
-            "father_or_spouse_name",
-            "village_unit",
-            "district",
-            "phone",
-            "date_of_birth",
-            "approx_age",
-            "gender",
-            "user_id",
-        ):
-            if m.pk not in seen_pks:
-                seen_pks.add(m.pk)
-                pool.append(m)
+    if index is not None:
+        if norm_phone:
+            for m in index.by_phone.get(norm_phone, ()):
+                if exclude_member_id and m.pk == exclude_member_id:
+                    continue
+                if m.pk not in seen_pks:
+                    seen_pks.add(m.pk)
+                    pool.append(m)
+        if name_k:
+            for m in index.by_name.get(name_k, ()):
+                if exclude_member_id and m.pk == exclude_member_id:
+                    continue
+                if m.pk not in seen_pks:
+                    seen_pks.add(m.pk)
+                    pool.append(m)
+    else:
+        qs = MemberProfile.objects.filter(deleted_at__isnull=True)
+        if exclude_member_id:
+            qs = qs.exclude(pk=exclude_member_id)
+
+        # T067/T105/T112: load exact phone hits unconditionally, and scan all active profiles
+        # when matching by name (matching member_import.py) so neither >200 common-first-token pools
+        # nor NFC/NFD Devanagari differences can miss duplicates.
+        if norm_phone:
+            for m in qs.filter(phone=norm_phone)[:50]:
+                if m.pk not in seen_pks:
+                    seen_pks.add(m.pk)
+                    pool.append(m)
+        if name_k:
+            for m in qs.only(
+                "id",
+                "full_name",
+                "father_or_spouse_name",
+                "village_unit",
+                "district",
+                "phone",
+                "date_of_birth",
+                "approx_age",
+                "gender",
+                "user_id",
+            ):
+                if m.pk not in seen_pks:
+                    seen_pks.add(m.pk)
+                    pool.append(m)
     if not pool:
         return []
 
@@ -198,6 +273,57 @@ def find_member_matches(
         )
     )
     return candidates[:limit]
+
+
+def _matching_waiting_request_modules(
+    festival: Festival,
+    *,
+    full_name: str,
+    father_or_spouse_name: str = "",
+    village_unit: str = "",
+    phone: str = "",
+) -> list[ActivityModule]:
+    """Return distinct modules from pending WAITING requests matching this identity.
+
+    Uses the same namesake-isolation rule as ``find_member_matches``: distinct father AND
+    distinct village with no phone match never block each other.
+    """
+    name_k = normalize_text_key(full_name)
+    father_k = normalize_text_key(father_or_spouse_name)
+    village_k = normalize_text_key(village_unit)
+    norm_phone = normalize_phone(phone) if phone else ""
+    if norm_phone is None:
+        norm_phone = ""
+    if not name_k and not norm_phone:
+        return []
+
+    cat_ids: set[str] = set()
+    waiting_qs = RegistrationRequest.objects.filter(
+        festival=festival, status=RegistrationRequest.Status.WAITING
+    ).only("full_name", "father_or_spouse_name", "village_unit", "phone", "items")
+    for req in waiting_qs:
+        r_name = normalize_text_key(req.full_name)
+        r_father = normalize_text_key(req.father_or_spouse_name)
+        r_village = normalize_text_key(req.village_unit)
+        phone_matched = bool(norm_phone and req.phone == norm_phone)
+        name_matched = bool(name_k and r_name == name_k)
+        if not phone_matched:
+            if not name_matched:
+                continue
+            if (father_k and r_father and father_k != r_father) and (
+                village_k and r_village and village_k != r_village
+            ):
+                continue
+        for item in req.items or []:
+            cid = item.get("category_id") if isinstance(item, dict) else None
+            if cid:
+                cat_ids.add(str(cid))
+
+    if not cat_ids:
+        return []
+    return list(
+        ActivityModule.objects.filter(festival=festival, categories__id__in=cat_ids).distinct()
+    )
 
 
 def check_duplicate_boolean(
@@ -387,6 +513,53 @@ def evaluate_intake(
 
     if request_type == RegistrationRequest.RequestType.NEW and not normalized_items:
         raise IntakeError("no_activities_selected")
+
+    if resolved_categories and not festival.is_casual_bucket:
+        incoming_modules = [cat.module for _, cat in resolved_categories]
+        sel_caps = evaluate_selection_caps(festival, incoming_modules)
+        if not sel_caps["ok"]:
+            violation = sel_caps["violations"][0]
+            raise IntakeError(
+                "entry_limit_exceeded",
+                http_status=400,
+                bucket=violation["bucket"],
+                selected=violation["selected"],
+                limit=violation["limit"],
+            )
+
+        waiting_modules = _matching_waiting_request_modules(
+            festival,
+            full_name=full_name,
+            father_or_spouse_name=father_or_spouse_name,
+            village_unit=village_unit,
+            phone=phone_norm,
+        )
+        cap_warnings_by_bucket: dict[str, dict[str, Any]] = {}
+        if matches:
+            for match in matches:
+                comb = evaluate_member_combined_caps(
+                    festival,
+                    match["member"],
+                    incoming_modules,
+                    extra_existing_modules=waiting_modules,
+                )
+                for violation in comb["violations"]:
+                    bucket = violation["bucket"]
+                    prev = cap_warnings_by_bucket.get(bucket)
+                    if prev is None or violation["combined"] > prev["combined"]:
+                        cap_warnings_by_bucket[bucket] = violation
+        elif waiting_modules:
+            comb = evaluate_member_combined_caps(
+                festival,
+                None,
+                incoming_modules,
+                extra_existing_modules=waiting_modules,
+            )
+            for violation in comb["violations"]:
+                cap_warnings_by_bucket[violation["bucket"]] = violation
+        for bucket in ("sports", "cultural"):
+            if bucket in cap_warnings_by_bucket:
+                warnings.append(cap_warnings_by_bucket[bucket])
 
     can_auto_add = (
         request_type == RegistrationRequest.RequestType.NEW
@@ -715,6 +888,7 @@ def approve_request(
     partner_links: dict[str, str] | None = None,
     allow_non_new: bool = False,
     review_note: str = "",
+    override_cap: bool = False,
 ) -> RegistrationRequest:
     req = _lock_and_check_version(
         request_id,
@@ -740,6 +914,64 @@ def approve_request(
     if locked_ids:
         raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
 
+    cap_overridden = False
+    if cats and not req.festival.is_casual_bucket:
+        sel_caps = evaluate_selection_caps(req.festival, [cat.module for cat in cats.values()])
+        if not sel_caps["ok"]:
+            if not override_cap:
+                violation = sel_caps["violations"][0]
+                raise IntakeError(
+                    "entry_limit_exceeded",
+                    http_status=409,
+                    bucket=violation["bucket"],
+                    current=0,
+                    combined=violation["selected"],
+                    limit=violation["limit"],
+                )
+            cap_overridden = True
+
+    links = partner_links or {}
+    partner_members_by_cat: dict[str, MemberProfile] = {}
+    for item in items:
+        cid = str(item.get("category_id"))
+        cat = cats.get(cid)
+        if cat is None or not links.get(cid):
+            continue
+        partner_member = MemberProfile.objects.filter(
+            pk=links[cid], deleted_at__isnull=True
+        ).first()
+        if partner_member is None:
+            raise IntakeError("partner_not_found", http_status=400)
+        partner_already_entered = (
+            EventRegistration.objects.filter(category=cat, status__in=ACTIVE_STATUSES)
+            .filter(Q(member=partner_member) | Q(team__members__member=partner_member))
+            .exists()
+        )
+        if partner_already_entered:
+            raise IntakeError(
+                "already_entered",
+                http_status=409,
+                category_id=cid,
+                partner_member_id=str(partner_member.pk),
+            )
+        if not req.festival.is_casual_bucket:
+            partner_caps = evaluate_member_combined_caps(
+                req.festival, partner_member, [cat.module], exclude_request_id=req.pk
+            )
+            if not partner_caps["ok"]:
+                if not override_cap:
+                    violation = partner_caps["violations"][0]
+                    raise IntakeError(
+                        "entry_limit_exceeded",
+                        http_status=409,
+                        bucket=violation["bucket"],
+                        current=violation["current"],
+                        combined=violation["combined"],
+                        limit=violation["limit"],
+                    )
+                cap_overridden = True
+        partner_members_by_cat[cid] = partner_member
+
     now_iso = _now_iso()
     member = MemberProfile.objects.create(
         user=None,
@@ -759,38 +991,18 @@ def approve_request(
         version=1,
         field_updated_at={"full_name": now_iso},
     )
-    links = partner_links or {}
     created_ids: list[str] = []
     for item in items:
         cid = str(item.get("category_id"))
         cat = cats.get(cid)
         if cat is None:
             continue
-        partner_member = None
-        if links.get(cid):
-            partner_member = MemberProfile.objects.filter(
-                pk=links[cid], deleted_at__isnull=True
-            ).first()
-            if partner_member is None:
-                raise IntakeError("partner_not_found", http_status=400)
-            partner_already_entered = (
-                EventRegistration.objects.filter(category=cat, status__in=ACTIVE_STATUSES)
-                .filter(Q(member=partner_member) | Q(team__members__member=partner_member))
-                .exists()
-            )
-            if partner_already_entered:
-                raise IntakeError(
-                    "already_entered",
-                    http_status=409,
-                    category_id=cid,
-                    partner_member_id=str(partner_member.pk),
-                )
         reg = _create_registration_for_item(
             category=cat,
             member=member,
             item=item,
             actor=actor,
-            partner_member=partner_member,
+            partner_member=partner_members_by_cat.get(cid),
         )
         if reg is not None:
             created_ids.append(str(reg.id))
@@ -804,13 +1016,19 @@ def approve_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    audit_changes: dict[str, Any] = {
+        "reference_code": req.reference_code,
+        "registrations_count": len(created_ids),
+    }
+    if cap_overridden:
+        audit_changes["override_cap"] = True
     record(
         actor,
         "intake.approved",
         "intake",
         req.pk,
         req.full_name,
-        {"reference_code": req.reference_code, "registrations_count": len(created_ids)},
+        audit_changes,
     )
     return req
 
@@ -825,6 +1043,7 @@ def merge_request(
     add_items: bool = True,
     base_version: int | None = None,
     review_note: str = "",
+    override_cap: bool = False,
 ) -> RegistrationRequest:
     req = _lock_and_check_version(
         request_id,
@@ -839,8 +1058,25 @@ def merge_request(
     )
     now_iso = _now_iso()
     old_guest = req.matched_member if req.status == RegistrationRequest.Status.AUTO_ADDED else None
+    created_ids = list(req.created_registration_ids or [])
+    transfer_regs: list[EventRegistration] = []
 
-    if add_items and req.status == RegistrationRequest.Status.WAITING:
+    if old_guest is not None and old_guest.pk != target.pk:
+        transfer_regs = list(
+            EventRegistration.objects.filter(pk__in=created_ids).select_related(
+                "team", "category__module"
+            )
+        )
+        for reg in transfer_regs:
+            if is_category_locked(reg.category):
+                raise IntakeError(
+                    "bracket_locked",
+                    http_status=409,
+                    category_ids=[str(reg.category_id)],
+                )
+        cats = {}
+        incoming_modules = [reg.category.module for reg in transfer_regs]
+    elif add_items and req.status == RegistrationRequest.Status.WAITING:
         cat_ids = [i.get("category_id") for i in (req.items or []) if i.get("category_id")]
         cats = {
             str(c.id): c
@@ -851,24 +1087,35 @@ def merge_request(
         locked_ids = [cid for cid, cat in cats.items() if is_category_locked(cat)]
         if locked_ids:
             raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
+        incoming_modules = [cat.module for cat in cats.values()]
     else:
         cats = {}
+        incoming_modules = []
+
+    cap_overridden = False
+    if incoming_modules and not req.festival.is_casual_bucket:
+        comb = evaluate_member_combined_caps(
+            req.festival, target, incoming_modules, exclude_request_id=req.pk
+        )
+        if not comb["ok"]:
+            if not override_cap:
+                violation = comb["violations"][0]
+                raise IntakeError(
+                    "entry_limit_exceeded",
+                    http_status=409,
+                    bucket=violation["bucket"],
+                    current=violation["current"],
+                    combined=violation["combined"],
+                    limit=violation["limit"],
+                )
+            cap_overridden = True
 
     changes = _apply_field_choices(target, req, field_choices or {}, now_iso)
-    created_ids = list(req.created_registration_ids or [])
 
     if old_guest is not None and old_guest.pk != target.pk:
         removed_ids: set[str] = set()
-        for reg in EventRegistration.objects.filter(pk__in=created_ids).select_related(
-            "team", "category"
-        ):
+        for reg in transfer_regs:
             reg_id_str = str(reg.pk)
-            if is_category_locked(reg.category):
-                raise IntakeError(
-                    "bracket_locked",
-                    http_status=409,
-                    category_ids=[str(reg.category_id)],
-                )
             if reg.member_id == old_guest.pk:
                 dup = (
                     EventRegistration.objects.filter(
@@ -956,13 +1203,19 @@ def merge_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    merge_changes: dict[str, Any] = {
+        "reference_code": req.reference_code,
+        "fields_changed": changes,
+    }
+    if cap_overridden:
+        merge_changes["override_cap"] = True
     record(
         actor,
         "intake.merged",
         "intake",
         req.pk,
         target.full_name,
-        {"reference_code": req.reference_code, "fields_changed": changes},
+        merge_changes,
     )
     return req
 
@@ -978,6 +1231,7 @@ def apply_correction(
     remove_registration_ids: list[str] | None = None,
     base_version: int | None = None,
     review_note: str = "",
+    override_cap: bool = False,
 ) -> RegistrationRequest:
     req = _lock_and_check_version(
         request_id,
@@ -1028,6 +1282,27 @@ def apply_correction(
     if locked_add:
         raise IntakeError("bracket_locked", http_status=409, category_ids=locked_add)
 
+    cap_overridden = False
+    if cats and not req.festival.is_casual_bucket:
+        comb = evaluate_member_combined_caps(
+            req.festival,
+            target,
+            [cat.module for cat in cats.values()],
+            exclude_request_id=req.pk,
+        )
+        if not comb["ok"]:
+            if not override_cap:
+                violation = comb["violations"][0]
+                raise IntakeError(
+                    "entry_limit_exceeded",
+                    http_status=409,
+                    bucket=violation["bucket"],
+                    current=violation["current"],
+                    combined=violation["combined"],
+                    limit=violation["limit"],
+                )
+            cap_overridden = True
+
     changes = _apply_field_choices(target, req, field_choices or {}, now_iso)
     created_ids: list[str] = []
     item_by_cat = {str(i.get("category_id")): i for i in (req.items or [])}
@@ -1050,13 +1325,19 @@ def apply_correction(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    correction_changes: dict[str, Any] = {
+        "reference_code": req.reference_code,
+        "fields_changed": changes,
+    }
+    if cap_overridden:
+        correction_changes["override_cap"] = True
     record(
         actor,
         "intake.corrected",
         "intake",
         req.pk,
         target.full_name,
-        {"reference_code": req.reference_code, "fields_changed": changes},
+        correction_changes,
     )
     return req
 

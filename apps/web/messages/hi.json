@@ -285,6 +285,7 @@
     "festivalStatus": {
       "DRAFT": "ड्राफ्ट",
       "OPEN_FOR_REGISTRATION": "पंजीकरण खुला है",
+      "REGISTRATION_CLOSED": "पंजीकरण बंद है",
       "LIVE": "लाइव",
       "COMPLETED": "पूर्ण",
       "ARCHIVED": "संग्रहीत"
@@ -865,7 +866,30 @@
       "iphone3": "\"होम स्क्रीन में जोड़ें\" (Add to Home Screen) चुनें।",
       "iphone4": "होम स्क्रीन से साइट खोलें और यहाँ \"मुझे सूचित करें\" दबाएँ।",
       "starHint": "सुझाव: किसी खिलाड़ी या टीम के आगे ☆ दबाकर उन्हें फ़ॉलो करें। वे ऊपर \"मेरा कार्यक्रम\" में दिखेंगे।"
-    }
+    },
+    "status": {
+      "UPCOMING": "आगामी",
+      "LIVE": "लाइव",
+      "COMPLETED": "समाप्त"
+    },
+    "markLive": "लाइव करें",
+    "endLive": "लाइव समाप्त करें",
+    "reopenLive": "फिर लाइव करें",
+    "resetUpcoming": "आगामी पर वापस रखें",
+    "liveNowBadge": "अभी लाइव",
+    "liveActivitiesTitle": "अभी लाइव",
+    "noLiveActivities": "अभी कोई गतिविधि लाइव नहीं है।",
+    "openSchedule": "लाइव समय-सारणी",
+    "liveStatusUpdated": "गतिविधि की स्थिति बदल गई।",
+    "liveStatusQueued": "इस डिवाइस पर सहेजा गया — इंटरनेट आने पर सिंक होगा।",
+    "liveStatusFailed": "गतिविधि की स्थिति नहीं बदली जा सकी। फिर से कोशिश करें।",
+    "activityNotLive": "आयोजक द्वारा इस गतिविधि को लाइव किए जाने की प्रतीक्षा है।",
+    "activityEnded": "यह गतिविधि समाप्त हो चुकी है। बदलाव के लिए आयोजक से कहें।",
+    "overrideConfirmTitle": "यह गतिविधि लाइव नहीं है",
+    "overrideConfirmBody": "आगामी या समाप्त गतिविधि में केवल आयोजक स्कोर या लाइनअप बदल सकते हैं। क्या फिर भी यह बदलाव सहेजना है? यह कार्यक्रम के रिकॉर्ड में दर्ज होगा।",
+    "overrideConfirmAction": "फिर भी सहेजें",
+    "overrideCancel": "रद्द करें",
+    "overrideBadge": "आयोजक बदलाव"
   },
   "register": {
     "backToList": "प्रतिभागी और सदस्यों पर वापस",
@@ -997,7 +1021,8 @@
       "warning": {
         "phone_conflict": "सहेजे गए रिकॉर्ड ({detail}) से अलग फ़ोन नंबर है। पुराना फ़ोन नंबर अपने-आप नहीं बदला जाएगा।",
         "possible_duplicate": "संभावित डुप्लीकेट सहेजा हुआ प्रतिभागी ({detail})।",
-        "possible_duplicate_row": "इस शीट में संभावित डुप्लीकेट नाम (पंक्ति {row} जैसा)।"
+        "possible_duplicate_row": "इस शीट में संभावित डुप्लीकेट नाम (पंक्ति {row} जैसा)।",
+        "entry_limit_exceeded": "{bucket} की सीमा से अधिक (सहेजे गए नाम सहित {combined} / {limit})।"
       },
       "lookingSectionTitle": "{count} प्रविष्टियों को जोड़ीदार चाहिए",
       "lookingSectionHint": "ये खिलाड़ी डबल्स सूची में 'जोड़ीदार चाहिए' के रूप में जुड़ेंगे। बाद में सूचियाँ टैब से जोड़ी बना सकते हैं।"
@@ -1595,7 +1620,8 @@
     "notFit": "आप इस समूह में भाग नहीं ले सकते। {why}",
     "why": {
       "age": "कार्यक्रम के पहले दिन आपकी उम्र इस समूह की उम्र से बाहर है।",
-      "gender": "यह समूह दूसरे लिंग के लिए है।"
+      "gender": "यह समूह दूसरे लिंग के लिए है।",
+      "entry_limit_exceeded": "आप इस कार्यक्रम की गतिविधियों की सीमा तक पहले ही पहुँच चुके हैं।"
     },
     "detail": {
       "age": "आपकी उम्र",
@@ -1618,7 +1644,8 @@
       "full": "यह समूह भर गया है।",
       "already_joined": "आप पहले से इस समूह में हैं।",
       "draw_made": "ड्रॉ हो चुका है, इसलिए नाम वापस नहीं लिया जा सकता। कृपया आयोजकों से कहें।",
-      "close_before_open": "बंद होने का समय खुलने के समय के बाद होना चाहिए।"
+      "close_before_open": "बंद होने का समय खुलने के समय के बाद होना चाहिए।",
+      "entry_limit_exceeded": "आप इस कार्यक्रम की गतिविधियों की सीमा तक पहले ही पहुँच चुके हैं।"
     },
     "myEntriesTitle": "मेरे प्रवेश",
     "myEntriesDesc": "कार्यक्रमों के वे समूह जिनमें आपने भाग लिया है।",
@@ -1639,7 +1666,13 @@
     "ruleNone": "कोई भी (या पुराना उम्र और लिंग चुनाव)",
     "ruleHint": "समूह वर्कस्पेस → लाइब्रेरी से आते हैं। उम्र कार्यक्रम के पहले दिन से गिनी जाती है।",
     "ruleSaved": "कौन भाग ले सकता है, सहेजा गया।",
-    "staffWarn": "{name} इस समूह में नहीं आते: {why} आप फिर भी उनका नाम लिख सकते हैं।"
+    "staffWarn": "{name} इस समूह में नहीं आते: {why} आप फिर भी उनका नाम लिख सकते हैं।",
+    "maxSportsLabel": "प्रति व्यक्ति अधिकतम खेल",
+    "maxCulturalLabel": "प्रति व्यक्ति अधिकतम सांस्कृतिक कार्यक्रम",
+    "capsHint": "कोई सीमा न हो तो खाली छोड़ें। एक ही खेल के कई समूह 1 खेल गिने जाएँगे।",
+    "capsInvalid": "1 से 50 तक की पूरी संख्या लिखें, या कोई सीमा न हो तो खाली छोड़ें।",
+    "advancedTitle": "उन्नत प्रवेश सेटिंग्स",
+    "advancedHint": "सदस्यों के खुद जुड़ने और अपने-आप खुलने/बंद होने की तारीखों के वैकल्पिक नियम।"
   },
   "winnersPage": {
     "title": "विजेता",
@@ -2109,6 +2142,7 @@
       "details": "विवरण",
       "lists": "सूचियाँ",
       "brackets": "ड्रॉ और परिणाम",
+      "schedule": "समय-सारणी और लाइव",
       "winners": "विजेता",
       "requests": "अनुरोध"
     },
@@ -2145,7 +2179,13 @@
     "viewWinnersPage": "सार्वजनिक विजेता पृष्ठ",
     "noListsForWinners": "विजेता चुनने से पहले सूचियाँ टैब में खेल सूचियाँ बनाएँ।",
     "verifySummary": "जाँच सारांश",
-    "close": "बंद करें"
+    "close": "बंद करें",
+    "exportExcelPublic": "Excel डाउनलोड (सार्वजनिक-सुरक्षित)",
+    "exportExcelStaff": "Excel डाउनलोड (स्टाफ़)",
+    "exportExcelDownloading": "Excel तैयार हो रहा है…",
+    "exportExcelDone": "Excel फ़ाइल डाउनलोड हो गई।",
+    "exportExcelFailed": "Excel फ़ाइल डाउनलोड नहीं हो सकी। फिर से कोशिश करें।",
+    "exportExcelPublicHint": "सार्वजनिक-सुरक्षित फ़ाइल में फ़ोन, ईमेल, पता, जन्म तिथि, अनुमानित आयु, पिता/पति का नाम और जिला नहीं होते।"
   },
   "intake": {
     "pageTitle": "पंजीकरण / गतिविधि जोड़ें / सुधार करें",
@@ -2235,7 +2275,10 @@
       "rateLimited": "इस नेटवर्क से बहुत अधिक अनुरोध भेजे गए। कृपया एक मिनट बाद फिर कोशिश करें।",
       "networkError": "नेटवर्क त्रुटि। इंटरनेट जाँचकर फिर कोशिश करें।",
       "full_name_required": "कृपया प्रतिभागी का पूरा नाम लिखें।",
-      "category_not_found": "चुनी गई कोई गतिविधि नहीं मिली।"
+      "category_not_found": "चुनी गई कोई गतिविधि नहीं मिली।",
+      "entry_limit_exceeded": "इस कार्यक्रम के लिए आपकी सीमा पूरी हो गई है। कोई दूसरी गतिविधि चुनने के लिए पहले एक हटाएँ।",
+      "entryLimitSports": "आप अधिक से अधिक {limit} खेल चुन सकते हैं। आपने {selected} चुने हैं।",
+      "entryLimitCultural": "आप अधिक से अधिक {limit} सांस्कृतिक कार्यक्रम चुन सकते हैं। आपने {selected} चुने हैं।"
     },
     "genderPreferNotToSay": "बताना नहीं चाहते",
     "categoryClosed": "बंद",
@@ -2243,7 +2286,23 @@
     "notEligibleChecked": "योग्य नहीं — कृपया अपना चयन जाँचें",
     "statusFetchError": "अभी स्थिति नहीं देखी जा सकी। इंटरनेट जाँचकर फिर कोशिश करें।",
     "categoryFull": "भरी हुई",
-    "copyFailed": "लिंक अपने-आप कॉपी नहीं हो सका। कृपया मैन्युअल रूप से कॉपी करें।"
+    "copyFailed": "लिंक अपने-आप कॉपी नहीं हो सका। कृपया मैन्युअल रूप से कॉपी करें।",
+    "expandActivity": "{name} खोलें",
+    "collapseActivity": "{name} बंद करें",
+    "typeSport": "खेल",
+    "typeCultural": "सांस्कृतिक",
+    "groupsCount": "{count, plural, =0 {कोई समूह नहीं} one {# समूह} other {# समूह}}",
+    "selectedBadge": "{count} चुने गए",
+    "noGroupsOpenYet": "अभी कोई समूह खुला नहीं है",
+    "capSports": "खेल: {count} / {limit}",
+    "capSportsUnlimited": "खेल: {count} (कोई सीमा नहीं)",
+    "capCultural": "सांस्कृतिक: {count} / {limit}",
+    "capCulturalUnlimited": "सांस्कृतिक: {count} (कोई सीमा नहीं)",
+    "limitReached": "सीमा पूरी हो गई",
+    "limitReachedHint": "आप पहले से चुनी गई गतिविधि के अंदर एक और समूह चुन सकते हैं।",
+    "bucketSports": "खेल",
+    "bucketCultural": "सांस्कृतिक कार्यक्रम",
+    "closedDescription": "नए पंजीकरण बंद हैं। अगर आपने पहले पंजीकरण किया है, तो आप अपनी स्थिति अभी भी देख सकते हैं।"
   },
   "requests": {
     "status": {
@@ -2272,7 +2331,8 @@
       "team_needs_review": "टीम समीक्षा आवश्यक",
       "request_type_needs_review": "समीक्षा आवश्यक",
       "category_full": "सूची भरी है",
-      "missing_gender": "लिंग नहीं दिया"
+      "missing_gender": "लिंग नहीं दिया",
+      "entry_limit_exceeded": "सीमा से अधिक"
     },
     "field": {
       "full_name": "पूरा नाम",
@@ -2323,7 +2383,9 @@
       "useMergeOrCorrection": "इस अनुरोध प्रकार के लिए मर्ज या सुधार लागू करें चुनें।",
       "partner_not_found": "जुड़े जोड़ीदार नहीं मिले।",
       "registration_not_found": "इस प्रतिभागी के लिए चुनी गई प्रविष्टि नहीं मिली।",
-      "already_entered": "वे जोड़ीदार पहले से इस गतिविधि में दर्ज हैं।"
+      "already_entered": "वे जोड़ीदार पहले से इस गतिविधि में दर्ज हैं।",
+      "entryLimitExceeded": "इससे {bucket} की सीमा पार हो जाएगी ({limit} में से {current} → {combined})। आगे बढ़ने के लिए सीमा से आगे बढ़ें चालू करें।",
+      "entryLimitExceededShort": "इससे कार्यक्रम की सीमा पार हो जाएगी। आगे बढ़ने के लिए सीमा से आगे बढ़ें चालू करें।"
     },
     "filterType": {
       "ALL": "सभी प्रकार",
@@ -2360,7 +2422,13 @@
     "lockedGuideBody": "प्रविष्टियाँ बदलने से पहले ड्रॉ टैब खोलकर ड्रॉ अनलॉक करें, या संबंधित मैच पर जीत दर्ज करें।",
     "openDrawsLink": "ड्रॉ टैब खोलें",
     "phoneInvalidKeepSaved": "दिया गया मोबाइल अमान्य है — पुराना नंबर ही रखें।",
-    "syncError": "सिंक विफल"
+    "syncError": "सिंक विफल",
+    "capWarningDetail": "{bucket} की सीमा से अधिक ({limit} में से {current} → {combined})",
+    "bucketSports": "खेल",
+    "bucketCultural": "सांस्कृतिक",
+    "overrideCapToggle": "सीमा से आगे बढ़ें",
+    "overrideCapHint": "इस व्यक्ति को सामान्य सीमा से अधिक गतिविधियों की अनुमति दें। यह कार्यक्रम के रिकॉर्ड में दर्ज होगा।",
+    "overrideCapConfirm": "क्या आप सचमुच सीमा से अधिक की अनुमति देना चाहते हैं?"
   },
   "verification": {
     "approvedEntries": "स्वीकृत प्रविष्टियाँ",
@@ -2381,5 +2449,167 @@
     "fetchError": "जाँच सारांश लोड नहीं हो सका।",
     "retry": "फिर कोशिश करें",
     "shareFailed": "संदेश शेयर या कॉपी नहीं हो सका। कृपया मैन्युअल रूप से कॉपी करें।"
+  },
+  "lifecycle": {
+    "ariaLabel": "कार्यक्रम की प्रगति",
+    "stage": {
+      "DRAFT": "ड्राफ़्ट",
+      "OPEN_FOR_REGISTRATION": "पंजीकरण खुला",
+      "REGISTRATION_CLOSED": "पंजीकरण बंद",
+      "LIVE": "लाइव",
+      "COMPLETED": "समाप्त"
+    },
+    "openRegistration": "पंजीकरण खोलें",
+    "closeRegistration": "पंजीकरण बंद करें",
+    "reopenRegistration": "पंजीकरण फिर खोलें",
+    "updating": "बदल रहे हैं…",
+    "openedNotice": "पंजीकरण अब खुल गया है। नीचे दिया लिंक साझा करें।",
+    "closedNotice": "पंजीकरण अब बंद हो गया है।",
+    "queuedOffline": "इस डिवाइस पर सहेजा गया — इंटरनेट आने पर सिंक होगा।",
+    "actionFailed": "पंजीकरण की स्थिति नहीं बदली जा सकी। फिर से कोशिश करें।",
+    "registerLinkLabel": "सार्वजनिक पंजीकरण लिंक",
+    "copyLink": "लिंक कॉपी करें",
+    "copied": "कॉपी हो गया!",
+    "copyFailed": "लिंक अपने-आप कॉपी नहीं हो सका। कृपया मैन्युअल रूप से कॉपी करें।",
+    "closeModalTitle": "पंजीकरण बंद करें?",
+    "closeModalBody": "लोग अब नए नाम नहीं भेज पाएँगे। पहले से पंजीकृत लोग अपनी स्थिति देख सकेंगे।",
+    "closeWaitingCount": "{count, plural, =0 {कोई प्रतीक्षारत अनुरोध नहीं} one {# प्रतीक्षारत अनुरोध समीक्षा के लिए} other {# प्रतीक्षारत अनुरोध समीक्षा के लिए}}",
+    "closeUnpairedCount": "{count, plural, =0 {कोई बिना जोड़ी वाला डबल नहीं} one {# बिना जोड़ी वाली डबल प्रविष्टि} other {# बिना जोड़ी वाली डबल प्रविष्टियाँ}}",
+    "reviewWaitingLink": "अनुरोध देखें",
+    "confirmClose": "हाँ, पंजीकरण बंद करें",
+    "cancel": "रद्द करें",
+    "nextStepTitle": "अगला कदम: ड्रॉ बनाएँ",
+    "nextStepBody": "पंजीकरण बंद है। अब आप अंतिम सूचियाँ देखकर ड्रॉ बना सकते हैं।",
+    "nextStepAction": "ड्रॉ बनाएँ"
+  },
+  "bracketExcel": {
+    "button": "ड्रॉ Excel आयात / निर्यात",
+    "exportAll": "सभी ड्रॉ डाउनलोड (.xlsx)",
+    "exportSingle": "मौजूदा ड्रॉ डाउनलोड",
+    "downloadTemplate": "नमूना डाउनलोड करें",
+    "dialogTitle": "ड्रॉ Excel आयात और निर्यात",
+    "dialogHint": "नमूना डाउनलोड करें (पंजीकृत नाम शामिल हैं), Excel में जोड़ियाँ भरें, जाँच देखें और फिर आयात करें।",
+    "uploadLabel": "भरी हुई Excel फ़ाइल (.xlsx) चुनें",
+    "previewBtn": "फ़ाइल जाँचें",
+    "previewing": "फ़ाइल जाँची जा रही है…",
+    "previewTitle": "आयात से पहले जाँच",
+    "pairingsCount": "{count, plural, one {# जोड़ी मिली} other {# जोड़ियाँ मिलीं}}",
+    "placesCount": "{count} स्थान",
+    "matchLabel": "मैच {number}",
+    "groupLabel": "समूह {group}",
+    "bye": "BYE",
+    "errorsTitle": "आयात से पहले Excel में ये त्रुटियाँ ठीक करें",
+    "warningsTitle": "चेतावनियाँ",
+    "error": {
+      "unknown_entry": "पंक्ति {row}: \"{value}\" सक्रिय प्रविष्टियों में नहीं मिला।",
+      "duplicate_entry": "पंक्ति {row}: \"{value}\" एक से अधिक बार लिखा है।",
+      "draw_locked": "यह ड्रॉ लॉक है या कोई मैच शुरू हो चुका है। आयात करने से पहले इसे अनलॉक करें।",
+      "invalid_bracket_sheet": "यह फ़ाइल आयात नहीं हो सकी। कृपया नीचे दी गई त्रुटियाँ जाँचें।",
+      "generic": "पंक्ति {row}: {value}"
+    },
+    "warning": {
+      "unplaced_registered_entries": "बिना स्थान वाले नाम: {names}",
+      "padded_to_power_of_two": "BYE जोड़कर {places} स्थान पूरे किए गए।",
+      "generic": "पंक्ति {row}: {code}"
+    },
+    "lockedWarning": "यह ड्रॉ लॉक है या कोई मैच शुरू हो चुका है। अनलॉक किए बिना आयात बंद है।",
+    "lockAfterImport": "आयात के तुरंत बाद ड्रॉ लॉक करें (मैच बनाएगा)",
+    "commitBtn": "आयात पक्का करें",
+    "committing": "आयात हो रहा है…",
+    "importSuccess": "Excel से ड्रॉ आयात हो गया।",
+    "exportDone": "ड्रॉ Excel फ़ाइल डाउनलोड हो गई।",
+    "exportFailed": "Excel फ़ाइल डाउनलोड नहीं हो सकी। फिर से कोशिश करें।",
+    "downloadFailed": "नमूना डाउनलोड नहीं हो सका। फिर से कोशिश करें।",
+    "uploadFailed": "Excel फ़ाइल पढ़ी नहीं जा सकी। फिर से कोशिश करें।",
+    "close": "बंद करें"
+  },
+  "schedule": {
+    "tabTitle": "समय-सारणी और लाइव",
+    "publicTitle": "लाइव समय-सारणी",
+    "publicSubtitle": "खेल और अवकाश बदलने पर साथ-साथ चलने वाली समय-सारणी अपने-आप बदलती है।",
+    "tvTitle": "लाइव टीवी बोर्ड",
+    "tvSubtitle": "हर 20 सेकंड में अपने-आप अपडेट होता है।",
+    "backToEvent": "कार्यक्रम पर वापस",
+    "openTv": "टीवी स्क्रीन",
+    "openPublic": "सार्वजनिक समय-सारणी",
+    "dayLabel": "दिन {day}",
+    "allDays": "सभी दिन",
+    "bootstrapBtn": "समानांतर ट्रैक बनाएँ",
+    "bootstrapping": "बना रहे हैं…",
+    "bootstrappedNotice": "समानांतर ट्रैक और भोजन अवकाश तैयार हैं।",
+    "addTrackBtn": "+ अतिरिक्त कोर्ट / स्टेज जोड़ें",
+    "trackTitleLabel": "कोर्ट / स्टेज का नाम",
+    "trackTitlePlaceholder": "जैसे कोर्ट 2 या स्टेज",
+    "trackActivityLabel": "गतिविधि (वैकल्पिक)",
+    "noLinkedActivity": "सामान्य / बिना गतिविधि",
+    "defaultMinutesLabel": "हर आइटम के सामान्य मिनट",
+    "saveTrack": "ट्रैक जोड़ें",
+    "deleteTrack": "ट्रैक हटाएँ",
+    "confirmDeleteTrack": "\"{title}\" और उसके आइटम हटाएँ?",
+    "addBlockBtn": "+ आइटम जोड़ें",
+    "blockTitleLabel": "आइटम का नाम",
+    "blockMinutesLabel": "मिनट",
+    "saveBlock": "आइटम सहेजें",
+    "deleteBlock": "आइटम हटाएँ",
+    "moveUp": "ऊपर ले जाएँ",
+    "moveDown": "नीचे ले जाएँ",
+    "markDone": "पूर्ण चिह्नित करें",
+    "startEvent": "कार्यक्रम शुरू करें",
+    "startTrack": "ट्रैक शुरू करें",
+    "startBreak": "भोजन अवकाश शुरू करें",
+    "resumeBreak": "भोजन के बाद फिर शुरू करें",
+    "shiftTrack": "समय खिसकाएँ",
+    "shiftMinus5": "-5 मिनट",
+    "shiftPlus5": "+5 मिनट",
+    "shiftPlus10": "+10 मिनट",
+    "offsetLabel": "बदलाव: {minutes} मिनट",
+    "breaksTitle": "अवकाश",
+    "addBreakBtn": "+ अवकाश जोड़ें",
+    "breakTitleLabel": "अवकाश का नाम",
+    "breakTitleDefault": "भोजन अवकाश",
+    "breakMinutesLabel": "योजनाबद्ध मिनट",
+    "saveBreak": "अवकाश सहेजें",
+    "deleteBreak": "अवकाश हटाएँ",
+    "lunchBannerTitle": "{title} चल रहा है",
+    "lunchBannerPlanned": "योजनाबद्ध समय: {minutes} मिनट",
+    "trackState": {
+      "NOT_STARTED": "शुरू नहीं",
+      "RUNNING": "चल रहा है",
+      "PAUSED_BREAK": "अवकाश पर रुका है",
+      "COMPLETED": "समाप्त"
+    },
+    "blockState": {
+      "QUEUED": "आगे",
+      "IN_PROGRESS": "अभी लाइव",
+      "COMPLETED": "पूर्ण",
+      "SKIPPED": "छोड़ा गया"
+    },
+    "breakState": {
+      "PLANNED": "योजनाबद्ध",
+      "ACTIVE": "अभी अवकाश",
+      "RESUMED": "फिर शुरू"
+    },
+    "minutesShort": "{minutes} मिनट",
+    "timeTba": "शुरू करने के बाद समय दिखेगा",
+    "emptyStaff": "अभी कोई ट्रैक नहीं है। हर गतिविधि के लिए एक ट्रैक बनाने के लिए समानांतर ट्रैक बनाएँ दबाएँ।",
+    "emptyPublic": "समय-सारणी अभी जारी नहीं हुई है। कृपया थोड़ी देर में देखें।",
+    "emptyBlocks": "इस ट्रैक पर अभी कोई आइटम नहीं है।",
+    "liveNow": "अभी लाइव",
+    "upNext": "आगे",
+    "noLiveNow": "अभी कुछ लाइव नहीं है।",
+    "noUpNext": "आगे कोई आइटम कतार में नहीं है।",
+    "actionDone": "समय-सारणी अपडेट हो गई।",
+    "actionFailed": "समय-सारणी अपडेट नहीं हो सकी। फिर से कोशिश करें।",
+    "queuedOffline": "इस डिवाइस पर सहेजा गया — इंटरनेट आने पर सिंक होगा।",
+    "cancel": "रद्द करें",
+    "save": "सहेजें",
+    "refresh": "रीफ़्रेश",
+    "lastUpdated": "{time} पर अपडेट",
+    "offlineNotice": "इस डिवाइस पर सहेजी समय-सारणी दिख रही है।",
+    "notFound": "कार्यक्रम की समय-सारणी नहीं मिली।",
+    "tvFooter": "इस सार्वजनिक स्क्रीन पर कोई संपर्क विवरण नहीं दिखाया जाता।",
+    "afterBreakBadge": "अवकाश के बाद",
+    "activityLiveLabel": "लाइव स्थिति",
+    "activitiesHeading": "गतिविधि लाइव स्विच"
   }
 }

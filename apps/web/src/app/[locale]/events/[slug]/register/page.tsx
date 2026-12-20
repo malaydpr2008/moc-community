@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Search,
   Share2,
@@ -19,6 +20,8 @@ import {
   buildReceiptShareText,
   checkCategoryEligibility,
   computeAgeOn,
+  computeCapCounts,
+  isCulturalModule,
   validateDobInput,
 } from "@/lib/events/intake";
 import {
@@ -31,6 +34,7 @@ import {
 } from "@/lib/events/intake-api";
 import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { cn } from "@/lib/utils";
 
 type RequestType = "NEW" | "ADD_EVENTS" | "CORRECTION";
 type PartnerMode = "NONE" | "NAMED" | "LOOKING";
@@ -103,6 +107,7 @@ function EventPublicRegisterContent() {
   const [correctionNote, setCorrectionNote] = useState("");
   const [website, setWebsite] = useState("");
   const [selected, setSelected] = useState<Record<string, SelectedItemState>>({});
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
   const [dupWarning, setDupWarning] = useState(false);
   const [dupAck, setDupAck] = useState(false);
@@ -118,6 +123,7 @@ function EventPublicRegisterContent() {
   useEffect(() => {
     setIdempotencyKey(readOrCreateIdempotencyKey(slug));
     setSelected({});
+    setExpandedIds(new Set());
     setReceipt(null);
     setDupWarning(false);
     setDupAck(false);
@@ -129,7 +135,11 @@ function EventPublicRegisterContent() {
     fetchIntakeOptions(slug)
       .then((res) => {
         if (!active) return;
-        setOptions(res.ok && res.data ? res.data : null);
+        const data = res.ok && res.data ? res.data : null;
+        setOptions(data);
+        if (data) {
+          setExpandedIds(data.modules.length === 1 ? new Set([data.modules[0].id]) : new Set());
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -149,8 +159,35 @@ function EventPublicRegisterContent() {
     return Number.isInteger(n) && n >= 1 && n <= 120 ? n : null;
   }, [dobCheck, approxAge, options?.age_on]);
 
-  const toggleCategory = (cat: IntakeCategoryOption) => {
+  const capCounts = useMemo(
+    () =>
+      computeCapCounts(options?.modules ?? [], Object.keys(selected), {
+        max_sports_per_person: options?.festival.max_sports_per_person ?? null,
+        max_cultural_per_person: options?.festival.max_cultural_per_person ?? null,
+      }),
+    [options, selected],
+  );
+
+  const toggleModule = (modId: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(modId)) next.delete(modId);
+      else next.add(modId);
+      return next;
+    });
+  };
+
+  const toggleCategory = (cat: IntakeCategoryOption, modId: string) => {
     setError(null);
+    const adding = !(cat.id in selected);
+    if (adding) {
+      setExpandedIds((prev) => {
+        if (prev.has(modId)) return prev;
+        const next = new Set(prev);
+        next.add(modId);
+        return next;
+      });
+    }
     setSelected((prev) => {
       const next = { ...prev };
       if (cat.id in next) {
@@ -214,6 +251,24 @@ function EventPublicRegisterContent() {
       setError(t("error.pickActivity"));
       return;
     }
+    if (capCounts.sportsExceeded && capCounts.sportsLimit !== null) {
+      setError(
+        t("error.entryLimitSports", {
+          limit: capCounts.sportsLimit,
+          selected: capCounts.sportsCount,
+        }),
+      );
+      return;
+    }
+    if (capCounts.culturalExceeded && capCounts.culturalLimit !== null) {
+      setError(
+        t("error.entryLimitCultural", {
+          limit: capCounts.culturalLimit,
+          selected: capCounts.culturalCount,
+        }),
+      );
+      return;
+    }
     for (const [, st] of itemEntries) {
       if (st.partner_mode === "NAMED" && !st.partner_name.trim()) {
         setError(t("error.partnerNameRequired"));
@@ -267,6 +322,20 @@ function EventPublicRegisterContent() {
           return;
         }
         const code = res.error ?? "failed";
+        if (code === "entry_limit_exceeded") {
+          const body = res.errorBody as Record<string, unknown> | null | undefined;
+          const bucket = String(body?.bucket ?? "").toLowerCase();
+          const limit = Number(body?.limit ?? 0);
+          const picked = Number(body?.selected ?? 0);
+          if (bucket === "sports" && limit > 0) {
+            setError(t("error.entryLimitSports", { limit, selected: picked }));
+          } else if (bucket === "cultural" && limit > 0) {
+            setError(t("error.entryLimitCultural", { limit, selected: picked }));
+          } else {
+            setError(t("error.entry_limit_exceeded"));
+          }
+          return;
+        }
         setError(t.has(`error.${code}`) ? t(`error.${code}`) : t("error.failed"));
         return;
       }
@@ -300,14 +369,24 @@ function EventPublicRegisterContent() {
     return (
       <div className="mx-auto max-w-2xl space-y-4 rounded-xl border border-border bg-card p-6 text-center">
         <h1 className="font-heading text-2xl font-bold">{eventTitle}</h1>
-        <p className="text-base text-muted-foreground">{t("closedMessage")}</p>
-        <Link
-          href={`/events/${slug}`}
-          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground"
-        >
-          <ArrowLeft className="h-5 w-5" />
-          {t("backToEvent")}
-        </Link>
+        <p className="text-base font-medium text-foreground">{t("closedMessage")}</p>
+        <p className="text-base text-muted-foreground">{t("closedDescription")}</p>
+        <div className="flex flex-wrap justify-center gap-3 pt-1">
+          <Link
+            href={`/events/${slug}/register/status`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground"
+          >
+            <Search className="h-5 w-5" />
+            {t("checkStatus")}
+          </Link>
+          <Link
+            href={`/events/${slug}`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-5 text-base font-semibold hover:bg-muted"
+          >
+            <ArrowLeft className="h-5 w-5" />
+            {t("backToEvent")}
+          </Link>
+        </div>
       </div>
     );
   }
@@ -428,6 +507,9 @@ function EventPublicRegisterContent() {
               setPhone("");
               setCorrectionNote("");
               setSelected({});
+              setExpandedIds(
+                options.modules.length === 1 ? new Set([options.modules[0].id]) : new Set(),
+              );
               setDupAck(false);
               setDupWarning(false);
               setError(null);
@@ -680,167 +762,309 @@ function EventPublicRegisterContent() {
           )}
         </section>
 
-        {/* Multi-event picker */}
+        {/* Multi-event collapsible picker */}
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <h2 className="font-heading text-lg font-bold">{t("activitiesSection")}</h2>
           {options.modules.length === 0 ? (
             <p className="text-base text-muted-foreground">{t("noActivities")}</p>
           ) : (
-            <div className="space-y-4">
-              {options.modules.map((mod) => (
-                <div key={mod.id} className="space-y-2 rounded-xl border border-border p-4">
-                  <h3 className="font-heading text-base font-bold">{pickField(locale, mod, "name")}</h3>
-                  <div className="space-y-2">
-                    {mod.categories.map((cat) => {
-                      const elig = checkCategoryEligibility({
-                        age: effectiveAge,
-                        gender,
-                        category: cat,
-                      });
-                      const isChecked = cat.id in selected;
-                      const hardBlocked =
-                        elig.hardMismatch && !isChecked && requestType === "NEW";
-                      const st = selected[cat.id];
-                      const needsAgeWarn = elig.warnings.includes("missing_dob");
-                      const isStage =
-                        mod.template_type === "JUDGE_RUBRIC" ||
-                        mod.template_type === "PARTICIPATION";
+            <>
+              {/* Prominent sticky live cap counter */}
+              <div
+                aria-live="polite"
+                className="sticky top-[4.5rem] z-10 space-y-1.5 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-flex min-h-9 items-center rounded-full px-3 text-sm font-bold",
+                      capCounts.sportsExceeded
+                        ? "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                        : capCounts.sportsFull
+                          ? "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-200"
+                          : "bg-primary/10 text-primary",
+                    )}
+                  >
+                    {capCounts.sportsLimit !== null
+                      ? t("capSports", {
+                          count: capCounts.sportsCount,
+                          limit: capCounts.sportsLimit,
+                        })
+                      : t("capSportsUnlimited", { count: capCounts.sportsCount })}
+                  </span>
+                  <span
+                    className={cn(
+                      "inline-flex min-h-9 items-center rounded-full px-3 text-sm font-bold",
+                      capCounts.culturalExceeded
+                        ? "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                        : capCounts.culturalFull
+                          ? "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-200"
+                          : "bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200",
+                    )}
+                  >
+                    {capCounts.culturalLimit !== null
+                      ? t("capCultural", {
+                          count: capCounts.culturalCount,
+                          limit: capCounts.culturalLimit,
+                        })
+                      : t("capCulturalUnlimited", { count: capCounts.culturalCount })}
+                  </span>
+                </div>
+                {(capCounts.sportsFull || capCounts.culturalFull) && (
+                  <p className="text-sm text-muted-foreground">{t("limitReachedHint")}</p>
+                )}
+              </div>
 
-                      return (
-                        <div key={cat.id} className="rounded-lg border border-border p-3">
-                          <label
-                            className={`flex min-h-12 items-start gap-3 ${
-                              hardBlocked || (!cat.registration_open && requestType === "NEW")
-                                ? "cursor-not-allowed opacity-60"
-                                : "cursor-pointer"
-                            }`}
-                          >
-                            <input
-                              id={`intake-category-${cat.id}`}
-                              name={`category_${cat.id}`}
-                              type="checkbox"
-                              checked={isChecked}
-                              disabled={hardBlocked || (!cat.registration_open && requestType === "NEW")}
-                              onChange={() => toggleCategory(cat)}
-                              className="mt-1 h-5 w-5"
-                            />
-                            <div className="flex-1 space-y-1">
-                              <span className="block text-base font-semibold">
-                                {pickField(locale, cat, "name")}
-                              </span>
-                              <div className="flex flex-wrap gap-2 text-sm">
-                                {!cat.registration_open && (
-                                  <span className="rounded bg-stone-200 px-2 py-0.5 text-stone-800 dark:bg-stone-800 dark:text-stone-200">
-                                    {t("categoryClosed")}
-                                  </span>
-                                )}
-                                {cat.max_participants != null && cat.active_count >= cat.max_participants && (
-                                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                                    {t("categoryFull")}
-                                  </span>
-                                )}
-                                {elig.hardMismatch && (
-                                  <span className="rounded bg-rose-100 px-2 py-0.5 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
-                                    {isChecked ? t("notEligibleChecked") : t("notEligible")}
-                                  </span>
-                                )}
-                                {needsAgeWarn && !elig.hardMismatch && (
-                                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                                    {t("needsAgeCheck")}
-                                  </span>
-                                )}
-                                {elig.warnings.includes("missing_gender") && !elig.hardMismatch && (
-                                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                                    {t("missingGender")}
-                                  </span>
-                                )}
-                                {cat.is_locked && (
-                                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900">
-                                    {t("bracketLockedHint")}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </label>
+              <div className="space-y-3">
+                {options.modules.map((mod) => {
+                  const modName = pickField(locale, mod, "name");
+                  const isCultural = isCulturalModule(mod);
+                  const isStage =
+                    mod.template_type === "JUDGE_RUBRIC" ||
+                    mod.template_type === "PARTICIPATION";
+                  const modSelectedCount = mod.categories.filter((c) => c.id in selected).length;
+                  const modHasSelected = modSelectedCount > 0;
+                  // Q1: A — keep sibling categories inside an already-selected activity enabled.
+                  const modBlockedByCap =
+                    !modHasSelected &&
+                    (isCultural ? capCounts.culturalFull : capCounts.sportsFull);
+                  const isExpanded = expandedIds.has(mod.id);
+                  const panelId = `intake-module-panel-${mod.id}`;
 
-                          {isChecked && cat.entry_type === "DOUBLES" && st && (
-                            <div className="mt-3 space-y-3 rounded-lg bg-muted/40 p-3">
-                              <div className="grid gap-2 sm:grid-cols-2">
-                                <button
-                                  type="button"
-                                  onClick={() => updateItem(cat.id, { partner_mode: "LOOKING" })}
-                                  className={`flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-base font-medium ${
-                                    st.partner_mode === "LOOKING"
-                                      ? "border-primary bg-primary text-primary-foreground"
-                                      : "border-border bg-card"
-                                  }`}
-                                >
-                                  <UserPlus className="h-4 w-4" />
-                                  {t("lookingForPartner")}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => updateItem(cat.id, { partner_mode: "NAMED" })}
-                                  className={`flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-base font-medium ${
-                                    st.partner_mode === "NAMED"
-                                      ? "border-primary bg-primary text-primary-foreground"
-                                      : "border-border bg-card"
-                                  }`}
-                                >
-                                  <Users className="h-4 w-4" />
-                                  {t("havePartner")}
-                                </button>
-                              </div>
-                              {st.partner_mode === "NAMED" && (
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                  <input
-                                    id={`intake-partner-name-${cat.id}`}
-                                    name={`partner_name_${cat.id}`}
-                                    type="text"
-                                    placeholder={t("partnerName")}
-                                    value={st.partner_name}
-                                    onChange={(e) =>
-                                      updateItem(cat.id, { partner_name: e.target.value })
-                                    }
-                                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
-                                  />
-                                  <input
-                                    id={`intake-partner-phone-${cat.id}`}
-                                    name={`partner_phone_${cat.id}`}
-                                    type="tel"
-                                    inputMode="tel"
-                                    placeholder={t("partnerPhoneOptional")}
-                                    value={st.partner_phone}
-                                    onChange={(e) =>
-                                      updateItem(cat.id, { partner_phone: e.target.value })
-                                    }
-                                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
-                                  />
-                                </div>
+                  return (
+                    <div
+                      key={mod.id}
+                      className={cn(
+                        "overflow-hidden rounded-xl border transition-colors",
+                        modHasSelected
+                          ? "border-primary/50 bg-primary/[0.02]"
+                          : modBlockedByCap
+                            ? "border-border bg-muted/20"
+                            : "border-border bg-card",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleModule(mod.id)}
+                        aria-expanded={isExpanded}
+                        aria-controls={panelId}
+                        aria-label={
+                          isExpanded
+                            ? t("collapseActivity", { name: modName })
+                            : t("expandActivity", { name: modName })
+                        }
+                        className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-heading text-base font-bold text-foreground">
+                              {modName}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-sm font-semibold",
+                                isCultural
+                                  ? "bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200"
+                                  : "bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200",
                               )}
-                            </div>
+                            >
+                              {isCultural ? t("typeCultural") : t("typeSport")}
+                            </span>
+                            {modSelectedCount > 0 && (
+                              <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-bold text-primary-foreground">
+                                {t("selectedBadge", { count: modSelectedCount })}
+                              </span>
+                            )}
+                            {modBlockedByCap && (
+                              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                {t("limitReached")}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground">
+                            {t("groupsCount", { count: mod.categories.length })}
+                          </p>
+                        </div>
+                        <ChevronDown
+                          className={cn(
+                            "h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-200",
+                            isExpanded && "rotate-180",
                           )}
+                          aria-hidden="true"
+                        />
+                      </button>
 
-                          {isChecked && isStage && st && (
-                            <input
-                              id={`intake-performance-title-${cat.id}`}
-                              name={`performance_title_${cat.id}`}
-                              type="text"
-                              placeholder={t("performanceTitlePlaceholder")}
-                              value={st.performance_title}
-                              onChange={(e) =>
-                                updateItem(cat.id, { performance_title: e.target.value })
-                              }
-                              className="mt-3 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
-                            />
+                      {isExpanded && (
+                        <div id={panelId} className="space-y-2 border-t border-border p-4">
+                          {mod.categories.length === 0 ? (
+                            <p className="rounded-lg bg-muted/40 px-3 py-3 text-base text-muted-foreground">
+                              {t("noGroupsOpenYet")}
+                            </p>
+                          ) : (
+                            mod.categories.map((cat) => {
+                              const elig = checkCategoryEligibility({
+                                age: effectiveAge,
+                                gender,
+                                category: cat,
+                              });
+                              const isChecked = cat.id in selected;
+                              const hardBlocked =
+                                elig.hardMismatch && !isChecked && requestType === "NEW";
+                              const catBlockedByCap = !isChecked && modBlockedByCap;
+                              const isClosedBlocked =
+                                !cat.registration_open && requestType === "NEW" && !isChecked;
+                              const isDisabled = hardBlocked || catBlockedByCap || isClosedBlocked;
+                              const st = selected[cat.id];
+                              const needsAgeWarn = elig.warnings.includes("missing_dob");
+
+                              return (
+                                <div key={cat.id} className="rounded-lg border border-border p-3">
+                                  <label
+                                    className={`flex min-h-12 items-start gap-3 ${
+                                      isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                                    }`}
+                                  >
+                                    <input
+                                      id={`intake-category-${cat.id}`}
+                                      name={`category_${cat.id}`}
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      disabled={isDisabled}
+                                      onChange={() => toggleCategory(cat, mod.id)}
+                                      className="mt-1 h-5 w-5"
+                                    />
+                                    <div className="flex-1 space-y-1">
+                                      <span className="block text-base font-semibold">
+                                        {pickField(locale, cat, "name")}
+                                      </span>
+                                      <div className="flex flex-wrap gap-2 text-sm">
+                                        {catBlockedByCap && (
+                                          <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                            {t("limitReached")}
+                                          </span>
+                                        )}
+                                        {!cat.registration_open && (
+                                          <span className="rounded bg-stone-200 px-2 py-0.5 text-stone-800 dark:bg-stone-800 dark:text-stone-200">
+                                            {t("categoryClosed")}
+                                          </span>
+                                        )}
+                                        {cat.max_participants != null &&
+                                          cat.active_count >= cat.max_participants && (
+                                            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                              {t("categoryFull")}
+                                            </span>
+                                          )}
+                                        {elig.hardMismatch && (
+                                          <span className="rounded bg-rose-100 px-2 py-0.5 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                                            {isChecked ? t("notEligibleChecked") : t("notEligible")}
+                                          </span>
+                                        )}
+                                        {needsAgeWarn && !elig.hardMismatch && (
+                                          <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                            {t("needsAgeCheck")}
+                                          </span>
+                                        )}
+                                        {elig.warnings.includes("missing_gender") &&
+                                          !elig.hardMismatch && (
+                                            <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                              {t("missingGender")}
+                                            </span>
+                                          )}
+                                        {cat.is_locked && (
+                                          <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-900">
+                                            {t("bracketLockedHint")}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </label>
+
+                                  {isChecked && cat.entry_type === "DOUBLES" && st && (
+                                    <div className="mt-3 space-y-3 rounded-lg bg-muted/40 p-3">
+                                      <div className="grid gap-2 sm:grid-cols-2">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateItem(cat.id, { partner_mode: "LOOKING" })
+                                          }
+                                          className={`flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-base font-medium ${
+                                            st.partner_mode === "LOOKING"
+                                              ? "border-primary bg-primary text-primary-foreground"
+                                              : "border-border bg-card"
+                                          }`}
+                                        >
+                                          <UserPlus className="h-4 w-4" />
+                                          {t("lookingForPartner")}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateItem(cat.id, { partner_mode: "NAMED" })
+                                          }
+                                          className={`flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-base font-medium ${
+                                            st.partner_mode === "NAMED"
+                                              ? "border-primary bg-primary text-primary-foreground"
+                                              : "border-border bg-card"
+                                          }`}
+                                        >
+                                          <Users className="h-4 w-4" />
+                                          {t("havePartner")}
+                                        </button>
+                                      </div>
+                                      {st.partner_mode === "NAMED" && (
+                                        <div className="grid gap-3 sm:grid-cols-2">
+                                          <input
+                                            id={`intake-partner-name-${cat.id}`}
+                                            name={`partner_name_${cat.id}`}
+                                            type="text"
+                                            placeholder={t("partnerName")}
+                                            value={st.partner_name}
+                                            onChange={(e) =>
+                                              updateItem(cat.id, { partner_name: e.target.value })
+                                            }
+                                            className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
+                                          />
+                                          <input
+                                            id={`intake-partner-phone-${cat.id}`}
+                                            name={`partner_phone_${cat.id}`}
+                                            type="tel"
+                                            inputMode="tel"
+                                            placeholder={t("partnerPhoneOptional")}
+                                            value={st.partner_phone}
+                                            onChange={(e) =>
+                                              updateItem(cat.id, { partner_phone: e.target.value })
+                                            }
+                                            className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {isChecked && isStage && st && (
+                                    <input
+                                      id={`intake-performance-title-${cat.id}`}
+                                      name={`performance_title_${cat.id}`}
+                                      type="text"
+                                      placeholder={t("performanceTitlePlaceholder")}
+                                      value={st.performance_title}
+                                      onChange={(e) =>
+                                        updateItem(cat.id, { performance_title: e.target.value })
+                                      }
+                                      className="mt-3 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </section>
 
@@ -895,8 +1119,12 @@ function EventPublicRegisterContent() {
         )}
 
         {error && (
-          <p className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-base font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-            {error}
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-base font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+          >
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </p>
         )}
 

@@ -54,6 +54,8 @@ class Festival(models.Model):
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
+    # Spec 011 Part D: the New event helper's step (1-5) to come back to; 0 = set up.
+    setup_step = models.PositiveSmallIntegerField(default=0)
     # Spec 011: the kind of event, from the library (null = not chosen).
     event_type = models.ForeignKey(
         "events.EventType",

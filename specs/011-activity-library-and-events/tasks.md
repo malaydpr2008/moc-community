@@ -32,9 +32,9 @@
 
 ## Part D — New event helper and dashboard (US3) · branch `011-activity-library-and-events-d`
 
-- [ ] T014 Draft step saved on the event; helper steps 1–5 (phone first)
-- [ ] T015 Event dashboard with the jobs in order
-- [ ] T016 Tests (draft at step 3, event with no activities); `just ci`; PR, deploy
+- [x] T014 Draft step saved on the event; helper steps 1–5 (phone first)
+- [x] T015 Event dashboard with the jobs in order
+- [x] T016 Tests (draft at step 3, event with no activities); `just ci`; PR, deploy
 
 ## Owner checks
 

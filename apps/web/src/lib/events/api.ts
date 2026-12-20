@@ -8,6 +8,8 @@ import {
   type JoinCheck,
   type MyEntry,
   type MemberMedals,
+  type EventDashboard,
+  type SetupResult,
   type DrawState,
   type DrawTemplateList,
   type CategoryCulturalResults,
@@ -84,6 +86,9 @@ export async function fetchFestivals(includeDrafts = false) {
 export async function createFestival(payload: {
   title: string;
   title_hi?: string;
+  description_hi?: string;
+  event_type_id?: string | null;
+  setup_step?: number;
   venue_hi?: string;
   description?: string;
   start_date?: string | null;
@@ -106,7 +111,11 @@ export async function updateFestival(
   slug: string,
   payload: Partial<{
     title: string;
+    title_hi: string;
     description: string;
+    description_hi: string;
+    venue_hi: string;
+    setup_step: number;
     start_date: string | null;
     end_date: string | null;
     venue: string;
@@ -204,6 +213,7 @@ export async function updateCategory(
     name_hi: string;
     registration_open: boolean;
     division_id: string | null;
+    max_participants: number | null;
     squad_min: number | null;
     squad_max: number | null;
     playing: number | null;
@@ -239,6 +249,27 @@ export async function createCategoryRegistration(
 /** Spec 011 Part B: what the Join button says for me in this group. */
 export async function fetchJoinCheck(categoryId: string) {
   return apiFetch<JoinCheck>(`/api/v1/categories/${categoryId}/join/`);
+}
+
+/** Spec 011 Part D: the event's activities are the ticked library ones. */
+export async function setEventActivities(slug: string, activityTypeIds: string[]) {
+  return apiFetch<SetupResult>(`/api/v1/festivals/${encodeURIComponent(slug)}/library-activities/`, {
+    method: "PUT",
+    body: JSON.stringify({ activity_type_ids: activityTypeIds }),
+  });
+}
+
+/** Spec 011 Part D: an activity's groups are the ticked library groups. */
+export async function setActivityGroups(moduleId: string, divisionIds: string[]) {
+  return apiFetch<SetupResult>(`/api/v1/modules/${moduleId}/library-groups/`, {
+    method: "PUT",
+    body: JSON.stringify({ division_ids: divisionIds }),
+  });
+}
+
+/** Spec 011 Part D: the event's jobs in order. */
+export async function fetchEventDashboard(slug: string) {
+  return apiFetch<EventDashboard>(`/api/v1/festivals/${encodeURIComponent(slug)}/dashboard/`);
 }
 
 /** Spec 011 Part C: a member's medals (name, photo and places only). */

@@ -148,3 +148,19 @@ The spec says the live site has no events. **That is no longer true**: "Cultural
   "Kind of event" choice in the event workspace. The menu's My entries now opens the new My entries card.
 - A member page exists only for signed-in members, as the directory does; there is no public profile.
 
+### Part D (done)
+
+- `Festival.setup_step` (1-5 = the helper's step to come back to; 0 = set up). `events/services/setup.py`:
+  `set_activities()` / `set_groups()` make the event's activities and an activity's groups the ticked library ones;
+  unticked ones go only when nothing is in them (no entries, matches or performances) and are otherwise kept and
+  named. New groups take the library group's names, the activity's entry kind (singles / pairs / teams) and a
+  knockout (stage activities: manual). `dashboard()` gives the jobs in order with counts.
+- API `PUT festivals/<slug>/library-activities/`, `PUT modules/<id>/library-groups/`,
+  `GET festivals/<slug>/dashboard/` (the event's managers only).
+- Web: `/work/events` (my events; drafts open the helper at their step), `/work/events/new` and
+  `/work/events/<slug>/setup?step=N` (Basics, Activities, Groups, Entries, Check and publish; saved on each Next),
+  `/work/events/<slug>` (the jobs in order, linking to the existing screens; per-group Draw links). The Workspace's
+  Events card opens `/work/events`; `/work/festivals` stays reachable ("Open the old event page", and with
+  `?event=<slug>` from the dashboard) until the owner agrees to remove it (T018).
+- Cover photo and map are not in the helper (kept short); they stay in the event page settings.
+

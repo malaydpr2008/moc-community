@@ -1745,6 +1745,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/dashboard/:
+    get:
+      operationId: getEventDashboard
+      description: 'Spec 011 Part D: the event''s jobs in order (for the event''s
+        managers).'
+      summary: The event's jobs in order
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDashboard'
+          description: ''
   /api/v1/festivals/{slug}/follows/:
     get:
       operationId: getFestivalFollows
@@ -1862,6 +1885,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventInfo'
+          description: ''
+  /api/v1/festivals/{slug}/library-activities/:
+    put:
+      operationId: setEventActivities
+      description: 'Spec 011 Part D, helper step 2: the event''s activities are the
+        ticked library ones.'
+      summary: Set the event's activities from the library
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetActivities'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetActivities'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetActivities'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupResult'
           description: ''
   /api/v1/festivals/{slug}/live/:
     get:
@@ -2721,6 +2779,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventCategory'
+          description: ''
+  /api/v1/modules/{module_id}/library-groups/:
+    put:
+      operationId: setActivityGroups
+      description: 'Spec 011 Part D, helper step 3: the activity''s groups are the
+        ticked library ones.'
+      summary: Set an activity's groups from the library
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetGroups'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetGroups'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetGroups'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupResult'
           description: ''
   /api/v1/notices/{notice_id}/:
     patch:
@@ -4546,6 +4640,60 @@ components:
       - festival
       - live
       - sections
+    DashboardGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        module_slug:
+          type: string
+        entries:
+          type: integer
+        stage:
+          type: boolean
+        needs_draw:
+          type: boolean
+        drawn:
+          type: boolean
+        has_winners:
+          type: boolean
+      required:
+      - drawn
+      - entries
+      - has_winners
+      - id
+      - module_name
+      - module_name_hi
+      - module_slug
+      - name
+      - name_hi
+      - needs_draw
+      - stage
+    DashboardJob:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/KeyEnum'
+        count:
+          type: integer
+        total:
+          type: integer
+        done:
+          type: boolean
+      required:
+      - count
+      - done
+      - key
+      - total
     DependencyStatusEnum:
       enum:
       - ok
@@ -5089,6 +5237,39 @@ components:
       - version
       - winners_published
       - winners_published_at
+    EventDashboard:
+      type: object
+      description: 'Spec 011 Part D: the event''s jobs in order.'
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        is_published:
+          type: boolean
+        setup_step:
+          type: integer
+        activities:
+          type: integer
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardJob'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardGroup'
+      required:
+      - activities
+      - groups
+      - is_published
+      - jobs
+      - setup_step
+      - slug
+      - title
+      - title_hi
     EventInfo:
       type: object
       description: 'Spec 019 US7. Read: a contact''s phone only when they agreed to
@@ -5435,6 +5616,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        setup_step:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -5565,6 +5751,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        setup_step:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -6264,6 +6455,22 @@ components:
       - module
       - my_scores
       - performances
+    KeyEnum:
+      enum:
+      - entries
+      - draws
+      - schedule
+      - staff
+      - results
+      - winners
+      type: string
+      description: |-
+        * `entries` - entries
+        * `draws` - draws
+        * `schedule` - schedule
+        * `staff` - staff
+        * `results` - results
+        * `winners` - winners
     KindC41Enum:
       enum:
       - GAME
@@ -7423,6 +7630,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        setup_step:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -8320,6 +8532,45 @@ components:
       - roles
       - updated_at
       - version
+    SetActivities:
+      type: object
+      properties:
+        activity_type_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 100
+      required:
+      - activity_type_ids
+    SetGroups:
+      type: object
+      properties:
+        division_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 100
+      required:
+      - division_ids
+    SetupResult:
+      type: object
+      description: 'Spec 011 Part D: what changed; `kept` are unticked items that
+        already have people in them.'
+      properties:
+        added:
+          type: integer
+        removed:
+          type: integer
+        kept:
+          type: array
+          items:
+            type: string
+      required:
+      - added
+      - kept
+      - removed
     SiteSettings:
       type: object
       description: Public site settings (spec 015); Admins send the same fields to

@@ -12,6 +12,7 @@ import { fetchFestivalInfo, moveMatch } from "@/lib/events/api";
 import { clockTime, dayLabel, dayOf, fromLocalInput, itemState, toLocalInput } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { sideName } from "@/lib/draw";
 import { StateBadge } from "./live-item-card";
 
 const NO_TIME = "none";
@@ -133,11 +134,11 @@ function Row({
           </p>
           <p className="mt-1 font-semibold">
             <span className={finished && match.winner_side === "A" ? "font-extrabold" : undefined}>
-              {match.side_a_name || t("tbd")}
+              {sideName(match.side_a_name, locale) || t("tbd")}
             </span>
             <span className="mx-2 text-muted-foreground">{t("vs")}</span>
             <span className={finished && match.winner_side === "B" ? "font-extrabold" : undefined}>
-              {match.side_b_name || t("tbd")}
+              {sideName(match.side_b_name, locale) || t("tbd")}
             </span>
           </p>
         </Link>

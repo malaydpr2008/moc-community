@@ -9,6 +9,7 @@ import { clockTime, itemState, type ItemState } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+import { sideName } from "@/lib/draw";
 import { FollowStar } from "./follow-star";
 import type { Follows } from "./use-follows";
 
@@ -74,7 +75,7 @@ export function LiveItemCard({
   const finished = state === "finished";
 
   const side = (which: "a" | "b") => {
-    const name = (which === "a" ? item.side_a_name : item.side_b_name) || t("tbd");
+    const name = sideName(which === "a" ? item.side_a_name : item.side_b_name, locale) || t("tbd");
     const avatar = which === "a" ? item.side_a_avatar_url : item.side_b_avatar_url;
     const won = finished && item.winner_side === (which === "a" ? "A" : "B");
     return (

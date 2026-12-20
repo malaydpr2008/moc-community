@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   BYE,
+  sideName,
   clearSlot,
   groupChunks,
   lockProblems,
@@ -62,4 +63,12 @@ test("group chunks and groups too small to lock", () => {
   );
   assert.deepEqual(smallGroups(slots, 4, 2), ["B"]);
   assert.deepEqual(groupChunks(slots, 0), []);
+});
+
+test("sideName shows group and place in words", () => {
+  assert.equal(sideName("A1", "en"), "Group A · 1st place");
+  assert.equal(sideName("B2", "hi"), "समूह B · दूसरा स्थान");
+  assert.equal(sideName("Ravi", "en"), "Ravi");
+  assert.equal(sideName("TBD", "hi"), "TBD");
+  assert.equal(sideName("", "en"), "");
 });

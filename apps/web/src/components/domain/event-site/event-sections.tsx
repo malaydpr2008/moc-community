@@ -8,6 +8,7 @@ import type { MatchPublic, PerformanceEntry } from "@moc-community/api-client";
 import { Link } from "@/i18n/routing";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { sideName } from "@/lib/draw";
 import {
   isBye,
   scoreSummary,
@@ -73,9 +74,9 @@ function MatchRow({ match, slug }: { match: MatchPublic; slug: string }) {
           {pickField(locale, match, "round_label")}
         </p>
         <p className="mt-1 font-semibold">
-          <span className={match.winner_side === "A" ? "font-extrabold" : undefined}>{match.side_a_name || t("tbd")}</span>
+          <span className={match.winner_side === "A" ? "font-extrabold" : undefined}>{sideName(match.side_a_name, locale) || t("tbd")}</span>
           <span className="mx-2 text-muted-foreground">{t("vs")}</span>
-          <span className={match.winner_side === "B" ? "font-extrabold" : undefined}>{match.side_b_name || t("tbd")}</span>
+          <span className={match.winner_side === "B" ? "font-extrabold" : undefined}>{sideName(match.side_b_name, locale) || t("tbd")}</span>
         </p>
       </div>
       <div className="text-right text-sm">

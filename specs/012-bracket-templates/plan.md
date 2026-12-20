@@ -148,3 +148,10 @@ Plain words ("Make the draw", "Draw lots", "Lock the draw"), English and Hindi, 
   players from one group never meet in the first round — and up to six round names counted back from the final.
 - A draw keeps its own copy of the shape, so changing a template never changes a draw already made.
 - Web: `/work/brackets` (card on the Workspace page for Admins).
+
+## Part E notes (owner's changes)
+
+- Codes like "A1" stay stored on the match (the API does not know the reader's language); the web shows them as
+  words through `sideName(name, locale)` in `lib/draw.ts`: bracket tree and tabs, bracket page, schedule, live cards,
+  live hub, TV mode, event page, Workspace and the share picture (English). Alerts need no change: a match with
+  only codes has no players to alert.

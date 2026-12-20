@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
 import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { sideName } from "@/lib/draw";
 
 interface BracketTreeDesktopProps {
   matches: LocalMatchRecord[];
@@ -68,7 +69,7 @@ export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDes
                       >
                         <span className="truncate">
                           {match.side_a_seed ? `#${match.side_a_seed} ` : ""}
-                          {match.side_a_name}
+                          {sideName(match.side_a_name, locale)}
                         </span>
                       </div>
                       <div
@@ -82,7 +83,7 @@ export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDes
                       >
                         <span className="truncate">
                           {match.side_b_seed ? `#${match.side_b_seed} ` : ""}
-                          {match.side_b_name}
+                          {sideName(match.side_b_name, locale)}
                         </span>
                       </div>
                     </div>

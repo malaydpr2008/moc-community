@@ -5,6 +5,7 @@ import { ImageResponse } from "next/og";
 
 import { bracketRounds } from "@/lib/bracket";
 import { loadBracket } from "@/lib/bracket-data";
+import { sideName } from "@/lib/draw";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 
 export const runtime = "nodejs";
@@ -60,9 +61,9 @@ export default async function Image({
   const champion =
     final && (final.status === "COMPLETED" || final.status === "WALKOVER")
       ? final.winner_side === "A"
-        ? latin(final.side_a_name)
+        ? latin(sideName(final.side_a_name, "en"))
         : final.winner_side === "B"
-          ? latin(final.side_b_name)
+          ? latin(sideName(final.side_b_name, "en"))
           : ""
       : "";
   const heading = [latin(data?.gameName), latin(data?.groupName)]
@@ -142,7 +143,7 @@ export default async function Image({
                       fontWeight: m.winner_side === "A" ? 700 : 400,
                     }}
                   >
-                    {latin(m.side_a_name) || "—"}
+                    {latin(sideName(m.side_a_name, "en")) || "—"}
                   </div>
                   <div
                     style={{
@@ -150,7 +151,7 @@ export default async function Image({
                       fontWeight: m.winner_side === "B" ? 700 : 400,
                     }}
                   >
-                    {latin(m.side_b_name) || "—"}
+                    {latin(sideName(m.side_b_name, "en")) || "—"}
                   </div>
                 </div>
               ))}

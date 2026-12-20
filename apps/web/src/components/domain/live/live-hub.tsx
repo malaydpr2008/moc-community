@@ -11,6 +11,7 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivalSections, fetchFestivalWinners } from "@/lib/events/api";
 import { agoParts, clockTime } from "@/lib/live";
 import type { LocalModuleRecord } from "@/lib/offline/db";
+import { sideName } from "@/lib/draw";
 import { LiveItemCard } from "./live-item-card";
 import { AlertsCard, MyEvent } from "./my-event";
 import { NoticeBand, NoticesPanel } from "./notices";
@@ -158,10 +159,10 @@ export function LiveHub({ slug, modules }: { slug: string; modules: LocalModuleR
                 ? next.scheduled_at
                   ? t("nextAt", {
                       time: clockTime(locale, next.scheduled_at),
-                      what: next.side_b_name ? `${next.side_a_name} vs ${next.side_b_name}` : next.side_a_name,
+                      what: sideName(next.side_b_name, locale) ? `${sideName(next.side_a_name, locale)} vs ${sideName(next.side_b_name, locale)}` : sideName(next.side_a_name, locale),
                     })
                   : t("nextUp", {
-                      what: next.side_b_name ? `${next.side_a_name} vs ${next.side_b_name}` : next.side_a_name,
+                      what: sideName(next.side_b_name, locale) ? `${sideName(next.side_a_name, locale)} vs ${sideName(next.side_b_name, locale)}` : sideName(next.side_a_name, locale),
                     })
                 : t("nothingLive")}
             </p>

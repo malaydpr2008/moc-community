@@ -6,17 +6,92 @@ export type EntryPerson = {
   phone?: string;
   age_group?: string;
   gender?: string;
+  date_of_birth?: string | null;
 };
 
-export type EntryGroup = { age_group_filter?: string; gender_filter?: string };
+export type EntryDivision = {
+  age_min?: number | null;
+  age_max?: number | null;
+  gender?: string;
+};
 
-/** An empty filter means everyone; a person without the detail does not fit a set filter. */
+export type EntryGroup = {
+  age_group_filter?: string;
+  gender_filter?: string;
+  /** Spec 011: the library group; when set, the old filters are not used. */
+  division?: EntryDivision | null;
+  /** The day ages are counted on (the event's first day); empty = today. */
+  age_on?: string | null;
+};
+
+const KNOWN_GENDERS = new Set(["MALE", "FEMALE"]);
+
+/** Whole years on a day, from a yyyy-mm-dd date of birth. */
+export function ageOn(dob: string | null | undefined, day: string | null | undefined): number | null {
+  if (!dob) return null;
+  const [y, m, d] = dob.slice(0, 10).split("-").map(Number);
+  const on = day ? day.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const [oy, om, od] = on.split("-").map(Number);
+  if (!y || !oy) return null;
+  return oy - y - (om < m || (om === m && od < d) ? 1 : 0);
+}
+
+function oldBand(person: EntryPerson, day: string | null | undefined): string {
+  const age = ageOn(person.date_of_birth, day);
+  if (age == null) return person.age_group ?? "";
+  if (age < 12) return "UNDER_12";
+  if (age < 16) return "UNDER_16";
+  if (age < 19) return "UNDER_19";
+  if (age >= 45) return "SENIOR_45_PLUS";
+  return "OPEN";
+}
+
+/**
+ * What does not match the group: "age", "gender". As on the server (spec 011): age is counted
+ * on the event's first day, and a detail that is not known is allowed (listed in `unknown`).
+ */
+export function groupFit(
+  person: EntryPerson,
+  group: EntryGroup,
+): { problems: string[]; unknown: string[] } {
+  const problems: string[] = [];
+  const unknown: string[] = [];
+  const genderKnown = KNOWN_GENDERS.has(person.gender ?? "");
+  const d = group.division;
+  if (d) {
+    if (d.age_min != null || d.age_max != null) {
+      const age = ageOn(person.date_of_birth, group.age_on);
+      if (age == null) unknown.push("age");
+      else if ((d.age_min != null && age < d.age_min) || (d.age_max != null && age > d.age_max))
+        problems.push("age");
+    }
+    if (d.gender) {
+      if (!genderKnown) unknown.push("gender");
+      else if (person.gender !== d.gender) problems.push("gender");
+    }
+    return { problems, unknown };
+  }
+  if (group.age_group_filter) {
+    const band = oldBand(person, group.age_on);
+    if (!band) unknown.push("age");
+    else if (band !== group.age_group_filter) problems.push("age");
+  }
+  if (group.gender_filter) {
+    if (!genderKnown) unknown.push("gender");
+    else if (person.gender !== group.gender_filter) problems.push("gender");
+  }
+  return { problems, unknown };
+}
+
+export function hasRule(group: EntryGroup): boolean {
+  const d = group.division;
+  if (d) return d.age_min != null || d.age_max != null || Boolean(d.gender);
+  return Boolean(group.age_group_filter || group.gender_filter);
+}
+
+/** An empty rule means everyone; a person whose detail is not known still fits. */
 export function fitsGroup(person: EntryPerson, group: EntryGroup): boolean {
-  const age = group.age_group_filter ?? "";
-  const gender = group.gender_filter ?? "";
-  if (age && person.age_group !== age) return false;
-  if (gender && person.gender !== gender) return false;
-  return true;
+  return groupFit(person, group).problems.length === 0;
 }
 
 /** People not yet in the group, matching the search (name or phone digits), sorted by name. */
@@ -42,4 +117,13 @@ export function entryChoices<T extends EntryPerson>(
       );
     })
     .sort((a, b) => a.full_name.localeCompare(b.full_name));
+}
+
+/** An ISO time as the value of a datetime-local input (the phone's own time zone). */
+export function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

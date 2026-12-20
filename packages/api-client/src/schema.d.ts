@@ -514,6 +514,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/join/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the Join button says for the person asking
+         * @description Spec 011 Part B: can I join this group? Open to all; signed-out people see sign_in.
+         */
+        get: operations["checkCategoryJoin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/judge-sheet/": {
         parameters: {
             query?: never;
@@ -1143,6 +1163,26 @@ export interface paths {
         put?: never;
         /** Redeem an unclaimed Guest Claim Code into the current user's profile */
         post: operations["claimGuestProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/entries/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My entries in events
+         * @description Spec 011 Part B: the groups I am entered in (alone, in a pair or in a team).
+         */
+        get: operations["listMyEntries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1811,6 +1851,7 @@ export interface components {
         };
         BulkEntryResult: {
             added: number;
+            misfits: number;
             already: number;
             skipped: number;
         };
@@ -1854,6 +1895,14 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: uuid */
+            division_id?: string | null;
+            readonly division: components["schemas"]["CategoryDivision"] | null;
+            /**
+             * Format: date
+             * @description The day ages are counted on (the event's first day).
+             */
+            readonly age_on: string | null;
             /** Format: int64 */
             max_participants?: number | null;
             /** Format: int64 */
@@ -1885,6 +1934,16 @@ export interface components {
             readonly performances: {
                 [key: string]: unknown;
             }[];
+        };
+        /** @description Spec 011: the library group a group follows (who fits). */
+        CategoryDivision: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            age_min: number | null;
+            age_max: number | null;
+            gender: string;
         };
         CategoryWinners: {
             category_id: string;
@@ -2107,6 +2166,14 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: uuid */
+            division_id?: string | null;
+            readonly division: components["schemas"]["CategoryDivision"] | null;
+            /**
+             * Format: date
+             * @description The day ages are counted on (the event's first day).
+             */
+            readonly age_on: string | null;
             /** Format: int64 */
             max_participants?: number | null;
             /** Format: int64 */
@@ -2254,6 +2321,11 @@ export interface components {
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            /** Format: date-time */
+            entries_open_at?: string | null;
+            /** Format: date-time */
+            entries_close_at?: string | null;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
@@ -2285,6 +2357,11 @@ export interface components {
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            /** Format: date-time */
+            entries_open_at?: string | null;
+            /** Format: date-time */
+            entries_close_at?: string | null;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
             readonly version: number;
@@ -2519,6 +2596,31 @@ export interface components {
             /** @default  */
             a_hi: string;
         };
+        /** @description Spec 011 Part B: what the Join button says for the person asking. */
+        JoinCheck: {
+            state: components["schemas"]["JoinCheckStateEnum"];
+            problems: string[];
+            unknown: string[];
+            /** Format: uuid */
+            registration_id: string | null;
+            can_withdraw: boolean;
+            /** Format: date-time */
+            opens_at: string | null;
+            /** Format: date-time */
+            closes_at: string | null;
+        };
+        /**
+         * @description * `open` - open
+         *     * `joined` - joined
+         *     * `not_fit` - not_fit
+         *     * `sign_in` - sign_in
+         *     * `staff_only` - staff_only
+         *     * `not_yet` - not_yet
+         *     * `closed` - closed
+         *     * `full` - full
+         * @enum {string}
+         */
+        JoinCheckStateEnum: "open" | "joined" | "not_fit" | "sign_in" | "staff_only" | "not_yet" | "closed" | "full";
         /** @description Judge's own rubric score (strictly isolated to judge_member == actor). */
         JudgeScore: {
             /** Format: uuid */
@@ -2783,6 +2885,29 @@ export interface components {
             readonly address: string;
             readonly signed_in: boolean;
         };
+        /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
+        MyEntry: {
+            /** Format: uuid */
+            registration_id: string;
+            status: string;
+            team_name: string;
+            festival_slug: string;
+            festival_title: string;
+            festival_title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            module_slug: string;
+            module_name: string;
+            module_name_hi: string;
+            icon: string;
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            can_withdraw: boolean;
+        };
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -2893,6 +3018,14 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: uuid */
+            division_id?: string | null;
+            readonly division?: components["schemas"]["CategoryDivision"] | null;
+            /**
+             * Format: date
+             * @description The day ages are counted on (the event's first day).
+             */
+            readonly age_on?: string | null;
             /** Format: int64 */
             max_participants?: number | null;
             /** Format: int64 */
@@ -2950,6 +3083,11 @@ export interface components {
             readonly is_current?: boolean;
             readonly phase?: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            who_can_join?: components["schemas"]["WhoCanJoinEnum"];
+            /** Format: date-time */
+            entries_open_at?: string | null;
+            /** Format: date-time */
+            entries_close_at?: string | null;
             readonly modules_count?: number;
             readonly activities?: components["schemas"]["FestivalActivity"][];
             readonly version?: number;
@@ -3563,6 +3701,12 @@ export interface components {
         UnpublishWinnersResponse: {
             winners_published: boolean;
         };
+        /**
+         * @description * `MEMBERS` - Members join themselves
+         *     * `STAFF` - Only staff enter people
+         * @enum {string}
+         */
+        WhoCanJoinEnum: "MEMBERS" | "STAFF";
         WorkAssignmentsResponse: {
             festivals: components["schemas"]["FestivalList"][];
             matches: components["schemas"]["MatchPublic"][];
@@ -4625,6 +4769,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchPublic"][];
+                };
+            };
+        };
+    };
+    checkCategoryJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCheck"];
                 };
             };
         };
@@ -5880,6 +6045,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfMemberProfile"];
+                };
+            };
+        };
+    };
+    listMyEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyEntry"][];
                 };
             };
         };

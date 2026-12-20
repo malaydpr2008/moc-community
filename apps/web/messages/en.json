@@ -1040,7 +1040,8 @@
     "saving": "Saving…",
     "done": "{added, plural, one {# person entered.} other {# people entered.}} {already, plural, =0 {} one {# was already in.} other {# were already in.}}",
     "noRights": "You cannot enter people into this game.",
-    "failed": "Could not save. Please try again."
+    "failed": "Could not save. Please try again.",
+    "misfits": "{count, plural, one {# of them does not fit the group.} other {# of them do not fit the group.}}"
   },
   "draw": {
     "back": "Back to events",
@@ -1524,5 +1525,66 @@
       "in_use": "It is used by events, so it can't be deleted. Switch it off instead.",
       "other": "That didn't work. Please try again."
     }
+  },
+  "join": {
+    "join": "Join",
+    "joined": "You have joined.",
+    "youAreIn": "You are in this group.",
+    "withdraw": "Withdraw",
+    "askWithdraw": "Withdraw from this group? You can join again while entries are open.",
+    "yesWithdraw": "Yes, withdraw",
+    "no": "No",
+    "withdrawn": "You have withdrawn.",
+    "undo": "Undo",
+    "drawMade": "The draw is made, so you cannot withdraw here. Please ask the organisers.",
+    "whoFits": "Who can join: {rule}",
+    "notFit": "You cannot join this group. {why}",
+    "why": {
+      "age": "Your age on the event's first day is outside this group's ages.",
+      "gender": "This group is for a different gender."
+    },
+    "detail": {
+      "age": "your age",
+      "gender": "your gender"
+    },
+    "unknownNote": "We do not know {what}. You can still join; the organisers may check.",
+    "fillProfile": "Add it to your profile",
+    "signIn": "Sign in to join",
+    "staffOnly": "The organisers enter people for this event. Please speak to them.",
+    "notYet": "Entries open on {when}.",
+    "closed": "Entries are closed.",
+    "full": "This group is full.",
+    "closesAt": "Entries close on {when}.",
+    "error": {
+      "failed": "Something went wrong. Please try again.",
+      "not_fit": "You do not fit this group.",
+      "closed": "Entries are closed.",
+      "not_yet": "Entries are not open yet.",
+      "staff_only": "The organisers enter people for this event.",
+      "full": "This group is full.",
+      "already_joined": "You are already in this group.",
+      "draw_made": "The draw is made, so you cannot withdraw. Please ask the organisers.",
+      "close_before_open": "The closing time must be after the opening time."
+    },
+    "myEntriesTitle": "My entries",
+    "myEntriesDesc": "The event groups you have joined.",
+    "noEntries": "You have not joined any group yet.",
+    "seeEvents": "See events",
+    "inTeam": "Team: {team}",
+    "settingsTitle": "Entries",
+    "whoMembers": "Members join themselves",
+    "whoMembersHint": "Signed-in members see a Join button on each group.",
+    "whoStaff": "Only staff enter people",
+    "whoStaffHint": "Members see that the organisers will enter them.",
+    "opensLabel": "Entries open (optional)",
+    "closesLabel": "Entries close (optional)",
+    "datesHint": "Leave empty for no limit. Staff can always enter people.",
+    "saveSettings": "Save entries",
+    "settingsSaved": "Entries saved.",
+    "ruleLabel": "Who can join this group",
+    "ruleNone": "Anyone (or the old age and gender choice)",
+    "ruleHint": "Groups come from Workspace → Library. Age is counted on the event's first day.",
+    "ruleSaved": "Who can join is saved.",
+    "staffWarn": "{name} does not fit this group: {why} You may still enter them."
   }
 }

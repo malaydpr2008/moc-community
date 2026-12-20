@@ -23,6 +23,9 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { CulturalLineupManager } from "@/components/domain/CulturalLineupManager";
 import { CulturalResultsPanel } from "@/components/domain/CulturalResultsPanel";
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
+import { groupFit } from "@/lib/entries";
+import { EntrySettings } from "@/components/domain/events/entry-settings";
+import { GroupRulePicker } from "@/components/domain/events/group-rule-picker";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
@@ -69,6 +72,7 @@ export default function WorkspaceFestivalsPage() {
   const tBi = useTranslations("bilingual");
   const tDraw = useTranslations("draw");
   const tTeams = useTranslations("teams");
+  const tJoin = useTranslations("join");
   const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -241,6 +245,12 @@ export default function WorkspaceFestivalsPage() {
   const activeFestival = festivals.find((f) => f.slug === selectedSlug) ?? null;
   const activeModule = modules.find((m) => m.id === selectedModuleId) ?? null;
   const activeCategory = categories.find((c) => c.id === selectedCategoryId) ?? null;
+  // Spec 011: staff may enter someone who does not fit the group; they are only warned.
+  const regMember = membersPool.find((m) => m.id === regMemberId) ?? null;
+  const regMisfit =
+    regMember && activeCategory?.entry_type === "SOLO"
+      ? groupFit(regMember, activeCategory).problems
+      : [];
   const enteredIds = useMemo(
     () => new Set(registrations.map((r) => r.member_id).filter((id): id is string => Boolean(id))),
     [registrations],
@@ -743,6 +753,15 @@ export default function WorkspaceFestivalsPage() {
                 {t("previewPublicPage")}
               </Link>
             </div>
+          )}
+          {activeFestival && (
+            <EntrySettings
+              festival={activeFestival}
+              onChanged={async (message, err) => {
+                await loadFestivals();
+                notify(message, err ?? null);
+              }}
+            />
           )}
           {activeFestival && (
             <FestivalSiteControls
@@ -1341,6 +1360,17 @@ export default function WorkspaceFestivalsPage() {
             </form>
           )}
 
+          {activeCategory && activeFestival && (
+            <GroupRulePicker
+              categoryId={activeCategory.id}
+              divisionId={activeCategory.division?.id ?? null}
+              onSaved={async (message, err) => {
+                await loadFestivalTree(activeFestival.slug);
+                notify(message, err ?? null);
+              }}
+            />
+          )}
+
           {activeCategory && (
             <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-2">
               {/* Registrations & Check-In */}
@@ -1364,6 +1394,15 @@ export default function WorkspaceFestivalsPage() {
                       </option>
                     ))}
                   </select>
+
+                  {regMember && regMisfit.length > 0 && (
+                    <p className="text-sm text-amber-800 sm:col-span-3 dark:text-amber-300">
+                      {tJoin("staffWarn", {
+                        name: regMember.full_name,
+                        why: regMisfit.map((p) => tJoin(`why.${p}`)).join(" "),
+                      })}
+                    </p>
+                  )}
 
                   {activeCategory.entry_type !== "SOLO" && (
                     <input

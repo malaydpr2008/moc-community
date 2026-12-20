@@ -1141,6 +1141,31 @@ paths:
                 items:
                   $ref: '#/components/schemas/MatchPublic'
           description: ''
+  /api/v1/categories/{category_id}/join/:
+    get:
+      operationId: checkCategoryJoin
+      description: 'Spec 011 Part B: can I join this group? Open to all; signed-out
+        people see sign_in.'
+      summary: What the Join button says for the person asking
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinCheck'
+          description: ''
   /api/v1/categories/{category_id}/judge-sheet/:
     get:
       operationId: getCategoryJudgeSheet
@@ -2547,6 +2572,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+  /api/v1/me/entries/:
+    get:
+      operationId: listMyEntries
+      description: 'Spec 011 Part B: the groups I am entered in (alone, in a pair
+        or in a team).'
+      summary: My entries in events
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyEntry'
           description: ''
   /api/v1/members/:
     get:
@@ -4089,6 +4133,8 @@ components:
       properties:
         added:
           type: integer
+        misfits:
+          type: integer
         already:
           type: integer
         skipped:
@@ -4096,6 +4142,7 @@ components:
       required:
       - added
       - already
+      - misfits
       - skipped
     CasualMatchCreate:
       type: object
@@ -4185,6 +4232,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        division_id:
+          type: string
+          format: uuid
+          nullable: true
+        division:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDivision'
+          nullable: true
+          readOnly: true
+        age_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day ages are counted on (the event's first day).
+          readOnly: true
         max_participants:
           type: integer
           maximum: 9223372036854775807
@@ -4265,6 +4327,8 @@ components:
             additionalProperties: {}
           readOnly: true
       required:
+      - age_on
+      - division
       - group_standings
       - id
       - matches
@@ -4279,6 +4343,32 @@ components:
       - version
       - winners_published
       - winners_published_at
+    CategoryDivision:
+      type: object
+      description: 'Spec 011: the library group a group follows (who fits).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        age_min:
+          type: integer
+          nullable: true
+        age_max:
+          type: integer
+          nullable: true
+        gender:
+          type: string
+      required:
+      - age_max
+      - age_min
+      - gender
+      - id
+      - name
+      - name_hi
     CategoryWinners:
       type: object
       properties:
@@ -4853,6 +4943,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        division_id:
+          type: string
+          format: uuid
+          nullable: true
+        division:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDivision'
+          nullable: true
+          readOnly: true
+        age_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day ages are counted on (the event's first day).
+          readOnly: true
         max_participants:
           type: integer
           maximum: 9223372036854775807
@@ -4904,6 +5009,8 @@ components:
           format: date-time
           readOnly: true
       required:
+      - age_on
+      - division
       - id
       - matches_count
       - module_id
@@ -5240,6 +5347,16 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        who_can_join:
+          $ref: '#/components/schemas/WhoCanJoinEnum'
+        entries_open_at:
+          type: string
+          format: date-time
+          nullable: true
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
         modules_count:
           type: integer
           readOnly: true
@@ -5334,6 +5451,16 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        who_can_join:
+          $ref: '#/components/schemas/WhoCanJoinEnum'
+        entries_open_at:
+          type: string
+          format: date-time
+          nullable: true
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
         modules_count:
           type: integer
           readOnly: true
@@ -5889,6 +6016,62 @@ components:
           type: string
           default: ''
           maxLength: 2000
+    JoinCheck:
+      type: object
+      description: 'Spec 011 Part B: what the Join button says for the person asking.'
+      properties:
+        state:
+          $ref: '#/components/schemas/JoinCheckStateEnum'
+        problems:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        can_withdraw:
+          type: boolean
+        opens_at:
+          type: string
+          format: date-time
+          nullable: true
+        closes_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - can_withdraw
+      - closes_at
+      - opens_at
+      - problems
+      - registration_id
+      - state
+      - unknown
+    JoinCheckStateEnum:
+      enum:
+      - open
+      - joined
+      - not_fit
+      - sign_in
+      - staff_only
+      - not_yet
+      - closed
+      - full
+      type: string
+      description: |-
+        * `open` - open
+        * `joined` - joined
+        * `not_fit` - not_fit
+        * `sign_in` - sign_in
+        * `staff_only` - staff_only
+        * `not_yet` - not_yet
+        * `closed` - closed
+        * `full` - full
     JudgeScore:
       type: object
       description: Judge's own rubric score (strictly isolated to judge_member ==
@@ -6571,6 +6754,66 @@ components:
       - id
       - phone
       - signed_in
+    MyEntry:
+      type: object
+      description: 'Spec 011 Part B: one of my entries, for My entries on the profile
+        page.'
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        team_name:
+          type: string
+        festival_slug:
+          type: string
+        festival_title:
+          type: string
+        festival_title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        module_slug:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        icon:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        can_withdraw:
+          type: boolean
+      required:
+      - can_withdraw
+      - category_id
+      - category_name
+      - category_name_hi
+      - end_date
+      - festival_slug
+      - festival_title
+      - festival_title_hi
+      - icon
+      - module_name
+      - module_name_hi
+      - module_slug
+      - registration_id
+      - start_date
+      - status
+      - team_name
     OfflineBundle:
       type: object
       properties:
@@ -6831,6 +7074,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        division_id:
+          type: string
+          format: uuid
+          nullable: true
+        division:
+          allOf:
+          - $ref: '#/components/schemas/CategoryDivision'
+          nullable: true
+          readOnly: true
+        age_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day ages are counted on (the event's first day).
+          readOnly: true
         max_participants:
           type: integer
           maximum: 9223372036854775807
@@ -6979,6 +7237,16 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        who_can_join:
+          $ref: '#/components/schemas/WhoCanJoinEnum'
+        entries_open_at:
+          type: string
+          format: date-time
+          nullable: true
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
         modules_count:
           type: integer
           readOnly: true
@@ -8504,6 +8772,14 @@ components:
           type: boolean
       required:
       - winners_published
+    WhoCanJoinEnum:
+      enum:
+      - MEMBERS
+      - STAFF
+      type: string
+      description: |-
+        * `MEMBERS` - Members join themselves
+        * `STAFF` - Only staff enter people
     WorkAssignmentsResponse:
       type: object
       properties:

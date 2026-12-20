@@ -1,7 +1,7 @@
 "use client";
 
 import { apiFetch, type DirectoryMember, type GroupStandings } from "@moc-community/api-client";
-import { ArrowLeft, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Users } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
+import { JoinPanel } from "@/components/domain/events/join-panel";
 import { FollowStar } from "@/components/domain/live/follow-star";
 import { useFollows } from "@/components/domain/live/use-follows";
 import { ShareButton } from "@/components/domain/ShareButton";
@@ -43,6 +44,7 @@ export function ModuleDetailClient() {
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
+  const tJoin = useTranslations("join");
   const { session } = useAuth();
   const follows = useFollows(slug);
 
@@ -60,6 +62,7 @@ export function ModuleDetailClient() {
 
   // Self-registration state
   const [showRegForm, setShowRegForm] = useState(false);
+  const [joinKey, setJoinKey] = useState(0);
   const [teamName, setTeamName] = useState("");
   const [performanceTitle, setPerformanceTitle] = useState("");
   const [teammates, setTeammates] = useState<
@@ -231,10 +234,13 @@ export function ModuleDetailClient() {
     const res = await createCategoryRegistration(activeCategory.id, payload);
     setSubmittingReg(false);
     if (!res.ok) {
-      setRegError(res.error || t("registrationFailed"));
+      setRegError(
+        tJoin.has(`error.${res.error}`) ? tJoin(`error.${res.error}`) : res.error || t("registrationFailed"),
+      );
       return;
     }
     setRegMessage(t("registrationSuccess"));
+    setJoinKey((k) => k + 1);
     setShowRegForm(false);
     setTeamName("");
     setPerformanceTitle("");
@@ -337,17 +343,15 @@ export function ModuleDetailClient() {
               </span>
             </div>
 
-            {activeCategory.registration_open && session?.authenticated && (
-              <button
-                type="button"
-                onClick={() => setShowRegForm((prev) => !prev)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-95"
-              >
-                <UserPlus className="h-4 w-4" />
-                {t("registerNow")}
-              </button>
-            )}
           </div>
+
+          <JoinPanel
+            group={activeCategory}
+            needsForm={activeCategory.entry_type !== "SOLO" || isCulturalModule}
+            onJoinForm={() => setShowRegForm(true)}
+            onChanged={() => loadCategoryData(activeCategory, moduleData)}
+            refreshKey={joinKey}
+          />
 
           {regMessage && (
             <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">

@@ -73,6 +73,7 @@ from events.serializers import (
     FollowStateSerializer,
     GameRankingSerializer,
     HomeSerializer,
+    JoinCheckSerializer,
     JudgeScoreSerializer,
     JudgeScoreUpsertSerializer,
     JudgeSheetResponseSerializer,
@@ -81,6 +82,7 @@ from events.serializers import (
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
     MatchUpdateSerializer,
+    MyEntrySerializer,
     OfflineBundleSerializer,
     PerformanceEntrySerializer,
     PerformanceEntryWriteSerializer,
@@ -95,7 +97,7 @@ from events.serializers import (
     UnpublishWinnersResponseSerializer,
     WorkAssignmentsResponseSerializer,
 )
-from events.services import push
+from events.services import eligibility, push
 from events.services.brackets import (
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
@@ -549,20 +551,14 @@ class CategoryRegistrationListCreateView(APIView):
         if not is_staff_scorer:
             if not category.module.festival.is_published:
                 return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
-            if not category.registration_open:
+            # Spec 011 Part B: entries must be open, and a member joining alone must fit.
+            check = eligibility.join_check(profile, category)
+            if check["state"] == "joined":
+                return Response({"detail": "already_joined"}, status=status.HTTP_409_CONFLICT)
+            if check["state"] != "open":
+                code = check["state"]
                 return Response(
-                    {"detail": "Registration is currently closed for this category."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            active_count = category.registrations.filter(
-                status__in=[
-                    EventRegistration.Status.REGISTERED,
-                    EventRegistration.Status.CHECKED_IN,
-                ]
-            ).count()
-            if category.max_participants and active_count >= category.max_participants:
-                return Response(
-                    {"detail": "This category has reached its maximum participant capacity."},
+                    {"detail": code, "problems": check["problems"]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -682,7 +678,11 @@ class RegistrationUpdateView(APIView):
         )
         profile = _request_profile(request)
         is_staff_scorer = can_score_module(profile, registration.category.module)
-        is_self = registration.member_id == (profile.id if profile else None)
+        is_self = registration.member_id == (profile.id if profile else None) or (
+            profile is not None
+            and registration.team is not None
+            and registration.team.captain_member_id == profile.id
+        )
 
         if not is_staff_scorer and not is_self:
             return Response(
@@ -700,6 +700,8 @@ class RegistrationUpdateView(APIView):
                     {"detail": "Members can only withdraw their own registration."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            if eligibility.draw_made(registration.category):
+                return Response({"detail": "draw_made"}, status=status.HTTP_400_BAD_REQUEST)
             data = {"status": EventRegistration.Status.WITHDRAWN}
 
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -2302,6 +2304,7 @@ def enter_people(category: EventCategory, member_ids: list[Any], actor: Any) -> 
     }
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     added = 0
+    misfits = 0  # spec 011: staff may enter people who do not fit; they are told how many
     with transaction.atomic():
         for member_id in wanted:
             card = cards.get(member_id)
@@ -2316,8 +2319,11 @@ def enter_people(category: EventCategory, member_ids: list[Any], actor: Any) -> 
                 field_updated_at={"status": now_iso},
             )
             added += 1
+            if not eligibility.fits(card, category).ok:
+                misfits += 1
     return {
         "added": added,
+        "misfits": misfits,
         "already": len([i for i in wanted if i in already]),
         "skipped": len([i for i in wanted if i not in cards]),
     }
@@ -2352,3 +2358,73 @@ class CategoryBulkEntryView(APIView):
         serializer.is_valid(raise_exception=True)
         result = enter_people(category, serializer.validated_data["member_ids"], profile)
         return Response(result)
+
+
+class CategoryJoinCheckView(APIView):
+    """Spec 011 Part B: can I join this group? Open to all; signed-out people see sign_in."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="checkCategoryJoin",
+        summary="What the Join button says for the person asking",
+        tags=["Events"],
+        responses={200: JoinCheckSerializer},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival", "division"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_view_festival(profile, category.module.festival):
+            return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(JoinCheckSerializer(eligibility.join_check(profile, category)).data)
+
+
+class MyEntriesView(APIView):
+    """Spec 011 Part B: the groups I am entered in (alone, in a pair or in a team)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listMyEntries",
+        summary="My entries in events",
+        tags=["Events"],
+        responses={200: MyEntrySerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        profile = _request_profile(request)
+        regs = (
+            EventRegistration.objects.filter(status__in=eligibility.ACTIVE)
+            .filter(Q(member=profile) | Q(team__members__member=profile))
+            .filter(category__module__festival__is_casual_bucket=False)
+            .select_related("category__module__festival", "category__module__activity_type", "team")
+            .distinct()
+            .order_by("-category__module__festival__start_date", "created_at")
+        )
+        rows = []
+        for r in regs:
+            cat = r.category
+            mod = cat.module
+            fest = mod.festival
+            rows.append(
+                {
+                    "registration_id": r.pk,
+                    "status": r.status,
+                    "team_name": r.team.name if r.team else "",
+                    "festival_slug": fest.slug,
+                    "festival_title": fest.title,
+                    "festival_title_hi": fest.title_hi,
+                    "start_date": fest.start_date,
+                    "end_date": fest.end_date,
+                    "module_slug": mod.slug,
+                    "module_name": mod.name,
+                    "module_name_hi": mod.name_hi,
+                    "icon": mod.activity_type.icon if mod.activity_type else "",
+                    "category_id": cat.pk,
+                    "category_name": cat.name,
+                    "category_name_hi": cat.name_hi,
+                    "can_withdraw": eligibility.can_withdraw(profile, r),
+                }
+            )
+        return Response(MyEntrySerializer(rows, many=True).data)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -11,6 +12,7 @@ from rest_framework import serializers
 from accounts.models import MemberProfile
 from events.models import (
     ActivityModule,
+    Division,
     EventCategory,
     EventRegistration,
     Festival,
@@ -44,8 +46,22 @@ def _member_avatar_url(member: MemberProfile | None, request: Any = None) -> str
     return url
 
 
+class CategoryDivisionSerializer(serializers.Serializer):
+    """Spec 011: the library group a group follows (who fits)."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    age_min = serializers.IntegerField(allow_null=True)
+    age_max = serializers.IntegerField(allow_null=True)
+    gender = serializers.CharField()
+
+
 class EventCategorySerializer(serializers.ModelSerializer):
     module_id = serializers.UUIDField(read_only=True)
+    division_id = serializers.UUIDField(required=False, allow_null=True)
+    division = serializers.SerializerMethodField()
+    age_on = serializers.SerializerMethodField()
     registrations_count = serializers.SerializerMethodField()
     matches_count = serializers.SerializerMethodField()
     performances_count = serializers.SerializerMethodField()
@@ -61,6 +77,9 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "format",
             "age_group_filter",
             "gender_filter",
+            "division_id",
+            "division",
+            "age_on",
             "max_participants",
             "squad_min",
             "squad_max",
@@ -85,7 +104,28 @@ class EventCategorySerializer(serializers.ModelSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require_one_of(attrs, self.instance, "name", "name_hi")
+        division_id = attrs.get("division_id")
+        if division_id and not Division.objects.filter(pk=division_id).exists():
+            raise serializers.ValidationError({"division_id": "Group not found."})
         return attrs
+
+    @extend_schema_field(CategoryDivisionSerializer(allow_null=True))
+    def get_division(self, obj: EventCategory) -> dict[str, Any] | None:
+        d = obj.division
+        if d is None:
+            return None
+        return {
+            "id": d.pk,
+            "name": d.name,
+            "name_hi": d.name_hi,
+            "age_min": d.age_min,
+            "age_max": d.age_max,
+            "gender": d.gender,
+        }
+
+    def get_age_on(self, obj: EventCategory) -> date | None:
+        """The day ages are counted on (the event's first day)."""
+        return obj.module.festival.start_date
 
     def get_registrations_count(self, obj: EventCategory) -> int:
         return obj.registrations.filter(
@@ -208,6 +248,9 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "is_current",
             "phase",
             "status",
+            "who_can_join",
+            "entries_open_at",
+            "entries_close_at",
             "modules_count",
             "activities",
             "version",
@@ -248,6 +291,14 @@ class FestivalListSerializer(serializers.ModelSerializer):
         end = attrs.get("end_date", self.instance.end_date if self.instance else None)
         if start and end and end < start:
             raise serializers.ValidationError({"end_date": "End date cannot be before start date."})
+        opens = attrs.get(
+            "entries_open_at", self.instance.entries_open_at if self.instance else None
+        )
+        closes = attrs.get(
+            "entries_close_at", self.instance.entries_close_at if self.instance else None
+        )
+        if opens and closes and closes < opens:
+            raise serializers.ValidationError({"entries_close_at": "close_before_open"})
         return attrs
 
 
@@ -1162,6 +1213,7 @@ class BulkEntryRequestSerializer(serializers.Serializer):
 
 class BulkEntryResultSerializer(serializers.Serializer):
     added = serializers.IntegerField()
+    misfits = serializers.IntegerField()
     already = serializers.IntegerField()
     skipped = serializers.IntegerField()
 
@@ -1189,3 +1241,38 @@ class MatchLineupSerializer(serializers.Serializer):
             "version": instance.version,
             "updated_at": instance.updated_at.isoformat().replace("+00:00", "Z"),
         }
+
+
+class JoinCheckSerializer(serializers.Serializer):
+    """Spec 011 Part B: what the Join button says for the person asking."""
+
+    state = serializers.ChoiceField(
+        choices=["open", "joined", "not_fit", "sign_in", "staff_only", "not_yet", "closed", "full"]
+    )
+    problems = serializers.ListField(child=serializers.CharField())
+    unknown = serializers.ListField(child=serializers.CharField())
+    registration_id = serializers.UUIDField(allow_null=True)
+    can_withdraw = serializers.BooleanField()
+    opens_at = serializers.DateTimeField(allow_null=True)
+    closes_at = serializers.DateTimeField(allow_null=True)
+
+
+class MyEntrySerializer(serializers.Serializer):
+    """Spec 011 Part B: one of my entries, for My entries on the profile page."""
+
+    registration_id = serializers.UUIDField()
+    status = serializers.CharField()
+    team_name = serializers.CharField(allow_blank=True)
+    festival_slug = serializers.CharField()
+    festival_title = serializers.CharField(allow_blank=True)
+    festival_title_hi = serializers.CharField(allow_blank=True)
+    start_date = serializers.DateField(allow_null=True)
+    end_date = serializers.DateField(allow_null=True)
+    module_slug = serializers.CharField()
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    icon = serializers.CharField(allow_blank=True)
+    category_id = serializers.UUIDField()
+    category_name = serializers.CharField(allow_blank=True)
+    category_name_hi = serializers.CharField(allow_blank=True)
+    can_withdraw = serializers.BooleanField()

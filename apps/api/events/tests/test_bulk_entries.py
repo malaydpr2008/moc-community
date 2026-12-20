@@ -47,10 +47,10 @@ def test_tick_list_enters_many_and_skips_repeats():
     url = f"/api/v1/categories/{groups['open'].id}/registrations/bulk/"
 
     res = org.post(url, {"member_ids": [str(c.pk) for c in cards[:3]]}, format="json")
-    assert res.json() == {"added": 3, "already": 0, "skipped": 0}
+    assert res.json() == {"added": 3, "misfits": 0, "already": 0, "skipped": 0}
     ids = [str(c.pk) for c in cards] + [str(gone.pk)]
     res = org.post(url, {"member_ids": ids}, format="json")
-    assert res.json() == {"added": 9, "already": 3, "skipped": 1}
+    assert res.json() == {"added": 9, "misfits": 0, "already": 3, "skipped": 1}
     assert groups["open"].registrations.count() == 12
 
     team_url = f"/api/v1/categories/{groups['teams'].id}/registrations/bulk/"

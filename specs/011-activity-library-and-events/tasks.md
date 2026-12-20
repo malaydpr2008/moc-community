@@ -19,10 +19,10 @@
 
 ## Part B — who can join (US2, US4 Join) · branch `011-activity-library-and-events-b`
 
-- [ ] T007 Eligibility from groups (age on the event day, gender, age not known); old filters as fallback
-- [ ] T008 Join blocks with the reason; staff entry, Enter many and team entries warn; withdraw before the draw
-- [ ] T009 Festival who can join, entries open / close; group setting to pick a library group
-- [ ] T010 Tests (US2 independent test, acceptance 1–2); web: Join with yes / no, My entries; `just ci`; PR, deploy
+- [x] T007 Eligibility from groups (age on the event day, gender, age not known); old filters as fallback
+- [x] T008 Join blocks with the reason; staff entry, Enter many and team entries warn; withdraw before the draw
+- [x] T009 Festival who can join, entries open / close; group setting to pick a library group
+- [x] T010 Tests (US2 independent test, acceptance 1–2); web: Join with yes / no, My entries; `just ci`; PR, deploy
 
 ## Part C — winners and medals (US4) · branch `011-activity-library-and-events-c`
 

@@ -5,6 +5,8 @@ import {
   type ActivityModule,
   type BracketTemplate,
   type BulkEntryResult,
+  type JoinCheck,
+  type MyEntry,
   type DrawState,
   type DrawTemplateList,
   type CategoryCulturalResults,
@@ -109,6 +111,9 @@ export async function updateFestival(
     venue: string;
     is_published: boolean;
     status: string;
+    who_can_join: "MEMBERS" | "STAFF";
+    entries_open_at: string | null;
+    entries_close_at: string | null;
   }>,
 ) {
   return apiFetch<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, {
@@ -179,6 +184,7 @@ export async function createEventCategory(
     format: string;
     age_group_filter?: string;
     gender_filter?: string;
+    division_id?: string | null;
     max_participants?: number | null;
     registration_open?: boolean;
   },
@@ -195,6 +201,7 @@ export async function updateCategory(
     name: string;
     name_hi: string;
     registration_open: boolean;
+    division_id: string | null;
     squad_min: number | null;
     squad_max: number | null;
     playing: number | null;
@@ -225,6 +232,16 @@ export async function createCategoryRegistration(
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+/** Spec 011 Part B: what the Join button says for me in this group. */
+export async function fetchJoinCheck(categoryId: string) {
+  return apiFetch<JoinCheck>(`/api/v1/categories/${categoryId}/join/`);
+}
+
+/** Spec 011 Part B: the groups I am entered in. */
+export async function fetchMyEntries() {
+  return apiFetch<MyEntry[]>("/api/v1/me/entries/");
 }
 
 /** Spec 021: enter many people into a singles group at once. */

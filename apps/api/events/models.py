@@ -43,6 +43,17 @@ class Festival(models.Model):
     short_name = models.CharField(max_length=40, blank=True, default="")
     short_name_hi = models.CharField(max_length=40, blank=True, default="")
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.DRAFT)
+
+    class WhoCanJoin(models.TextChoices):
+        MEMBERS = "MEMBERS", "Members join themselves"
+        STAFF = "STAFF", "Only staff enter people"
+
+    # Spec 011 Part B: who may join, and when entries open and close (empty = no limit).
+    who_can_join = models.CharField(
+        max_length=8, choices=WhoCanJoin.choices, default=WhoCanJoin.MEMBERS
+    )
+    entries_open_at = models.DateTimeField(null=True, blank=True)
+    entries_close_at = models.DateTimeField(null=True, blank=True)
     # Spec 011: the kind of event, from the library (null = not chosen).
     event_type = models.ForeignKey(
         "events.EventType",

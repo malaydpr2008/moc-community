@@ -82,6 +82,7 @@ from events.serializers import (
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
     MatchUpdateSerializer,
+    MemberMedalsSerializer,
     MyEntrySerializer,
     OfflineBundleSerializer,
     PerformanceEntrySerializer,
@@ -95,6 +96,7 @@ from events.serializers import (
     RankingsSerializer,
     StandingsRowSerializer,
     UnpublishWinnersResponseSerializer,
+    WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
 from events.services import eligibility, push
@@ -132,7 +134,12 @@ from events.services.templates import (
     validate_and_normalize_score_payload,
     validate_criterion_scores,
 )
-from events.services.winners import festival_winners, latest_winners
+from events.services.winners import (
+    all_winners,
+    festival_winners,
+    latest_winners,
+    member_medals,
+)
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -160,7 +167,7 @@ class FestivalListCreateView(APIView):
             "true",
             "yes",
         )
-        qs = Festival.objects.filter(is_casual_bucket=False)
+        qs = Festival.objects.filter(is_casual_bucket=False).select_related("event_type")
         if include_drafts and profile is not None:
             if is_global_admin_or_organizer(profile):
                 pass
@@ -2428,3 +2435,66 @@ class MyEntriesView(APIView):
                 }
             )
         return Response(MyEntrySerializer(rows, many=True).data)
+
+
+class WinnersListView(APIView):
+    """Spec 011 Part C: winners of all published events (filters: year, activity, group)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listAllWinners",
+        summary="Winners of all events, newest first",
+        tags=["Events"],
+        parameters=[
+            OpenApiParameter("year", int, required=False),
+            OpenApiParameter("activity", str, required=False),
+            OpenApiParameter("group", str, required=False),
+        ],
+        responses={200: WinnersPageSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        try:
+            year = int(request.query_params.get("year") or 0) or None
+        except ValueError:
+            year = None
+        data = all_winners(
+            request,
+            year=year,
+            activity=str(request.query_params.get("activity") or ""),
+            group=str(request.query_params.get("group") or ""),
+        )
+        return Response(WinnersPageSerializer(data).data)
+
+
+class MemberMedalsView(APIView):
+    """Spec 011 Part C: a member's medals. Signed-in members see people in the directory and
+    themselves; only the name, photo and places are given."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getMemberMedals",
+        summary="A member's medals (name, photo and places only)",
+        tags=["Events"],
+        responses={200: MemberMedalsSerializer},
+    )
+    def get(self, request: Request, member_id: str) -> Response:
+        viewer = _request_profile(request)
+        member = MemberProfile.objects.filter(pk=member_id, deleted_at__isnull=True).first()
+        visible = member is not None and (
+            member.pk == getattr(viewer, "pk", None)
+            or (member.directory_opt_in and not member.is_guest_profile)
+        )
+        if not visible:
+            return Response({"detail": "Member not found."}, status=status.HTTP_404_NOT_FOUND)
+        avatar = None
+        if member.avatar:
+            avatar = request.build_absolute_uri(member.avatar.url)
+        data = {
+            "id": member.pk,
+            "full_name": member.full_name,
+            "avatar_url": avatar,
+            "medals": member_medals(member),
+        }
+        return Response(MemberMedalsSerializer(data).data)

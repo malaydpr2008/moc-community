@@ -134,3 +134,17 @@ The spec says the live site has no events. **That is no longer true**: "Cultural
 - Web: Join panel on the activity page (Join / why not / withdraw with ask and Undo), My entries on `/me`, Entries
   settings and "Who can join this group" in the event workspace, and a staff warning when the person does not fit.
 
+### Part C (done)
+
+- `events/services/winners.py`: each podium row also carries `activity_slug` (library activity, else the event's
+  activity), `activity_icon`, `division_slug` and `year`. `all_winners()` lists every published event's podiums,
+  newest first, with the year / activity / group choices; `member_medals()` finds the member's places (alone, in a
+  pair or a team).
+- API `GET winners/?year=&activity=&group=` (public) and `GET members/<id>/medals/` (signed-in members; people in
+  the directory, or yourself; name, photo and places only). Festivals carry `event_type` (read) and
+  `event_type_id` (write).
+- Web: `/winners` with filter chips and share; "All winners" on `/events` and Winners in the menus; medals on
+  `/me` and on a new `/members/<id>` page (linked from Find samaj people); the event type on event cards and a
+  "Kind of event" choice in the event workspace. The menu's My entries now opens the new My entries card.
+- A member page exists only for signed-in members, as the directory does; there is no public profile.
+

@@ -26,9 +26,9 @@
 
 ## Part C — winners and medals (US4) · branch `011-activity-library-and-events-c`
 
-- [ ] T011 API winners list with filters; medals per member (public fields only)
-- [ ] T012 Web `/winners`, medals on profiles, event type on the events list; links from Events and the menu
-- [ ] T013 Tests (privacy, filters); `just ci`; PR, deploy
+- [x] T011 API winners list with filters; medals per member (public fields only)
+- [x] T012 Web `/winners`, medals on profiles, event type on the events list; links from Events and the menu
+- [x] T013 Tests (privacy, filters); `just ci`; PR, deploy
 
 ## Part D — New event helper and dashboard (US3) · branch `011-activity-library-and-events-d`
 

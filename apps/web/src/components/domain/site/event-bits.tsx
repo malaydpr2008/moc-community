@@ -107,6 +107,13 @@ export function EventCard({ festival, liveCount }: { festival: FestivalList; liv
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <EventStateBadge festival={festival} className="w-fit" />
+          {festival.event_type ? (
+            // Spec 011 Part C: the kind of event, from the library.
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
+              {festival.event_type.icon ? `${festival.event_type.icon} ` : ""}
+              {pickField(locale, festival.event_type, "name")}
+            </span>
+          ) : null}
           {liveCount ? (
             <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
               {tLive("liveCount", { count: liveCount })}

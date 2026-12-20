@@ -7,6 +7,7 @@ export type NavKey =
   | "home"
   | "currentEvent"
   | "events"
+  | "winners"
   | "stats"
   | "about"
   | "members"
@@ -56,6 +57,7 @@ export function buildNavigation(input: NavInput): Navigation {
   const home: NavItem = { key: "home", href: "/" };
   const events: NavItem = { key: "events", href: "/events" };
   const stats: NavItem = { key: "stats", href: "/stats" };
+  const winners: NavItem = { key: "winners", href: "/winners" };
   const about: NavItem = { key: "about", href: "/about" };
   const members: NavItem = { key: "members", href: "/members" };
   const me: NavItem = { key: "me", href: input.signedIn ? "/me" : "/auth/login" };
@@ -68,15 +70,15 @@ export function buildNavigation(input: NavInput): Navigation {
     main.push({ key: "currentEvent", href, label: shortenLabel(event.title) });
     bottom.push({ key: "currentEvent", href, label: eventShortName(event) });
   }
-  main.push(events, stats, about);
+  main.push(events, winners, stats, about);
   bottom.push(events, stats, me);
 
-  const more: NavItem[] = [about, stats, members];
+  const more: NavItem[] = [winners, about, stats, members];
 
   const profile: NavItem[] = input.signedIn
     ? [
         { key: "me", href: "/me" },
-        { key: "myEntries", href: "/me#entries" },
+        { key: "myEntries", href: "/me#my-entries" },
         members,
         ...(input.isStaff ? [{ key: "workspace" as const, href: "/work" }] : []),
       ]

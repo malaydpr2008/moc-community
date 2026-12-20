@@ -15,7 +15,8 @@
     "profileMenu": "Your menu",
     "mainMenu": "Main menu",
     "phoneMenu": "Phone menu",
-    "moreMenu": "More"
+    "moreMenu": "More",
+    "winners": "Winners"
   },
   "theme": {
     "toggleLabel": "Toggle light and dark theme",
@@ -588,7 +589,8 @@
       "activity": "Activity",
       "allActivities": "All activities",
       "noneMatch": "No event matches. Try another search.",
-      "liveCount": "{count} live"
+      "liveCount": "{count} live",
+      "allWinners": "All winners"
     },
     "event": {
       "allEvents": "All events"
@@ -1586,5 +1588,31 @@
     "ruleHint": "Groups come from Workspace → Library. Age is counted on the event's first day.",
     "ruleSaved": "Who can join is saved.",
     "staffWarn": "{name} does not fit this group: {why} You may still enter them."
+  },
+  "winnersPage": {
+    "title": "Winners",
+    "subtitle": "Winners of all our events, newest first.",
+    "byYear": "By year",
+    "byActivity": "By activity",
+    "byGroup": "By group",
+    "allYears": "All years",
+    "allActivities": "All activities",
+    "allGroups": "All groups",
+    "empty": "No winners yet. They appear here when results are final.",
+    "noneForFilter": "No winners for this choice. Try another year, activity or group.",
+    "place": "{rank, plural, =1 {1st} =2 {2nd} =3 {3rd} other {#th}}",
+    "counts": "🥇 {gold} · 🥈 {silver} · 🥉 {bronze}",
+    "noMedals": "No medals yet.",
+    "myMedalsTitle": "My medals",
+    "medalsTitle": "Medals",
+    "signInToSee": "Sign in to see members' pages.",
+    "signIn": "Sign in",
+    "backToMembers": "Back to Find samaj people",
+    "notFound": "Member not found",
+    "notFoundHint": "This person is not in the directory.",
+    "typeLabel": "Kind of event",
+    "typeNone": "Not chosen",
+    "typeSaved": "Kind of event saved.",
+    "typeFailed": "Could not save the kind of event."
   }
 }

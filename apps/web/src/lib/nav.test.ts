@@ -9,7 +9,7 @@ test("a visitor sees no workspace, no profile menu, and sign in under Me", () =>
   const nav = buildNavigation({ currentEvent: null, signedIn: false, isStaff: false });
   assert.deepEqual(
     nav.main.map((i) => i.key),
-    ["home", "events", "stats", "about"],
+    ["home", "events", "winners", "stats", "about"],
   );
   assert.deepEqual(
     nav.bottom.map((i) => i.key),
@@ -40,11 +40,11 @@ test("a member gets a profile menu; only staff get Workspace", () => {
   assert.equal(staff.bottom.at(-1)?.href, "/me");
 });
 
-test("the ☰ menu holds About, Stats and Find samaj people", () => {
+test("the ☰ menu holds Winners, About, Stats and Find samaj people", () => {
   const nav = buildNavigation({ currentEvent: null, signedIn: false, isStaff: false });
   assert.deepEqual(
     nav.more.map((i) => i.key),
-    ["about", "stats", "members"],
+    ["winners", "about", "stats", "members"],
   );
 });
 
@@ -60,5 +60,5 @@ test("short names and active paths", () => {
   assert.equal(isActivePath("/", "/"), true);
   assert.equal(isActivePath("/events/x", "/"), false);
   assert.equal(isActivePath("/events/x/schedule", "/events/x"), true);
-  assert.equal(isActivePath("/me", "/me#entries"), true);
+  assert.equal(isActivePath("/me", "/me#my-entries"), true);
 });

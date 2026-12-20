@@ -2614,6 +2614,31 @@ paths:
                 items:
                   $ref: '#/components/schemas/DirectoryMember'
           description: ''
+  /api/v1/members/{member_id}/medals/:
+    get:
+      operationId: getMemberMedals
+      description: |-
+        Spec 011 Part C: a member's medals. Signed-in members see people in the directory and
+        themselves; only the name, photo and places are given.
+      summary: A member's medals (name, photo and places only)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberMedals'
+          description: ''
   /api/v1/modules/{module_id}/:
     patch:
       operationId: updateModule
@@ -3693,6 +3718,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublicTeam'
           description: ''
+  /api/v1/winners/:
+    get:
+      operationId: listAllWinners
+      description: 'Spec 011 Part C: winners of all published events (filters: year,
+        activity, group).'
+      summary: Winners of all events, newest first
+      parameters:
+      - in: query
+        name: activity
+        schema:
+          type: string
+      - in: query
+        name: group
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WinnersPage'
+          description: ''
   /api/v1/work/assignments/:
     get:
       operationId: getWorkAssignments
@@ -4397,11 +4453,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PodiumPlace'
+        activity_slug:
+          type: string
+        activity_icon:
+          type: string
+        division_slug:
+          type: string
+        year:
+          type: integer
+          nullable: true
       required:
+      - activity_icon
+      - activity_slug
       - category_id
       - category_name
       - category_name_hi
       - decided_at
+      - division_slug
       - festival_slug
       - festival_title
       - festival_title_hi
@@ -4409,6 +4477,7 @@ components:
       - module_name_hi
       - module_slug
       - places
+      - year
     ClaimCode:
       type: object
       properties:
@@ -5347,6 +5416,15 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/FestivalEventType'
+          nullable: true
+          readOnly: true
+        event_type_id:
+          type: string
+          format: uuid
+          nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
         entries_open_at:
@@ -5380,6 +5458,7 @@ components:
       required:
       - activities
       - cover_url
+      - event_type
       - id
       - is_casual_bucket
       - is_current
@@ -5388,6 +5467,22 @@ components:
       - phase
       - updated_at
       - version
+    FestivalEventType:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        icon:
+          type: string
+      required:
+      - icon
+      - name
+      - name_hi
+      - slug
     FestivalList:
       type: object
       properties:
@@ -5451,6 +5546,15 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/FestivalEventType'
+          nullable: true
+          readOnly: true
+        event_type_id:
+          type: string
+          format: uuid
+          nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
         entries_open_at:
@@ -5479,6 +5583,7 @@ components:
       required:
       - activities
       - cover_url
+      - event_type
       - id
       - is_casual_bucket
       - is_current
@@ -6703,6 +6808,47 @@ components:
         * `COMPLETED` - Completed
         * `WALKOVER` - Walkover
         * `CANCELLED` - Cancelled
+    Medal:
+      type: object
+      properties:
+        rank:
+          type: integer
+        team_name:
+          type: string
+        festival_slug:
+          type: string
+        festival_title:
+          type: string
+        festival_title_hi:
+          type: string
+        year:
+          type: integer
+          nullable: true
+        module_slug:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        activity_icon:
+          type: string
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+      required:
+      - activity_icon
+      - category_name
+      - category_name_hi
+      - festival_slug
+      - festival_title
+      - festival_title_hi
+      - module_name
+      - module_name_hi
+      - module_slug
+      - rank
+      - team_name
+      - year
     MemberImportResult:
       type: object
       properties:
@@ -6754,6 +6900,27 @@ components:
       - id
       - phone
       - signed_in
+    MemberMedals:
+      type: object
+      description: 'Spec 011 Part C: public fields only (name, photo, places).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+        medals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Medal'
+      required:
+      - avatar_url
+      - full_name
+      - id
+      - medals
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -7237,6 +7404,15 @@ components:
           readOnly: true
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/FestivalEventType'
+          nullable: true
+          readOnly: true
+        event_type_id:
+          type: string
+          format: uuid
+          nullable: true
         who_can_join:
           $ref: '#/components/schemas/WhoCanJoinEnum'
         entries_open_at:
@@ -8780,6 +8956,46 @@ components:
       description: |-
         * `MEMBERS` - Members join themselves
         * `STAFF` - Only staff enter people
+    WinnersFilterOption:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        icon:
+          type: string
+      required:
+      - name
+      - name_hi
+      - slug
+    WinnersPage:
+      type: object
+      description: 'Spec 011 Part C: winners of all events, with the filter choices.'
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryWinners'
+        years:
+          type: array
+          items:
+            type: integer
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/WinnersFilterOption'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/WinnersFilterOption'
+      required:
+      - activities
+      - groups
+      - items
+      - years
     WorkAssignmentsResponse:
       type: object
       properties:

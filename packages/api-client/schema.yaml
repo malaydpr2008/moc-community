@@ -554,6 +554,7 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/CasualMatchCreate'
+        required: true
       security:
       - cookieAuth: []
       - {}
@@ -2180,6 +2181,208 @@ paths:
               schema:
                 $ref: '#/components/schemas/Home'
           description: ''
+  /api/v1/library/{kind}/:
+    get:
+      operationId: listLibrary
+      summary: 'Library items, active ones (Admins: all with ?all=1)'
+      parameters:
+      - in: query
+        name: all
+        schema:
+          type: boolean
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - activities
+          - divisions
+          - event-types
+        description: activities, divisions (groups) or event-types
+        required: true
+      tags:
+      - Library
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityType'
+          description: ''
+    post:
+      operationId: createLibraryItem
+      summary: Add a library item (Admin)
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - activities
+          - divisions
+          - event-types
+        description: activities, divisions (groups) or event-types
+        required: true
+      tags:
+      - Library
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ActivityType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ActivityType'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityType'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+  /api/v1/library/{kind}/{item_id}/:
+    patch:
+      operationId: updateLibraryItem
+      summary: Change a library item or switch it off (Admin). Past events keep their
+        copy.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - activities
+          - divisions
+          - event-types
+        description: activities, divisions (groups) or event-types
+        required: true
+      tags:
+      - Library
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedActivityType'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityType'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+    delete:
+      operationId: deleteLibraryItem
+      summary: 'Delete a library item (Admin); refused while it is used: switch it
+        off instead'
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - activities
+          - divisions
+          - event-types
+        description: activities, divisions (groups) or event-types
+        required: true
+      tags:
+      - Library
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
+  /api/v1/library/starter/:
+    post:
+      operationId: loadLibraryStarter
+      summary: Add the starter list's missing items and link older events to it (Admin)
+      tags:
+      - Library
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StarterResult'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryProblem'
+          description: ''
   /api/v1/matches/{match_id}/:
     get:
       operationId: getMatchDetail
@@ -2366,24 +2569,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DirectoryMember'
-          description: ''
-  /api/v1/module-presets/:
-    get:
-      operationId: listModulePresets
-      summary: List built-in starter game presets and scoring template defaults
-      tags:
-      - Events
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ModulePreset'
           description: ''
   /api/v1/modules/{module_id}/:
     patch:
@@ -3513,7 +3698,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/ActivityModuleKindEnum'
+          $ref: '#/components/schemas/KindC41Enum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -3540,6 +3725,13 @@ components:
         preset_key:
           type: string
           writeOnly: true
+          description: A library activity's short code (old name; prefer activity_type_id).
+        activity_type_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The library activity it is made from; its rules are copied
+            when added.
         version:
           type: integer
           readOnly: true
@@ -3555,16 +3747,55 @@ components:
       - id
       - updated_at
       - version
-    ActivityModuleKindEnum:
-      enum:
-      - GAME
-      - CULTURAL
-      - OTHER
-      type: string
-      description: |-
-        * `GAME` - Game
-        * `CULTURAL` - Cultural
-        * `OTHER` - Other
+    ActivityType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        icon:
+          type: string
+          maxLength: 16
+        colour:
+          type: string
+          maxLength: 9
+        kind:
+          $ref: '#/components/schemas/KindC41Enum'
+        template_type:
+          $ref: '#/components/schemas/TemplateTypeEnum'
+        template_config: {}
+        rules_summary:
+          type: string
+        rules_summary_hi:
+          type: string
+        entry_kind:
+          $ref: '#/components/schemas/EntryKindEnum'
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event activities made from it.
+      required:
+      - id
+      - slug
+      - uses
     AdminMemberProfile:
       type: object
       description: Full member & guest view for member staff (Admin, Organizer, Member
@@ -3871,8 +4102,7 @@ components:
       properties:
         game_preset:
           type: string
-          default: carrom
-          maxLength: 32
+          maxLength: 60
         opponent_member_id:
           type: string
           format: uuid
@@ -3894,6 +4124,8 @@ components:
         notes:
           type: string
           default: ''
+      required:
+      - game_preset
     CasualMatchCreateStatusEnum:
       enum:
       - IN_PROGRESS
@@ -4420,6 +4652,16 @@ components:
       - reason
       - third_place
       - value
+    EntryKindEnum:
+      enum:
+      - SOLO
+      - DOUBLES
+      - TEAM
+      type: string
+      description: |-
+        * `SOLO` - One person
+        * `DOUBLES` - Pair
+        * `TEAM` - Team
     EntryLimits:
       type: object
       properties:
@@ -5734,6 +5976,16 @@ components:
       - module
       - my_scores
       - performances
+    KindC41Enum:
+      enum:
+      - GAME
+      - CULTURAL
+      - OTHER
+      type: string
+      description: |-
+        * `GAME` - Game
+        * `CULTURAL` - Cultural
+        * `OTHER` - Other
     LanguageEnum:
       enum:
       - en
@@ -5853,6 +6105,17 @@ components:
       - players
       - short_name
       - slug
+    LibraryProblem:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: 'A code: forbidden, name_needed, same_name, bad_colour, bad_ages,
+            bad_rules, in_use.'
+        message:
+          type: string
+      required:
+      - detail
     LiveCounts:
       type: object
       properties:
@@ -6308,33 +6571,6 @@ components:
       - id
       - phone
       - signed_in
-    ModulePreset:
-      type: object
-      properties:
-        key:
-          type: string
-        name:
-          type: string
-        name_hi:
-          type: string
-        kind:
-          type: string
-        template_type:
-          type: string
-        template_config: {}
-        rules_summary:
-          type: string
-        rules_summary_hi:
-          type: string
-      required:
-      - key
-      - kind
-      - name
-      - name_hi
-      - rules_summary
-      - rules_summary_hi
-      - template_config
-      - template_type
     OfflineBundle:
       type: object
       properties:
@@ -6446,7 +6682,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/ActivityModuleKindEnum'
+          $ref: '#/components/schemas/KindC41Enum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -6473,6 +6709,13 @@ components:
         preset_key:
           type: string
           writeOnly: true
+          description: A library activity's short code (old name; prefer activity_type_id).
+        activity_type_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The library activity it is made from; its rules are copied
+            when added.
         version:
           type: integer
           readOnly: true
@@ -6480,6 +6723,51 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedActivityType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        icon:
+          type: string
+          maxLength: 16
+        colour:
+          type: string
+          maxLength: 9
+        kind:
+          $ref: '#/components/schemas/KindC41Enum'
+        template_type:
+          $ref: '#/components/schemas/TemplateTypeEnum'
+        template_config: {}
+        rules_summary:
+          type: string
+        rules_summary_hi:
+          type: string
+        entry_kind:
+          $ref: '#/components/schemas/EntryKindEnum'
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event activities made from it.
     PatchedBracketTemplateUpdate:
       type: object
       properties:
@@ -7738,6 +8026,25 @@ components:
       - score_diff
       - score_for
       - won
+    StarterResult:
+      type: object
+      properties:
+        activities:
+          type: integer
+        divisions:
+          type: integer
+        event_types:
+          type: integer
+        linked_activities:
+          type: integer
+        linked_groups:
+          type: integer
+      required:
+      - activities
+      - divisions
+      - event_types
+      - linked_activities
+      - linked_groups
     SyncConflict:
       type: object
       properties:

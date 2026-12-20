@@ -23,6 +23,7 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import IsAuthenticatedMember
 from events.models import (
     ActivityModule,
+    ActivityType,
     EventCategory,
     EventInfo,
     EventNotice,
@@ -80,7 +81,6 @@ from events.serializers import (
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
     MatchUpdateSerializer,
-    ModulePresetSerializer,
     OfflineBundleSerializer,
     PerformanceEntrySerializer,
     PerformanceEntryWriteSerializer,
@@ -121,13 +121,12 @@ from events.services.current import (
     set_current,
     today,
 )
+from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
 from events.services.templates import (
-    MODULE_PRESETS,
-    PRESET_BY_KEY,
     validate_and_normalize_score_payload,
     validate_criterion_scores,
 )
@@ -138,19 +137,6 @@ def _request_profile(request: Request) -> MemberProfile | None:
     if not request.user or not request.user.is_authenticated:
         return None
     return getattr(request.user, "member_profile", None)
-
-
-class ModulePresetListView(APIView):
-    permission_classes = [AllowAny]
-
-    @extend_schema(
-        operation_id="listModulePresets",
-        summary="List built-in starter game presets and scoring template defaults",
-        tags=["Events"],
-        responses={200: ModulePresetSerializer(many=True)},
-    )
-    def get(self, request: Request) -> Response:
-        return Response(ModulePresetSerializer(MODULE_PRESETS, many=True).data)
 
 
 class FestivalListCreateView(APIView):
@@ -352,24 +338,29 @@ class FestivalModuleCreateView(APIView):
             )
 
         data = dict(request.data)
-        preset_key = str(data.get("preset_key") or "").strip().lower()
-        if preset_key and preset_key in PRESET_BY_KEY:
-            preset = PRESET_BY_KEY[preset_key]
-            data.setdefault("name", preset["name"])
-            data.setdefault("kind", preset["kind"])
-            data.setdefault("template_type", preset["template_type"])
-            merged_cfg = dict(preset["template_config"])
+        activity = None
+        activity_id = data.pop("activity_type_id", None)
+        if activity_id:
+            activity = ActivityType.objects.filter(pk=activity_id).first()
+            if activity is None:
+                return Response(
+                    {"detail": "Activity not found."}, status=status.HTTP_400_BAD_REQUEST
+                )
+        elif data.get("preset_key"):
+            activity = find_activity(str(data["preset_key"]))
+        if activity is not None:
+            # FR-003: the event keeps its own copy of the rules.
+            copied = module_values(activity)
             if isinstance(data.get("template_config"), dict):
-                merged_cfg.update(data["template_config"])
-            data["template_config"] = merged_cfg
-            data.setdefault("rules_summary", preset["rules_summary"])
-            data.setdefault("name_hi", preset["name_hi"])
-            data.setdefault("rules_summary_hi", preset["rules_summary_hi"])
+                copied["template_config"].update(data["template_config"])
+                data.pop("template_config")
+            for field, value in copied.items():
+                data.setdefault(field, value)
 
         serializer = ActivityModuleSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
-        module = serializer.save(festival=festival)
+        module = serializer.save(festival=festival, activity_type=activity)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
 
 
@@ -414,6 +405,7 @@ class ModuleDetailUpdateDeleteView(APIView):
         serializer = ActivityModuleSerializer(module, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
+        serializer.validated_data.pop("activity_type_id", None)
         module = serializer.save(version=module.version + 1)
         if module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
             recompute_module_scores(module)

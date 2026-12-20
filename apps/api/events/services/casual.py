@@ -10,19 +10,49 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from accounts.models import MemberProfile
-from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
-from events.services.templates import (
-    MODULE_PRESETS,
-    PRESET_BY_KEY,
-    validate_and_normalize_score_payload,
+from events.models import (
+    ActivityModule,
+    ActivityType,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
 )
+from events.services.library import casual_activities, find_activity, module_values
+from events.services.templates import validate_and_normalize_score_payload
 
 CASUAL_SLUG = "casual"
+CASUAL_GROUP = "Casual Open"
+
+
+def _casual_category(festival: Festival, activity: ActivityType) -> EventCategory:
+    module = ActivityModule.objects.filter(festival=festival, slug=activity.slug).first()
+    if module is None:
+        module = ActivityModule.objects.create(
+            festival=festival,
+            slug=activity.slug,
+            activity_type=activity,
+            display_order=activity.display_order,
+            **module_values(activity),
+        )
+    elif module.activity_type_id is None:
+        module.activity_type = activity
+        module.save(update_fields=["activity_type"])
+    category, _ = EventCategory.objects.get_or_create(
+        module=module,
+        name=CASUAL_GROUP,
+        defaults={
+            "entry_type": EventCategory.EntryType.SOLO,
+            "format": EventCategory.Format.MANUAL,
+            "registration_open": True,
+        },
+    )
+    return category
 
 
 @transaction.atomic
 def get_or_create_casual_festival() -> Festival:
-    """Ensure the single system Casual bucket festival and its 6 default game categories exist."""
+    """Ensure the Casual bucket and a casual game for each active library game (spec 011)."""
     festival = Festival.objects.filter(is_casual_bucket=True).first()
     if festival is None:
         festival = Festival.objects.create(
@@ -33,42 +63,25 @@ def get_or_create_casual_festival() -> Festival:
             is_casual_bucket=True,
             status=Festival.Status.LIVE,
         )
-
-    for order, preset in enumerate(MODULE_PRESETS):
-        module, _ = ActivityModule.objects.get_or_create(
-            festival=festival,
-            slug=preset["key"].replace("_", "-"),
-            defaults={
-                "name": preset["name"],
-                "name_hi": preset["name_hi"],
-                "kind": ActivityModule.Kind.GAME,
-                "template_type": preset["template_type"],
-                "template_config": dict(preset["template_config"]),
-                "rules_summary": preset["rules_summary"],
-                "rules_summary_hi": preset["rules_summary_hi"],
-                "display_order": order,
-            },
-        )
-        EventCategory.objects.get_or_create(
-            module=module,
-            name="Casual Open",
-            defaults={
-                "entry_type": EventCategory.EntryType.SOLO,
-                "format": EventCategory.Format.MANUAL,
-                "registration_open": True,
-            },
-        )
+    for activity in casual_activities():
+        _casual_category(festival, activity)
     return festival
 
 
 def get_casual_category_for_preset(preset_key: str) -> EventCategory:
-    normalized_key = preset_key.strip().lower().replace("-", "_")
-    if normalized_key not in PRESET_BY_KEY:
-        normalized_key = "generic"
+    """The casual group of a library game, by its short code. A game switched off since a
+    match was logged offline still takes that match."""
     festival = get_or_create_casual_festival()
-    slug = normalized_key.replace("_", "-")
-    module = ActivityModule.objects.get(festival=festival, slug=slug)
-    return EventCategory.objects.get(module=module, name="Casual Open")
+    activity = find_activity(preset_key)
+    if activity is not None:
+        return _casual_category(festival, activity)
+    slug = (preset_key or "").strip().lower().replace("_", "-")
+    category = EventCategory.objects.filter(
+        module__festival=festival, module__slug=slug, name=CASUAL_GROUP
+    ).first()
+    if category is None:
+        raise ValidationError("Unknown game.")
+    return category
 
 
 @transaction.atomic

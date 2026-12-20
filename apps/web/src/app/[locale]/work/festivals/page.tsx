@@ -38,16 +38,17 @@ import {
   fetchCategoryDetail,
   fetchFestivalDetail,
   fetchFestivals,
+  fetchLibrary,
   updateCategory,
   updateFestival,
   updateModule,
   updateRegistration,
 } from "@/lib/events/api";
 import {
-  LOCAL_GAME_PRESETS,
   parseRubricConfig,
   type JudgeRubricCriterion,
 } from "@/lib/events/templates";
+import type { ActivityType } from "@/lib/library";
 import {
   localDb,
   type LocalCategoryRecord,
@@ -75,6 +76,13 @@ export default function WorkspaceFestivalsPage() {
   const [festivals, setFestivals] = useState<LocalFestivalRecord[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>("");
   const [modules, setModules] = useState<LocalModuleRecord[]>([]);
+  // Spec 011: activities come from the library.
+  const [library, setLibrary] = useState<ActivityType[]>([]);
+  useEffect(() => {
+    void fetchLibrary<ActivityType>("activities").then((res) => {
+      if (res.ok && res.data) setLibrary(res.data);
+    });
+  }, []);
   const [selectedModuleId, setSelectedModuleId] = useState<string>("");
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
@@ -364,7 +372,9 @@ export default function WorkspaceFestivalsPage() {
     }
   };
 
-  const handleAddPresetModule = async (presetKey: string, presetName: string) => {
+  const handleAddPresetModule = async (activity: ActivityType) => {
+    const presetKey = activity.slug;
+    const presetName = activity.name ?? "";
     if (!activeFestival) return;
     const already = existingGame(
       modules as unknown as Array<{ id: string; name?: string; slug?: string }>,
@@ -376,7 +386,7 @@ export default function WorkspaceFestivalsPage() {
       notify(t("gameAlreadyAdded", { name: presetName }));
       return;
     }
-    const res = await createFestivalModule(activeFestival.slug, { preset_key: presetKey });
+    const res = await createFestivalModule(activeFestival.slug, { activity_type_id: activity.id });
     if (res.ok && res.data) {
       await loadFestivalTree(activeFestival.slug);
       setSelectedModuleId(res.data.id);
@@ -775,11 +785,11 @@ export default function WorkspaceFestivalsPage() {
 
           <p className="border-t border-border pt-3 text-sm font-semibold">{t("addGameTitle")}</p>
           <div className="flex flex-wrap gap-2">
-            {LOCAL_GAME_PRESETS.filter((p) => p.key !== "generic").map((preset) => (
+            {library.filter((a) => a.kind === "GAME").map((preset) => (
               <button
-                key={preset.key}
+                key={preset.id}
                 type="button"
-                onClick={() => void handleAddPresetModule(preset.key, preset.name)}
+                onClick={() => void handleAddPresetModule(preset)}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50/70 px-3.5 text-xs font-bold text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -793,25 +803,15 @@ export default function WorkspaceFestivalsPage() {
               {tCultural("culturalModulesTitle")}
             </p>
             <div className="flex flex-wrap gap-2">
-              {[
-                { key: "singing", label: "Singing", label_hi: "गायन" },
-                { key: "poetry", label: "Poetry", label_hi: "कविता पाठ" },
-                { key: "speech", label: "Speech", label_hi: "भाषण" },
-                { key: "custom_cultural", label: "Custom Cultural", label_hi: "अन्य सांस्कृतिक" },
-                {
-                  key: "participation",
-                  label: "Showcase / Participation",
-                  label_hi: "प्रस्तुति / भागीदारी",
-                },
-              ].map((cp) => (
+              {library.filter((a) => a.kind !== "GAME").map((cp) => (
                 <button
-                  key={cp.key}
+                  key={cp.id}
                   type="button"
-                  onClick={() => void handleAddPresetModule(cp.key, cp.label)}
+                  onClick={() => void handleAddPresetModule(cp)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50/80 px-3.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  {pickField(locale, cp, "label")}
+                  {pickField(locale, cp, "name")}
                 </button>
               ))}
             </div>

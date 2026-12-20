@@ -24,10 +24,10 @@ def test_presets_and_custom_game_templates():
     client = APIClient()
     client.force_authenticate(user=admin_user)
 
-    presets_res = client.get("/api/v1/module-presets/")
+    presets_res = client.get("/api/v1/library/activities/")
     assert presets_res.status_code == 200
-    keys = {p["key"] for p in presets_res.data}
-    assert {"carrom", "badminton", "table_tennis", "chess", "cricket", "generic"} <= keys
+    keys = {p["slug"] for p in presets_res.data}
+    assert {"carrom", "badminton", "table-tennis", "chess", "cricket", "generic"} <= keys
 
     fest_res = client.post(
         "/api/v1/festivals/",

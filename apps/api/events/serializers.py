@@ -44,17 +44,6 @@ def _member_avatar_url(member: MemberProfile | None, request: Any = None) -> str
     return url
 
 
-class ModulePresetSerializer(serializers.Serializer):
-    key = serializers.CharField()
-    name = serializers.CharField()
-    name_hi = serializers.CharField()
-    kind = serializers.CharField()
-    template_type = serializers.CharField()
-    template_config = serializers.JSONField()
-    rules_summary = serializers.CharField()
-    rules_summary_hi = serializers.CharField()
-
-
 class EventCategorySerializer(serializers.ModelSerializer):
     module_id = serializers.UUIDField(read_only=True)
     registrations_count = serializers.SerializerMethodField()
@@ -118,7 +107,17 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     categories = EventCategorySerializer(many=True, read_only=True)
     categories_count = serializers.SerializerMethodField()
     has_existing_scores = serializers.SerializerMethodField()
-    preset_key = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    preset_key = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        help_text="A library activity's short code (old name; prefer activity_type_id).",
+    )
+    activity_type_id = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+        help_text="The library activity it is made from; its rules are copied when added.",
+    )
 
     class Meta:
         model = ActivityModule
@@ -138,6 +137,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "has_existing_scores",
             "categories",
             "preset_key",
+            "activity_type_id",
             "version",
             "updated_at",
         ]
@@ -869,7 +869,7 @@ class OfflineBundleSerializer(serializers.Serializer):
 
 
 class CasualMatchCreateSerializer(serializers.Serializer):
-    game_preset = serializers.CharField(max_length=32, default="carrom")
+    game_preset = serializers.CharField(max_length=60)
     opponent_member_id = serializers.UUIDField(required=False, allow_null=True)
     opponent_name = serializers.CharField(
         max_length=120, required=False, allow_blank=True, default=""

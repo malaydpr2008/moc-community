@@ -239,7 +239,7 @@ export function MatchScorerPanel({
           {trackQueen && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
               <Crown className="h-4 w-4 text-amber-500" />
-              <span className="text-sm font-semibold">{t("carromQueen")}:</span>
+              <span className="text-sm font-semibold">{t("queen")}:</span>
               {(["", "A", "B"] as const).map((q) => (
                 <button
                   key={q || "none"}

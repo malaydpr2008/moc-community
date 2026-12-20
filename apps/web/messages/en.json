@@ -92,7 +92,7 @@
     "gender": "Gender (Private)",
     "address": "Address (Private — Admins/Organizers & Self only)",
     "workOccupation": "Work / Occupation",
-    "skillsInterests": "Skills & Interests (comma-separated, e.g., Carrom, Cricket, Singing)",
+    "skillsInterests": "Skills & Interests (comma-separated)",
     "preferredLanguage": "Preferred Language",
     "directoryOptInLabel": "Show me in Community Directory",
     "directoryOptInHint": "When enabled, signed-in members can see your Name, Photo, Age Group, Skills, Work, and Phone.",
@@ -174,7 +174,10 @@
     "openBrackets": "Open bracket shapes",
     "teamsCardTitle": "Teams",
     "teamsCardDesc": "Teams that last from event to event, with their squads and managers.",
-    "openTeams": "Open teams"
+    "openTeams": "Open teams",
+    "libraryCardTitle": "Library",
+    "libraryCardDesc": "Activities, groups and event types of the samaj.",
+    "openLibrary": "Open the library"
   },
   "conflicts": {
     "title": "Admin Sync Conflict Review Log",
@@ -199,7 +202,7 @@
     "eventsTitle": "Festivals & Tournaments",
     "eventsDescription": "Published festivals, game brackets, round-robin standings, and cultural performance lineups will appear here in Slices 03–04.",
     "casualTitle": "Casual Games & Open Club",
-    "casualDescription": "Log friendly Carrom, Chess, Badminton, Table Tennis, or Cricket matches and browse community leaderboards in Slice 03.",
+    "casualDescription": "Log friendly matches and see the community leaderboards.",
     "directoryTitle": "Opt-In Community Directory",
     "directoryDescription": "Privacy-first member directory (opt-in only, with phone and address strictly protected by default) launches in Slice 01.",
     "profileTitle": "My Profile & Participation",
@@ -301,7 +304,7 @@
     "matchNotFound": "Match not found in local cache or server.",
     "liveSummary": "Live Score Summary",
     "addUnit": "Add {unit}",
-    "carromQueen": "Carrom Queen",
+    "queen": "Queen",
     "none": "None",
     "draw": "Draw",
     "termination": "Termination",
@@ -332,7 +335,7 @@
     "logCasualMatch": "Log Casual Match",
     "allGames": "All Games",
     "emptyTitle": "No Casual Matches Logged Yet",
-    "emptySubtitle": "Be the first to log a friendly Carrom, Chess, Badminton, Table Tennis, or Cricket match!",
+    "emptySubtitle": "Be the first to log a friendly match!",
     "casualBadge": "Casual",
     "backToCasual": "Back to Casual Board",
     "newSubtitle": "Side A defaults to you. Pick an opted-in directory member or type any opponent name.",
@@ -346,7 +349,8 @@
     "opponentRequiredError": "Please pick a directory member or type an opponent name.",
     "saveFailed": "Could not save casual match.",
     "savedOfflineNotice": "Casual match saved locally and queued for sync.",
-    "recentTitle": "Recent friendly games"
+    "recentTitle": "Recent friendly games",
+    "noGamesYet": "No games in the library yet. An Admin can add them in Workspace → Library."
   },
   "workFestivals": {
     "backToWork": "Back to Workspace",
@@ -389,7 +393,7 @@
     "cfgUnitLabel": "Unit Label (Set / Board / Game)",
     "cfgBestOf": "Best Of",
     "cfgPointsToWin": "Points to Win",
-    "cfgTrackQueen": "Track Carrom Queen",
+    "cfgTrackQueen": "Track the queen",
     "cfgPointsWin": "Win Points",
     "cfgPointsDraw": "Draw Points",
     "cfgTimeControl": "Time Control",
@@ -437,7 +441,7 @@
     "rubricBadge": "Judge Rubric",
     "participationBadge": "Participation",
     "culturalModulesTitle": "Cultural & Showcase Modules (Presets & Custom)",
-    "addCulturalPresetHint": "Add Singing, Poetry, Speech, Custom Rubric, or Non-Scored Participation Showcase",
+    "addCulturalPresetHint": "Add a programme with judges' marks, or one without marks",
     "rubricEditorTitle": "Judge Rubric Criteria — {name}",
     "existingScoresWarning": "Warning: Judges have already submitted scores for this module. Editing criteria or weights will recalculate totals safely without deleting existing entries.",
     "criterionLabelPlaceholder": "Criterion label (e.g., Sur / Pitch)",
@@ -453,8 +457,8 @@
     "lineupPopulated": "Added {count} participant(s) to stage lineup.",
     "emptyLineup": "No performers in the stage lineup yet. Populate from registered participants to begin.",
     "orderLabel": "Order",
-    "titleOrTopicPlaceholder": "Song, poem, or speech title",
-    "performanceTitleOptional": "Song / Poem / Speech Title (Optional)",
+    "titleOrTopicPlaceholder": "Title of the song, poem or talk",
+    "performanceTitleOptional": "Title of the song, poem or talk (optional)",
     "awardLabelPlaceholder": "Award / Appreciation (e.g., 1st Prize, Crowd Favorite)",
     "organizerRemarksPlaceholder": "Organizer notes (optional)",
     "saveEntryBtn": "Save",
@@ -954,7 +958,7 @@
       "noEventHint": "Only the people are saved. Choose an event to also enter them into games.",
       "entriesNew": "{count, plural, =0 {No new entries into games} one {# new entry into a game} other {# new entries into games}}",
       "entryIssuesTitle": "Entries that will not be made",
-      "entryIssuesHint": "Write the entry names as on the sample's \"Entry names\" sheet, like \"Carrom - Open\". The people are still saved.",
+      "entryIssuesHint": "Write the entry names as on the sample's \"Entry names\" sheet, like \"Activity - Group\". The people are still saved.",
       "importEntriesButton": "{count, plural, one {Make # entry} other {Make # entries}}",
       "doneEntries": "{count, plural, one {# entry into a game was made.} other {# entries into games were made.}}",
       "entry": {
@@ -1409,6 +1413,116 @@
       "publicPage": "Public team page",
       "formerTitle": "Former players",
       "bringBack": "Bring back"
+    }
+  },
+  "library": {
+    "back": "Workspace",
+    "title": "Library",
+    "hint": "The samaj's own activities, groups and event types. Events and casual games use this list.",
+    "forbidden": "Only Admins can change the library.",
+    "tab": {
+      "activities": "Activities",
+      "divisions": "Groups",
+      "event-types": "Event types"
+    },
+    "tabHint": {
+      "activities": "Games and programmes, with how results are kept and their usual rules.",
+      "divisions": "Who may take part: an age range and / or women or men only.",
+      "event-types": "Kinds of events, each with an icon."
+    },
+    "add": {
+      "activities": "Add an activity",
+      "divisions": "Add a group",
+      "event-types": "Add an event type"
+    },
+    "loadStarter": "Load starter list",
+    "starterAdded": "{count, plural, one {# item added} other {# items added}} from the starter list.",
+    "starterNothing": "Nothing to add: everything from the starter list is already here.",
+    "empty": "Nothing here yet. Add one, or load the starter list.",
+    "off": "Switched off",
+    "edit": "Change",
+    "switchOff": "Switch off",
+    "switchOn": "Switch on",
+    "switchedOff": "{name} is switched off. It is no longer offered; old events still show it.",
+    "switchedOn": "{name} is offered again.",
+    "delete": "Delete",
+    "deleteAsk": "Delete {name}?",
+    "inUseAsk": "{name} is used by events, so it can't be deleted. Switch it off instead? It will no longer be offered.",
+    "deleted": "{name} deleted.",
+    "undo": "Undo",
+    "saved": "Saved.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "uses": {
+      "activities": "{count, plural, =0 {Not used yet} one {Used in # event activity} other {Used in # event activities}}",
+      "divisions": "{count, plural, =0 {Not used yet} one {Used by # group in events} other {Used by # groups in events}}",
+      "event-types": "{count, plural, =0 {Not used yet} one {# event} other {# events}}"
+    },
+    "name": "Name (English)",
+    "nameHi": "Name (Hindi)",
+    "icon": "Icon",
+    "iconHint": "One emoji, e.g. 🏆",
+    "colour": "Colour",
+    "noColour": "No colour",
+    "resultStyle": "How results are kept",
+    "style": {
+      "SETS_POINTS": "Sets and points",
+      "WIN_DRAW_LOSS": "Win / draw / lose",
+      "CRICKET_INNINGS": "Cricket innings",
+      "GENERIC_SCORE": "Any score",
+      "JUDGE_RUBRIC": "Judges' marks",
+      "PARTICIPATION": "Taking part only"
+    },
+    "styleHelp": {
+      "SETS_POINTS": "Matches in sets, boards or games, each played to a number of points.",
+      "WIN_DRAW_LOSS": "One result per match: win, draw or lose.",
+      "CRICKET_INNINGS": "Runs, wickets and overs for each side.",
+      "GENERIC_SCORE": "A score for each side, higher or lower wins.",
+      "JUDGE_RUBRIC": "Judges give marks to each performance.",
+      "PARTICIPATION": "No scores: people take part and may get a certificate."
+    },
+    "cfg": {
+      "unit": "Called",
+      "bestOf": "Best of",
+      "pointsToWin": "Points to win",
+      "queen": "Track the queen",
+      "overs": "Overs for each side",
+      "scoreUnit": "Score is counted in",
+      "marksLater": "The marking points (for example voice, rhythm) are set for each event's activity."
+    },
+    "entryKind": "Who takes part",
+    "entry": {
+      "SOLO": "One person",
+      "DOUBLES": "Pairs",
+      "TEAM": "Teams"
+    },
+    "rules": "Usual rules (English)",
+    "rulesHi": "Usual rules (Hindi)",
+    "copyNote": "When an activity is added to an event, the event keeps its own copy, so changes here don't change past events.",
+    "ageFrom": "Age from",
+    "ageTo": "Age up to",
+    "ageHint": "Age in years on the event's first day. Leave empty for no limit.",
+    "gender": "For",
+    "genderOpt": {
+      "ANY": "Anyone",
+      "FEMALE": "Women and girls",
+      "MALE": "Men and boys"
+    },
+    "ageRule": {
+      "any": "Any age",
+      "upTo": "Up to {max} years",
+      "from": "{min} years and older",
+      "between": "{min} to {max} years"
+    },
+    "problem": {
+      "forbidden": "Only Admins can change the library.",
+      "name_needed": "Write a name in English or Hindi.",
+      "same_name": "There is already an activity with this name and this way of keeping results. Pick another name or another result style.",
+      "bad_colour": "Pick a colour.",
+      "bad_ages": "\"Age from\" must not be more than \"Age up to\".",
+      "bad_rules": "Some numbers are out of range. Check best of, points or overs.",
+      "in_use": "It is used by events, so it can't be deleted. Switch it off instead.",
+      "other": "That didn't work. Please try again."
     }
   }
 }

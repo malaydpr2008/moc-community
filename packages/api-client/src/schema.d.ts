@@ -1025,6 +1025,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/{kind}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library items, active ones (Admins: all with ?all=1) */
+        get: operations["listLibrary"];
+        put?: never;
+        /** Add a library item (Admin) */
+        post: operations["createLibraryItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{kind}/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a library item (Admin); refused while it is used: switch it off instead */
+        delete: operations["deleteLibraryItem"];
+        options?: never;
+        head?: never;
+        /** Change a library item or switch it off (Admin). Past events keep their copy. */
+        patch: operations["updateLibraryItem"];
+        trace?: never;
+    };
+    "/api/v1/library/starter/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the starter list's missing items and link older events to it (Admin) */
+        post: operations["loadLibraryStarter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/{match_id}/": {
         parameters: {
             query?: never;
@@ -1105,23 +1158,6 @@ export interface paths {
         };
         /** Search opt-in Community Directory (excludes email, address, and DOB) */
         get: operations["listCommunityDirectory_2"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/module-presets/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List built-in starter game presets and scoring template defaults */
-        get: operations["listModulePresets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1626,7 +1662,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["ActivityModuleKindEnum"];
+            kind?: components["schemas"]["KindC41Enum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -1636,18 +1672,37 @@ export interface components {
             readonly categories_count: number;
             readonly has_existing_scores: boolean;
             readonly categories: components["schemas"]["EventCategory"][];
+            /** @description A library activity's short code (old name; prefer activity_type_id). */
             preset_key?: string;
+            /**
+             * Format: uuid
+             * @description The library activity it is made from; its rules are copied when added.
+             */
+            activity_type_id?: string | null;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
         };
-        /**
-         * @description * `GAME` - Game
-         *     * `CULTURAL` - Cultural
-         *     * `OTHER` - Other
-         * @enum {string}
-         */
-        ActivityModuleKindEnum: "GAME" | "CULTURAL" | "OTHER";
+        ActivityType: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly slug: string;
+            name?: string;
+            name_hi?: string;
+            icon?: string;
+            colour?: string;
+            kind?: components["schemas"]["KindC41Enum"];
+            template_type?: components["schemas"]["TemplateTypeEnum"];
+            template_config?: unknown;
+            rules_summary?: string;
+            rules_summary_hi?: string;
+            entry_kind?: components["schemas"]["EntryKindEnum"];
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event activities made from it. */
+            readonly uses: number;
+        };
         /** @description Full member & guest view for member staff (Admin, Organizer, Member manager). */
         AdminMemberProfile: {
             /** Format: uuid */
@@ -1760,7 +1815,6 @@ export interface components {
             skipped: number;
         };
         CasualMatchCreate: {
-            /** @default carrom */
             game_preset: string;
             /** Format: uuid */
             opponent_member_id?: string | null;
@@ -1972,6 +2026,13 @@ export interface components {
             byes: number;
             matches: number;
         };
+        /**
+         * @description * `SOLO` - One person
+         *     * `DOUBLES` - Pair
+         *     * `TEAM` - Team
+         * @enum {string}
+         */
+        EntryKindEnum: "SOLO" | "DOUBLES" | "TEAM";
         EntryLimits: {
             squad_min: number | null;
             squad_max: number | null;
@@ -2497,6 +2558,13 @@ export interface components {
             my_scores: components["schemas"]["JudgeScore"][];
         };
         /**
+         * @description * `GAME` - Game
+         *     * `CULTURAL` - Cultural
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        KindC41Enum: "GAME" | "CULTURAL" | "OTHER";
+        /**
          * @description * `en` - en
          *     * `hi` - hi
          * @enum {string}
@@ -2540,6 +2608,11 @@ export interface components {
             players: number;
             manager_name: string;
             can_manage: boolean;
+        };
+        LibraryProblem: {
+            /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
+            detail: string;
+            message?: string;
         };
         LiveCounts: {
             matches_live: number;
@@ -2710,16 +2783,6 @@ export interface components {
             readonly address: string;
             readonly signed_in: boolean;
         };
-        ModulePreset: {
-            key: string;
-            name: string;
-            name_hi: string;
-            kind: string;
-            template_type: string;
-            template_config: unknown;
-            rules_summary: string;
-            rules_summary_hi: string;
-        };
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -2762,7 +2825,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["ActivityModuleKindEnum"];
+            kind?: components["schemas"]["KindC41Enum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -2772,10 +2835,36 @@ export interface components {
             readonly categories_count?: number;
             readonly has_existing_scores?: boolean;
             readonly categories?: components["schemas"]["EventCategory"][];
+            /** @description A library activity's short code (old name; prefer activity_type_id). */
             preset_key?: string;
+            /**
+             * Format: uuid
+             * @description The library activity it is made from; its rules are copied when added.
+             */
+            activity_type_id?: string | null;
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
+        };
+        PatchedActivityType: {
+            /** Format: uuid */
+            readonly id?: string;
+            readonly slug?: string;
+            name?: string;
+            name_hi?: string;
+            icon?: string;
+            colour?: string;
+            kind?: components["schemas"]["KindC41Enum"];
+            template_type?: components["schemas"]["TemplateTypeEnum"];
+            template_config?: unknown;
+            rules_summary?: string;
+            rules_summary_hi?: string;
+            entry_kind?: components["schemas"]["EntryKindEnum"];
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event activities made from it. */
+            readonly uses?: number;
         };
         PatchedBracketTemplateUpdate: {
             name?: string;
@@ -3268,6 +3357,13 @@ export interface components {
             score_diff: number;
             /** Format: double */
             points: number;
+        };
+        StarterResult: {
+            activities: number;
+            divisions: number;
+            event_types: number;
+            linked_activities: number;
+            linked_groups: number;
         };
         SyncConflict: {
             /** Format: uuid */
@@ -3982,7 +4078,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["CasualMatchCreate"];
                 "application/x-www-form-urlencoded": components["schemas"]["CasualMatchCreate"];
@@ -5449,6 +5545,184 @@ export interface operations {
             };
         };
     };
+    listLibrary: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description activities, divisions (groups) or event-types */
+                kind: "activities" | "divisions" | "event-types";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityType"][];
+                };
+            };
+        };
+    };
+    createLibraryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description activities, divisions (groups) or event-types */
+                kind: "activities" | "divisions" | "event-types";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ActivityType"];
+                "application/x-www-form-urlencoded": components["schemas"]["ActivityType"];
+                "multipart/form-data": components["schemas"]["ActivityType"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityType"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+        };
+    };
+    deleteLibraryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                /** @description activities, divisions (groups) or event-types */
+                kind: "activities" | "divisions" | "event-types";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+        };
+    };
+    updateLibraryItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                /** @description activities, divisions (groups) or event-types */
+                kind: "activities" | "divisions" | "event-types";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedActivityType"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedActivityType"];
+                "multipart/form-data": components["schemas"]["PatchedActivityType"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityType"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+        };
+    };
+    loadLibraryStarter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryProblem"];
+                };
+            };
+        };
+    };
     getMatchDetail: {
         parameters: {
             query?: never;
@@ -5627,25 +5901,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryMember"][];
-                };
-            };
-        };
-    };
-    listModulePresets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModulePreset"][];
                 };
             };
         };

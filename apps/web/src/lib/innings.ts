@@ -310,3 +310,26 @@ export function nrrText(nrr: number | null | undefined): string {
   if (nrr === null || nrr === undefined) return "–";
   return `${nrr > 0 ? "+" : ""}${nrr.toFixed(3)}`;
 }
+
+/** Runs per 100 balls, one decimal; "–" with no balls. */
+export function strikeRate(runs: number, ballsFaced: number): string {
+  return ballsFaced ? ((runs * 100) / ballsFaced).toFixed(1) : "–";
+}
+
+/** Runs per over, two decimals; "–" with no balls. */
+export function economy(runs: number, overs: string): string {
+  const b = balls(overs);
+  return b ? ((runs * 6) / b).toFixed(2) : "–";
+}
+
+/** The message key and values for how a batter got out ("c X b Y"); names via `nameOf`. */
+export function dismissal(
+  row: Pick<BatRow, "how_out" | "bowler_id" | "fielder_id">,
+  nameOf: (id: string) => string,
+): { key: HowOut | "caught_and_bowled"; values: { bowler: string; fielder: string } } {
+  const values = { bowler: row.bowler_id ? nameOf(row.bowler_id) : "", fielder: row.fielder_id ? nameOf(row.fielder_id) : "" };
+  if (row.how_out === "caught" && row.fielder_id && row.fielder_id === row.bowler_id) {
+    return { key: "caught_and_bowled", values };
+  }
+  return { key: row.how_out, values };
+}

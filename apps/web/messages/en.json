@@ -1797,6 +1797,34 @@
     "saving": "Saving…",
     "saved": "Scorecard saved.",
     "savedOffline": "Saved on this phone. It will be sent when you are online.",
-    "open": "Enter the full scorecard"
+    "open": "Enter the full scorecard",
+    "viewPublic": "See the public scorecard"
+  },
+  "scorecardPublic": {
+    "notFound": "We could not find this match.",
+    "unknown": "Player",
+    "live": "Match in progress.",
+    "notStarted": "No score yet.",
+    "potm": "Player of the match: {name}",
+    "oversN": "{overs} overs",
+    "didNotBat": "Did not bat:",
+    "fall": "Fall of wickets:",
+    "batFacts": "4s {fours} · 6s {sixes} · SR {sr}",
+    "bowlFacts": "{overs} ov · {maidens} m · econ {econ}",
+    "totalsOnly": "Only the total was entered for this innings.",
+    "open": "Scorecard",
+    "out": {
+      "not_out": "not out",
+      "bowled": "b {bowler}",
+      "caught": "c {fielder} b {bowler}",
+      "caught_and_bowled": "c & b {bowler}",
+      "lbw": "lbw b {bowler}",
+      "run_out": "run out ({fielder})",
+      "stumped": "st {fielder} b {bowler}",
+      "hit_wicket": "hit wicket b {bowler}",
+      "retired_hurt": "retired hurt",
+      "retired_out": "retired out",
+      "did_not_bat": "did not bat"
+    }
   }
 }

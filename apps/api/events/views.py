@@ -82,6 +82,7 @@ from events.serializers import (
     MakeCurrentSerializer,
     ManualMatchCreateSerializer,
     MatchPublicSerializer,
+    MatchScorecardSerializer,
     MatchUpdateSerializer,
     MemberMedalsSerializer,
     MyEntrySerializer,
@@ -2585,6 +2586,42 @@ class FestivalDashboardView(APIView):
         if refusal is not None:
             return refusal
         return Response(EventDashboardSerializer(setup.dashboard(festival)).data)
+
+
+class MatchScorecardView(APIView):
+    """Spec 018 Part C: the public scorecard of a match (names only, no contact details)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getMatchScorecard",
+        summary="A match's scorecard with its players' names",
+        tags=["Events"],
+        responses={200: MatchScorecardSerializer},
+    )
+    def get(self, request: Request, match_id: str) -> Response:
+        match = get_object_or_404(
+            Match.objects.select_related(
+                "category__module__festival",
+                "side_a_registration__member",
+                "side_a_registration__team",
+                "side_b_registration__member",
+                "side_b_registration__team",
+                "winner_registration__member",
+                "winner_registration__team",
+            ),
+            pk=match_id,
+        )
+        festival = match.category.module.festival
+        if not can_view_festival(_request_profile(request), festival):
+            return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
+        data = {
+            "match": match,
+            "players": innings_svc.player_names(match),
+            "festival_title": festival.title,
+            "festival_title_hi": festival.title_hi,
+        }
+        return Response(MatchScorecardSerializer(data, context={"request": request}).data)
 
 
 class MatchScoringView(APIView):

@@ -1157,6 +1157,26 @@ export interface paths {
         patch: operations["updateMatchScore"];
         trace?: never;
     };
+    "/api/v1/matches/{match_id}/scorecard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A match's scorecard with its players' names
+         * @description Spec 018 Part C: the public scorecard of a match (names only, no contact details).
+         */
+        get: operations["getMatchScorecard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/{match_id}/scoring/": {
         parameters: {
             query?: never;
@@ -3047,6 +3067,16 @@ export interface components {
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        /** @description Spec 018 Part C: a match with the names of its players, for the public scorecard. */
+        MatchScorecard: {
+            match: components["schemas"]["MatchPublic"];
+            /** @description member id -> name, both sides. */
+            players: {
+                [key: string]: string;
+            };
+            festival_title: string;
+            festival_title_hi: string;
         };
         /**
          * @description * `` - None
@@ -6269,6 +6299,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    getMatchScorecard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchScorecard"];
                 };
             };
         };

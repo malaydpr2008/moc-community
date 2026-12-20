@@ -16,8 +16,8 @@
 
 ## Part C — public scorecard (US3) · branch `018-cricket-scorecards-c`
 
-- [ ] T007 Public match scorecard (phone stacked, computer side by side), Share preview
-- [ ] T008 Tests; PR
+- [x] T007 Public match scorecard (phone stacked, computer side by side), Share preview
+- [x] T008 Tests; PR
 
 ## Part D — stats and awards (US4, US5) · branch `018-cricket-scorecards-d`
 

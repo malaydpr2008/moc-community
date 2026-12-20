@@ -1797,6 +1797,34 @@
     "saving": "सहेज रहे हैं…",
     "saved": "स्कोरकार्ड सहेजा गया।",
     "savedOffline": "इस फ़ोन पर सहेजा गया। इंटरनेट आने पर भेज दिया जाएगा।",
-    "open": "पूरा स्कोरकार्ड भरें"
+    "open": "पूरा स्कोरकार्ड भरें",
+    "viewPublic": "सार्वजनिक स्कोरकार्ड देखें"
+  },
+  "scorecardPublic": {
+    "notFound": "यह मैच नहीं मिला।",
+    "unknown": "खिलाड़ी",
+    "live": "मैच चल रहा है।",
+    "notStarted": "अभी स्कोर नहीं।",
+    "potm": "मैच के सर्वश्रेष्ठ खिलाड़ी: {name}",
+    "oversN": "{overs} ओवर",
+    "didNotBat": "बल्लेबाज़ी नहीं की:",
+    "fall": "विकेट गिरे:",
+    "batFacts": "चौके {fours} · छक्के {sixes} · स्ट्राइक रेट {sr}",
+    "bowlFacts": "{overs} ओवर · {maidens} मेडन · इकॉनमी {econ}",
+    "totalsOnly": "इस पारी का सिर्फ़ कुल स्कोर भरा गया।",
+    "open": "स्कोरकार्ड",
+    "out": {
+      "not_out": "नाबाद",
+      "bowled": "बो. {bowler}",
+      "caught": "कै. {fielder} बो. {bowler}",
+      "caught_and_bowled": "कै. व बो. {bowler}",
+      "lbw": "एलबीडब्ल्यू बो. {bowler}",
+      "run_out": "रन आउट ({fielder})",
+      "stumped": "स्टं. {fielder} बो. {bowler}",
+      "hit_wicket": "हिट विकेट बो. {bowler}",
+      "retired_hurt": "चोट के कारण बाहर",
+      "retired_out": "रिटायर्ड आउट",
+      "did_not_bat": "बल्लेबाज़ी नहीं की"
+    }
   }
 }

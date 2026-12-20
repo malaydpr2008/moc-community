@@ -59,6 +59,15 @@ class SyncPullResponseSerializer(serializers.Serializer):
     schedule_tracks = serializers.ListField(child=serializers.DictField(), default=list)
     schedule_blocks = serializers.ListField(child=serializers.DictField(), default=list)
     schedule_breaks = serializers.ListField(child=serializers.DictField(), default=list)
+    schedule_track_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+    schedule_block_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+    schedule_break_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
 
 
 class SyncConflictSerializer(serializers.ModelSerializer):

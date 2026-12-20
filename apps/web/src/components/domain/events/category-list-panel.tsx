@@ -5,7 +5,7 @@ import type {
   EventCategory,
   EventRegistrationPublic,
 } from "@moc-community/api-client";
-import { GitBranch, Lock, Plus, Trash2, Upload, UserPlus, Users } from "lucide-react";
+import { FileSpreadsheet, GitBranch, Lock, Plus, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -21,6 +21,7 @@ import {
   fetchCategoryDetail,
 } from "@/lib/events/api";
 import { combineCategoryPair } from "@/lib/events/intake-api";
+import { downloadRegistrationsExcel } from "@/lib/events/ops-api";
 import { localDb, type LocalRegistrationRecord } from "@/lib/offline/db";
 import {
   enqueueMemberMutation,
@@ -51,6 +52,7 @@ export function CategoryListPanel({
   onChanged?: () => void | Promise<void>;
 }) {
   const t = useTranslations("eventLists");
+  const tManager = useTranslations("eventManager");
   const locale = useLocale();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
@@ -69,6 +71,7 @@ export function CategoryListPanel({
     matchIds: string[];
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -286,6 +289,26 @@ export function CategoryListPanel({
     await refreshAll();
   };
 
+  const handleExportGroupExcel = async () => {
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await downloadRegistrationsExcel(eventSlug, "public", category.id);
+      if (!res.ok) {
+        if (res.status === 401) setError(tManager("exportExcelUnauthorized"));
+        else if (res.status === 403) setError(tManager("exportExcelForbidden"));
+        else setError(tManager("exportExcelFailed"));
+        return;
+      }
+      setNotice(tManager("exportExcelDone"));
+    } catch {
+      setError(tManager("exportExcelFailed"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -295,17 +318,28 @@ export function CategoryListPanel({
             {t("entryCount", { count: registrations.length })}
           </p>
         </div>
-        {!isStageOnly && (
-          <Link
-            href={`/work/draw/${category.id}?event=${encodeURIComponent(eventSlug)}`}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:opacity-95"
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExportGroupExcel()}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
           >
-            <GitBranch className="h-4 w-4" />
-            {registrations.length > 0 && (category.matches_count ?? 0) > 0
-              ? t("openBracket")
-              : t("buildBracket")}
-          </Link>
-        )}
+            <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {exporting ? tManager("exportGroupExcelDownloading") : tManager("exportGroupExcel")}
+          </button>
+          {!isStageOnly && (
+            <Link
+              href={`/work/draw/${category.id}?event=${encodeURIComponent(eventSlug)}`}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:opacity-95"
+            >
+              <GitBranch className="h-4 w-4" />
+              {registrations.length > 0 && (category.matches_count ?? 0) > 0
+                ? t("openBracket")
+                : t("buildBracket")}
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Add controls tailored to Singles / Doubles / Teams */}

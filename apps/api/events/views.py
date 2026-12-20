@@ -134,7 +134,7 @@ from events.services.brackets import (
     generate_round_robin_schedule,
     needs_winner,
 )
-from events.services.caps import evaluate_member_combined_caps
+from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
 from events.services.casual import create_casual_match, get_or_create_casual_festival
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
@@ -273,7 +273,73 @@ class FestivalDetailView(APIView):
             )
         serializer = FestivalListSerializer(festival, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        festival = serializer.save(version=festival.version + 1)
+        validated = serializer.validated_data
+        prev_status = festival.status
+        has_pub = "is_published" in validated
+        has_status = "status" in validated
+        has_intake = "public_intake_open" in validated
+        next_pub = validated.get("is_published", festival.is_published)
+        next_status = validated.get("status", prev_status)
+        next_intake = validated.get("public_intake_open", festival.public_intake_open)
+
+        if festival.is_casual_bucket and (
+            (has_intake and next_intake)
+            or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
+        ):
+            return Response(
+                {
+                    "code": "casual_bucket_forbidden",
+                    "detail": "Public registration cannot be opened on the casual matches bucket.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED) and (
+            (has_intake and next_intake)
+            or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
+        ):
+            if not has_status or next_status in (
+                Festival.Status.COMPLETED,
+                Festival.Status.ARCHIVED,
+                Festival.Status.OPEN_FOR_REGISTRATION,
+            ):
+                return Response(
+                    {
+                        "code": "invalid_registration_transition",
+                        "detail": (
+                            "Cannot reopen registration for a completed or archived festival."
+                        ),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        extra_save: dict[str, Any] = {}
+        if has_pub and not next_pub:
+            extra_save["public_intake_open"] = False
+            if not has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+                extra_save["status"] = Festival.Status.DRAFT
+        elif has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+            if not has_intake:
+                extra_save["public_intake_open"] = True
+        elif has_status and next_status in (
+            Festival.Status.DRAFT,
+            Festival.Status.REGISTRATION_CLOSED,
+            Festival.Status.COMPLETED,
+            Festival.Status.ARCHIVED,
+        ):
+            if not has_intake:
+                extra_save["public_intake_open"] = False
+        elif has_intake and not next_intake:
+            if not has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+                extra_save["status"] = Festival.Status.REGISTRATION_CLOSED
+        elif has_intake and next_intake:
+            if not has_status and next_status in (
+                Festival.Status.DRAFT,
+                Festival.Status.REGISTRATION_CLOSED,
+            ):
+                extra_save["status"] = Festival.Status.OPEN_FOR_REGISTRATION
+
+        festival = serializer.save(version=festival.version + 1, **extra_save)
         return Response(FestivalDetailSerializer(festival).data)
 
 
@@ -628,7 +694,16 @@ class CategoryRegistrationListCreateView(APIView):
             else EventRegistration.Status.REGISTERED
         )
         seed_number = data.get("seed_number") if is_staff_scorer else None
-        override_cap = bool(data.get("override_cap", False)) if is_staff_scorer else False
+        can_override_cap = can_manage_festival(profile, category.module.festival_id)
+        if is_staff_scorer and bool(data.get("override_cap", False)) and not can_override_cap:
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        override_cap = bool(data.get("override_cap", False)) and can_override_cap
         performance_title = str(data.get("performance_title") or "").strip()[:200]
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         overridden_entries: list[dict[str, Any]] = []
@@ -872,7 +947,9 @@ class RegistrationUpdateView(APIView):
     )
     def patch(self, request: Request, registration_id: str) -> Response:
         registration = get_object_or_404(
-            EventRegistration.objects.select_related("category__module", "member", "team"),
+            EventRegistration.objects.select_related(
+                "category__module__festival", "member", "team"
+            ),
             pk=registration_id,
         )
         profile = _request_profile(request)
@@ -903,6 +980,76 @@ class RegistrationUpdateView(APIView):
                 return Response({"detail": "draw_made"}, status=status.HTTP_400_BAD_REQUEST)
             data = {"status": EventRegistration.Status.WITHDRAWN}
 
+        override_cap = bool(data.get("override_cap", False)) if is_staff_scorer else False
+        if override_cap and not can_manage_festival(
+            profile, registration.category.module.festival_id
+        ):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        prev_status = registration.status
+        new_status = data.get("status", prev_status)
+        is_reactivating = prev_status not in ACTIVE_STATUSES and new_status in ACTIVE_STATUSES
+        resolved_teammates: list[tuple[MemberProfile | None, str, str]] | None = None
+        if registration.team is not None and is_staff_scorer and "teammates" in data:
+            resolved_teammates = [
+                (
+                    get_object_or_404(MemberProfile, pk=tm["member_id"])
+                    if tm.get("member_id")
+                    else None,
+                    str(tm.get("guest_name") or "").strip(),
+                    str(tm.get("role_label") or "").strip(),
+                )
+                for tm in data["teammates"]
+            ]
+
+        overridden_entries: list[dict[str, Any]] = []
+        if is_reactivating and not registration.category.module.festival.is_casual_bucket:
+            members_to_check: list[MemberProfile] = []
+            if registration.member is not None:
+                members_to_check.append(registration.member)
+            elif registration.team is not None:
+                if resolved_teammates is not None:
+                    members_to_check.extend(
+                        tm_member for tm_member, _, _ in resolved_teammates if tm_member is not None
+                    )
+                else:
+                    members_to_check.extend(
+                        tm.member
+                        for tm in registration.team.members.select_related("member").filter(
+                            member__isnull=False
+                        )
+                    )
+            seen_ids: set[uuid.UUID] = set()
+            for member in members_to_check:
+                if member.id in seen_ids:
+                    continue
+                seen_ids.add(member.id)
+                cap = evaluate_member_combined_caps(
+                    registration.category.module.festival,
+                    member,
+                    [registration.category.module],
+                )
+                if not cap["ok"]:
+                    if not override_cap:
+                        return Response(
+                            {
+                                "code": "entry_limit_exceeded",
+                                "detail": "entry_limit_exceeded",
+                                "member_id": str(member.id),
+                                **cap["violations"][0],
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
+                    overridden_entries.append(
+                        {"member_id": str(member.id), "violations": cap["violations"]}
+                    )
+
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         timestamps = dict(registration.field_updated_at or {})
 
@@ -916,31 +1063,40 @@ class RegistrationUpdateView(APIView):
             registration.performance_title = str(data["performance_title"] or "").strip()[:200]
             timestamps["performance_title"] = now_iso
 
-        if registration.team is not None and is_staff_scorer:
-            if "team_name" in data:
-                registration.team.name = data["team_name"]
-                registration.team.save(update_fields=["name", "updated_at"])
-            if "teammates" in data:
-                registration.team.members.all().delete()
-                for tm in data["teammates"]:
-                    tm_member = (
-                        get_object_or_404(MemberProfile, pk=tm["member_id"])
-                        if tm.get("member_id")
-                        else None
-                    )
-                    tm_guest = str(tm.get("guest_name") or "").strip()
-                    if tm_member is None and not tm_guest:
-                        continue
-                    TeamMember.objects.create(
-                        team=registration.team,
-                        member=tm_member,
-                        guest_name=tm_guest,
-                        role_label=str(tm.get("role_label") or "").strip(),
-                    )
+        with transaction.atomic():
+            if registration.team is not None and is_staff_scorer:
+                if "team_name" in data:
+                    registration.team.name = data["team_name"]
+                    registration.team.save(update_fields=["name", "updated_at"])
+                if resolved_teammates is not None:
+                    registration.team.members.all().delete()
+                    for tm_member, tm_guest, tm_role in resolved_teammates:
+                        if tm_member is None and not tm_guest:
+                            continue
+                        TeamMember.objects.create(
+                            team=registration.team,
+                            member=tm_member,
+                            guest_name=tm_guest,
+                            role_label=tm_role,
+                        )
 
-        registration.version += 1
-        registration.field_updated_at = timestamps
-        registration.save()
+            registration.version += 1
+            registration.field_updated_at = timestamps
+            registration.save()
+            if overridden_entries:
+                record(
+                    profile,
+                    "registration.cap_overridden",
+                    "category",
+                    registration.category_id,
+                    registration.category.display_name,
+                    {
+                        "override_cap": True,
+                        "registration_id": str(registration.id),
+                        "member_ids": [e["member_id"] for e in overridden_entries],
+                        "violations": overridden_entries,
+                    },
+                )
         return Response(
             EventRegistrationPublicSerializer(registration, context={"request": request}).data
         )
@@ -1052,6 +1208,14 @@ class CategoryPairCreateView(APIView):
                 )
 
         override_cap = bool(data.get("override_cap", False))
+        if override_cap and not can_manage_festival(profile, category.module.festival_id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         overridden_entries: list[dict[str, Any]] = []
         if selected_members and not category.module.festival.is_casual_bucket:
             for member in selected_members:
@@ -1311,7 +1475,9 @@ class CategoryMatchCreateView(APIView):
         responses={201: MatchPublicSerializer},
     )
     def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(EventCategory.objects.select_related("module"), pk=category_id)
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
         profile = _request_profile(request)
         if not can_score_module(profile, category.module):
             return Response(
@@ -1321,6 +1487,16 @@ class CategoryMatchCreateView(APIView):
         serializer = ManualMatchCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=bool(data.get("override_not_live", False)),
+                action_label="match.create",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
 
         if data["side_a_registration_id"] == data["side_b_registration_id"]:
             return Response(
@@ -1874,6 +2050,16 @@ class CategoryPerformanceListCreateView(APIView):
         serializer = PerformanceEntryWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=bool(data.get("override_not_live", False)),
+                action_label="performance.create",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
 
         reg_id = data.get("registration_id")
         if not reg_id:
@@ -2987,12 +3173,21 @@ class CategoryBulkEntryView(APIView):
             )
         serializer = BulkEntryRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        override_cap = bool(serializer.validated_data.get("override_cap", False))
+        if override_cap and not can_manage_festival(profile, category.module.festival_id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             result = enter_people(
                 category,
                 serializer.validated_data["member_ids"],
                 profile,
-                override_cap=bool(serializer.validated_data.get("override_cap", False)),
+                override_cap=override_cap,
             )
         except _BulkCapExceededError as exc:
             return Response(exc.payload, status=status.HTTP_409_CONFLICT)

@@ -940,7 +940,7 @@ function Shell({
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
       <Link
         href={backHref}
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {back}

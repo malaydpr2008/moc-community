@@ -19,7 +19,10 @@ import { toLocalInput } from "@/lib/entries";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { applyLocalKnockoutAdvance } from "@/lib/knockout-local";
-import { enqueueMatchMutation } from "@/lib/offline/sync-client";
+import {
+  dismissRejectedMutation,
+  enqueueMatchMutation,
+} from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
 
 type QuickOutcome = "A" | "B" | "DRAW" | "WALKOVER_A" | "WALKOVER_B" | "SCHEDULED";
@@ -54,6 +57,7 @@ export function QuickResultSheet({
 }) {
   const t = useTranslations("quickResult");
   const tLive = useTranslations("live");
+  const tReq = useTranslations("requests");
   const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -209,9 +213,9 @@ export function QuickResultSheet({
       await refreshLocalState();
       if (isOnline) {
         await syncNow();
-        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (rejected?.status === "REJECTED") {
-          const code = rejected.error_message ?? "";
+        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (afterOutbox?.status === "REJECTED") {
+          const code = (afterOutbox.error_message ?? "").trim();
           if (code === "activity_not_live_confirm_override") {
             setPendingOverride({
               chosen,
@@ -220,15 +224,25 @@ export function QuickResultSheet({
             });
             return;
           }
+          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+          await localDb.matches.put(prevMatch).catch(() => {});
           if (code === "activity_not_live") {
-            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
-            await localDb.matches.put(prevMatch).catch(() => {});
             setLockNotice(nonLiveMessage);
-            await refreshLocalState();
-            return;
+          } else {
+            const msg =
+              /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+                ? tReq(`syncErrorCode.${code}`)
+                : tReq("syncErrorCode.generic");
+            setError(msg);
           }
+          await refreshLocalState();
+          return;
         }
-        setToast(t("savedSynced"));
+        if (afterOutbox) {
+          setToast(t("savedOffline"));
+        } else {
+          setToast(t("savedSynced"));
+        }
       } else {
         setToast(t("savedOffline"));
       }
@@ -252,7 +266,7 @@ export function QuickResultSheet({
     const p = pendingOverride;
     if (!p) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     await refreshLocalState();
     await persist(p.chosen, true);
   };
@@ -261,7 +275,7 @@ export function QuickResultSheet({
     const p = pendingOverride;
     if (!p) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     await localDb.matches.put(p.prevMatch).catch(() => {});
     await refreshLocalState();
   };

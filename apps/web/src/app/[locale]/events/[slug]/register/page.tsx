@@ -882,7 +882,9 @@ function EventPublicRegisterContent() {
                             )}
                           </div>
                           <p className="text-sm text-muted-foreground">
-                            {t("groupsCount", { count: mod.categories.length })}
+                            {mod.categories.length === 0
+                              ? t("noGroupsOpenYet")
+                              : t("groupsCount", { count: mod.categories.length })}
                           </p>
                         </div>
                         <ChevronDown

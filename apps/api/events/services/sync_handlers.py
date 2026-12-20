@@ -110,11 +110,14 @@ class MatchSyncHandler:
             category_id = payload.get("category_id")
             if not category_id:
                 raise ForbiddenSyncError("category_id or casual_preset is required.")
-            category = (
-                EventCategory.objects.select_related("module__festival")
-                .filter(pk=category_id)
-                .first()
-            )
+            try:
+                category = (
+                    EventCategory.objects.select_related("module__festival")
+                    .filter(pk=category_id)
+                    .first()
+                )
+            except (ValueError, TypeError):
+                category = None
             if category is None:
                 return  # Will be caught as invalid in create_instance
             if category.module.festival.is_casual_bucket:
@@ -377,22 +380,30 @@ class EventRegistrationSyncHandler:
         instance: EventRegistration | None,
         payload: dict[str, Any],
     ) -> None:
+        override_cap = bool(payload.get("override_cap", False))
         if instance is None:
-            category = (
-                EventCategory.objects.select_related("module")
-                .filter(pk=payload.get("category_id"))
-                .first()
-            )
+            try:
+                category = (
+                    EventCategory.objects.select_related("module__festival")
+                    .filter(pk=payload.get("category_id"))
+                    .first()
+                )
+            except (ValueError, TypeError):
+                category = None
             if category is None:
                 return
             if not can_score_module(actor, category.module):
                 raise ForbiddenSyncError(
                     "Only Organizers or scoped Scorers can sync offline walk-in registrations."
                 )
+            if override_cap and not can_manage_festival(actor, category.module.festival_id):
+                raise ForbiddenSyncError("override_cap_forbidden")
             return
 
         if not can_score_module(actor, instance.category.module):
             raise ForbiddenSyncError("You do not have permission to update this registration.")
+        if override_cap and not can_manage_festival(actor, instance.category.module.festival_id):
+            raise ForbiddenSyncError("override_cap_forbidden")
 
     def validate_fields(
         self, fields: dict[str, Any], *, is_create_guest: bool = False
@@ -443,6 +454,8 @@ class EventRegistrationSyncHandler:
             if not cap["ok"]:
                 if not override_cap:
                     raise InvalidSyncPayloadError("entry_limit_exceeded")
+                if actor is None or not can_manage_festival(actor, category.module.festival_id):
+                    raise InvalidSyncPayloadError("override_cap_forbidden")
                 cap_overridden_violations = cap["violations"]
 
         try:
@@ -484,23 +497,70 @@ class EventRegistrationSyncHandler:
     ) -> EventRegistration:
         cleaned = self.validate_fields(fields)
         new_status = cleaned.get("status", instance.status)
+        override_cap = bool(getattr(instance, "_sync_override_cap", False))
+        actor: MemberProfile | None = getattr(instance, "_sync_actor", None)
+        overridden_entries: list[dict[str, Any]] = []
         if (
             instance.status not in ACTIVE_STATUSES
             and new_status in ACTIVE_STATUSES
-            and instance.member is not None
             and not instance.category.module.festival.is_casual_bucket
         ):
-            cap = evaluate_member_combined_caps(
-                instance.category.module.festival, instance.member, [instance.category.module]
-            )
-            if not cap["ok"]:
-                raise InvalidSyncPayloadError("entry_limit_exceeded")
+            members_to_check: list[MemberProfile] = []
+            if instance.member is not None:
+                members_to_check.append(instance.member)
+            elif instance.team is not None:
+                members_to_check.extend(
+                    tm.member
+                    for tm in instance.team.members.select_related("member").filter(
+                        member__isnull=False
+                    )
+                )
+            seen_ids: set[UUID] = set()
+            for member in members_to_check:
+                if member.id in seen_ids:
+                    continue
+                seen_ids.add(member.id)
+                cap = evaluate_member_combined_caps(
+                    instance.category.module.festival, member, [instance.category.module]
+                )
+                if not cap["ok"]:
+                    if not override_cap:
+                        raise InvalidSyncPayloadError("entry_limit_exceeded")
+                    if actor is None or not can_manage_festival(
+                        actor, instance.category.module.festival_id
+                    ):
+                        raise InvalidSyncPayloadError("override_cap_forbidden")
+                    overridden_entries.append(
+                        {"member_id": str(member.id), "violations": cap["violations"]}
+                    )
         for key, value in cleaned.items():
             setattr(instance, key, value)
         instance.version += 1
         instance.field_updated_at = timestamps
         instance.save()
+        if overridden_entries:
+            instance._cap_overridden_entries = overridden_entries
         return instance
+
+    def after_change(
+        self, actor: MemberProfile, before: dict[str, Any], instance: EventRegistration
+    ) -> None:
+        overridden = getattr(instance, "_cap_overridden_entries", None)
+        if overridden:
+            instance._cap_overridden_entries = None
+            record(
+                actor,
+                "registration.cap_overridden",
+                "category",
+                instance.category_id,
+                instance.category.display_name,
+                {
+                    "override_cap": True,
+                    "registration_id": str(instance.id),
+                    "member_ids": [e["member_id"] for e in overridden],
+                    "violations": overridden,
+                },
+            )
 
 
 PERFORMANCE_UPDATE_FIELDS = {
@@ -550,11 +610,14 @@ class PerformanceEntrySyncHandler:
         payload: dict[str, Any],
     ) -> None:
         if instance is None:
-            category = (
-                EventCategory.objects.select_related("module")
-                .filter(pk=payload.get("category_id"))
-                .first()
-            )
+            try:
+                category = (
+                    EventCategory.objects.select_related("module__festival")
+                    .filter(pk=payload.get("category_id"))
+                    .first()
+                )
+            except (ValueError, TypeError):
+                category = None
             if category is None:
                 return  # Caught as invalid in create_instance
             if not can_manage_festival(actor, category.module.festival_id):
@@ -1042,6 +1105,7 @@ class RegistrationRequestSyncHandler:
                     "server_version": instance.version,
                     "conflict_id": str(conflict.pk),
                     "detail": exc.code,
+                    "error_code": exc.code,
                 }
             return {
                 "mutation_id": str(mutation_id),
@@ -1050,22 +1114,38 @@ class RegistrationRequestSyncHandler:
                 "server_version": instance.version,
                 "conflict_id": None,
                 "detail": exc.code,
+                "error_code": exc.code,
             }
-        except (
-            DjangoValidationError,
-            KeyError,
-            TypeError,
-            ValueError,
-            MemberProfile.DoesNotExist,
-            EventRegistration.DoesNotExist,
-        ) as exc:
+        except (MemberProfile.DoesNotExist, EventRegistration.DoesNotExist):
             return {
                 "mutation_id": str(mutation_id),
                 "status": "REJECTED_INVALID",
                 "entity_id": str(instance.pk),
                 "server_version": instance.version,
                 "conflict_id": None,
-                "detail": str(exc),
+                "detail": "not_found",
+                "error_code": "not_found",
+            }
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if exc.messages else "invalid_payload"
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": msg,
+                "error_code": "invalid_payload",
+            }
+        except (KeyError, TypeError, ValueError):
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": "invalid_payload",
+                "error_code": "invalid_payload",
             }
 
         SyncMutationLog.objects.create(
@@ -1172,10 +1252,75 @@ class FestivalSyncHandler:
         timestamps: dict[str, str],
     ) -> Festival:
         cleaned = self.validate_fields(fields)
+        prev_status = instance.status
+        has_pub = "is_published" in cleaned
+        has_status = "status" in cleaned
+        has_intake = "public_intake_open" in cleaned
+        next_pub = cleaned.get("is_published", instance.is_published)
+        next_status = cleaned.get("status", prev_status)
+        next_intake = cleaned.get("public_intake_open", instance.public_intake_open)
+
+        if instance.is_casual_bucket and (
+            (has_intake and next_intake)
+            or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
+        ):
+            raise InvalidSyncPayloadError("casual_bucket_forbidden")
+
+        if (
+            prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED)
+            and (
+                (has_intake and next_intake)
+                or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
+            )
+            and (
+                not has_status
+                or next_status
+                in (
+                    Festival.Status.COMPLETED,
+                    Festival.Status.ARCHIVED,
+                    Festival.Status.OPEN_FOR_REGISTRATION,
+                )
+            )
+        ):
+            raise InvalidSyncPayloadError("invalid_registration_transition")
+
+        updated_timestamps = dict(timestamps)
+        now_iso = timezone.now().isoformat().replace("+00:00", "Z")
+        if has_pub and not next_pub:
+            cleaned["public_intake_open"] = False
+            updated_timestamps.setdefault("public_intake_open", now_iso)
+            if not has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+                cleaned["status"] = Festival.Status.DRAFT
+                updated_timestamps.setdefault("status", now_iso)
+        elif has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+            if not has_intake:
+                cleaned["public_intake_open"] = True
+                updated_timestamps.setdefault("public_intake_open", now_iso)
+        elif has_status and next_status in (
+            Festival.Status.DRAFT,
+            Festival.Status.REGISTRATION_CLOSED,
+            Festival.Status.COMPLETED,
+            Festival.Status.ARCHIVED,
+        ):
+            if not has_intake:
+                cleaned["public_intake_open"] = False
+                updated_timestamps.setdefault("public_intake_open", now_iso)
+        elif has_intake and not next_intake:
+            if not has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION:
+                cleaned["status"] = Festival.Status.REGISTRATION_CLOSED
+                updated_timestamps.setdefault("status", now_iso)
+        elif has_intake and next_intake:
+            if not has_status and next_status in (
+                Festival.Status.DRAFT,
+                Festival.Status.REGISTRATION_CLOSED,
+            ):
+                cleaned["status"] = Festival.Status.OPEN_FOR_REGISTRATION
+                updated_timestamps.setdefault("status", now_iso)
+
         for key, value in cleaned.items():
             setattr(instance, key, value)
         instance.version += 1
-        instance.field_updated_at = timestamps
+        instance.field_updated_at = updated_timestamps
         instance.save()
         return instance
 
@@ -1521,6 +1666,60 @@ class ScheduleTrackSyncHandler:
         return instance
 
 
+def _validate_block_fks(festival: Festival, cleaned: dict[str, Any]) -> None:
+    """Reject cross-festival foreign keys on ScheduleBlock to prevent title/name leaks (T058)."""
+    if (cat_id := cleaned.get("category_id")) is not None:
+        if not EventCategory.objects.filter(pk=cat_id, module__festival=festival).exists():
+            raise InvalidSyncPayloadError("category_id does not belong to this festival.")
+    if (match_id := cleaned.get("match_id")) is not None:
+        if not Match.objects.filter(pk=match_id, category__module__festival=festival).exists():
+            raise InvalidSyncPayloadError("match_id does not belong to this festival.")
+    if (perf_id := cleaned.get("performance_id")) is not None:
+        if not PerformanceEntry.objects.filter(
+            pk=perf_id, category__module__festival=festival
+        ).exists():
+            raise InvalidSyncPayloadError("performance_id does not belong to this festival.")
+    if (break_id := cleaned.get("after_break_id")) is not None:
+        if not ScheduleBreak.objects.filter(pk=break_id, festival=festival).exists():
+            raise InvalidSyncPayloadError("after_break_id does not belong to this festival.")
+
+
+def _sync_tracks_for_break_transition(
+    brk: ScheduleBreak, prev_state: str | None, now_iso: str
+) -> None:
+    """Pause RUNNING tracks on break ACTIVE; resume PAUSED_BREAK tracks on RESUMED (T056)."""
+    if prev_state == brk.state:
+        return
+    if brk.state == ScheduleBreak.State.ACTIVE:
+        tracks = list(
+            ScheduleTrack.objects.select_for_update().filter(
+                festival_id=brk.festival_id,
+                day_number=brk.day_number,
+                state=ScheduleTrack.State.RUNNING,
+            )
+        )
+        new_track_state = ScheduleTrack.State.PAUSED_BREAK
+    elif brk.state == ScheduleBreak.State.RESUMED:
+        tracks = list(
+            ScheduleTrack.objects.select_for_update().filter(
+                festival_id=brk.festival_id,
+                day_number=brk.day_number,
+                state=ScheduleTrack.State.PAUSED_BREAK,
+            )
+        )
+        new_track_state = ScheduleTrack.State.RUNNING
+    else:
+        return
+
+    for track in tracks:
+        t_stamps = dict(track.field_updated_at or {})
+        track.state = new_track_state
+        t_stamps["state"] = now_iso
+        track.field_updated_at = t_stamps
+        track.version += 1
+        track.save(update_fields=["state", "field_updated_at", "version", "updated_at"])
+
+
 SCHEDULE_BLOCK_SYNC_FIELDS = {
     "title",
     "title_hi",
@@ -1616,10 +1815,15 @@ class ScheduleBlockSyncHandler:
         actor: MemberProfile | None = None,
     ) -> ScheduleBlock:
         track_id = _parse_optional_uuid(payload.get("track_id"), "track_id")
-        track = ScheduleTrack.objects.filter(pk=track_id).first() if track_id else None
+        track = (
+            ScheduleTrack.objects.select_related("festival").filter(pk=track_id).first()
+            if track_id
+            else None
+        )
         if track is None:
             raise InvalidSyncPayloadError("Target ScheduleTrack not found.")
         cleaned = self.validate_fields(payload)
+        _validate_block_fks(track.festival, cleaned)
         return ScheduleBlock.objects.create(
             id=entity_id,
             track=track,
@@ -1645,17 +1849,37 @@ class ScheduleBlockSyncHandler:
         timestamps: dict[str, str],
     ) -> ScheduleBlock:
         cleaned = self.validate_fields(fields)
+        _validate_block_fks(instance.track.festival, cleaned)
+        prev_state = instance.state
         for key, value in cleaned.items():
             setattr(instance, key, value)
-        if (
-            cleaned.get("state") == ScheduleBlock.State.COMPLETED
-            and "actual_ended_at" not in cleaned
-            and instance.actual_ended_at is None
-        ):
-            instance.actual_ended_at = timezone.now()
+        completed_now = (
+            prev_state != ScheduleBlock.State.COMPLETED
+            and instance.state == ScheduleBlock.State.COMPLETED
+        )
+        now = timezone.now()
+        now_iso = now.isoformat().replace("+00:00", "Z")
+        if completed_now and "actual_ended_at" not in cleaned and instance.actual_ended_at is None:
+            instance.actual_ended_at = now
         instance.version += 1
         instance.field_updated_at = timestamps
         instance.save()
+        if completed_now and instance.track.active_offset_minutes != 0:
+            track = ScheduleTrack.objects.select_for_update().get(pk=instance.track_id)
+            if track.active_offset_minutes != 0:
+                t_stamps = dict(track.field_updated_at or {})
+                track.active_offset_minutes = 0
+                t_stamps["active_offset_minutes"] = now_iso
+                track.field_updated_at = t_stamps
+                track.version += 1
+                track.save(
+                    update_fields=[
+                        "active_offset_minutes",
+                        "field_updated_at",
+                        "version",
+                        "updated_at",
+                    ]
+                )
         return instance
 
 
@@ -1752,20 +1976,31 @@ class ScheduleBreakSyncHandler:
         if festival is None:
             raise InvalidSyncPayloadError("Target Festival not found.")
         cleaned = self.validate_fields(payload)
-        return ScheduleBreak.objects.create(
+        now = timezone.now()
+        now_iso = now.isoformat().replace("+00:00", "Z")
+        state = cleaned.get("state", ScheduleBreak.State.PLANNED)
+        actual_started_at = cleaned.get("actual_started_at")
+        actual_resumed_at = cleaned.get("actual_resumed_at")
+        if state == ScheduleBreak.State.ACTIVE and actual_started_at is None:
+            actual_started_at = now
+        if state == ScheduleBreak.State.RESUMED and actual_resumed_at is None:
+            actual_resumed_at = now
+        brk = ScheduleBreak.objects.create(
             id=entity_id,
             festival=festival,
             day_number=cleaned.get("day_number", 1),
             title=cleaned.get("title") or "Lunch Break",
             title_hi=cleaned.get("title_hi", "भोजन अवकाश"),
             planned_duration_minutes=cleaned.get("planned_duration_minutes", 60),
-            state=cleaned.get("state", ScheduleBreak.State.PLANNED),
-            actual_started_at=cleaned.get("actual_started_at"),
-            actual_resumed_at=cleaned.get("actual_resumed_at"),
+            state=state,
+            actual_started_at=actual_started_at,
+            actual_resumed_at=actual_resumed_at,
             display_order=cleaned.get("display_order", 0),
             version=1,
             field_updated_at=dict(field_timestamps),
         )
+        _sync_tracks_for_break_transition(brk, None, now_iso)
+        return brk
 
     def apply_fields(
         self,
@@ -1774,9 +2009,29 @@ class ScheduleBreakSyncHandler:
         timestamps: dict[str, str],
     ) -> ScheduleBreak:
         cleaned = self.validate_fields(fields)
+        prev_state = instance.state
+        now = timezone.now()
+        now_iso = now.isoformat().replace("+00:00", "Z")
+        updated_timestamps = dict(timestamps)
         for key, value in cleaned.items():
             setattr(instance, key, value)
+        if prev_state != instance.state:
+            if (
+                instance.state == ScheduleBreak.State.ACTIVE
+                and "actual_started_at" not in cleaned
+                and instance.actual_started_at is None
+            ):
+                instance.actual_started_at = now
+                updated_timestamps["actual_started_at"] = now_iso
+            elif (
+                instance.state == ScheduleBreak.State.RESUMED
+                and "actual_resumed_at" not in cleaned
+                and instance.actual_resumed_at is None
+            ):
+                instance.actual_resumed_at = now
+                updated_timestamps["actual_resumed_at"] = now_iso
         instance.version += 1
-        instance.field_updated_at = timestamps
+        instance.field_updated_at = updated_timestamps
         instance.save()
+        _sync_tracks_for_break_transition(instance, prev_state, now_iso)
         return instance

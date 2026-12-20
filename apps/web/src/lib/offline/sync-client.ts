@@ -24,12 +24,141 @@ import {
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
 
+export interface SyncRejectedItem {
+  mutation_id: string;
+  entity_type: string;
+  entity_id: string;
+  status: string;
+  error_code: string;
+  detail: string;
+}
+
 export interface SyncRunOutcome {
   authExpired: boolean;
   pushed: number;
   pulled: boolean;
   openConflictsCount: number;
   lastSyncedAt: string | null;
+  rejected: SyncRejectedItem[];
+}
+
+type OutboxSnapshot =
+  | { existed: true; record: Record<string, unknown> }
+  | { existed: false };
+
+const SYNC_ERROR_ENTITY_TYPES = new Set([
+  "Festival",
+  "ActivityModule",
+  "ScheduleTrack",
+  "ScheduleBlock",
+  "ScheduleBreak",
+]);
+
+function outboxPrevKey(mutationId: string): string {
+  return `outbox_prev:${mutationId}`;
+}
+
+async function saveOutboxSnapshot(mutationId: string, existing: unknown): Promise<void> {
+  const snapshot: OutboxSnapshot = existing
+    ? { existed: true, record: existing as Record<string, unknown> }
+    : { existed: false };
+  await localDb.sync_meta.put({ key: outboxPrevKey(mutationId), value: snapshot });
+}
+
+function getEntityTableAndKey(
+  entityType: string,
+  entityId: string,
+  payload?: Record<string, unknown>,
+): { tableName: string; key: string } | null {
+  switch (entityType) {
+    case "MemberProfile":
+      return { tableName: "members", key: entityId };
+    case "Festival":
+      return { tableName: "festivals", key: entityId };
+    case "ActivityModule":
+      return { tableName: "modules", key: entityId };
+    case "EventRegistration":
+      return { tableName: "registrations", key: entityId };
+    case "Match":
+      return { tableName: "matches", key: entityId };
+    case "PerformanceEntry":
+      return { tableName: "performances", key: entityId };
+    case "JudgeScore":
+      return { tableName: "judge_scores", key: entityId };
+    case "MatchLineup": {
+      const matchId = payload?.match_id;
+      const side = payload?.side;
+      const key =
+        matchId && side ? `${String(matchId)}:${String(side)}` : entityId;
+      return { tableName: "lineups", key };
+    }
+    case "ScheduleTrack":
+      return { tableName: "schedule_tracks", key: entityId };
+    case "ScheduleBlock":
+      return { tableName: "schedule_blocks", key: entityId };
+    case "ScheduleBreak":
+      return { tableName: "schedule_breaks", key: entityId };
+    default:
+      return null;
+  }
+}
+
+async function clearSyncErrorOnEntity(item: LocalOutboxItem): Promise<void> {
+  if (item.entity_type === "RegistrationRequest") {
+    await localDb.registration_requests.update(item.entity_id, { sync_error: undefined });
+    return;
+  }
+  if (!SYNC_ERROR_ENTITY_TYPES.has(item.entity_type)) return;
+  const target = getEntityTableAndKey(item.entity_type, item.entity_id, item.payload);
+  if (!target) return;
+  const table = localDb.table<Record<string, unknown>, string>(target.tableName);
+  const existing = await table.get(target.key);
+  if (existing && "sync_error" in existing) {
+    const cleaned = { ...existing };
+    delete cleaned.sync_error;
+    await table.put(cleaned);
+  }
+}
+
+async function rollbackRejectedEntity(
+  sent: LocalOutboxItem,
+  errorMessage: string,
+  forceFullPullOnConflict: boolean,
+): Promise<boolean> {
+  const prevKey = outboxPrevKey(sent.mutation_id);
+  const metaRow = await localDb.sync_meta.get(prevKey);
+  await localDb.sync_meta.delete(prevKey);
+
+  const remainingPending = await localDb.sync_outbox
+    .where("status")
+    .anyOf("QUEUED", "RETRYING")
+    .filter((i) => i.entity_type === sent.entity_type && i.entity_id === sent.entity_id)
+    .count();
+  if (remainingPending > 0) {
+    // Preserve newer queued optimistic edits; unsyncedFields protects them during pull.
+    return true;
+  }
+  if (forceFullPullOnConflict) {
+    return false;
+  }
+
+  const target = getEntityTableAndKey(sent.entity_type, sent.entity_id, sent.payload);
+  if (!target) return false;
+  if (!metaRow || !metaRow.value || typeof metaRow.value !== "object") {
+    return false;
+  }
+
+  const snapshot = metaRow.value as OutboxSnapshot;
+  const table = localDb.table<Record<string, unknown>, string>(target.tableName);
+  if (snapshot.existed) {
+    const restored: Record<string, unknown> = SYNC_ERROR_ENTITY_TYPES.has(sent.entity_type)
+      ? { ...snapshot.record, sync_error: errorMessage }
+      : { ...snapshot.record };
+    await table.put(restored);
+  } else {
+    await table.delete(target.key);
+  }
+  return true;
 }
 
 export function generateUuidV4(): string {
@@ -87,10 +216,18 @@ export async function enqueueMemberMutation(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.members, localDb.sync_outbox, async () => {
-    await localDb.members.put({ ...params.localRecord, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.members,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.members.get(params.entityId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.members.put({ ...params.localRecord, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -122,10 +259,18 @@ export async function enqueueMatchMutation(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.matches, localDb.sync_outbox, async () => {
-    await localDb.matches.put({ ...params.localRecord, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.matches,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.matches.get(params.entityId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.matches.put({ ...params.localRecord, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -157,10 +302,18 @@ export async function enqueueRegistrationMutation(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.registrations, localDb.sync_outbox, async () => {
-    await localDb.registrations.put({ ...params.localRecord, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.registrations,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.registrations.get(params.entityId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.registrations.put({ ...params.localRecord, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -202,17 +355,26 @@ export async function enqueueFestivalUpdate(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.festivals, localDb.sync_outbox, async () => {
-    const existing = await localDb.festivals.get(params.festivalId);
-    if (existing) {
-      await localDb.festivals.put({
-        ...existing,
-        ...(params.payload as Partial<LocalFestivalRecord>),
-        updated_at: nowIso,
-      });
-    }
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.festivals,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.festivals.get(params.festivalId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      if (existing) {
+        const next: Record<string, unknown> = {
+          ...existing,
+          ...(params.payload as Partial<LocalFestivalRecord>),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.festivals.put(next as unknown as LocalFestivalRecord);
+      }
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -249,19 +411,28 @@ export async function enqueueModuleLiveStatus(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.modules, localDb.sync_outbox, async () => {
-    const existing = await localDb.modules.get(params.moduleId);
-    if (existing) {
-      await localDb.modules.put({
-        ...existing,
-        live_status: params.liveStatus,
-        ...(params.liveStatus === "LIVE" ? { live_started_at: nowIso } : {}),
-        ...(params.liveStatus === "COMPLETED" ? { live_ended_at: nowIso } : {}),
-        updated_at: nowIso,
-      });
-    }
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.modules,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.modules.get(params.moduleId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      if (existing) {
+        const next: Record<string, unknown> = {
+          ...existing,
+          live_status: params.liveStatus,
+          ...(params.liveStatus === "LIVE" ? { live_started_at: nowIso } : {}),
+          ...(params.liveStatus === "COMPLETED" ? { live_ended_at: nowIso } : {}),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.modules.put(next as unknown as LocalModuleRecord);
+      }
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -294,25 +465,34 @@ export async function enqueueScheduleTrackUpdate(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.schedule_tracks, localDb.sync_outbox, async () => {
-    if (params.localRecord) {
-      await localDb.schedule_tracks.put({
-        ...params.localRecord,
-        ...(params.payload as Partial<LocalScheduleTrackRecord>),
-        updated_at: nowIso,
-      });
-    } else {
+  await localDb.transaction(
+    "rw",
+    localDb.schedule_tracks,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
       const existing = await localDb.schedule_tracks.get(params.trackId);
-      if (existing) {
-        await localDb.schedule_tracks.put({
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      if (params.localRecord) {
+        const next: Record<string, unknown> = {
+          ...params.localRecord,
+          ...(params.payload as Partial<LocalScheduleTrackRecord>),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.schedule_tracks.put(next as unknown as LocalScheduleTrackRecord);
+      } else if (existing) {
+        const next: Record<string, unknown> = {
           ...existing,
           ...(params.payload as Partial<LocalScheduleTrackRecord>),
           updated_at: nowIso,
-        });
+        };
+        delete next.sync_error;
+        await localDb.schedule_tracks.put(next as unknown as LocalScheduleTrackRecord);
       }
-    }
-    await localDb.sync_outbox.put(item);
-  });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -345,25 +525,34 @@ export async function enqueueScheduleBlockUpdate(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.schedule_blocks, localDb.sync_outbox, async () => {
-    if (params.localRecord) {
-      await localDb.schedule_blocks.put({
-        ...params.localRecord,
-        ...(params.payload as Partial<LocalScheduleBlockRecord>),
-        updated_at: nowIso,
-      });
-    } else {
+  await localDb.transaction(
+    "rw",
+    localDb.schedule_blocks,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
       const existing = await localDb.schedule_blocks.get(params.blockId);
-      if (existing) {
-        await localDb.schedule_blocks.put({
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      if (params.localRecord) {
+        const next: Record<string, unknown> = {
+          ...params.localRecord,
+          ...(params.payload as Partial<LocalScheduleBlockRecord>),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.schedule_blocks.put(next as unknown as LocalScheduleBlockRecord);
+      } else if (existing) {
+        const next: Record<string, unknown> = {
           ...existing,
           ...(params.payload as Partial<LocalScheduleBlockRecord>),
           updated_at: nowIso,
-        });
+        };
+        delete next.sync_error;
+        await localDb.schedule_blocks.put(next as unknown as LocalScheduleBlockRecord);
       }
-    }
-    await localDb.sync_outbox.put(item);
-  });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -396,25 +585,34 @@ export async function enqueueScheduleBreakUpdate(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.schedule_breaks, localDb.sync_outbox, async () => {
-    if (params.localRecord) {
-      await localDb.schedule_breaks.put({
-        ...params.localRecord,
-        ...(params.payload as Partial<LocalScheduleBreakRecord>),
-        updated_at: nowIso,
-      });
-    } else {
+  await localDb.transaction(
+    "rw",
+    localDb.schedule_breaks,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
       const existing = await localDb.schedule_breaks.get(params.breakId);
-      if (existing) {
-        await localDb.schedule_breaks.put({
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      if (params.localRecord) {
+        const next: Record<string, unknown> = {
+          ...params.localRecord,
+          ...(params.payload as Partial<LocalScheduleBreakRecord>),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.schedule_breaks.put(next as unknown as LocalScheduleBreakRecord);
+      } else if (existing) {
+        const next: Record<string, unknown> = {
           ...existing,
           ...(params.payload as Partial<LocalScheduleBreakRecord>),
           updated_at: nowIso,
-        });
+        };
+        delete next.sync_error;
+        await localDb.schedule_breaks.put(next as unknown as LocalScheduleBreakRecord);
       }
-    }
-    await localDb.sync_outbox.put(item);
-  });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -446,10 +644,18 @@ export async function enqueuePerformanceMutation(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.performances, localDb.sync_outbox, async () => {
-    await localDb.performances.put({ ...params.localRecord, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.performances,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.performances.get(params.entryId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.performances.put({ ...params.localRecord, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -481,10 +687,18 @@ export async function enqueueJudgeScoreMutation(params: {
     status: "QUEUED",
   };
 
-  await localDb.transaction("rw", localDb.judge_scores, localDb.sync_outbox, async () => {
-    await localDb.judge_scores.put({ ...params.localRecord, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.judge_scores,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.judge_scores.get(params.scoreId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.judge_scores.put({ ...params.localRecord, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
 
   return item;
 }
@@ -530,22 +744,45 @@ export async function enqueueLineupMutation(params: {
     retry_count: 0,
     status: "QUEUED",
   };
-  await localDb.transaction("rw", localDb.lineups, localDb.sync_outbox, async () => {
-    await localDb.lineups.put({ ...record, updated_at: nowIso });
-    await localDb.sync_outbox.put(item);
-  });
+  await localDb.transaction(
+    "rw",
+    localDb.lineups,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.lineups.get(record.key);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.lineups.put({ ...record, updated_at: nowIso });
+      await localDb.sync_outbox.put(item);
+    },
+  );
   return item;
 }
 
-async function getRejectedRequestErrors(): Promise<Map<string, string>> {
+async function getRejectedEntityErrors(): Promise<Map<string, string>> {
   const rejected = await localDb.sync_outbox.where("status").equals("REJECTED").toArray();
   const map = new Map<string, string>();
   for (const item of rejected) {
-    if (item.entity_type === "RegistrationRequest") {
-      map.set(item.entity_id, item.error_message || "Rejected");
-    }
+    map.set(`${item.entity_type}:${item.entity_id}`, item.error_message || "Rejected");
   }
   return map;
+}
+
+async function pruneScheduleTable(
+  table:
+    | typeof localDb.schedule_tracks
+    | typeof localDb.schedule_blocks
+    | typeof localDb.schedule_breaks,
+  activeIds: ReadonlyArray<string> | undefined,
+  pendingIds: Set<string>,
+): Promise<void> {
+  if (!Array.isArray(activeIds)) return;
+  const activeSet = new Set(activeIds.map(String));
+  const localKeys = await table.toCollection().primaryKeys();
+  const toDelete = localKeys.filter((id) => !activeSet.has(id) && !pendingIds.has(id));
+  if (toDelete.length > 0) {
+    await table.bulkDelete(toDelete);
+  }
 }
 
 /** Spec 023: queue an offline staff review action without fabricating server-created record IDs. */
@@ -608,13 +845,17 @@ async function getUnsyncedLineupFields(): Promise<Map<string, Set<string>>> {
   return map;
 }
 
-export async function pullDeltaFromServer(): Promise<{
+export async function pullDeltaFromServer(options?: {
+  fullPull?: boolean;
+}): Promise<{
   ok: boolean;
   authExpired: boolean;
   openConflictsCount: number;
   lastSyncedAt: string | null;
 }> {
-  const since = await getMeta<string | null>("last_pull_cursor", null);
+  const since = options?.fullPull
+    ? null
+    : await getMeta<string | null>("last_pull_cursor", null);
   const url = since
     ? `/api/v1/sync/pull/?since=${encodeURIComponent(since)}`
     : "/api/v1/sync/pull/";
@@ -635,7 +876,19 @@ export async function pullDeltaFromServer(): Promise<{
   const data = res.data;
   const unsyncedFields = await getUnsyncedFieldsByEntity();
   const unsyncedLineups = await getUnsyncedLineupFields();
-  const rejectedRequestErrors = await getRejectedRequestErrors();
+  const rejectedEntityErrors = await getRejectedEntityErrors();
+  const pendingTrackIds = new Set<string>();
+  const pendingBlockIds = new Set<string>();
+  const pendingBreakIds = new Set<string>();
+  for (const key of unsyncedFields.keys()) {
+    if (key.startsWith("ScheduleTrack:")) {
+      pendingTrackIds.add(key.slice("ScheduleTrack:".length));
+    } else if (key.startsWith("ScheduleBlock:")) {
+      pendingBlockIds.add(key.slice("ScheduleBlock:".length));
+    } else if (key.startsWith("ScheduleBreak:")) {
+      pendingBreakIds.add(key.slice("ScheduleBreak:".length));
+    }
+  }
 
   await localDb.transaction(
     "rw",
@@ -693,6 +946,7 @@ export async function pullDeltaFromServer(): Promise<{
         const existing = await localDb.festivals.get(id);
         const protectedFields = unsyncedFields.get(`Festival:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...f };
+        delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
             if (field in existing) {
@@ -700,6 +954,8 @@ export async function pullDeltaFromServer(): Promise<{
             }
           }
         }
+        const rejErr = rejectedEntityErrors.get(`Festival:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
         await localDb.festivals.put(merged as unknown as LocalFestivalRecord);
       }
       for (const m of data.modules || []) {
@@ -708,6 +964,7 @@ export async function pullDeltaFromServer(): Promise<{
         const existing = await localDb.modules.get(id);
         const protectedFields = unsyncedFields.get(`ActivityModule:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...m };
+        delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
             if (field in existing) {
@@ -715,6 +972,8 @@ export async function pullDeltaFromServer(): Promise<{
             }
           }
         }
+        const rejErr = rejectedEntityErrors.get(`ActivityModule:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
         await localDb.modules.put(merged as unknown as LocalModuleRecord);
       }
       for (const c of data.categories || []) {
@@ -795,7 +1054,7 @@ export async function pullDeltaFromServer(): Promise<{
         await localDb.registration_requests.put({
           ...(rr as unknown as LocalRegistrationRequestRecord),
           sync_pending: false,
-          sync_error: rejectedRequestErrors.get(id),
+          sync_error: rejectedEntityErrors.get(`RegistrationRequest:${id}`),
           previous_status: undefined,
         });
       }
@@ -806,6 +1065,7 @@ export async function pullDeltaFromServer(): Promise<{
         const existing = await localDb.schedule_tracks.get(id);
         const protectedFields = unsyncedFields.get(`ScheduleTrack:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...tr };
+        delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
             if (field in existing) {
@@ -813,6 +1073,8 @@ export async function pullDeltaFromServer(): Promise<{
             }
           }
         }
+        const rejErr = rejectedEntityErrors.get(`ScheduleTrack:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
         await localDb.schedule_tracks.put(merged as unknown as LocalScheduleTrackRecord);
       }
 
@@ -822,6 +1084,7 @@ export async function pullDeltaFromServer(): Promise<{
         const existing = await localDb.schedule_blocks.get(id);
         const protectedFields = unsyncedFields.get(`ScheduleBlock:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...bl };
+        delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
             if (field in existing) {
@@ -829,6 +1092,8 @@ export async function pullDeltaFromServer(): Promise<{
             }
           }
         }
+        const rejErr = rejectedEntityErrors.get(`ScheduleBlock:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
         await localDb.schedule_blocks.put(merged as unknown as LocalScheduleBlockRecord);
       }
 
@@ -838,6 +1103,7 @@ export async function pullDeltaFromServer(): Promise<{
         const existing = await localDb.schedule_breaks.get(id);
         const protectedFields = unsyncedFields.get(`ScheduleBreak:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...br };
+        delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
             if (field in existing) {
@@ -845,8 +1111,27 @@ export async function pullDeltaFromServer(): Promise<{
             }
           }
         }
+        const rejErr = rejectedEntityErrors.get(`ScheduleBreak:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
         await localDb.schedule_breaks.put(merged as unknown as LocalScheduleBreakRecord);
       }
+
+      // Spec 024 (T070): prune server-deleted schedule rows while skipping pending outbox edits.
+      await pruneScheduleTable(
+        localDb.schedule_tracks,
+        data.schedule_track_ids,
+        pendingTrackIds,
+      );
+      await pruneScheduleTable(
+        localDb.schedule_blocks,
+        data.schedule_block_ids,
+        pendingBlockIds,
+      );
+      await pruneScheduleTable(
+        localDb.schedule_breaks,
+        data.schedule_break_ids,
+        pendingBreakIds,
+      );
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });
       await localDb.sync_meta.put({ key: "last_synced_at", value: data.next_cursor });
@@ -873,10 +1158,13 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
       pulled: false,
       openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
       lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+      rejected: [],
     };
   }
 
   let pushed = 0;
+  let needsFullPull = false;
+  const rejected: SyncRejectedItem[] = [];
 
   while (true) {
     const pending = await localDb.sync_outbox
@@ -910,6 +1198,7 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
         pulled: false,
         openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
         lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+        rejected,
       };
     }
 
@@ -927,8 +1216,12 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
         pulled: false,
         openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
         lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+        rejected,
       };
     }
+
+    const appliedEntityKeys = new Set<string>();
+    const rejectedInBatch: Array<{ sent: LocalOutboxItem | undefined; errorMessage: string }> = [];
 
     for (const r of res.data.results) {
       const sent = batch.find((b) => b.mutation_id === r.mutation_id);
@@ -938,6 +1231,10 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
         r.status === "MERGED_WITH_CONFLICT"
       ) {
         await localDb.sync_outbox.delete(r.mutation_id);
+        await localDb.sync_meta.delete(outboxPrevKey(r.mutation_id));
+        if (sent) {
+          appliedEntityKeys.add(`${sent.entity_type}:${sent.entity_id}`);
+        }
         if (sent?.entity_type === "RegistrationRequest") {
           const existingReq = await localDb.registration_requests.get(sent.entity_id);
           if (existingReq) {
@@ -950,21 +1247,53 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
         }
         pushed += 1;
       } else {
+        const errorCode =
+          typeof r.error_code === "string" && r.error_code.trim()
+            ? r.error_code.trim()
+            : "";
+        const detail = r.detail || r.status;
+        const errorMessage = errorCode || detail;
         await localDb.sync_outbox.update(r.mutation_id, {
           status: "REJECTED",
-          error_message: r.detail || r.status,
+          error_message: errorMessage,
         });
-        if (sent?.entity_type === "RegistrationRequest") {
-          const existingReq = await localDb.registration_requests.get(sent.entity_id);
-          if (existingReq) {
-            await localDb.registration_requests.update(sent.entity_id, {
-              sync_pending: false,
-              sync_error: r.detail || r.status,
-              ...(existingReq.previous_status
-                ? { status: existingReq.previous_status, previous_status: undefined }
-                : {}),
-            });
-          }
+        rejected.push({
+          mutation_id: r.mutation_id,
+          entity_type: sent?.entity_type ?? "",
+          entity_id: r.entity_id || sent?.entity_id || "",
+          status: r.status,
+          error_code: errorCode,
+          detail,
+        });
+        rejectedInBatch.push({ sent, errorMessage });
+      }
+    }
+
+    // Second pass: roll back rejected rows once batch outbox statuses are finalized.
+    for (const { sent, errorMessage } of rejectedInBatch) {
+      if (!sent) {
+        needsFullPull = true;
+        continue;
+      }
+      if (sent.entity_type === "RegistrationRequest") {
+        const existingReq = await localDb.registration_requests.get(sent.entity_id);
+        if (existingReq) {
+          await localDb.registration_requests.update(sent.entity_id, {
+            sync_pending: false,
+            sync_error: errorMessage,
+            ...(existingReq.previous_status
+              ? { status: existingReq.previous_status, previous_status: undefined }
+              : {}),
+          });
+        }
+      } else {
+        const rolledBack = await rollbackRejectedEntity(
+          sent,
+          errorMessage,
+          appliedEntityKeys.has(`${sent.entity_type}:${sent.entity_id}`),
+        );
+        if (!rolledBack) {
+          needsFullPull = true;
         }
       }
     }
@@ -972,13 +1301,14 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
     if (batch.length < 50) break;
   }
 
-  const pull = await pullDeltaFromServer();
+  const pull = await pullDeltaFromServer(needsFullPull ? { fullPull: true } : undefined);
   return {
     authExpired: pull.authExpired,
     pushed,
     pulled: pull.ok,
     openConflictsCount: pull.openConflictsCount,
     lastSyncedAt: pull.lastSyncedAt,
+    rejected,
   };
 }
 
@@ -994,8 +1324,9 @@ export function runSyncNow(): Promise<SyncRunOutcome> {
 export async function dismissRejectedMutation(mutationId: string): Promise<void> {
   const item = await localDb.sync_outbox.get(mutationId);
   await localDb.sync_outbox.delete(mutationId);
-  if (item?.entity_type === "RegistrationRequest") {
-    await localDb.registration_requests.update(item.entity_id, { sync_error: undefined });
+  await localDb.sync_meta.delete(outboxPrevKey(mutationId));
+  if (item) {
+    await clearSyncErrorOnEntity(item);
   }
 }
 
@@ -1011,6 +1342,8 @@ export async function retryRejectedMutation(mutationId: string): Promise<void> {
       sync_error: undefined,
       sync_pending: true,
     });
+  } else if (item) {
+    await clearSyncErrorOnEntity(item);
   }
 }
 

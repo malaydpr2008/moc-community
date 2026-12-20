@@ -451,3 +451,357 @@ def test_league_and_groups_knockout_import_round_trip():
     )
     assert rt_prev.status_code == 200
     assert rt_prev.json()["can_commit"] is True
+
+
+def test_t054_non_power_of_two_knockout_pads_with_byes_and_locks():
+    fest, _, cat_ko, _, _, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t054-org@samaj.test",
+        "KO Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    for i in range(1, 7):
+        m = MemberProfile.objects.create(full_name=f"Seed Player {i}")
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+
+    ko_6 = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Round 1", 1, 1, "KNOCKOUT", "", "Seed Player 1", "Seed Player 2"],
+            ["Round 1", 1, 2, "KNOCKOUT", "", "Seed Player 3", "Seed Player 4"],
+            ["Round 1", 1, 3, "KNOCKOUT", "", "Seed Player 5", "Seed Player 6"],
+        ]
+    )
+    prev = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/preview/",
+        {"file": ko_6},
+        format="multipart",
+    )
+    assert prev.status_code == 200, prev.content
+    assert prev.json()["can_commit"] is True
+    assert prev.json()["places"] == 8
+    assert any(w["code"] == "padded_to_power_of_two" for w in prev.json()["warnings"])
+
+    ko_6.seek(0)
+    com = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/commit/",
+        {"file": ko_6, "lock_draw": "true"},
+        format="multipart",
+    )
+    assert com.status_code == 200, com.content
+    draw = Draw.objects.get(category=cat_ko)
+    assert draw.state == Draw.State.LOCKED
+    assert draw.places == 8
+    assert None not in draw.slots
+    assert draw.slots.count(draws.BYE) == 2
+    for i in range(0, len(draw.slots), 2):
+        assert not (draw.slots[i] == draws.BYE and draw.slots[i + 1] == draws.BYE)
+
+
+def test_t055_group_prefixes_invalid_groups_and_three_group_crossover():
+    fest, _, _, _, _, cat_groups = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t055-org@samaj.test",
+        "Groups Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    for i in range(1, 7):
+        m = MemberProfile.objects.create(full_name=f"Pool Player {i}")
+        EventRegistration.objects.create(category=cat_groups, member=m, registered_by=org_profile)
+
+    # Empty & unknown group labels rejected with invalid_group
+    bad_groups = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Group A", 1, 1, "GROUP", "", "Pool Player 1", ""],
+            ["Pool X", 1, 2, "GROUP", "Pool 12", "Pool Player 2", ""],
+            ["Unknown", 1, 3, "GROUP", "Alpha", "Pool Player 3", ""],
+        ]
+    )
+    bad_prev = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/preview/",
+        {"file": bad_groups},
+        format="multipart",
+    )
+    assert bad_prev.status_code == 200
+    assert bad_prev.json()["can_commit"] is False
+    bad_errors = bad_prev.json()["errors"]
+    assert len([e for e in bad_errors if e["code"] == "invalid_group"]) == 3
+
+    # "Group A", "Pool B", "group c" parsed cleanly & 3-group crossover aligned
+    three_groups = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Group A", 1, 1, "GROUP", "Group A", "Pool Player 1", ""],
+            ["Group A", 1, 2, "GROUP", "Group A", "Pool Player 2", ""],
+            ["Pool B", 1, 1, "GROUP", "Pool B", "Pool Player 3", ""],
+            ["Pool B", 1, 2, "GROUP", "Pool B", "Pool Player 4", ""],
+            ["Group C", 1, 1, "GROUP", "group c", "Pool Player 5", ""],
+            ["Group C", 1, 2, "GROUP", "group c", "Pool Player 6", ""],
+        ]
+    )
+    prev = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/preview/",
+        {"file": three_groups},
+        format="multipart",
+    )
+    assert prev.status_code == 200, prev.content
+    assert prev.json()["can_commit"] is True
+    assert {p["group"] for p in prev.json()["pairings"]} == {"A", "B", "C"}
+
+    three_groups.seek(0)
+    com = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/commit/",
+        {"file": three_groups},
+        format="multipart",
+    )
+    assert com.status_code == 200, com.content
+    draw = Draw.objects.get(category=cat_groups)
+    assert draw.structure["groups"] == 3
+    crossover = draw.structure["crossover"]
+    assert len(crossover) == 4  # 3 groups * 2 advance = 6 -> padded to 8 slots -> 4 KO pairs
+    flat_codes = [c for pair in crossover for c in pair]
+    assert flat_codes.count(draws.BYE) == 2
+    assert {"A1", "B1", "C1", "A2", "B2", "C2"} <= set(flat_codes)
+
+
+def test_t064_formula_injection_neutralized_across_all_exports():
+    fest, _, cat_ko, _, _, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t064-org@samaj.test",
+        "Formula Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    tricky_names = ["=1+1", "+SUM(1,2)", "-5+2", "@cmd"]
+    members = [
+        MemberProfile.objects.create(
+            full_name=name,
+            village_unit="=2+2",
+            father_or_spouse_name="+3+3",
+            district="@evil",
+        )
+        for name in tricky_names
+    ]
+    for m in members:
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+
+    ko_tpl = BracketTemplate.objects.filter(kind=BracketTemplate.Kind.KNOCKOUT).first()
+    assert ko_tpl is not None
+    ko_draw = draws.start_draw(cat_ko, ko_tpl, org_profile)
+    draws.fill_draw(ko_draw, "lots", org_profile)
+
+    export_urls = [
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=public",
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=staff",
+        f"/api/v1/categories/{cat_ko.id}/draw/export.xlsx",
+        f"/api/v1/festivals/{fest.slug}/exports/brackets.xlsx",
+        f"/api/v1/categories/{cat_ko.id}/draw/template.xlsx",
+    ]
+    for url in export_urls:
+        res = org_client.get(url)
+        assert res.status_code == 200, (url, res.content)
+        book = load_workbook(io.BytesIO(res.content), data_only=False)
+        for name in book.sheetnames:
+            for row in book[name].iter_rows():
+                for cell in row:
+                    assert cell.data_type != "f", (url, name, cell.coordinate, cell.value)
+                    if isinstance(cell.value, str) and cell.value in {
+                        "=1+1",
+                        "+SUM(1,2)",
+                        "-5+2",
+                        "@cmd",
+                        "=2+2",
+                        "+3+3",
+                        "@evil",
+                    }:
+                        pytest.fail(f"Unescaped formula string in {url} {name}!{cell.coordinate}")
+
+
+def test_t066_duplicate_detection_on_draft_rows_and_league_round_trip():
+    fest, _, _, _, cat_league, cat_groups = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t066-org@samaj.test",
+        "Dup Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    for n in ("L1 Player", "L2 Player", "L3 Player"):
+        m = MemberProfile.objects.create(full_name=n)
+        EventRegistration.objects.create(category=cat_league, member=m, registered_by=org_profile)
+        EventRegistration.objects.create(category=cat_groups, member=m, registered_by=org_profile)
+
+    # Duplicate on LEAGUE draft rows even when "Side B" header column exists
+    lg_dup = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B", "Status"],
+            ["League", 1, 1, "LEAGUE", "", "L1 Player", "", "Draft"],
+            ["League", 1, 2, "LEAGUE", "", "L1 Player", "L2 Player", "Draft"],
+        ]
+    )
+    lg_dup_prev = org_client.post(
+        f"/api/v1/categories/{cat_league.id}/draw/import/preview/",
+        {"file": lg_dup},
+        format="multipart",
+    )
+    assert lg_dup_prev.status_code == 200
+    assert lg_dup_prev.json()["can_commit"] is False
+    assert any(e["code"] == "duplicate_entry" for e in lg_dup_prev.json()["errors"])
+
+    # Duplicate on GROUPS_KNOCKOUT draft rows even when "Side B" header column exists
+    gk_dup = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B", "Status"],
+            ["Group A", 1, 1, "GROUP", "A", "L1 Player", "L2 Player", "Draft"],
+            ["Group A", 1, 2, "GROUP", "A", "L1 Player", "L3 Player", "Draft"],
+        ]
+    )
+    gk_dup_prev = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/preview/",
+        {"file": gk_dup},
+        format="multipart",
+    )
+    assert gk_dup_prev.status_code == 200
+    assert gk_dup_prev.json()["can_commit"] is False
+    assert any(e["code"] == "duplicate_entry" for e in gk_dup_prev.json()["errors"])
+
+    # Valid LEAGUE import -> export -> re-import round-trip
+    lg_ok = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B", "Status"],
+            ["League", 1, 1, "LEAGUE", "", "L1 Player", "", "Draft"],
+            ["League", 1, 2, "LEAGUE", "", "L2 Player", "", "Draft"],
+            ["League", 1, 3, "LEAGUE", "", "L3 Player", "", "Draft"],
+        ]
+    )
+    lg_com = org_client.post(
+        f"/api/v1/categories/{cat_league.id}/draw/import/commit/",
+        {"file": lg_ok},
+        format="multipart",
+    )
+    assert lg_com.status_code == 200, lg_com.content
+    exp = org_client.get(f"/api/v1/categories/{cat_league.id}/draw/export.xlsx")
+    assert exp.status_code == 200
+    rt_file = SimpleUploadedFile("league-rt.xlsx", exp.content, content_type=XLSX_MIME)
+    rt_prev = org_client.post(
+        f"/api/v1/categories/{cat_league.id}/draw/import/preview/",
+        {"file": rt_file},
+        format="multipart",
+    )
+    assert rt_prev.status_code == 200, rt_prev.content
+    assert rt_prev.json()["can_commit"] is True
+    assert rt_prev.json()["places"] == 3
+    rt_file.seek(0)
+    rt_com = org_client.post(
+        f"/api/v1/categories/{cat_league.id}/draw/import/commit/",
+        {"file": rt_file},
+        format="multipart",
+    )
+    assert rt_com.status_code == 200, rt_com.content
+
+
+def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
+    from events.services.excel_io import _sanitize_sheet_title
+
+    fest, mod, _, cat_dbl, _, _ = _setup_bracket_event()
+    other_mod = ActivityModule.objects.create(
+        festival=fest,
+        name="Other Activity",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+    )
+    org_client, org_profile = _user_client(
+        "t081-org@samaj.test",
+        "Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    # Module-scoped SCORER must be excluded from festival-wide bracket export
+    mod_scorer_user = User.objects.create_user(email="t081-modsc@samaj.test", password="pw")
+    mod_scorer, _ = MemberProfile.objects.get_or_create(
+        user=mod_scorer_user, defaults={"full_name": "Mod Scorer"}
+    )
+    RoleAssignment.objects.create(
+        member=mod_scorer,
+        role=RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+        scope_module_id=other_mod.id,
+    )
+    mod_scorer_client = APIClient()
+    mod_scorer_client.force_authenticate(user=mod_scorer_user)
+    assert (
+        mod_scorer_client.get(f"/api/v1/festivals/{fest.slug}/exports/brackets.xlsx").status_code
+        == 403
+    )
+
+    # Festival-wide SCORER (scope_module_id=None) is allowed
+    fest_scorer_client, _ = _user_client(
+        "t081-fsc@samaj.test",
+        "Fest Scorer",
+        RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+    )
+    assert (
+        fest_scorer_client.get(f"/api/v1/festivals/{fest.slug}/exports/brackets.xlsx").status_code
+        == 200
+    )
+
+    # Casual bucket category bracket endpoints return 404
+    casual_fest = Festival.objects.create(
+        title="Casual Bucket", slug="t081-casual", is_casual_bucket=True, is_published=True
+    )
+    casual_mod = ActivityModule.objects.create(
+        festival=casual_fest,
+        name="Casual Game",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+    )
+    casual_cat = EventCategory.objects.create(module=casual_mod, name="Open")
+    dummy_file = _xlsx_upload([["Side A"], ["Anyone"]])
+    assert org_client.get(f"/api/v1/categories/{casual_cat.id}/draw/export.xlsx").status_code == 404
+    assert (
+        org_client.get(f"/api/v1/categories/{casual_cat.id}/draw/template.xlsx").status_code == 404
+    )
+    assert (
+        org_client.post(
+            f"/api/v1/categories/{casual_cat.id}/draw/import/preview/",
+            {"file": dummy_file},
+            format="multipart",
+        ).status_code
+        == 404
+    )
+    dummy_file.seek(0)
+    assert (
+        org_client.post(
+            f"/api/v1/categories/{casual_cat.id}/draw/import/commit/",
+            {"file": dummy_file},
+            format="multipart",
+        ).status_code
+        == 404
+    )
+
+    # Team Village / Unit populated in Registered Entries sheet of draw template
+    p1 = MemberProfile.objects.create(full_name="Teammate A", village_unit="North Village")
+    p2 = MemberProfile.objects.create(full_name="Teammate B", village_unit="South Village")
+    team = Team.objects.create(category=cat_dbl, name="Village Pair")
+    TeamMember.objects.create(team=team, member=p1)
+    TeamMember.objects.create(team=team, member=p2)
+    EventRegistration.objects.create(category=cat_dbl, team=team, registered_by=org_profile)
+    tpl_res = org_client.get(f"/api/v1/categories/{cat_dbl.id}/draw/template.xlsx")
+    assert tpl_res.status_code == 200
+    ref_rows = list(
+        load_workbook(io.BytesIO(tpl_res.content))["Registered Entries"].iter_rows(values_only=True)
+    )
+    pair_row = next(r for r in ref_rows[1:] if r[0] == "Village Pair")
+    assert pair_row[1] == "North Village, South Village"
+
+    # Leading/trailing single quotes stripped in _sanitize_sheet_title (incl. truncation & suffix)
+    used: set[str] = set()
+    t1 = _sanitize_sheet_title("'Quoted Sheet'", used)
+    assert t1 == "Quoted Sheet"
+    assert not t1.startswith("'") and not t1.endswith("'")
+    t2 = _sanitize_sheet_title("'" + "A" * 30 + "'Extra", used)
+    assert len(t2) <= 31 and not t2.startswith("'") and not t2.endswith("'")
+    t3 = _sanitize_sheet_title("'" + "A" * 30 + "'Extra", used)
+    assert len(t3) <= 31 and not t3.startswith("'") and not t3.endswith("'")
+    assert mod.festival_id == fest.id

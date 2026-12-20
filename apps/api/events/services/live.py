@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from events.models import (
@@ -174,12 +174,16 @@ def build_feed(festival: Festival) -> dict[str, Any]:
         .select_related(*_MATCH_RELATED)
     )
 
-    # Spec 022 FR-007: Live Scoreboard applies strictly to innings-style (single-ground) games.
+    # Spec 022 FR-007 + Spec 024 T071: Live Scoreboard applies strictly to innings-style games
+    # whose activity module is currently LIVE (casual bucket stays exempt).
     live = [
         match_item(m, now)
         for m in matches.filter(
             status=Match.Status.IN_PROGRESS,
             category__module__template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        ).filter(
+            Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
+            | Q(category__module__festival__is_casual_bucket=True)
         )
     ]
 

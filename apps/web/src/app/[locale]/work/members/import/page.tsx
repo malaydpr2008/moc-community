@@ -130,7 +130,7 @@ function ImportMembersContent() {
   return (
     <MemberStaffGate next="/work/members/import">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Link href="/work/members" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+        <Link href="/work/members" className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
           {t("back")}
         </Link>

@@ -25,6 +25,21 @@ from sync_engine.handlers import (
 )
 from sync_engine.models import SyncConflict, SyncMutationLog
 
+_SYNC_ERROR_CODES = {
+    "activity_not_live",
+    "activity_not_live_confirm_override",
+    "entry_limit_exceeded",
+    "override_cap_forbidden",
+    "invalid_registration_transition",
+    "casual_bucket_forbidden",
+    "live_innings_only",
+    "next_match_decided",
+}
+
+
+def _extract_error_code(detail: str) -> str:
+    return detail if detail in _SYNC_ERROR_CODES else ""
+
 
 def _parse_iso(ts: str | None) -> str:
     return str(ts or "")
@@ -103,9 +118,6 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
                         raise ForbiddenSyncError(lg_exc.code) from lg_exc
     except ForbiddenSyncError as exc:
         detail = str(exc)
-        error_code = (
-            detail if detail in ("activity_not_live", "activity_not_live_confirm_override") else ""
-        )
         return {
             "mutation_id": str(mutation_id),
             "status": "REJECTED_FORBIDDEN",
@@ -113,7 +125,7 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "server_version": instance.version if instance else None,
             "conflict_id": None,
             "detail": detail,
-            "error_code": error_code,
+            "error_code": _extract_error_code(detail),
         }
 
     # 3. New entity creation (e.g., offline walk-in Guest, Match, EventRegistration)
@@ -121,13 +133,15 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
         try:
             created = handler.create_instance(entity_id, payload, field_timestamps, actor=actor)
         except InvalidSyncPayloadError as exc:
+            detail = str(exc)
             return {
                 "mutation_id": str(mutation_id),
                 "status": "REJECTED_INVALID",
                 "entity_id": str(entity_id),
                 "server_version": None,
                 "conflict_id": None,
-                "detail": str(exc),
+                "detail": detail,
+                "error_code": _extract_error_code(detail),
             }
         SyncMutationLog.objects.create(
             mutation_id=mutation_id,
@@ -166,6 +180,11 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "detail": str(exc),
         }
 
+    if entity_type == "EventRegistration" and instance is not None:
+        # Attach transient per-request options without polluting field_updated_at or SyncConflict.
+        instance._sync_actor = actor
+        instance._sync_override_cap = bool(payload.get("override_cap", False))
+
     if base_version >= instance.version:
         # Normal non-conflicting fast-forward
         new_ts = dict(server_ts_map)
@@ -176,13 +195,15 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             if hasattr(handler, "after_change"):
                 handler.after_change(actor, server_before, updated)
         except InvalidSyncPayloadError as exc:
+            detail = str(exc)
             return {
                 "mutation_id": str(mutation_id),
                 "status": "REJECTED_INVALID",
                 "entity_id": str(instance.pk),
                 "server_version": instance.version,
                 "conflict_id": None,
-                "detail": str(exc),
+                "detail": detail,
+                "error_code": _extract_error_code(detail),
             }
         SyncMutationLog.objects.create(
             mutation_id=mutation_id,
@@ -223,13 +244,15 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
         if hasattr(handler, "after_change"):
             handler.after_change(actor, server_before, updated)
     except InvalidSyncPayloadError as exc:
+        detail = str(exc)
         return {
             "mutation_id": str(mutation_id),
             "status": "REJECTED_INVALID",
             "entity_id": str(instance.pk),
             "server_version": instance.version,
             "conflict_id": None,
-            "detail": str(exc),
+            "detail": detail,
+            "error_code": _extract_error_code(detail),
         }
     merged_after = handler.snapshot(updated)
 
@@ -458,9 +481,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     else:
         intake_qs = RegistrationRequest.objects.none()
 
-    # Spec 024 (C4): pull non-PII schedule tables strictly for published festivals OR festivals
-    # where the actor satisfies can_manage_festival (never leak unpublished draft schedules).
-    if is_admin_or_org:
+    # Spec 024 (C4 / T049): pull non-PII schedule tables strictly for published festivals OR
+    # festivals where the actor satisfies can_manage_festival (never leak unpublished drafts).
+    if is_global_admin_or_organizer(actor):
         schedule_fest_ids = list(Festival.objects.values_list("id", flat=True))
     else:
         schedule_fest_ids = list(
@@ -471,6 +494,11 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     track_qs = ScheduleTrack.objects.filter(festival_id__in=schedule_fest_ids)
     block_qs = ScheduleBlock.objects.filter(track__festival_id__in=schedule_fest_ids)
     break_qs = ScheduleBreak.objects.filter(festival_id__in=schedule_fest_ids)
+
+    # Spec 024 (T070): active UUID snapshots before delta filtering so clients can prune deletions.
+    active_schedule_track_ids = [str(pk) for pk in track_qs.values_list("id", flat=True)]
+    active_schedule_block_ids = [str(pk) for pk in block_qs.values_list("id", flat=True)]
+    active_schedule_break_ids = [str(pk) for pk in break_qs.values_list("id", flat=True)]
 
     if since_dt is not None:
         # A lineup becomes visible to everyone when its match starts: send it then too.
@@ -576,6 +604,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             }
             for br in break_qs
         ],
+        "schedule_track_ids": active_schedule_track_ids,
+        "schedule_block_ids": active_schedule_block_ids,
+        "schedule_break_ids": active_schedule_break_ids,
     }
 
 

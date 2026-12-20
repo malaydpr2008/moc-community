@@ -248,9 +248,24 @@ class MatchedMemberSummarySerializer(serializers.Serializer):
     signed_in = serializers.BooleanField()
 
 
+class RegistrationRequestStaffItemSerializer(serializers.Serializer):
+    category_id = serializers.CharField(required=False, allow_blank=True, default="")
+    module_label = serializers.CharField(required=False, allow_blank=True, default="")
+    module_label_hi = serializers.CharField(required=False, allow_blank=True, default="")
+    category_label = serializers.CharField(required=False, allow_blank=True, default="")
+    category_label_hi = serializers.CharField(required=False, allow_blank=True, default="")
+    partner_mode = serializers.CharField(required=False, allow_blank=True, default="NONE")
+    partner_name = serializers.CharField(required=False, allow_blank=True, default="")
+    partner_phone = serializers.CharField(required=False, allow_blank=True, default="")
+    partner_phone_raw = serializers.CharField(required=False, allow_blank=True, default="")
+    performance_title = serializers.CharField(required=False, allow_blank=True, default="")
+    warnings = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+
+
 class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
     matched_member_id = serializers.UUIDField(read_only=True, allow_null=True)
+    items = serializers.ListField(child=RegistrationRequestStaffItemSerializer(), read_only=True)
     reviewed_by_name = serializers.SerializerMethodField()
     matched_member_summary = serializers.SerializerMethodField()
     candidate_matches = serializers.SerializerMethodField()

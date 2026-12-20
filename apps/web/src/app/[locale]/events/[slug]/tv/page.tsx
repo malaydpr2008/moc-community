@@ -30,9 +30,14 @@ import {
   type ProjectedScheduleTrack,
   type ScheduleBlockInput,
   type ScheduleBreakInput,
-  type ScheduleTrackInput,
 } from "@/lib/events/schedule";
-import { localDb } from "@/lib/offline/db";
+import {
+  localDb,
+  type LocalFestivalRecord,
+  type LocalScheduleBlockRecord,
+  type LocalScheduleBreakRecord,
+  type LocalScheduleTrackRecord,
+} from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -41,15 +46,214 @@ const POLL_MS = 20_000;
 interface TvScheduleState {
   festivalTitle: string;
   activeBreak: ScheduleBreakInput | null;
+  breaks: ScheduleBreakInput[];
   tracks: ProjectedScheduleTrack[];
 }
 
-function buildTvSchedule(data: FestivalScheduleResponse, locale: string): TvScheduleState {
-  const projected = projectScheduleClient(
-    data.tracks as unknown as ScheduleTrackInput[],
-    data.breaks as unknown as ScheduleBreakInput[],
-    data.server_now,
+function mergeProtected<T extends object>(
+  existing: T | undefined,
+  incoming: T,
+  protectedKeys: Set<string> | undefined,
+): T {
+  if (!existing || !protectedKeys || protectedKeys.size === 0) return incoming;
+  const merged = { ...incoming } as Record<string, unknown>;
+  const prev = existing as Record<string, unknown>;
+  for (const key of protectedKeys) {
+    if (key in prev) {
+      merged[key] = prev[key];
+    }
+  }
+  return merged as T;
+}
+
+async function persistPublicSchedule(data: FestivalScheduleResponse): Promise<void> {
+  const nowIso = new Date().toISOString();
+  await localDb.transaction(
+    "rw",
+    [
+      localDb.festivals,
+      localDb.modules,
+      localDb.schedule_tracks,
+      localDb.schedule_blocks,
+      localDb.schedule_breaks,
+      localDb.sync_outbox,
+    ],
+    async () => {
+      const pending = await localDb.sync_outbox
+        .where("status")
+        .anyOf("QUEUED", "RETRYING")
+        .toArray();
+      const protectedFields = new Map<string, Set<string>>();
+      const pendingIds = new Map<string, Set<string>>();
+      for (const item of pending) {
+        const entityKey = `${item.entity_type}:${item.entity_id}`;
+        let fieldSet = protectedFields.get(entityKey);
+        if (!fieldSet) {
+          fieldSet = new Set<string>();
+          protectedFields.set(entityKey, fieldSet);
+        }
+        for (const field of Object.keys(item.payload)) {
+          fieldSet.add(field);
+        }
+        let idSet = pendingIds.get(item.entity_type);
+        if (!idSet) {
+          idSet = new Set<string>();
+          pendingIds.set(item.entity_type, idSet);
+        }
+        idSet.add(item.entity_id);
+      }
+
+      const existingFest = await localDb.festivals.get(data.festival.id);
+      const mergedFest: LocalFestivalRecord = mergeProtected(
+        existingFest,
+        {
+          ...(existingFest ?? { is_published: true }),
+          id: data.festival.id,
+          slug: data.festival.slug,
+          title: data.festival.title,
+          title_hi: data.festival.title_hi,
+          status: data.festival.status,
+          updated_at: nowIso,
+        },
+        protectedFields.get(`Festival:${data.festival.id}`),
+      );
+      await localDb.festivals.put(mergedFest);
+
+      const serverTrackIds = new Set<string>();
+      const serverBreakIds = new Set<string>();
+      const serverBlockIds = new Set<string>();
+
+      for (const tr of data.tracks) {
+        serverTrackIds.add(tr.id);
+        const existingTrack = await localDb.schedule_tracks.get(tr.id);
+        const incomingTrack: LocalScheduleTrackRecord = {
+          id: tr.id,
+          festival_id: tr.festival_id,
+          activity_module_id: tr.activity_module_id,
+          title: tr.title,
+          title_hi: tr.title_hi,
+          day_number: tr.day_number,
+          default_item_minutes: tr.default_item_minutes,
+          state: tr.state,
+          planned_start_time: tr.planned_start_time,
+          anchor_started_at: tr.anchor_started_at,
+          active_offset_minutes: tr.active_offset_minutes,
+          display_order: tr.display_order,
+          version: tr.version,
+          updated_at: nowIso,
+        };
+        await localDb.schedule_tracks.put(
+          mergeProtected(existingTrack, incomingTrack, protectedFields.get(`ScheduleTrack:${tr.id}`)),
+        );
+
+        if (tr.activity_module_id && tr.activity_live_status) {
+          const existingMod = await localDb.modules.get(tr.activity_module_id);
+          const modProtected = protectedFields.get(`ActivityModule:${tr.activity_module_id}`);
+          if (existingMod && !modProtected?.has("live_status")) {
+            await localDb.modules.put({
+              ...existingMod,
+              live_status: tr.activity_live_status,
+              updated_at: nowIso,
+            });
+          }
+        }
+
+        for (const blk of tr.blocks) {
+          serverBlockIds.add(blk.id);
+          const existingBlock = await localDb.schedule_blocks.get(blk.id);
+          const incomingBlock: LocalScheduleBlockRecord = {
+            id: blk.id,
+            track_id: blk.track_id,
+            category_id: blk.category_id,
+            match_id: blk.match_id,
+            performance_id: blk.performance_id,
+            title: blk.title,
+            title_hi: blk.title_hi,
+            order_index: blk.order_index,
+            duration_minutes: blk.duration_minutes,
+            state: blk.state,
+            actual_started_at: blk.actual_started_at,
+            actual_ended_at: blk.actual_ended_at,
+            after_break_id: blk.after_break_id,
+            version: blk.version,
+            updated_at: nowIso,
+          };
+          await localDb.schedule_blocks.put(
+            mergeProtected(existingBlock, incomingBlock, protectedFields.get(`ScheduleBlock:${blk.id}`)),
+          );
+        }
+      }
+
+      for (const br of data.breaks) {
+        serverBreakIds.add(br.id);
+        const existingBreak = await localDb.schedule_breaks.get(br.id);
+        const incomingBreak: LocalScheduleBreakRecord = {
+          id: br.id,
+          festival_id: br.festival_id,
+          day_number: br.day_number,
+          title: br.title,
+          title_hi: br.title_hi,
+          planned_duration_minutes: br.planned_duration_minutes,
+          state: br.state,
+          actual_started_at: br.actual_started_at,
+          actual_resumed_at: br.actual_resumed_at,
+          display_order: br.display_order,
+          version: br.version,
+          updated_at: nowIso,
+        };
+        await localDb.schedule_breaks.put(
+          mergeProtected(existingBreak, incomingBreak, protectedFields.get(`ScheduleBreak:${br.id}`)),
+        );
+      }
+
+      const existingTracks = await localDb.schedule_tracks
+        .where("festival_id")
+        .equals(data.festival.id)
+        .toArray();
+      const pendingTrackIds = pendingIds.get("ScheduleTrack");
+      const allFestivalTrackIds = new Set(serverTrackIds);
+      const staleTrackIds: string[] = [];
+      for (const tr of existingTracks) {
+        allFestivalTrackIds.add(tr.id);
+        if (!serverTrackIds.has(tr.id) && !pendingTrackIds?.has(tr.id)) {
+          staleTrackIds.push(tr.id);
+        }
+      }
+      if (staleTrackIds.length > 0) {
+        await localDb.schedule_tracks.bulkDelete(staleTrackIds);
+      }
+
+      const existingBreaks = await localDb.schedule_breaks
+        .where("festival_id")
+        .equals(data.festival.id)
+        .toArray();
+      const pendingBreakIds = pendingIds.get("ScheduleBreak");
+      const staleBreakIds = existingBreaks
+        .filter((br) => !serverBreakIds.has(br.id) && !pendingBreakIds?.has(br.id))
+        .map((br) => br.id);
+      if (staleBreakIds.length > 0) {
+        await localDb.schedule_breaks.bulkDelete(staleBreakIds);
+      }
+
+      if (allFestivalTrackIds.size > 0) {
+        const existingBlocks = await localDb.schedule_blocks
+          .where("track_id")
+          .anyOf(Array.from(allFestivalTrackIds))
+          .toArray();
+        const pendingBlockIds = pendingIds.get("ScheduleBlock");
+        const staleBlockIds = existingBlocks
+          .filter((blk) => !serverBlockIds.has(blk.id) && !pendingBlockIds?.has(blk.id))
+          .map((blk) => blk.id);
+        if (staleBlockIds.length > 0) {
+          await localDb.schedule_blocks.bulkDelete(staleBlockIds);
+        }
+      }
+    },
   );
+}
+
+function buildTvSchedule(data: FestivalScheduleResponse, locale: string): TvScheduleState {
+  const projected = projectScheduleClient(data.tracks, data.breaks, data.server_now);
   const serverBlocksById = new Map<string, { projected_start_at: string | null; projected_end_at: string | null }>();
   for (const track of data.tracks) {
     for (const block of track.blocks) {
@@ -61,7 +265,8 @@ function buildTvSchedule(data: FestivalScheduleResponse, locale: string): TvSche
   }
   return {
     festivalTitle: pickField(locale, data.festival, "title"),
-    activeBreak: (data.active_break as unknown as ScheduleBreakInput | null) ?? projected.active_break,
+    activeBreak: data.active_break ?? projected.active_break,
+    breaks: projected.breaks,
     tracks: projected.tracks.map((tr) => ({
       ...tr,
       blocks: tr.blocks.map((blk) => {
@@ -85,6 +290,7 @@ export default function EventTvPage() {
 
   const [festivalTitle, setFestivalTitle] = useState("");
   const [liveModules, setLiveModules] = useState<LiveModuleSummary[]>([]);
+  const [liveFeedLoaded, setLiveFeedLoaded] = useState(false);
   const [liveItems, setLiveItems] = useState<LiveItem[]>([]);
   const [notices, setNotices] = useState<EventNotice[]>([]);
   const [schedule, setSchedule] = useState<TvScheduleState | null>(null);
@@ -107,6 +313,7 @@ export default function EventTvPage() {
 
       if (feedRes && feedRes.ok && feedRes.data) {
         anyLiveSuccess = true;
+        setLiveFeedLoaded(true);
         if (!feedRes.data.unchanged) {
           feedVersionRef.current = feedRes.data.version;
           setLiveModules(feedRes.data.live_modules ?? []);
@@ -121,6 +328,7 @@ export default function EventTvPage() {
         setSchedule(tvSched);
         setFestivalTitle(tvSched.festivalTitle);
         setLastUpdatedIso(schedRes.data.server_now);
+        await persistPublicSchedule(schedRes.data).catch(() => {});
       }
     }
 
@@ -131,6 +339,7 @@ export default function EventTvPage() {
     }
 
     // Offline fallback from Dexie v6
+    setLiveFeedLoaded(false);
     const fest = await localDb.festivals.where("slug").equals(slug).first().catch(() => null);
     if (fest) {
       setFestivalTitle(pickField(locale, fest, "title"));
@@ -193,12 +402,13 @@ export default function EventTvPage() {
           display_order: tr.display_order,
           blocks: blocksByTrack.get(tr.id) ?? [],
         })),
-        breaks as unknown as ScheduleBreakInput[],
+        breaks,
         new Date().toISOString(),
       );
       setSchedule({
         festivalTitle: pickField(locale, fest, "title"),
         activeBreak: projected.active_break,
+        breaks: projected.breaks,
         tracks: projected.tracks,
       });
       setLastUpdatedIso(new Date().toISOString());
@@ -227,10 +437,52 @@ export default function EventTvPage() {
     };
   }, [refreshAll]);
 
+  const days = useMemo(() => {
+    if (!schedule) return [] as number[];
+    const set = new Set<number>();
+    for (const tr of schedule.tracks) set.add(tr.day_number);
+    for (const br of schedule.breaks) set.add(br.day_number);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [schedule]);
+
+  const activeBreaks = useMemo(() => {
+    if (!schedule) return [] as ScheduleBreakInput[];
+    const fromList = schedule.breaks.filter((br) => br.state === "ACTIVE");
+    const candidates =
+      fromList.length > 0
+        ? fromList
+        : schedule.activeBreak
+          ? [schedule.activeBreak]
+          : [];
+    if (days.length <= 1) return candidates;
+    const activeTrackDays = new Set(
+      schedule.tracks
+        .filter((tr) => tr.state === "RUNNING" || tr.state === "PAUSED_BREAK")
+        .map((tr) => tr.day_number),
+    );
+    return activeTrackDays.size > 0
+      ? candidates.filter((br) => activeTrackDays.has(br.day_number))
+      : candidates;
+  }, [schedule, days]);
+
   const activeBlocks = useMemo(() => {
-    if (!schedule) return [] as Array<{ track: ProjectedScheduleTrack; block: ProjectedScheduleTrack["blocks"][number] }>;
-    const items: Array<{ track: ProjectedScheduleTrack; block: ProjectedScheduleTrack["blocks"][number] }> = [];
+    if (!schedule) {
+      return [] as Array<{
+        track: ProjectedScheduleTrack;
+        block: ProjectedScheduleTrack["blocks"][number];
+      }>;
+    }
+    const liveModIds = new Set(liveModules.map((m) => m.id));
+    const items: Array<{
+      track: ProjectedScheduleTrack;
+      block: ProjectedScheduleTrack["blocks"][number];
+    }> = [];
     for (const track of schedule.tracks) {
+      const isTrackLive = track.activity_module_id
+        ? track.activity_live_status === "LIVE" &&
+          (!liveFeedLoaded || liveModIds.has(track.activity_module_id))
+        : track.state === "RUNNING";
+      if (!isTrackLive) continue;
       for (const block of track.blocks) {
         if (block.state === "IN_PROGRESS") {
           items.push({ track, block });
@@ -238,7 +490,7 @@ export default function EventTvPage() {
       }
     }
     return items;
-  }, [schedule]);
+  }, [schedule, liveModules, liveFeedLoaded]);
 
   const upNextTracks = useMemo(() => {
     if (!schedule) return [];
@@ -331,32 +583,38 @@ export default function EventTvPage() {
         </div>
       )}
 
-      {/* Lunch Break Banner */}
-      {schedule?.activeBreak && (
+      {/* Lunch Break Banner (scoped and labeled by day for multi-day events) */}
+      {activeBreaks.map((brk) => (
         <div
+          key={brk.id}
           role="status"
           className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-amber-400 bg-amber-500 px-6 py-5 text-slate-950 shadow-lg"
         >
           <div className="flex items-center gap-4">
             <Coffee className="h-10 w-10 shrink-0" />
             <div>
+              {days.length > 1 && (
+                <p className="text-sm font-extrabold uppercase tracking-wide text-slate-900/80">
+                  {t("breakDayLabel", { day: brk.day_number })}
+                </p>
+              )}
               <p className="text-2xl font-extrabold sm:text-3xl">
                 {t("lunchBannerTitle", {
-                  title: pickField(locale, schedule.activeBreak, "title") || t("breakTitleDefault"),
+                  title: pickField(locale, brk, "title") || t("breakTitleDefault"),
                 })}
               </p>
               <p className="text-lg font-semibold">
                 {t("lunchBannerPlanned", {
-                  minutes: schedule.activeBreak.planned_duration_minutes,
+                  minutes: brk.planned_duration_minutes,
                 })}
               </p>
             </div>
           </div>
           <span className="rounded-full bg-slate-950 px-4 py-1.5 text-base font-extrabold text-amber-300">
-            {t(`breakState.${schedule.activeBreak.state}`)}
+            {t(`breakState.${brk.state}`)}
           </span>
         </div>
-      )}
+      ))}
 
       {/* Important Notices */}
       {notices.length > 0 && (
@@ -491,7 +749,7 @@ export default function EventTvPage() {
                         {pickField(locale, track, "title")}
                       </h3>
                       {track.activity_live_status === "LIVE" && (
-                        <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                        <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-sm font-bold text-white">
                           {tLive("liveNowBadge")}
                         </span>
                       )}

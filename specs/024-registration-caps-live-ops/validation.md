@@ -56,8 +56,8 @@
 - **Baseline N+1 optimizations:** `locked_category_ids_for_festival`, `build_member_match_index`, and `active_categories_by_member` in `intake.py` / `views_intake.py` / `serializers_intake.py` remain intact.
 - **Touch targets & typography (Constitution V):** New/revived Wave 1 & Wave 2 interactive controls use `min-h-12` (≥ 48 px; accordion headers `min-h-14`) and `text-base` (16 px) body text. Zero `min-h-9`/`10`/`11` found in `bracket-excel-dialog.tsx`, `schedule-live-tab.tsx`, `schedule/page.tsx`, or `tv/page.tsx`.
 - **Minor non-blocking notes:**
-  - Pre-existing `CulturalLineupManager.tsx` is unmounted dead code in `apps/web/src` (backend cultural lineup endpoints are guarded by `assert_activity_editable()`).
-  - Pre-existing `copyRegisterLink` button inside `entry-settings.tsx`'s collapsed Advanced disclosure uses `min-h-11` (unchanged from Spec 023).
+  - Pre-existing `apps/web/src/components/domain/CulturalLineupManager.tsx` is unmounted dead code in `apps/web/src` (backend cultural lineup endpoints are guarded by `assert_activity_editable()`).
+  - Pre-existing `copyRegisterLink` button inside `entry-settings.tsx` (around line 228) inside the collapsed Advanced disclosure already uses `min-h-12` (≥ 48 px).
 
 ## Live Dev Walkthrough Verification (`T047` — Local Dev Stack)
 
@@ -74,3 +74,35 @@
 
 1. Run signed-in organizer flows in Workspace (`/work/events/<slug>`): Open/Close Registration modal counts, downloaded Public-Safe/Staff registration `.xlsx` & bracket `.xlsx` round-trip in Excel/LibreOffice, **Schedule & Live** (`Start Event` / `Start Lunch` / `Resume` / `Shift`), **Mark Live** Scorer lock vs Organizer override, and offline reconnect sync.
 2. When deploying to the Linux home server, run `just migrate-prod` to apply `events/0023_caps_live_and_schedule.py`.
+
+## Phase 10 Convergence Verification (`T048`–`T089`)
+
+**Status**: Automated verification **GREEN** across backend, schema, i18n, frontend, and production build.
+
+| Gate | Command / Scope | Result |
+| ---- | --------------- | ------ |
+| Fixed names (Constitution III) | `bash scripts/check-fixed-names.sh` (Git Bash) | **PASS** (exit 0 — `No fixed samaj names in the code.`) |
+| Backend lint | `apps/api`: `uv run ruff check .` | **PASS** (exit 0 — `All checks passed!`) |
+| Backend format | `apps/api`: `uv run ruff format --check .` | **PASS** (exit 0 — `141 files already formatted`) |
+| Migrations check | `DJANGO_SETTINGS_MODULE=config.settings.test uv run python manage.py makemigrations --check --dry-run` | **PASS** (exit 0 — `No changes detected`) |
+| Backend tests | `apps/api`: `uv run pytest -q` | **PASS** (**236 / 236 passed**, exit 0) |
+| API client typecheck | `pnpm --filter @moc-community/api-client typecheck` | **PASS** (exit 0) |
+| Bilingual parity | `pnpm --filter web check:i18n` | **PASS** (**2337** keys match identically between `en.json` and `hi.json`) |
+| Web lint | `pnpm --filter web lint` | **PASS** (exit 0) |
+| Web typecheck | `pnpm --filter web typecheck` | **PASS** (exit 0) |
+| Web unit tests | `pnpm --filter web test` | **PASS** (**87 / 87 passed**, 0 fail, 0 skipped) |
+| Web production build | `pnpm --filter web build` | **PASS** (exit 0; `/schedule` 7.85 kB, `/tv` 8.94 kB, `/work/events/[slug]` 43.8 kB) |
+
+### Regression Tests Added & Legacy Fixtures Updated
+
+- [`apps/api/events/tests/test_schedule_and_live.py`](../../apps/api/events/tests/test_schedule_and_live.py) (**11 total**, +7 new): `T048` (`transaction=True` spy asserting `connection.in_atomic_block is True` inside every `select_for_update()`), `T049` & `T070` (scoped Festival A organizer isolation + `schedule_*_ids` snapshots with future `since`), `T056` (`ScheduleBreakSyncHandler` day-scoped pause/resume + create-as-ACTIVE), `T057` (`day_active_break`/`day_resumed_break` never overwrite `IN_PROGRESS` cursor or unstarted tracks), `T058` & `T082` (cross-festival FK rejections on create/update + `active_offset_minutes = 0` reset on completion), `T071` (`FestivalLiveFeedView` filters `live` by `live_status == "LIVE"`), and `T072` (manual match/perf create guards, `MatchLineup` guard/`error_code`, `PerformanceDetailUpdateDeleteView`/`CategoryPopulateLineupView` Q3:A, `override_not_live` removed from `PublishWinnerRankItemSerializer`).
+- [`apps/api/events/tests/test_bracket_excel.py`](../../apps/api/events/tests/test_bracket_excel.py) (**8 total**, +5 new): `T054` (non-power-of-2 `KNOCKOUT` padded with `draws.BYE`, no `BYE` vs `BYE`, `lock_draw=true` succeeds), `T055` (`"Group A"`/`"Pool B"`/`"group c"` prefixes, `invalid_group` rejections, 3-group `crossover` alignment), `T064` (formula-leading strings neutralized across all 3 `.xlsx` exports, zero `data_type == "f"`), `T066` (duplicate detection on draft/template `LEAGUE` & `GROUPS_KNOCKOUT` rows with `"Side B"` header + `LEAGUE` export→import round-trip), and `T081` (module-scoped `SCORER` excluded from festival-wide bracket export, `is_casual_bucket=False` 404 guards, team `Village / Unit` populated in `Registered Entries`, leading/trailing `'` stripped in `_sanitize_sheet_title`).
+- [`apps/api/events/tests/test_caps_and_lifecycle.py`](../../apps/api/events/tests/test_caps_and_lifecycle.py) (**14 total**, +4 new): `T050` & `T052` (reactivation cap check + Organizer-only override w/ audit on HTTP & sync, `SCORER`/`MEMBER_MANAGER` blocked from `override_cap=True`), `T051` (multi-row sheet accumulation with namesake isolation + matching `WAITING` request check in `member_import.py`), `T060` & `T063` (`FestivalDetailView.patch` and `FestivalSyncHandler` state/publish/intake alignment + `COMPLETED`/`ARCHIVED` reopen & `DRAFT` close & casual bucket guards), and `T061` (`enter_team`/`change_entry_squad` per-squad-member cap checks, Organizer-only override w/ audit, casual bucket exemption).
+- Legacy fixtures updated for `T071` (`live_status=ActivityModule.LiveStatus.LIVE`): [`apps/api/events/tests/test_live_hub.py`](../../apps/api/events/tests/test_live_hub.py) (`_event_with_matches`, 2 tests) and [`apps/api/events/tests/test_quick_results_podium.py`](../../apps/api/events/tests/test_quick_results_podium.py) (`mod_innings`, 1 test).
+
+### Notes & Caveats
+
+- **Diff & privacy scan**: Zero PII field matches (`phone`, `email`, `address`, `date_of_birth`, `approx_age`, `father_or_spouse`, `district`, `claim_code`) added to `schedule/page.tsx` or `tv/page.tsx`; zero debug statements or leaked secrets in diff.
+- **T052 nuance**: On manual `POST /categories/{id}/registrations/`, `MEMBER_MANAGER` is not a `SCORER` (`is_staff_scorer=False`), so they are treated as a regular self-joining member and receive `400` (cannot pass `override_cap` or `member_id`); on `pairs/` and `registrations/bulk/`, both `SCORER` and `MEMBER_MANAGER` receive `403 override_cap_forbidden`.
+- **T061 / T070 / T048 caveats**: `T061` is verified at the service layer (`views_teams.py` does not expose an HTTP `override_cap` field); `T070` prunes deleted schedule rows via active `schedule_*_ids` snapshots rather than a dedicated tombstone table; `T048` passed against SQLite with `transaction=True` (`connection.in_atomic_block is True`) and should still be smoke-tested on PostgreSQL during `T047`.
+- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`), and checking off `T048`–`T089` in `tasks.md` after final review.

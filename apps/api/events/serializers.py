@@ -539,6 +539,7 @@ class EventRegistrationUpdateSerializer(serializers.Serializer):
     performance_title = serializers.CharField(required=False, allow_blank=True, max_length=200)
     team_name = serializers.CharField(required=False, allow_blank=False, max_length=120)
     teammates = TeamRosterInputSerializer(many=True, required=False)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class MatchPublicSerializer(serializers.ModelSerializer):
@@ -640,6 +641,7 @@ class ManualMatchCreateSerializer(serializers.Serializer):
     )
     scheduled_at = serializers.DateTimeField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, default="")
+    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class MatchUpdateSerializer(serializers.Serializer):
@@ -908,7 +910,6 @@ class PublishWinnerRankItemSerializer(serializers.Serializer):
     )
     award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
     remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
-    override_not_live = serializers.BooleanField(required=False, default=False)
 
 
 class PublishWinnersRequestSerializer(serializers.Serializer):

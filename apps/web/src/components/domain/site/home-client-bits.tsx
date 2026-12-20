@@ -50,7 +50,7 @@ export function AdminStartHint({ hasEvents }: { hasEvents: boolean }) {
         )}
         {!hasEvents && (
           <li>
-            <Link href="/work/festivals" className="font-semibold text-primary hover:underline">
+            <Link href="/work/events" className="font-semibold text-primary hover:underline">
               {t("adminHintEvent")}
             </Link>
           </li>

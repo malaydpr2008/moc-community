@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchVerificationSummary } from "@/lib/events/intake-api";
 import { setFestivalRegistrationState } from "@/lib/events/ops-api";
+import { localDb } from "@/lib/offline/db";
 import { enqueueFestivalUpdate } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
 
@@ -158,6 +159,45 @@ export function EventLifecycleBar({
     }
   };
 
+  const loadOfflineCounts = async () => {
+    try {
+      const localRequests = await localDb.registration_requests
+        .where("festival_id")
+        .equals(festival.id)
+        .toArray();
+      if (localRequests.length > 0) {
+        setModalWaiting(localRequests.filter((r) => r.status === "WAITING").length);
+      }
+      const localModules = await localDb.modules
+        .where("festival_id")
+        .equals(festival.id)
+        .toArray();
+      if (localModules.length > 0) {
+        const modIds = localModules.map((m) => m.id);
+        const localCategories = await localDb.categories
+          .where("module_id")
+          .anyOf(modIds)
+          .toArray();
+        if (localCategories.length > 0) {
+          const catIds = localCategories.map((c) => c.id);
+          const localRegs = await localDb.registrations
+            .where("category_id")
+            .anyOf(catIds)
+            .toArray();
+          setModalUnpaired(
+            localRegs.filter(
+              (r) =>
+                Boolean(r.needs_partner) &&
+                (r.status === "REGISTERED" || r.status === "CHECKED_IN"),
+            ).length,
+          );
+        }
+      }
+    } catch {
+      // Keep prop counts when Dexie is unavailable.
+    }
+  };
+
   const openCloseModal = () => {
     setModalWaiting(waitingCount);
     setModalUnpaired(unpairedCount);
@@ -169,11 +209,15 @@ export function EventLifecycleBar({
           if (res.ok && res.data) {
             setModalWaiting(res.data.counts.waiting_requests);
             setModalUnpaired(res.data.counts.unpaired_doubles);
+          } else {
+            return loadOfflineCounts();
           }
         })
-        .catch(() => {})
+        .catch(() => loadOfflineCounts())
         .finally(() => setCountsLoading(false));
+      return;
     }
+    void loadOfflineCounts();
   };
 
   const runTransition = async (action: "open" | "close") => {
@@ -185,9 +229,24 @@ export function EventLifecycleBar({
 
     if (!isOnline) {
       try {
+        const existingLocal = await localDb.festivals.get(festival.id).catch(() => undefined);
+        if (!existingLocal) {
+          await localDb.festivals.put({
+            id: festival.id,
+            slug,
+            title: "",
+            is_published: Boolean(festival.is_published),
+            status: festival.status ?? "DRAFT",
+            public_intake_open: Boolean(festival.public_intake_open),
+            max_sports_per_person: festival.max_sports_per_person ?? null,
+            max_cultural_per_person: festival.max_cultural_per_person ?? null,
+            version: festival.version ?? 0,
+            updated_at: new Date().toISOString(),
+          });
+        }
         await enqueueFestivalUpdate({
           festivalId: festival.id,
-          baseVersion: festival.version ?? 0,
+          baseVersion: existingLocal?.version ?? festival.version ?? 0,
           payload: {
             status: nextStatus,
             public_intake_open: nextPublicOpen,
@@ -297,11 +356,11 @@ export function EventLifecycleBar({
 
         {/* Copyable /register link when open */}
         {festival.public_intake_open && slug && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-950/30">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-950/30">
             <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
               {t("registerLinkLabel")}:
             </span>
-            <code className="rounded bg-background px-2 py-1 text-sm text-foreground">
+            <code className="max-w-full break-all rounded bg-background px-2 py-1 text-sm text-foreground">
               {registerPath}
             </code>
             <button

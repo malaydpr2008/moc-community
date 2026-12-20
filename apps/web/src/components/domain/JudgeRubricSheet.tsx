@@ -2,13 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { LocalJudgeScoreRecord, LocalPerformanceRecord } from "@/lib/offline/db";
+import { localDb, type LocalJudgeScoreRecord, type LocalPerformanceRecord } from "@/lib/offline/db";
 import {
   computeJudgeTotal,
   computeRubricMaxTotal,
   type JudgeRubricConfig,
 } from "@/lib/events/templates";
-import { enqueueJudgeScoreMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import {
+  dismissRejectedMutation,
+  enqueueJudgeScoreMutation,
+  generateUuidV4,
+} from "@/lib/offline/sync-client";
 import { useSync } from "@/components/domain/sync-provider";
 
 interface Props {
@@ -17,12 +21,21 @@ interface Props {
   moduleName: string;
   festivalTitle: string;
   winnersPublished: boolean;
+  locked?: boolean;
   rubricConfig: JudgeRubricConfig;
   judgeMemberId: string;
   judgeName: string;
   performances: LocalPerformanceRecord[];
   scoresByEntryId: Record<string, LocalJudgeScoreRecord>;
   onScoreSaved: (saved: LocalJudgeScoreRecord) => void;
+  onScoreRemoved?: (entryId: string) => void;
+  onSyncRejected?: (info: {
+    entryId: string;
+    scoreId: string;
+    mutationId: string;
+    errorCode: string;
+    prevScore: LocalJudgeScoreRecord | undefined;
+  }) => void;
 }
 
 export function JudgeRubricSheet({
@@ -31,15 +44,20 @@ export function JudgeRubricSheet({
   moduleName,
   festivalTitle,
   winnersPublished,
+  locked = false,
   rubricConfig,
   judgeMemberId,
   judgeName,
   performances,
   scoresByEntryId,
   onScoreSaved,
+  onScoreRemoved,
+  onSyncRejected,
 }: Props) {
   const t = useTranslations("cultural");
+  const tReq = useTranslations("requests");
   const { syncNow, refreshLocalState } = useSync();
+  const isLocked = winnersPublished || locked;
 
   const sortedPerformances = useMemo(
     () => [...performances].sort((a, b) => a.order_number - b.order_number),
@@ -80,7 +98,7 @@ export function JudgeRubricSheet({
   );
 
   const setCriterionValue = (key: string, maxScore: number, rawVal: number) => {
-    if (!activePerf || winnersPublished) return;
+    if (!activePerf || isLocked) return;
     const clamped = Math.min(Math.max(Math.round(rawVal * 2) / 2, 0), maxScore);
     setErrorMsg(null);
     setLocalDrafts((prev) => ({
@@ -96,7 +114,7 @@ export function JudgeRubricSheet({
   };
 
   const setComment = (val: string) => {
-    if (!activePerf || winnersPublished) return;
+    if (!activePerf || isLocked) return;
     setLocalDrafts((prev) => ({
       ...prev,
       [activePerf.id]: {
@@ -107,7 +125,7 @@ export function JudgeRubricSheet({
   };
 
   const handleSave = async (isSubmitted: boolean) => {
-    if (!activePerf || winnersPublished) return;
+    if (!activePerf || isLocked) return;
     setErrorMsg(null);
     setToast(null);
 
@@ -123,6 +141,7 @@ export function JudgeRubricSheet({
     }
 
     setSaving(true);
+    const prevScore = existingScore;
     const scoreId = existingScore?.id ?? generateUuidV4();
     const baseVersion = existingScore?.version ?? 0;
     const totalScore = computeJudgeTotal(rubricConfig, activeDraft.criterion_scores);
@@ -140,7 +159,7 @@ export function JudgeRubricSheet({
       updated_at: new Date().toISOString(),
     };
 
-    await enqueueJudgeScoreMutation({
+    const outboxItem = await enqueueJudgeScoreMutation({
       scoreId,
       baseVersion,
       payload: {
@@ -161,7 +180,55 @@ export function JudgeRubricSheet({
     if (typeof navigator === "undefined" || navigator.onLine) {
       try {
         await syncNow();
-        setToast(t("scoreSyncedToast"));
+        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (afterOutbox?.status === "REJECTED") {
+          setToast(null);
+          const code = (afterOutbox.error_message ?? "").trim();
+          if (code === "activity_not_live_confirm_override") {
+            onSyncRejected?.({
+              entryId: activePerf.id,
+              scoreId,
+              mutationId: outboxItem.mutation_id,
+              errorCode: code,
+              prevScore,
+            });
+            await refreshLocalState();
+            setSaving(false);
+            return;
+          }
+          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+          if (prevScore) {
+            await localDb.judge_scores.put(prevScore).catch(() => {});
+            onScoreSaved(prevScore);
+          } else {
+            await localDb.judge_scores.delete(scoreId).catch(() => {});
+            onScoreRemoved?.(activePerf.id);
+          }
+          onSyncRejected?.({
+            entryId: activePerf.id,
+            scoreId,
+            mutationId: outboxItem.mutation_id,
+            errorCode: code,
+            prevScore,
+          });
+          if (code !== "activity_not_live") {
+            const msg =
+              /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+                ? tReq(`syncErrorCode.${code}`)
+                : tReq("syncErrorCode.generic");
+            setErrorMsg(msg);
+          }
+          await refreshLocalState();
+          setSaving(false);
+          return;
+        }
+        if (afterOutbox) {
+          setToast(t("savedLocallyToast"));
+        } else {
+          const refreshed = await localDb.judge_scores.get(scoreId);
+          if (refreshed) onScoreSaved(refreshed);
+          setToast(t("scoreSyncedToast"));
+        }
       } catch {
         // Keep savedLocallyToast if network failed mid-sync
       }
@@ -344,7 +411,7 @@ export function JudgeRubricSheet({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={winnersPublished}
+                            disabled={isLocked}
                             onClick={() =>
                               setCriterionValue(crit.key, crit.max_score, (hasVal ? currentVal : 0) - 0.5)
                             }
@@ -358,7 +425,7 @@ export function JudgeRubricSheet({
                             step="0.5"
                             min={0}
                             max={crit.max_score}
-                            disabled={winnersPublished}
+                            disabled={isLocked}
                             value={hasVal ? currentVal : ""}
                             onChange={(e) => {
                               const parsed = Number.parseFloat(e.target.value);
@@ -370,7 +437,7 @@ export function JudgeRubricSheet({
                           />
                           <button
                             type="button"
-                            disabled={winnersPublished}
+                            disabled={isLocked}
                             onClick={() =>
                               setCriterionValue(crit.key, crit.max_score, (hasVal ? currentVal : 0) + 0.5)
                             }
@@ -390,7 +457,7 @@ export function JudgeRubricSheet({
                               <button
                                 key={num}
                                 type="button"
-                                disabled={winnersPublished}
+                                disabled={isLocked}
                                 onClick={() => setCriterionValue(crit.key, crit.max_score, num)}
                                 className={`h-9 min-w-[2.25rem] rounded-lg text-xs font-bold tabular-nums transition ${
                                   selected
@@ -416,7 +483,7 @@ export function JudgeRubricSheet({
                 </label>
                 <textarea
                   rows={2}
-                  disabled={winnersPublished}
+                  disabled={isLocked}
                   value={activeDraft.comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder={t("privateRemarksPlaceholder")}
@@ -451,7 +518,7 @@ export function JudgeRubricSheet({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={saving || winnersPublished}
+              disabled={saving || isLocked}
               onClick={() => handleSave(false)}
               className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
             >
@@ -459,7 +526,7 @@ export function JudgeRubricSheet({
             </button>
             <button
               type="button"
-              disabled={saving || winnersPublished}
+              disabled={saving || isLocked}
               onClick={() => handleSave(true)}
               className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
             >

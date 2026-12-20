@@ -27,7 +27,11 @@ def _event_with_matches():  # noqa: ANN202
         title="Live Fest", is_published=True, start_date=_days(0), end_date=_days(1)
     )
     module = ActivityModule.objects.create(
-        festival=fest, name="Innings Cup", name_hi="पारी कप", template_type="CRICKET_INNINGS"
+        festival=fest,
+        name="Innings Cup",
+        name_hi="पारी कप",
+        template_type="CRICKET_INNINGS",
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat = EventCategory.objects.create(module=module, name="Open")
     regs = []

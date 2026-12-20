@@ -554,9 +554,36 @@ def find_group(text: str, pairs: dict[str, Any], single: dict[str, Any]) -> Any:
     return None
 
 
+def _same_identity_with_namesake_isolation(
+    a_name: str,
+    a_father: str,
+    a_village: str,
+    a_phone: str,
+    b_name: str,
+    b_father: str,
+    b_village: str,
+    b_phone: str,
+) -> bool:
+    """Match two participant identities while keeping distinct namesakes isolated."""
+    if a_phone and b_phone and a_phone == b_phone:
+        return True
+    if not a_name or not b_name or a_name != b_name:
+        return False
+    if (
+        a_father
+        and b_father
+        and a_father != b_father
+        and a_village
+        and b_village
+        and a_village != b_village
+    ):
+        return False
+    return True
+
+
 def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
-    from events.models import EventCategory, EventRegistration
-    from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
+    from events.models import ActivityModule, EventCategory, EventRegistration, RegistrationRequest
+    from events.services.caps import evaluate_member_combined_caps
 
     texts = [r for r in rows if r.entry_text]
     if not texts:
@@ -578,6 +605,54 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
             "team__members__member_id", "category_id"
         )
     )
+
+    waiting_entries: list[tuple[str, str, str, str, list[Any]]] = []
+    if not festival.is_casual_bucket and any(r.existing is None for r in texts):
+        raw_waiting = list(
+            RegistrationRequest.objects.filter(
+                festival=festival,
+                status=RegistrationRequest.Status.WAITING,
+            ).only("full_name", "father_or_spouse_name", "village_unit", "phone", "items")
+        )
+        cat_ids: set[str] = set()
+        for req in raw_waiting:
+            for item in req.items or []:
+                cid = item.get("category_id") if isinstance(item, dict) else None
+                if cid:
+                    cat_ids.add(str(cid))
+        mod_by_cat: dict[str, Any] = {}
+        if cat_ids:
+            for cat_id, module_id in EventCategory.objects.filter(
+                module__festival=festival, id__in=cat_ids
+            ).values_list("id", "module_id"):
+                mod_by_cat[str(cat_id)] = module_id
+        mods_by_id = {
+            m.id: m
+            for m in ActivityModule.objects.filter(
+                festival=festival, id__in=set(mod_by_cat.values())
+            )
+        }
+        for req in raw_waiting:
+            req_mods: list[Any] = []
+            for item in req.items or []:
+                cid = item.get("category_id") if isinstance(item, dict) else None
+                mid = mod_by_cat.get(str(cid)) if cid else None
+                if mid and mid in mods_by_id:
+                    req_mods.append(mods_by_id[mid])
+            if req_mods:
+                waiting_entries.append(
+                    (
+                        _key(req.full_name),
+                        _key(req.father_or_spouse_name),
+                        _key(req.village_unit),
+                        req.phone or "",
+                        req_mods,
+                    )
+                )
+
+    accum_by_member: dict[Any, list[Any]] = {}
+    unmatched_groups: list[dict[str, Any]] = []
+
     for row in texts:
         seen: set[Any] = set()
         for part in ENTRY_SPLIT.split(row.entry_text):
@@ -623,7 +698,13 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
             ]
             if incoming_modules:
                 if row.existing is not None:
-                    cap = evaluate_member_combined_caps(festival, row.existing, incoming_modules)
+                    extra_existing = accum_by_member.get(row.existing.pk, [])
+                    cap = evaluate_member_combined_caps(
+                        festival,
+                        row.existing,
+                        incoming_modules,
+                        extra_existing_modules=extra_existing,
+                    )
                     for violation in cap["violations"]:
                         row.warnings.append(
                             {
@@ -633,17 +714,71 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
                                 "limit": violation["limit"],
                             }
                         )
+                    if row.status != "problem":
+                        accum_by_member.setdefault(row.existing.pk, []).extend(incoming_modules)
                 else:
-                    cap = evaluate_selection_caps(festival, incoming_modules)
+                    name_k = _key(row.values.get("full_name"))
+                    father_k = _key(row.values.get("father_or_spouse_name"))
+                    village_k = _key(row.values.get("village_unit"))
+                    phone_norm = row.values.get("phone") or ""
+                    extra_existing = []
+                    for w_name, w_father, w_village, w_phone, w_mods in waiting_entries:
+                        if _same_identity_with_namesake_isolation(
+                            name_k,
+                            father_k,
+                            village_k,
+                            phone_norm,
+                            w_name,
+                            w_father,
+                            w_village,
+                            w_phone,
+                        ):
+                            extra_existing.extend(w_mods)
+                    matched_group: dict[str, Any] | None = None
+                    for grp in unmatched_groups:
+                        if _same_identity_with_namesake_isolation(
+                            name_k,
+                            father_k,
+                            village_k,
+                            phone_norm,
+                            grp["name_k"],
+                            grp["father_k"],
+                            grp["village_k"],
+                            grp["phone"],
+                        ):
+                            extra_existing.extend(grp["modules"])
+                            if matched_group is None:
+                                matched_group = grp
+                    cap = evaluate_member_combined_caps(
+                        festival,
+                        None,
+                        incoming_modules,
+                        extra_existing_modules=extra_existing,
+                    )
                     for violation in cap["violations"]:
                         row.warnings.append(
                             {
                                 "code": "entry_limit_exceeded",
                                 "bucket": violation["bucket"],
-                                "combined": violation["selected"],
+                                "combined": violation["combined"],
                                 "limit": violation["limit"],
                             }
                         )
+                    if row.status != "problem":
+                        if matched_group is not None:
+                            matched_group["modules"].extend(incoming_modules)
+                            if not matched_group["phone"] and phone_norm:
+                                matched_group["phone"] = phone_norm
+                        else:
+                            unmatched_groups.append(
+                                {
+                                    "name_k": name_k,
+                                    "father_k": father_k,
+                                    "village_k": village_k,
+                                    "phone": phone_norm,
+                                    "modules": list(incoming_modules),
+                                }
+                            )
 
 
 def _stamp() -> str:

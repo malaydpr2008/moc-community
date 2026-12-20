@@ -200,14 +200,6 @@ def project_festival_schedule(
                         cursor = _apply_break_to_cursor(cursor, block.after_break, server_now)
                     applied_breaks.add(block.after_break_id)
 
-                if not has_explicit_break_tag and not day_break_applied:
-                    if day_active_break is not None:
-                        cursor = _apply_break_to_cursor(cursor, day_active_break, server_now)
-                        day_break_applied = True
-                    elif day_resumed_break is not None:
-                        cursor = _apply_break_to_cursor(cursor, day_resumed_break, server_now)
-                        day_break_applied = True
-
                 if block.state == ScheduleBlock.State.IN_PROGRESS:
                     if block.actual_started_at is not None:
                         proj_start = block.actual_started_at.astimezone(UTC)
@@ -220,6 +212,13 @@ def project_festival_schedule(
                         proj_end = proj_start + duration
                         cursor = proj_end
                 else:
+                    if cursor is not None and not has_explicit_break_tag and not day_break_applied:
+                        if day_active_break is not None:
+                            cursor = _apply_break_to_cursor(cursor, day_active_break, server_now)
+                            day_break_applied = True
+                        elif day_resumed_break is not None:
+                            cursor = _apply_break_to_cursor(cursor, day_resumed_break, server_now)
+                            day_break_applied = True
                     if cursor is not None:
                         if not offset_applied:
                             cursor = cursor + offset
@@ -709,51 +708,52 @@ def mark_linked_blocks_completed(
     if performance_id:
         q |= Q(performance_id=performance_id)
 
-    blocks = list(
-        ScheduleBlock.objects.select_for_update()
-        .filter(q)
-        .exclude(state__in=(ScheduleBlock.State.COMPLETED, ScheduleBlock.State.SKIPPED))
-    )
-    if not blocks:
-        return 0
-
-    touched_track_ids: set[UUID] = set()
-    for block in blocks:
-        stamps = dict(block.field_updated_at or {})
-        block.state = ScheduleBlock.State.COMPLETED
-        block.actual_ended_at = when
-        stamps["state"] = when_iso
-        stamps["actual_ended_at"] = when_iso
-        block.field_updated_at = stamps
-        block.version += 1
-        block.save(
-            update_fields=[
-                "state",
-                "actual_ended_at",
-                "field_updated_at",
-                "version",
-                "updated_at",
-            ]
+    with transaction.atomic():
+        blocks = list(
+            ScheduleBlock.objects.select_for_update()
+            .filter(q)
+            .exclude(state__in=(ScheduleBlock.State.COMPLETED, ScheduleBlock.State.SKIPPED))
         )
-        touched_track_ids.add(block.track_id)
+        if not blocks:
+            return 0
 
-    for track in (
-        ScheduleTrack.objects.select_for_update()
-        .filter(pk__in=touched_track_ids)
-        .exclude(active_offset_minutes=0)
-    ):
-        t_stamps = dict(track.field_updated_at or {})
-        track.active_offset_minutes = 0
-        t_stamps["active_offset_minutes"] = when_iso
-        track.field_updated_at = t_stamps
-        track.version += 1
-        track.save(
-            update_fields=[
-                "active_offset_minutes",
-                "field_updated_at",
-                "version",
-                "updated_at",
-            ]
-        )
+        touched_track_ids: set[UUID] = set()
+        for block in blocks:
+            stamps = dict(block.field_updated_at or {})
+            block.state = ScheduleBlock.State.COMPLETED
+            block.actual_ended_at = when
+            stamps["state"] = when_iso
+            stamps["actual_ended_at"] = when_iso
+            block.field_updated_at = stamps
+            block.version += 1
+            block.save(
+                update_fields=[
+                    "state",
+                    "actual_ended_at",
+                    "field_updated_at",
+                    "version",
+                    "updated_at",
+                ]
+            )
+            touched_track_ids.add(block.track_id)
 
-    return len(blocks)
+        for track in (
+            ScheduleTrack.objects.select_for_update()
+            .filter(pk__in=touched_track_ids)
+            .exclude(active_offset_minutes=0)
+        ):
+            t_stamps = dict(track.field_updated_at or {})
+            track.active_offset_minutes = 0
+            t_stamps["active_offset_minutes"] = when_iso
+            track.field_updated_at = t_stamps
+            track.version += 1
+            track.save(
+                update_fields=[
+                    "active_offset_minutes",
+                    "field_updated_at",
+                    "version",
+                    "updated_at",
+                ]
+            )
+
+        return len(blocks)

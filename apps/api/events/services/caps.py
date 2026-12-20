@@ -29,6 +29,19 @@ CULTURAL_TEMPLATES = (
 CapBucket = Literal["sports", "cultural"]
 
 
+class CapError(Exception):
+    """Domain error for invalid festival registration lifecycle transitions."""
+
+    def __init__(self, code: str, *, http_status: int = 409, **params: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = http_status
+        self.params = params
+
+    def to_payload(self) -> dict[str, Any]:
+        return {"code": self.code, "detail": self.code, **self.params}
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -235,6 +248,13 @@ def set_festival_registration_state(
         changed_fields: list[str] = []
 
         if action == "open":
+            if locked.status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED):
+                raise CapError(
+                    "invalid_registration_transition",
+                    http_status=409,
+                    status=locked.status,
+                    action=action,
+                )
             if not locked.public_intake_open:
                 locked.public_intake_open = True
                 stamps["public_intake_open"] = now_iso
@@ -252,6 +272,13 @@ def set_festival_registration_state(
                 changed_fields.append("status")
             history_action = "festival.registration_opened"
         else:
+            if locked.status == Festival.Status.DRAFT:
+                raise CapError(
+                    "invalid_registration_transition",
+                    http_status=409,
+                    status=locked.status,
+                    action=action,
+                )
             if locked.public_intake_open:
                 locked.public_intake_open = False
                 stamps["public_intake_open"] = now_iso

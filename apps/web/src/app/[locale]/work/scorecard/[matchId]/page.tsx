@@ -42,7 +42,11 @@ import {
   type LocalMatchRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { enqueueMatchMutation, pullDeltaFromServer } from "@/lib/offline/sync-client";
+import {
+  dismissRejectedMutation,
+  enqueueMatchMutation,
+  pullDeltaFromServer,
+} from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +72,7 @@ function canOverrideNotLive(session: AuthSession, festivalId?: string | null): b
 export default function ScorecardPage() {
   const t = useTranslations("scorecard");
   const tLive = useTranslations("live");
+  const tReq = useTranslations("requests");
   const locale = useLocale();
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
@@ -279,9 +284,9 @@ export default function ScorecardPage() {
       await refreshLocalState();
       if (isOnline) {
         await syncNow();
-        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (rejected?.status === "REJECTED") {
-          const code = rejected.error_message ?? "";
+        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (afterOutbox?.status === "REJECTED") {
+          const code = (afterOutbox.error_message ?? "").trim();
           if (code === "activity_not_live_confirm_override") {
             setOverridePrompt({
               kind: "save",
@@ -291,14 +296,22 @@ export default function ScorecardPage() {
             });
             return;
           }
-          if (code === "activity_not_live") {
-            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
-            await localDb.matches.put(prevMatch).catch(() => {});
-            setMatch(prevMatch);
-            setLockNotice(nonLiveMessage);
-            await refreshLocalState();
-            return;
-          }
+          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+          await localDb.matches.put(prevMatch).catch(() => {});
+          setMatch(prevMatch);
+          const msg =
+            code === "activity_not_live"
+              ? nonLiveMessage
+              : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+                ? tReq(`syncErrorCode.${code}`)
+                : tReq("syncErrorCode.generic");
+          setLockNotice(msg);
+          await refreshLocalState();
+          return;
+        }
+        if (afterOutbox) {
+          setToast(t("savedOffline"));
+          return;
         }
         const fresh = await localDb.matches.get(match.id);
         if (fresh) setMatch(fresh);
@@ -345,7 +358,7 @@ export default function ScorecardPage() {
       await take(p.takeOver, true);
       return;
     }
-    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     await refreshLocalState();
     await persist(p.payload, p.prevMatch, true);
   };
@@ -355,7 +368,7 @@ export default function ScorecardPage() {
     if (!p) return;
     setOverridePrompt(null);
     if (p.kind === "save") {
-      await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+      await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
       await localDb.matches.put(p.prevMatch).catch(() => {});
       setMatch(p.prevMatch);
       await refreshLocalState();
@@ -370,7 +383,7 @@ export default function ScorecardPage() {
     <div className="mx-auto max-w-2xl space-y-4 pb-8">
       <Link
         href={`/work/score/${match.id}`}
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("back")}

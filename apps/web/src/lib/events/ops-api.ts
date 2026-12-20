@@ -30,14 +30,10 @@ export type ScheduleTrackWrite = components["schemas"]["ScheduleTrackWrite"];
 export type ScheduleBlockWrite = components["schemas"]["ScheduleBlockWrite"];
 export type ScheduleBreakWrite = components["schemas"]["ScheduleBreakWrite"];
 export type ScheduleBootstrapBody = Partial<components["schemas"]["ScheduleBootstrapRequest"]>;
-export type ScheduleActionBody = {
-  action: components["schemas"]["ScheduleActionRequestActionEnum"];
-  day_number?: number;
-  track_id?: string | null;
-  break_id?: string | null;
-  delta_minutes?: number;
-  at?: string | null;
-};
+export type FestivalSettingsPatch = components["schemas"]["PatchedFestivalList"];
+type ScheduleActionRequest = components["schemas"]["ScheduleActionRequest"];
+export type ScheduleActionBody = Pick<ScheduleActionRequest, "action"> &
+  Partial<Omit<ScheduleActionRequest, "action">>;
 
 export function setFestivalRegistrationState(
   slug: string,
@@ -53,55 +49,51 @@ export function setFestivalRegistrationState(
   );
 }
 
-export function updateFestivalSettings(
-  slug: string,
-  payload: Partial<{
-    title: string;
-    title_hi: string;
-    description: string;
-    description_hi: string;
-    venue_hi: string;
-    setup_step: number;
-    start_date: string | null;
-    end_date: string | null;
-    venue: string;
-    is_published: boolean;
-    status: string;
-    who_can_join: "MEMBERS" | "STAFF";
-    public_intake_open: boolean;
-    max_sports_per_person: number | null;
-    max_cultural_per_person: number | null;
-    event_type_id: string | null;
-    entries_open_at: string | null;
-    entries_close_at: string | null;
-  }>,
-) {
+export function updateFestivalSettings(slug: string, payload: FestivalSettingsPatch) {
   return apiFetch<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 }
 
+function sanitizeFilename(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[\\/<>:"|?*]/g, "_")
+    .trim()
+    .replace(/[. ]+$/g, "");
+}
+
 function parseFilenameFromHeader(header: string | null, fallback: string): string {
-  if (!header) return fallback;
+  const safeFallback = sanitizeFilename(fallback) || "download.xlsx";
+  if (!header) return safeFallback;
   const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(header);
   if (utf8Match?.[1]) {
     try {
-      const decoded = decodeURIComponent(utf8Match[1].trim()).replace(/[\\/]/g, "_");
+      const decoded = sanitizeFilename(decodeURIComponent(utf8Match[1]));
       if (decoded) return decoded;
     } catch {
       // Fall through to plain filename match.
     }
   }
   const plainMatch = /filename="([^"]+)"|filename=([^;]+)/i.exec(header);
-  const candidate = (plainMatch?.[1] ?? plainMatch?.[2] ?? "").trim().replace(/[\\/]/g, "_");
-  return candidate || fallback;
+  const candidate = sanitizeFilename(plainMatch?.[1] ?? plainMatch?.[2] ?? "");
+  return candidate || safeFallback;
+}
+
+export interface ExcelDownloadResult {
+  ok: boolean;
+  status: number;
+  filename?: string;
+  error?: string;
+  code?: string;
+  reason?: string;
 }
 
 async function downloadExcelBlob(
   url: string,
   fallbackFilename: string,
-): Promise<{ ok: boolean; status: number; filename?: string; error?: string }> {
+): Promise<ExcelDownloadResult> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -114,13 +106,22 @@ async function downloadExcelBlob(
 
   if (!res.ok) {
     let error = `Download failed (${res.status})`;
+    let code: string | undefined;
+    let reason: string | undefined;
     try {
-      const body = (await res.json()) as { detail?: unknown };
+      const body = (await res.json()) as {
+        detail?: unknown;
+        code?: unknown;
+        reason?: unknown;
+      };
+      if (body && typeof body.code === "string") code = body.code;
+      if (body && typeof body.reason === "string") reason = body.reason;
       if (body && body.detail) error = String(body.detail);
+      else if (code) error = code;
     } catch {
       // Keep status-based fallback message.
     }
-    return { ok: false, status: res.status, error };
+    return { ok: false, status: res.status, error, code, reason };
   }
 
   const filename = parseFilenameFromHeader(res.headers.get("Content-Disposition"), fallbackFilename);
@@ -169,29 +170,40 @@ export function downloadDrawTemplate(categoryId: string) {
   return downloadExcelBlob(url, `bracket-template-${categoryId}.xlsx`);
 }
 
-export function previewBracketImport(categoryId: string, file: File) {
+function withApiErrorMeta<T>(
+  result: Awaited<ReturnType<typeof apiFetch<T>>>,
+) {
+  const body = result.errorBody;
+  const code = body && typeof body.code === "string" ? body.code : undefined;
+  const reason = body && typeof body.reason === "string" ? body.reason : undefined;
+  return { ...result, code, reason };
+}
+
+export async function previewBracketImport(categoryId: string, file: File) {
   const form = new FormData();
   form.append("file", file);
-  return apiFetch<BracketImportPreview>(
+  const res = await apiFetch<BracketImportPreview>(
     `/api/v1/categories/${encodeURIComponent(categoryId)}/draw/import/preview/`,
     {
       method: "POST",
       body: form,
     },
   );
+  return withApiErrorMeta(res);
 }
 
-export function commitBracketImport(categoryId: string, file: File, lockDraw = false) {
+export async function commitBracketImport(categoryId: string, file: File, lockDraw = false) {
   const form = new FormData();
   form.append("file", file);
   form.append("lock_draw", lockDraw ? "true" : "false");
-  return apiFetch<DrawInfo>(
+  const res = await apiFetch<DrawInfo>(
     `/api/v1/categories/${encodeURIComponent(categoryId)}/draw/import/commit/`,
     {
       method: "POST",
       body: form,
     },
   );
+  return withApiErrorMeta(res);
 }
 
 export function fetchFestivalSchedule(slug: string, day?: number) {

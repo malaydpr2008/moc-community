@@ -68,6 +68,9 @@ export function BracketExcelDialog({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, [open, categoryId]);
 
+  const isBusy = downloading !== null || previewing || committing;
+  const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+
   useEffect(() => {
     if (!open) return;
     const prevFocused =
@@ -81,7 +84,7 @@ export function BracketExcelDialog({
     });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onOpenChange(false);
+        if (!isBusy) onOpenChange(false);
         return;
       }
       if (e.key !== "Tab") return;
@@ -110,13 +113,138 @@ export function BracketExcelDialog({
       document.removeEventListener("keydown", onKeyDown);
       if (prevFocused && prevFocused.isConnected) prevFocused.focus();
     };
-  }, [open, onOpenChange]);
+  }, [open, onOpenChange, isBusy]);
 
   if (!open) return null;
 
   const lockedBlocked = Boolean(
     isLocked || preview?.is_locked || preview?.has_started_matches,
   );
+
+  const mapDownloadError = (status: number, fallbackKey: "downloadFailed" | "exportFailed") => {
+    if (status === 401) return t("downloadUnauthorized");
+    if (status === 403) return t("downloadForbidden");
+    return t(fallbackKey);
+  };
+
+  const renderIssueErrorText = (err: Record<string, unknown>): string => {
+    const code = String(err.code ?? "generic");
+    const row = Number(err.row ?? 0);
+    const value = String(err.value ?? err.reason ?? code);
+    switch (code) {
+      case "unknown_entry":
+        return t("error.unknown_entry", { row, value });
+      case "duplicate_entry":
+        return t("error.duplicate_entry", { row, value });
+      case "unpaired_entry":
+        return t("error.unpaired_entry", { row, value });
+      case "ambiguous_entry":
+        return t("error.ambiguous_entry", { row, value });
+      case "bye_only_knockout":
+        return t("error.bye_only_knockout", { row });
+      case "two_byes":
+        return t("error.two_byes", { row, value });
+      case "missing_columns":
+        return t("error.missing_columns", { value });
+      case "empty_sheet":
+        return t("error.empty_sheet");
+      case "no_bracket":
+        return t("error.no_bracket");
+      case "empty_slots":
+        return t("error.empty_slots", { value });
+      case "too_few":
+        return t("error.too_few", { value });
+      case "group_too_small":
+        return t("error.group_too_small", { value });
+      case "invalid_group":
+        return t("error.invalid_group", { row, value });
+      case "file_required":
+        return t("error.file_required");
+      case "empty":
+        return t("error.empty");
+      case "too_big":
+        return t("error.too_big");
+      case "unreadable":
+        return t("error.unreadable");
+      case "unauthorized":
+        return t("error.unauthorized");
+      case "forbidden":
+        return t("error.forbidden");
+      case "invalidFileType":
+        return t("error.invalidFileType");
+      case "fileTooLarge":
+        return t("error.fileTooLarge");
+      case "draw_locked":
+        return t("error.draw_locked");
+      case "invalid_bracket_sheet":
+        return t("error.invalid_bracket_sheet");
+      default:
+        return t("error.generic", { row, value });
+    }
+  };
+
+  const mapUploadError = (
+    status: number,
+    errorCode: string | null,
+    errorBody?: Record<string, unknown> | null,
+    metaCode?: string,
+    metaReason?: string,
+  ): string => {
+    if (status === 401) return t("error.unauthorized");
+    if (status === 403) return t("error.forbidden");
+    if (status === 409 || errorCode === "draw_locked" || metaCode === "draw_locked") {
+      return t("error.draw_locked");
+    }
+    const reason = metaReason ?? (errorBody?.reason ? String(errorBody.reason) : null);
+    if (reason === "empty" || reason === "too_big" || reason === "unreadable") {
+      return t(`error.${reason}`);
+    }
+    const candidate =
+      metaCode ?? (errorBody?.code ? String(errorBody.code) : errorCode ? String(errorCode) : "");
+    if (
+      candidate === "file_required" ||
+      candidate === "empty" ||
+      candidate === "too_big" ||
+      candidate === "unreadable" ||
+      candidate === "empty_sheet" ||
+      candidate === "no_bracket" ||
+      candidate === "invalid_bracket_sheet"
+    ) {
+      return t(`error.${candidate}`);
+    }
+    if (candidate === "invalid_group") {
+      return t("error.invalid_group", {
+        row: Number(errorBody?.row ?? 0),
+        value: String(errorBody?.value ?? ""),
+      });
+    }
+    if (candidate === "missing_columns") {
+      return t("error.missing_columns", { value: String(errorBody?.value ?? "") });
+    }
+    if (candidate === "empty_slots" || candidate === "too_few" || candidate === "group_too_small") {
+      return t(`error.${candidate}`, { value: String(errorBody?.value ?? errorBody?.count ?? "") });
+    }
+    if (Array.isArray(errorBody?.errors) && errorBody.errors.length > 0) {
+      const first = errorBody.errors[0];
+      if (first && typeof first === "object") {
+        return renderIssueErrorText(first as Record<string, unknown>);
+      }
+    }
+    return t("uploadFailed");
+  };
+
+  const validateFile = (chosen: File): string | null => {
+    if (!chosen.name.toLowerCase().endsWith(".xlsx")) {
+      return t("error.invalidFileType");
+    }
+    if (chosen.size === 0) {
+      return t("error.empty");
+    }
+    if (chosen.size > MAX_UPLOAD_BYTES) {
+      return t("error.fileTooLarge");
+    }
+    return null;
+  };
 
   const handleDownloadTemplate = async () => {
     setDownloading("template");
@@ -125,7 +253,7 @@ export function BracketExcelDialog({
     const res = await downloadDrawTemplate(categoryId);
     setDownloading(null);
     if (!res.ok) {
-      setError(t("downloadFailed"));
+      setError(mapDownloadError(res.status, "downloadFailed"));
       return;
     }
     setNotice(t("exportDone"));
@@ -138,13 +266,19 @@ export function BracketExcelDialog({
     const res = await downloadCategoryBracketExcel(categoryId);
     setDownloading(null);
     if (!res.ok) {
-      setError(t("exportFailed"));
+      setError(mapDownloadError(res.status, "exportFailed"));
       return;
     }
     setNotice(t("exportDone"));
   };
 
   const runPreview = async (chosen: File) => {
+    const fileErr = validateFile(chosen);
+    if (fileErr) {
+      setPreview(null);
+      setError(fileErr);
+      return;
+    }
     setPreviewing(true);
     setError(null);
     setNotice(null);
@@ -152,9 +286,7 @@ export function BracketExcelDialog({
     setPreviewing(false);
     if (!res.ok || !res.data) {
       setPreview(null);
-      if (res.error === "draw_locked") setError(t("error.draw_locked"));
-      else if (res.error === "invalid_bracket_sheet") setError(t("error.invalid_bracket_sheet"));
-      else setError(t("uploadFailed"));
+      setError(mapUploadError(res.status, res.error, res.errorBody, res.code, res.reason));
       return;
     }
     setPreview(res.data);
@@ -162,11 +294,22 @@ export function BracketExcelDialog({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const chosen = e.target.files?.[0] ?? null;
-    setFile(chosen);
     setPreview(null);
     setError(null);
     setNotice(null);
-    if (chosen) void runPreview(chosen);
+    if (!chosen) {
+      setFile(null);
+      return;
+    }
+    const fileErr = validateFile(chosen);
+    if (fileErr) {
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setError(fileErr);
+      return;
+    }
+    setFile(chosen);
+    void runPreview(chosen);
   };
 
   const handleCommit = async () => {
@@ -177,13 +320,7 @@ export function BracketExcelDialog({
     const res = await commitBracketImport(categoryId, file, lockAfterImport);
     setCommitting(false);
     if (!res.ok) {
-      if (res.status === 409 || res.error === "draw_locked") {
-        setError(t("error.draw_locked"));
-      } else if (res.error === "invalid_bracket_sheet") {
-        setError(t("error.invalid_bracket_sheet"));
-      } else {
-        setError(t("uploadFailed"));
-      }
+      setError(mapUploadError(res.status, res.error, res.errorBody, res.code, res.reason));
       return;
     }
     setNotice(t("importSuccess"));
@@ -194,28 +331,9 @@ export function BracketExcelDialog({
     await onImported();
   };
 
-  const renderIssueError = (err: Record<string, unknown>, idx: number) => {
-    const code = String(err.code ?? "generic");
-    const row = Number(err.row ?? 0);
-    const value = String(err.value ?? code);
-    if (code === "unknown_entry") {
-      return (
-        <li key={idx}>{t("error.unknown_entry", { row, value })}</li>
-      );
-    }
-    if (code === "duplicate_entry") {
-      return (
-        <li key={idx}>{t("error.duplicate_entry", { row, value })}</li>
-      );
-    }
-    if (code === "draw_locked") {
-      return <li key={idx}>{t("error.draw_locked")}</li>;
-    }
-    if (code === "invalid_bracket_sheet") {
-      return <li key={idx}>{t("error.invalid_bracket_sheet")}</li>;
-    }
-    return <li key={idx}>{t("error.generic", { row, value })}</li>;
-  };
+  const renderIssueError = (err: Record<string, unknown>, idx: number) => (
+    <li key={idx}>{renderIssueErrorText(err)}</li>
+  );
 
   const renderIssueWarning = (warn: Record<string, unknown>, idx: number) => {
     const code = String(warn.code ?? "generic");
@@ -246,7 +364,9 @@ export function BracketExcelDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="bracket-excel-dialog-title"
-      onClick={() => onOpenChange(false)}
+      onClick={() => {
+        if (!isBusy) onOpenChange(false);
+      }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
     >
       <div
@@ -271,9 +391,10 @@ export function BracketExcelDialog({
           </div>
           <button
             type="button"
+            disabled={isBusy}
             onClick={() => onOpenChange(false)}
             aria-label={t("close")}
-            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted"
+            className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-50"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -313,7 +434,7 @@ export function BracketExcelDialog({
 
         {/* Upload file */}
         <div className="space-y-2">
-          <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-4 text-center hover:border-primary">
+          <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-4 text-center hover:border-primary focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
             <Upload className="h-6 w-6 text-primary" aria-hidden="true" />
             <span className="text-base font-semibold">{file ? file.name : t("uploadLabel")}</span>
             <input
@@ -374,7 +495,7 @@ export function BracketExcelDialog({
             {preview.errors.length > 0 && (
               <div className="space-y-1.5 rounded-lg border border-rose-300 bg-rose-50 p-3 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100">
                 <p className="text-base font-bold">{t("errorsTitle")}</p>
-                <ul className="list-disc space-y-1 pl-5 text-sm">
+                <ul className="list-disc space-y-1 pl-5 text-base">
                   {preview.errors.map(renderIssueError)}
                 </ul>
               </div>
@@ -383,7 +504,7 @@ export function BracketExcelDialog({
             {preview.warnings.length > 0 && (
               <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                 <p className="text-base font-bold">{t("warningsTitle")}</p>
-                <ul className="list-disc space-y-1 pl-5 text-sm">
+                <ul className="list-disc space-y-1 pl-5 text-base">
                   {preview.warnings.map(renderIssueWarning)}
                 </ul>
               </div>
@@ -404,7 +525,7 @@ export function BracketExcelDialog({
                       <span className={cn(p.side_a === "BYE" && "italic text-muted-foreground")}>
                         {p.side_a === "BYE" ? t("bye") : p.side_a || "—"}
                       </span>
-                      {p.side_b !== undefined && (
+                      {Boolean(p.side_b) && (
                         <>
                           {" "}
                           <span className="font-normal text-muted-foreground">vs</span>{" "}
@@ -441,8 +562,9 @@ export function BracketExcelDialog({
               </button>
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => onOpenChange(false)}
-                className="min-h-12 rounded-xl border border-border px-4 text-base font-semibold hover:bg-muted"
+                className="min-h-12 rounded-xl border border-border px-4 text-base font-semibold hover:bg-muted disabled:opacity-50"
               >
                 {t("close")}
               </button>

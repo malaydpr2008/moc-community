@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -47,7 +48,7 @@ from events.serializers_ops import (
     ScheduleTrackSerializer,
     ScheduleTrackWriteSerializer,
 )
-from events.services.caps import set_festival_registration_state
+from events.services.caps import CapError, set_festival_registration_state
 from events.services.excel_io import (
     VALID_EXPORT_MODES,
     ExcelImportError,
@@ -97,14 +98,15 @@ def _can_export_festival_brackets(profile: MemberProfile | None, festival: Festi
         return False
     if can_manage_festival(profile, festival.id):
         return True
-    if RoleAssignment.objects.filter(
-        member=profile,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists():
-        return True
-    return any(can_enter_people(profile, mod) for mod in festival.modules.all())
+    return (
+        RoleAssignment.objects.filter(
+            member=profile,
+            role__in=[RoleAssignment.Role.MEMBER_MANAGER, RoleAssignment.Role.SCORER],
+            scope_module_id__isnull=True,
+        )
+        .filter(Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.id))
+        .exists()
+    )
 
 
 def _parse_day_param(raw: str | None) -> tuple[int | None, Response | None]:
@@ -170,12 +172,15 @@ class FestivalRegistrationStateView(APIView):
 
         serializer = RegistrationStateRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        result = set_festival_registration_state(
-            festival,
-            serializer.validated_data["action"],
-            publish_if_draft=serializer.validated_data.get("publish_if_draft", True),
-            actor=profile,
-        )
+        try:
+            result = set_festival_registration_state(
+                festival,
+                serializer.validated_data["action"],
+                publish_if_draft=serializer.validated_data.get("publish_if_draft", True),
+                actor=profile,
+            )
+        except CapError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
         return Response(
             RegistrationStateResponseSerializer(result).data,
             status=status.HTTP_200_OK,
@@ -280,7 +285,9 @@ class CategoryExportBracketView(APIView):
     )
     def get(self, request: Request, category_id: UUID) -> HttpResponse:
         category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"), pk=category_id
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+            module__festival__is_casual_bucket=False,
         )
         profile = _request_profile(request)
         if not can_enter_people(profile, category.module):
@@ -307,7 +314,9 @@ class CategoryDrawTemplateView(APIView):
     )
     def get(self, request: Request, category_id: UUID) -> HttpResponse:
         category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"), pk=category_id
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+            module__festival__is_casual_bucket=False,
         )
         profile = _request_profile(request)
         if not can_enter_people(profile, category.module):
@@ -336,7 +345,9 @@ class CategoryDrawImportPreviewView(APIView):
     )
     def post(self, request: Request, category_id: UUID) -> Response:
         category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"), pk=category_id
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+            module__festival__is_casual_bucket=False,
         )
         profile = _request_profile(request)
         if not can_manage_festival(profile, category.module.festival_id):
@@ -370,7 +381,9 @@ class CategoryDrawImportCommitView(APIView):
     )
     def post(self, request: Request, category_id: UUID) -> Response:
         category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"), pk=category_id
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+            module__festival__is_casual_bucket=False,
         )
         profile = _request_profile(request)
         if not can_manage_festival(profile, category.module.festival_id):

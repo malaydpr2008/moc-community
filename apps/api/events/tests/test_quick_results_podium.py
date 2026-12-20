@@ -309,6 +309,7 @@ def test_live_feed_and_sections_only_track_innings_games():
         festival=fest_innings,
         name="Stadium XI",
         template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        live_status=ActivityModule.LiveStatus.LIVE,
     )
     cat_innings = EventCategory.objects.create(
         module=mod_innings, name="Open", entry_type=EventCategory.EntryType.TEAM

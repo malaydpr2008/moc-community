@@ -708,3 +708,664 @@ def test_offline_sync_live_guard_module_and_schedule_entities():
         format="json",
     )
     assert deny_sched.data["results"][0]["status"] == "REJECTED_FORBIDDEN"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_t048_mark_linked_blocks_completed_wraps_select_for_update_in_atomic(monkeypatch):
+    from django.db import connection
+    from django.db.models.query import QuerySet
+
+    from events.services.schedule import mark_linked_blocks_completed
+
+    env = _setup_live_event()
+    track = ScheduleTrack.objects.create(
+        festival=env["festival"],
+        activity_module=env["sport_a"],
+        title="Atomic Court",
+        state=ScheduleTrack.State.RUNNING,
+        active_offset_minutes=15,
+    )
+    block = ScheduleBlock.objects.create(
+        track=track,
+        category=env["cat_a"],
+        match=env["match_a1"],
+        title="Atomic Block",
+        duration_minutes=20,
+        state=ScheduleBlock.State.IN_PROGRESS,
+    )
+
+    assert connection.in_atomic_block is False
+    observed_in_atomic: list[tuple[str, bool]] = []
+    orig_sfu = QuerySet.select_for_update
+
+    def spy_sfu(self, *args, **kwargs):
+        observed_in_atomic.append((self.model.__name__, connection.in_atomic_block))
+        return orig_sfu(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", spy_sfu)
+
+    updated = mark_linked_blocks_completed(
+        match_id=env["match_a1"].id,
+        ended_at=datetime(2027, 3, 15, 11, 0, tzinfo=UTC),
+    )
+    assert updated == 1
+    assert len(observed_in_atomic) >= 2
+    assert all(in_tx for _, in_tx in observed_in_atomic), observed_in_atomic
+    block.refresh_from_db()
+    track.refresh_from_db()
+    assert block.state == ScheduleBlock.State.COMPLETED
+    assert track.active_offset_minutes == 0
+
+
+def test_t049_and_t070_scoped_org_pull_isolation_and_schedule_id_snapshots():
+    env_a = _setup_live_event(is_published=False, status=Festival.Status.DRAFT)
+    fest_a = env_a["festival"]
+    fest_b = Festival.objects.create(
+        title="Festival B Draft",
+        slug="festival-b-draft",
+        is_published=False,
+        status=Festival.Status.DRAFT,
+    )
+    mod_b = ActivityModule.objects.create(
+        festival=fest_b,
+        name="B Secret Sport",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+    )
+    track_a = ScheduleTrack.objects.create(
+        festival=fest_a, activity_module=env_a["sport_a"], title="A Track"
+    )
+    block_a = ScheduleBlock.objects.create(track=track_a, title="A Block")
+    break_a = ScheduleBreak.objects.create(festival=fest_a, title="A Break")
+    track_b = ScheduleTrack.objects.create(festival=fest_b, activity_module=mod_b, title="B Track")
+    block_b = ScheduleBlock.objects.create(track=track_b, title="B Block")
+    break_b = ScheduleBreak.objects.create(festival=fest_b, title="B Break")
+
+    org_a_client, _ = _user_client(
+        "t049-orga@samaj.test",
+        "Org A",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest_a.id,
+    )
+    global_org_client, _ = _user_client(
+        "t049-global@samaj.test",
+        "Global Org",
+        RoleAssignment.Role.ORGANIZER,
+    )
+
+    # T049: Scoped Festival A organizer sees ONLY Festival A draft schedule, never Festival B.
+    pull_a = org_a_client.get("/api/v1/sync/pull/")
+    assert pull_a.status_code == 200
+    assert {t["id"] for t in pull_a.data["schedule_tracks"]} == {str(track_a.id)}
+    assert {b["id"] for b in pull_a.data["schedule_blocks"]} == {str(block_a.id)}
+    assert {b["id"] for b in pull_a.data["schedule_breaks"]} == {str(break_a.id)}
+    assert str(track_b.id) not in pull_a.data["schedule_track_ids"]
+    assert str(block_b.id) not in pull_a.data["schedule_block_ids"]
+    assert str(break_b.id) not in pull_a.data["schedule_break_ids"]
+
+    # T070: Future `since` yields empty delta rows, while schedule_*_ids keep full active snapshot.
+    future_since = "2099-01-01T00:00:00Z"
+    delta_a = org_a_client.get(f"/api/v1/sync/pull/?since={future_since}")
+    assert delta_a.status_code == 200
+    assert delta_a.data["schedule_tracks"] == []
+    assert delta_a.data["schedule_blocks"] == []
+    assert delta_a.data["schedule_breaks"] == []
+    assert delta_a.data["schedule_track_ids"] == [str(track_a.id)]
+    assert delta_a.data["schedule_block_ids"] == [str(block_a.id)]
+    assert delta_a.data["schedule_break_ids"] == [str(break_a.id)]
+
+    # Global organizer sees both Festival A and Festival B draft schedules.
+    pull_g = global_org_client.get("/api/v1/sync/pull/")
+    assert pull_g.status_code == 200
+    assert {str(track_a.id), str(track_b.id)} <= set(pull_g.data["schedule_track_ids"])
+
+
+def test_t056_schedule_break_sync_pauses_and_resumes_same_day_tracks():
+    env = _setup_live_event()
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "t056-org@samaj.test",
+        "Break Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    track_d1 = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_a"],
+        title="Day 1 Court",
+        day_number=1,
+        state=ScheduleTrack.State.RUNNING,
+    )
+    track_d2 = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_b"],
+        title="Day 2 Court",
+        day_number=2,
+        state=ScheduleTrack.State.RUNNING,
+    )
+    brk = ScheduleBreak.objects.create(
+        festival=fest,
+        day_number=1,
+        title="Lunch",
+        planned_duration_minutes=45,
+        state=ScheduleBreak.State.PLANNED,
+    )
+
+    # ACTIVE pauses Day 1 RUNNING tracks; leaves Day 2 untouched.
+    act_res = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ScheduleBreak",
+                    "entity_id": str(brk.id),
+                    "operation": "UPSERT",
+                    "base_version": brk.version,
+                    "payload": {"state": "ACTIVE"},
+                    "field_timestamps": {"state": "2027-03-15T12:00:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert act_res.data["results"][0]["status"] == "APPLIED"
+    track_d1.refresh_from_db()
+    track_d2.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
+    assert track_d2.state == ScheduleTrack.State.RUNNING
+
+    # RESUMED returns Day 1 PAUSED_BREAK tracks to RUNNING.
+    brk.refresh_from_db()
+    res_res = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ScheduleBreak",
+                    "entity_id": str(brk.id),
+                    "operation": "UPSERT",
+                    "base_version": brk.version,
+                    "payload": {"state": "RESUMED"},
+                    "field_timestamps": {"state": "2027-03-15T12:45:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert res_res.data["results"][0]["status"] == "APPLIED"
+    track_d1.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.RUNNING
+
+    # Create-as-ACTIVE immediately pauses RUNNING same-day tracks.
+    new_brk_id = str(uuid.uuid4())
+    create_act = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ScheduleBreak",
+                    "entity_id": new_brk_id,
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "festival_id": str(fest.id),
+                        "day_number": 1,
+                        "title": "Rain Break",
+                        "planned_duration_minutes": 30,
+                        "state": "ACTIVE",
+                    },
+                    "field_timestamps": {"state": "2027-03-15T13:00:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert create_act.data["results"][0]["status"] == "APPLIED"
+    track_d1.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
+
+
+def test_t057_day_breaks_never_overwrite_in_progress_cursor_or_unstarted_track():
+    from events.services.schedule import project_festival_schedule
+
+    env = _setup_live_event()
+    fest = env["festival"]
+    t0 = datetime(2027, 3, 15, 10, 0, tzinfo=UTC)
+    resumed_at = datetime(2027, 3, 15, 11, 30, tzinfo=UTC)
+    now = datetime(2027, 3, 15, 11, 0, tzinfo=UTC)
+
+    track_live = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_a"],
+        title="Started Court",
+        day_number=1,
+        state=ScheduleTrack.State.RUNNING,
+        anchor_started_at=t0,
+    )
+    b_in_prog = ScheduleBlock.objects.create(
+        track=track_live,
+        title="Active Match",
+        order_index=0,
+        duration_minutes=20,
+        state=ScheduleBlock.State.IN_PROGRESS,
+        actual_started_at=t0,
+    )
+    b_queued = ScheduleBlock.objects.create(
+        track=track_live,
+        title="Next Match",
+        order_index=1,
+        duration_minutes=15,
+        state=ScheduleBlock.State.QUEUED,
+    )
+    track_unstarted = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_b"],
+        title="Unstarted Court",
+        day_number=1,
+        state=ScheduleTrack.State.NOT_STARTED,
+        anchor_started_at=None,
+        planned_start_time=None,
+    )
+    ScheduleBlock.objects.create(
+        track=track_unstarted,
+        title="Unstarted Queued",
+        order_index=0,
+        duration_minutes=15,
+        state=ScheduleBlock.State.QUEUED,
+    )
+
+    # Case 1: RESUMED break shifts QUEUED block to >= resumed_at, leaves IN_PROGRESS at t0.
+    brk = ScheduleBreak.objects.create(
+        festival=fest,
+        day_number=1,
+        title="Lunch",
+        planned_duration_minutes=60,
+        state=ScheduleBreak.State.RESUMED,
+        actual_started_at=t0 + timedelta(minutes=20),
+        actual_resumed_at=resumed_at,
+    )
+    proj_r = project_festival_schedule(fest, day_number=1, now=now)
+    tl_r = next(t for t in proj_r["tracks"] if t["id"] == track_live.id)
+    tu_r = next(t for t in proj_r["tracks"] if t["id"] == track_unstarted.id)
+    assert tl_r["blocks"][0]["id"] == b_in_prog.id
+    assert tl_r["blocks"][0]["projected_start_at"] == t0
+    assert tl_r["blocks"][1]["id"] == b_queued.id
+    assert tl_r["blocks"][1]["projected_start_at"] == resumed_at
+    assert tu_r["blocks"][0]["projected_start_at"] is None
+
+    # Case 2: ACTIVE break leaves IN_PROGRESS at t0 and pushes QUEUED past break end.
+    brk.state = ScheduleBreak.State.ACTIVE
+    brk.actual_started_at = datetime(2027, 3, 15, 10, 30, tzinfo=UTC)
+    brk.actual_resumed_at = None
+    brk.save()
+    proj_a = project_festival_schedule(fest, day_number=1, now=now)
+    tl_a = next(t for t in proj_a["tracks"] if t["id"] == track_live.id)
+    assert tl_a["blocks"][0]["projected_start_at"] == t0
+    assert tl_a["blocks"][1]["projected_start_at"] == datetime(2027, 3, 15, 11, 30, tzinfo=UTC)
+
+
+def test_t058_and_t082_block_sync_rejects_cross_festival_fks_and_resets_offset():
+    env_a = _setup_live_event()
+    fest_a = env_a["festival"]
+    fest_b = Festival.objects.create(title="Other Fest", slug="t058-other", is_published=True)
+    mod_b = ActivityModule.objects.create(
+        festival=fest_b,
+        name="Other Sport",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+    )
+    cat_b = EventCategory.objects.create(module=mod_b, name="Other Cat")
+    p_b1 = MemberProfile.objects.create(full_name="Other One")
+    p_b2 = MemberProfile.objects.create(full_name="Other Two")
+    reg_b1 = EventRegistration.objects.create(category=cat_b, member=p_b1)
+    reg_b2 = EventRegistration.objects.create(category=cat_b, member=p_b2)
+    match_b = Match.objects.create(
+        category=cat_b, side_a_registration=reg_b1, side_b_registration=reg_b2
+    )
+    perf_b = PerformanceEntry.objects.create(category=cat_b, registration=reg_b1, order_number=1)
+    break_b = ScheduleBreak.objects.create(festival=fest_b, title="Other Break")
+
+    org_a_client, _ = _user_client(
+        "t058-orga@samaj.test",
+        "Org A",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest_a.id,
+    )
+    track_a = ScheduleTrack.objects.create(
+        festival=fest_a,
+        activity_module=env_a["sport_a"],
+        title="Court A",
+        active_offset_minutes=25,
+    )
+
+    # T058: Every cross-festival FK is rejected on create.
+    for fk_field, fk_val in (
+        ("category_id", str(cat_b.id)),
+        ("match_id", str(match_b.id)),
+        ("performance_id", str(perf_b.id)),
+        ("after_break_id", str(break_b.id)),
+    ):
+        res = org_a_client.post(
+            "/api/v1/sync/push/",
+            {
+                "mutations": [
+                    {
+                        "mutation_id": str(uuid.uuid4()),
+                        "entity_type": "ScheduleBlock",
+                        "entity_id": str(uuid.uuid4()),
+                        "operation": "UPSERT",
+                        "base_version": 0,
+                        "payload": {
+                            "track_id": str(track_a.id),
+                            "title": "Bad FK",
+                            fk_field: fk_val,
+                        },
+                        "field_timestamps": {"title": "2027-03-15T10:00:00Z"},
+                    }
+                ]
+            },
+            format="json",
+        )
+        assert res.data["results"][0]["status"] == "REJECTED_INVALID", fk_field
+
+    # Valid block created, then cross-festival update rejected.
+    block_a = ScheduleBlock.objects.create(
+        track=track_a,
+        title="Good Block",
+        duration_minutes=15,
+        state=ScheduleBlock.State.IN_PROGRESS,
+    )
+    bad_upd = org_a_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ScheduleBlock",
+                    "entity_id": str(block_a.id),
+                    "operation": "UPSERT",
+                    "base_version": block_a.version,
+                    "payload": {"match_id": str(match_b.id)},
+                    "field_timestamps": {"match_id": "2027-03-15T10:05:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert bad_upd.data["results"][0]["status"] == "REJECTED_INVALID"
+
+    # T082: Completing a block via ScheduleBlockSyncHandler resets track.active_offset_minutes = 0.
+    done_res = org_a_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ScheduleBlock",
+                    "entity_id": str(block_a.id),
+                    "operation": "UPSERT",
+                    "base_version": block_a.version,
+                    "payload": {"state": "COMPLETED"},
+                    "field_timestamps": {"state": "2027-03-15T10:20:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert done_res.data["results"][0]["status"] == "APPLIED"
+    block_a.refresh_from_db()
+    track_a.refresh_from_db()
+    assert block_a.state == ScheduleBlock.State.COMPLETED
+    assert block_a.actual_ended_at is not None
+    assert track_a.active_offset_minutes == 0
+
+
+def test_t071_live_feed_filters_live_matches_by_live_status():
+    from django.core.cache import cache
+
+    cache.clear()
+    env = _setup_live_event()
+    fest = env["festival"]
+    innings_mod = ActivityModule.objects.create(
+        festival=fest,
+        name="Innings Live Test",
+        kind=ActivityModule.Kind.GAME,
+        template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        live_status=ActivityModule.LiveStatus.UPCOMING,
+    )
+    innings_cat = EventCategory.objects.create(module=innings_mod, name="Open")
+    p2 = MemberProfile.objects.create(full_name="Innings Two")
+    ra = EventRegistration.objects.create(category=innings_cat, member=env["p1"])
+    rb = EventRegistration.objects.create(category=innings_cat, member=p2)
+    live_match = Match.objects.create(
+        category=innings_cat,
+        side_a_registration=ra,
+        side_b_registration=rb,
+        status=Match.Status.IN_PROGRESS,
+    )
+
+    # UPCOMING module -> excluded from feed["live"].
+    feed_up = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/")
+    assert feed_up.status_code == 200
+    assert feed_up.json()["live"] == []
+
+    # LIVE module -> included in feed["live"].
+    innings_mod.live_status = ActivityModule.LiveStatus.LIVE
+    innings_mod.save(update_fields=["live_status"])
+    cache.clear()
+    feed_live = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/")
+    assert feed_live.status_code == 200
+    assert [m["id"] for m in feed_live.json()["live"]] == [str(live_match.id)]
+
+    # COMPLETED module -> leaves feed["live"] immediately.
+    innings_mod.live_status = ActivityModule.LiveStatus.COMPLETED
+    innings_mod.save(update_fields=["live_status"])
+    cache.clear()
+    feed_done = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/")
+    assert feed_done.status_code == 200
+    assert feed_done.json()["live"] == []
+
+
+def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
+    from events.models import LastingTeam, Team, TeamGame, TeamMember
+    from events.serializers import PublishWinnerRankItemSerializer
+
+    env = _setup_live_event()
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "t072-org@samaj.test",
+        "Guard Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    scorer_client, _ = _user_client(
+        "t072-sc@samaj.test",
+        "Guard Scorer",
+        RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+    )
+    extra_member = MemberProfile.objects.create(full_name="Extra Reg")
+    reg_a_extra = EventRegistration.objects.create(category=env["cat_a"], member=extra_member)
+    reg_c_extra = EventRegistration.objects.create(category=env["cat_cult"], member=extra_member)
+
+    # 1. Manual HTTP match create guard
+    sc_match = scorer_client.post(
+        f"/api/v1/categories/{env['cat_a'].id}/matches/",
+        {
+            "side_a_registration_id": str(reg_a_extra.id),
+            "side_b_registration_id": str(env["match_a1"].side_a_registration_id),
+        },
+        format="json",
+    )
+    assert sc_match.status_code == 409
+    assert sc_match.json()["code"] == "activity_not_live"
+
+    org_match_confirm = org_client.post(
+        f"/api/v1/categories/{env['cat_a'].id}/matches/",
+        {
+            "side_a_registration_id": str(reg_a_extra.id),
+            "side_b_registration_id": str(env["match_a1"].side_a_registration_id),
+        },
+        format="json",
+    )
+    assert org_match_confirm.status_code == 409
+    assert org_match_confirm.json()["code"] == "activity_not_live_confirm_override"
+
+    org_match_ok = org_client.post(
+        f"/api/v1/categories/{env['cat_a'].id}/matches/",
+        {
+            "side_a_registration_id": str(reg_a_extra.id),
+            "side_b_registration_id": str(env["match_a1"].side_a_registration_id),
+            "override_not_live": True,
+        },
+        format="json",
+    )
+    assert org_match_ok.status_code == 201, org_match_ok.content
+
+    # 2. Manual HTTP performance create guard + Q3:A on update & populate-lineup
+    perf_confirm = org_client.post(
+        f"/api/v1/categories/{env['cat_cult'].id}/performances/",
+        {"registration_id": str(reg_c_extra.id), "title_or_topic": "Blocked Piece"},
+        format="json",
+    )
+    assert perf_confirm.status_code == 409
+    assert perf_confirm.json()["code"] == "activity_not_live_confirm_override"
+
+    perf_ok = org_client.post(
+        f"/api/v1/categories/{env['cat_cult'].id}/performances/",
+        {
+            "registration_id": str(reg_c_extra.id),
+            "title_or_topic": "Override Piece",
+            "override_not_live": True,
+        },
+        format="json",
+    )
+    assert perf_ok.status_code == 201, perf_ok.content
+
+    patch_confirm = org_client.patch(
+        f"/api/v1/performances/{env['perf_1'].id}/",
+        {"title_or_topic": "Edited Piece"},
+        format="json",
+    )
+    assert patch_confirm.status_code == 409
+    assert patch_confirm.json()["code"] == "activity_not_live_confirm_override"
+
+    patch_ok = org_client.patch(
+        f"/api/v1/performances/{env['perf_1'].id}/",
+        {"title_or_topic": "Edited Piece", "override_not_live": True},
+        format="json",
+    )
+    assert patch_ok.status_code == 200, patch_ok.content
+
+    pop_confirm = org_client.post(
+        f"/api/v1/categories/{env['cat_cult'].id}/populate-lineup/", {}, format="json"
+    )
+    assert pop_confirm.status_code == 409
+    assert pop_confirm.json()["code"] == "activity_not_live_confirm_override"
+
+    pop_ok = org_client.post(
+        f"/api/v1/categories/{env['cat_cult'].id}/populate-lineup/",
+        {"override_not_live": True},
+        format="json",
+    )
+    assert pop_ok.status_code == 200, pop_ok.content
+
+    # 3. MatchLineup sync guard & error_code
+    game = TeamGame.objects.create(name="Innings Game", playing=2, squad_max=4)
+    lt_a = LastingTeam.objects.create(name="XI A", slug="t072-xi-a", game=game)
+    lt_b = LastingTeam.objects.create(name="XI B", slug="t072-xi-b", game=game)
+    inn_mod = ActivityModule.objects.create(
+        festival=fest,
+        name="Cricket Guard",
+        template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        live_status=ActivityModule.LiveStatus.UPCOMING,
+    )
+    inn_cat = EventCategory.objects.create(
+        module=inn_mod, name="Team Open", entry_type=EventCategory.EntryType.TEAM
+    )
+    tm_a = Team.objects.create(category=inn_cat, name="XI A", lasting_team=lt_a)
+    tm_b = Team.objects.create(category=inn_cat, name="XI B", lasting_team=lt_b)
+    TeamMember.objects.create(team=tm_a, member=env["p1"])
+    TeamMember.objects.create(team=tm_b, member=extra_member)
+    ir_a = EventRegistration.objects.create(category=inn_cat, team=tm_a)
+    ir_b = EventRegistration.objects.create(category=inn_cat, team=tm_b)
+    inn_match = Match.objects.create(
+        category=inn_cat, side_a_registration=ir_a, side_b_registration=ir_b
+    )
+
+    lu_sc = scorer_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "MatchLineup",
+                    "entity_id": str(uuid.uuid4()),
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "match_id": str(inn_match.id),
+                        "side": "A",
+                        "players": [str(env["p1"].id)],
+                    },
+                    "field_timestamps": {"players": "2027-03-15T10:00:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    r_sc = lu_sc.data["results"][0]
+    assert r_sc["status"] == "REJECTED_FORBIDDEN"
+    assert r_sc["error_code"] == "activity_not_live"
+
+    lu_org_confirm = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "MatchLineup",
+                    "entity_id": str(uuid.uuid4()),
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "match_id": str(inn_match.id),
+                        "side": "A",
+                        "players": [str(env["p1"].id)],
+                    },
+                    "field_timestamps": {"players": "2027-03-15T10:01:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert lu_org_confirm.data["results"][0]["status"] == "REJECTED_FORBIDDEN"
+    assert lu_org_confirm.data["results"][0]["error_code"] == "activity_not_live_confirm_override"
+
+    lu_org_ok = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "MatchLineup",
+                    "entity_id": str(uuid.uuid4()),
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "match_id": str(inn_match.id),
+                        "side": "A",
+                        "players": [str(env["p1"].id)],
+                        "override_not_live": True,
+                    },
+                    "field_timestamps": {"players": "2027-03-15T10:02:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert lu_org_ok.data["results"][0]["status"] == "APPLIED"
+
+    # 4. Unused override_not_live field removed from PublishWinnerRankItemSerializer
+    assert "override_not_live" not in PublishWinnerRankItemSerializer().fields

@@ -19,7 +19,12 @@ import {
   type LocalMatchRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { enqueueLineupMutation, generateUuidV4, pullDeltaFromServer } from "@/lib/offline/sync-client";
+import {
+  dismissRejectedMutation,
+  enqueueLineupMutation,
+  generateUuidV4,
+  pullDeltaFromServer,
+} from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { roleLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -134,7 +139,7 @@ export default function LineupPage() {
       <button
         type="button"
         onClick={() => router.back()}
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("back")}
@@ -206,10 +211,11 @@ function SideEditor({
   saved: LocalLineupRecord | undefined;
   editable: boolean;
   nonLiveMessage: string;
-  onSaved: (rec: LocalLineupRecord) => void;
+  onSaved: (rec: LocalLineupRecord | undefined) => void;
 }) {
   const t = useTranslations("teams.lineup");
   const tLive = useTranslations("live");
+  const tReq = useTranslations("requests");
   const locale = useLocale();
   const { isOnline, syncNow, refreshLocalState } = useSync();
   const squad = useMemo(
@@ -302,26 +308,37 @@ function SideEditor({
     await refreshLocalState();
     if (isOnline) {
       await syncNow();
-      const rejected = await localDb.sync_outbox.get(mutationId);
-      if (rejected?.status === "REJECTED") {
-        const code = rejected.error_message ?? "";
+      const afterOutbox = await localDb.sync_outbox.get(mutationId);
+      if (afterOutbox?.status === "REJECTED") {
+        const code = (afterOutbox.error_message ?? "").trim();
         if (code === "activity_not_live_confirm_override") {
           setPendingOverride({ record, changed: [...changed], rejectedMutationId: mutationId });
           return;
         }
-        if (code === "activity_not_live") {
-          await localDb.sync_outbox.delete(mutationId).catch(() => {});
-          if (saved) {
-            await localDb.lineups.put(saved).catch(() => {});
-            onSaved(saved);
-          } else {
-            await localDb.lineups.delete(record.key).catch(() => {});
-          }
-          setLockNotice(nonLiveMessage);
-          await refreshLocalState();
-          return;
+        await dismissRejectedMutation(mutationId).catch(() => {});
+        if (saved) {
+          await localDb.lineups.put(saved).catch(() => {});
+          onSaved(saved);
+        } else {
+          await localDb.lineups.delete(record.key).catch(() => {});
+          onSaved(undefined);
         }
+        const msg =
+          code === "activity_not_live"
+            ? nonLiveMessage
+            : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+              ? tReq(`syncErrorCode.${code}`)
+              : tReq("syncErrorCode.generic");
+        setLockNotice(msg);
+        await refreshLocalState();
+        return;
       }
+      if (afterOutbox) {
+        setNotice(t("savedOffline"));
+        return;
+      }
+      const refreshed = await localDb.lineups.get(record.key);
+      if (refreshed) onSaved(refreshed);
       setNotice(t("saved"));
     } else setNotice(t("savedOffline"));
   };
@@ -330,7 +347,7 @@ function SideEditor({
     const p = pendingOverride;
     if (!p) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     await refreshLocalState();
     await save(true, { record: p.record, changed: p.changed });
   };
@@ -339,12 +356,13 @@ function SideEditor({
     const p = pendingOverride;
     if (!p) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(p.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     if (saved) {
       await localDb.lineups.put(saved).catch(() => {});
       onSaved(saved);
     } else {
       await localDb.lineups.delete(p.record.key).catch(() => {});
+      onSaved(undefined);
     }
     await refreshLocalState();
   };
@@ -500,7 +518,7 @@ function Mark({ on, label, short, onClick }: { on: boolean; label: string; short
       title={label}
       onClick={onClick}
       className={cn(
-        "h-11 min-w-11 rounded-full border px-2 text-sm font-bold",
+        "h-12 min-w-12 rounded-full border px-2 text-sm font-bold",
         on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground",
       )}
     >
@@ -526,7 +544,7 @@ function IconBtn({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-background disabled:opacity-30"
+      className="inline-flex h-12 w-12 items-center justify-center rounded-lg border border-border bg-background disabled:opacity-30"
     >
       {children}
     </button>

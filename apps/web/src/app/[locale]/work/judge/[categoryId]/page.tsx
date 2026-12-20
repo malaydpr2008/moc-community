@@ -2,7 +2,7 @@
 
 import type { AuthSession } from "@moc-community/api-client";
 import { Lock, ShieldAlert } from "lucide-react";
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -17,7 +17,7 @@ import {
   type LocalOutboxItem,
   type LocalPerformanceRecord,
 } from "@/lib/offline/db";
-import { generateUuidV4 } from "@/lib/offline/sync-client";
+import { dismissRejectedMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 
 interface PageProps {
@@ -39,6 +39,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
   const { categoryId } = use(params);
   const t = useTranslations("cultural");
   const tLive = useTranslations("live");
+  const tReq = useTranslations("requests");
   const locale = useLocale();
   const tWork = useTranslations("workFestivals");
   const { session, isLoading: authLoading } = useAuth();
@@ -59,8 +60,12 @@ export default function JudgeCategoryPage({ params }: PageProps) {
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [scoresByEntryId, setScoresByEntryId] = useState<Record<string, LocalJudgeScoreRecord>>({});
   const [runtimeLockNotice, setRuntimeLockNotice] = useState<string | null>(null);
+  const [syncErrorNotice, setSyncErrorNotice] = useState<string | null>(null);
   const [overrideItem, setOverrideItem] = useState<LocalOutboxItem | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const pendingPrevScoreRef = useRef<
+    Map<string, { entryId: string; scoreId: string; prevScore: LocalJudgeScoreRecord | undefined }>
+  >(new Map());
 
   const judgeMemberId = session?.profile?.id ?? "";
   const judgeName = session?.profile?.full_name ?? "";
@@ -240,17 +245,40 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     }
   }, [outboxItems, entryIds, nonLiveMessage]);
 
+  const restoreScoreState = async (
+    entryId: string,
+    scoreId: string,
+    prevScore: LocalJudgeScoreRecord | undefined,
+  ) => {
+    if (prevScore) {
+      await localDb.judge_scores.put(prevScore).catch(() => {});
+      setScoresByEntryId((prev) => ({ ...prev, [entryId]: prevScore }));
+    } else {
+      await localDb.judge_scores.delete(scoreId).catch(() => {});
+      setScoresByEntryId((prev) => {
+        if (!(entryId in prev)) return prev;
+        const next = { ...prev };
+        delete next[entryId];
+        return next;
+      });
+    }
+  };
+
   const confirmOverride = async () => {
     const item = overrideItem;
     if (!item) return;
     setRetrying(true);
     setOverrideItem(null);
+    setSyncErrorNotice(null);
+    const pendingInfo = pendingPrevScoreRef.current.get(item.mutation_id);
+    pendingPrevScoreRef.current.delete(item.mutation_id);
+    const newMutationId = generateUuidV4();
     try {
       const nowIso = new Date().toISOString();
-      await localDb.sync_outbox.delete(item.mutation_id).catch(() => {});
+      await dismissRejectedMutation(item.mutation_id).catch(() => {});
       await localDb.sync_outbox.put({
         ...item,
-        mutation_id: generateUuidV4(),
+        mutation_id: newMutationId,
         payload: { ...item.payload, override_not_live: true },
         status: "QUEUED",
         retry_count: 0,
@@ -259,6 +287,34 @@ export default function JudgeCategoryPage({ params }: PageProps) {
       });
       await refreshLocalState();
       await syncNow();
+      const afterOutbox = await localDb.sync_outbox.get(newMutationId);
+      if (afterOutbox?.status === "REJECTED") {
+        const code = (afterOutbox.error_message ?? "").trim();
+        await dismissRejectedMutation(newMutationId).catch(() => {});
+        if (pendingInfo) {
+          await restoreScoreState(pendingInfo.entryId, pendingInfo.scoreId, pendingInfo.prevScore);
+        } else {
+          const entryId = String(item.payload?.entry_id ?? "");
+          if (entryId) {
+            setScoresByEntryId((prev) => {
+              if (!(entryId in prev)) return prev;
+              const next = { ...prev };
+              delete next[entryId];
+              return next;
+            });
+          }
+        }
+        if (code === "activity_not_live") {
+          setRuntimeLockNotice(nonLiveMessage);
+        } else {
+          const msg =
+            /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+              ? tReq(`syncErrorCode.${code}`)
+              : tReq("syncErrorCode.generic");
+          setSyncErrorNotice(msg);
+        }
+        await refreshLocalState();
+      }
     } finally {
       setRetrying(false);
     }
@@ -268,7 +324,12 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     const item = overrideItem;
     if (!item) return;
     setOverrideItem(null);
-    await localDb.sync_outbox.delete(item.mutation_id).catch(() => {});
+    const pendingInfo = pendingPrevScoreRef.current.get(item.mutation_id);
+    pendingPrevScoreRef.current.delete(item.mutation_id);
+    await dismissRejectedMutation(item.mutation_id).catch(() => {});
+    if (pendingInfo) {
+      await restoreScoreState(pendingInfo.entryId, pendingInfo.scoreId, pendingInfo.prevScore);
+    }
     await refreshLocalState();
   };
 
@@ -359,12 +420,22 @@ export default function JudgeCategoryPage({ params }: PageProps) {
         </div>
       )}
 
+      {syncErrorNotice && !lockedForUser && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-base font-semibold text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100"
+        >
+          {syncErrorNotice}
+        </div>
+      )}
+
       <JudgeRubricSheet
         categoryId={categoryId}
         categoryName={categoryName}
         moduleName={moduleName}
         festivalTitle={festivalTitle}
-        winnersPublished={winnersPublished || lockedForUser}
+        winnersPublished={winnersPublished}
+        locked={lockedForUser}
         rubricConfig={rubricConfig}
         judgeMemberId={judgeMemberId}
         judgeName={judgeName}
@@ -373,6 +444,21 @@ export default function JudgeCategoryPage({ params }: PageProps) {
         onScoreSaved={(saved) =>
           setScoresByEntryId((prev) => ({ ...prev, [saved.entry_id]: saved }))
         }
+        onScoreRemoved={(entryId) =>
+          setScoresByEntryId((prev) => {
+            if (!(entryId in prev)) return prev;
+            const next = { ...prev };
+            delete next[entryId];
+            return next;
+          })
+        }
+        onSyncRejected={({ entryId, scoreId, mutationId, errorCode, prevScore }) => {
+          if (errorCode === "activity_not_live_confirm_override") {
+            pendingPrevScoreRef.current.set(mutationId, { entryId, scoreId, prevScore });
+          } else if (errorCode === "activity_not_live") {
+            setRuntimeLockNotice(nonLiveMessage);
+          }
+        }}
       />
 
       {overrideItem && (

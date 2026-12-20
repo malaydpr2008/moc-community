@@ -12,7 +12,10 @@ import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
-import { enqueueMatchMutation } from "@/lib/offline/sync-client";
+import {
+  dismissRejectedMutation,
+  enqueueMatchMutation,
+} from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 
 type SavePayload = {
@@ -45,6 +48,7 @@ export default function MatchScorerPage() {
   const matchId = String(params?.matchId ?? "");
   const t = useTranslations("scorer");
   const tLive = useTranslations("live");
+  const tReq = useTranslations("requests");
   const locale = useLocale();
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -57,6 +61,11 @@ export default function MatchScorerPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
+
+  const rejectedText = (code: string) =>
+    /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+      ? tReq(`syncErrorCode.${code}`)
+      : tReq("syncErrorCode.generic");
 
   useEffect(() => {
     let active = true;
@@ -134,7 +143,7 @@ export default function MatchScorerPage() {
       if (e.key === "Escape") {
         const pending = pendingOverride;
         setPendingOverride(null);
-        void localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+        void dismissRejectedMutation(pending.rejectedMutationId).catch(() => {});
         void localDb.matches.put(pending.prevMatch).catch(() => {});
         setMatch(pending.prevMatch);
         void refreshLocalState();
@@ -203,9 +212,9 @@ export default function MatchScorerPage() {
 
       if (isOnline) {
         await syncNow();
-        const rejected = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (rejected?.status === "REJECTED") {
-          const code = rejected.error_message ?? "";
+        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+        if (afterOutbox?.status === "REJECTED") {
+          const code = (afterOutbox.error_message ?? "").trim();
           if (code === "activity_not_live_confirm_override") {
             setPendingOverride({
               result,
@@ -214,14 +223,16 @@ export default function MatchScorerPage() {
             });
             return;
           }
-          if (code === "activity_not_live") {
-            await localDb.sync_outbox.delete(outboxItem.mutation_id).catch(() => {});
-            await localDb.matches.put(prevMatch).catch(() => {});
-            setMatch(prevMatch);
-            setLockNotice(nonLiveMessage);
-            await refreshLocalState();
-            return;
-          }
+          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+          await localDb.matches.put(prevMatch).catch(() => {});
+          setMatch(prevMatch);
+          setLockNotice(code === "activity_not_live" ? nonLiveMessage : rejectedText(code));
+          await refreshLocalState();
+          return;
+        }
+        if (afterOutbox) {
+          setToast(t("savedLocallyPending"));
+          return;
         }
         const refreshed = await localDb.matches.get(match.id);
         if (refreshed) setMatch(refreshed);
@@ -238,7 +249,7 @@ export default function MatchScorerPage() {
     const pending = pendingOverride;
     if (!pending) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(pending.rejectedMutationId).catch(() => {});
     await refreshLocalState();
     await persistScore(pending.result, true);
   };
@@ -247,7 +258,7 @@ export default function MatchScorerPage() {
     const pending = pendingOverride;
     if (!pending) return;
     setPendingOverride(null);
-    await localDb.sync_outbox.delete(pending.rejectedMutationId).catch(() => {});
+    await dismissRejectedMutation(pending.rejectedMutationId).catch(() => {});
     await localDb.matches.put(pending.prevMatch).catch(() => {});
     setMatch(pending.prevMatch);
     await refreshLocalState();

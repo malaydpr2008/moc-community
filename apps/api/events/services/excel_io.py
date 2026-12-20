@@ -71,6 +71,7 @@ HEADER_ALIASES: dict[str, set[str]] = {
     "match_num": {"match #", "match number", "match no", "match no."},
     "stage": {"stage"},
     "group": {"group", "pool"},
+    "status": {"status"},
     "side_a": {
         "side a",
         "entry a",
@@ -83,6 +84,38 @@ HEADER_ALIASES: dict[str, set[str]] = {
     },
     "side_b": {"side b", "entry b", "player b", "team b"},
 }
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_excel_cell(value: Any) -> Any:
+    """Neutralize formula-leading strings so Excel never evaluates untrusted text as formulas."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _append_safe_row(sheet: Any, row: list[Any]) -> None:
+    sheet.append([_safe_excel_cell(v) for v in row])
+
+
+def _parse_group_letter(raw: str) -> str:
+    cleaned = re.sub(r"^\s*(?:group|pool)\b[\s:.\-–—]*", "", raw or "", flags=re.IGNORECASE)
+    return cleaned.strip().upper()
+
+
+def _aligned_crossover(groups: int, advance: int) -> list[list[str]]:
+    """Build knockout crossover pairs aligned to ``groups`` (including non-power-of-2 counts)."""
+    if groups < 2 or advance < 1:
+        return []
+    codes = [f"{draws.LETTERS[g]}{rank}" for rank in range(1, advance + 1) for g in range(groups)]
+    ko_places = max(2, 2 ** math.ceil(math.log2(max(len(codes), 2))))
+    if len(codes) == ko_places and (groups & (groups - 1)) == 0:
+        from events.services.bracket_templates import make_crossover
+
+        return make_crossover(groups, advance)
+    padded = [*codes, *([draws.BYE] * (ko_places - len(codes)))]
+    order = draws.standard_seed_order(ko_places)
+    return [[padded[order[i] - 1], padded[order[i + 1] - 1]] for i in range(0, ko_places, 2)]
 
 
 class ExcelImportError(Exception):
@@ -104,12 +137,13 @@ def _now_iso() -> str:
 
 def _sanitize_sheet_title(raw: str, used: set[str]) -> str:
     cleaned = re.sub(r"[:\\/?*\[\]]", " ", raw or "")
-    cleaned = re.sub(r"\s+", " ", cleaned).strip() or "Bracket"
-    candidate = cleaned[:31]
+    cleaned = re.sub(r"\s+", " ", cleaned).strip().strip("'").strip() or "Bracket"
+    candidate = cleaned[:31].rstrip().strip("'") or "Bracket"
     counter = 2
     while candidate.lower() in used:
         suffix = f" {counter}"
-        candidate = f"{cleaned[: 31 - len(suffix)].rstrip()}{suffix}"
+        base = cleaned[: 31 - len(suffix)].rstrip().strip("'") or "Bracket"
+        candidate = f"{base}{suffix}"
         counter += 1
     used.add(candidate.lower())
     return candidate
@@ -167,7 +201,8 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
                 if match.winner_registration is not None
                 else ""
             )
-            sheet.append(
+            _append_safe_row(
+                sheet,
                 [
                     match.round_label,
                     match.round_number,
@@ -179,7 +214,7 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
                     match.get_status_display(),
                     winner,
                     _match_score_summary(match),
-                ]
+                ],
             )
         return
 
@@ -193,7 +228,9 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
         for idx in range(0, len(slots), 2):
             a = _slot_display_label(slots[idx], reg_map)
             b = _slot_display_label(slots[idx + 1] if idx + 1 < len(slots) else None, reg_map)
-            sheet.append(["Round 1", 1, idx // 2 + 1, "KNOCKOUT", "", a, b, "Draft", "", ""])
+            _append_safe_row(
+                sheet, ["Round 1", 1, idx // 2 + 1, "KNOCKOUT", "", a, b, "Draft", "", ""]
+            )
     elif draw.kind == BracketTemplate.Kind.GROUPS_KNOCKOUT:
         groups = int((draw.structure or {}).get("groups") or 2)
         size = max(1, (draw.places or len(slots)) // groups)
@@ -201,7 +238,8 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
             letter = draws.LETTERS[g]
             group_slots = slots[g * size : (g + 1) * size]
             for pos, slot in enumerate(group_slots, start=1):
-                sheet.append(
+                _append_safe_row(
+                    sheet,
                     [
                         f"Group {letter}",
                         1,
@@ -213,11 +251,12 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
                         "Draft",
                         "",
                         "",
-                    ]
+                    ],
                 )
     else:
         for pos, slot in enumerate(slots, start=1):
-            sheet.append(
+            _append_safe_row(
+                sheet,
                 [
                     "League",
                     1,
@@ -229,7 +268,7 @@ def _populate_bracket_sheet(sheet: Any, category: EventCategory) -> None:
                     "Draft",
                     "",
                     "",
-                ]
+                ],
             )
 
 
@@ -305,8 +344,13 @@ def export_draw_template_xlsx(category: EventCategory) -> bytes:
     _style_header(ref, [28, 22, 14, 10])
     entry_type_label = category.get_entry_type_display()
     for reg in entries:
-        village = reg.member.village_unit if reg.member is not None else ""
-        ref.append([reg.display_name, village, entry_type_label, reg.seed_number or ""])
+        if reg.member is not None:
+            village = reg.member.village_unit
+        elif reg.team is not None:
+            village = _team_village_summary(list(reg.team.members.select_related("member")))
+        else:
+            village = ""
+        _append_safe_row(ref, [reg.display_name, village, entry_type_label, reg.seed_number or ""])
 
     out = io.BytesIO()
     book.save(out)
@@ -542,7 +586,18 @@ def _parse_draw_sheet(
 
         places = max(2, 2 ** math.ceil(math.log2(max(len(slots), 2)))) if slots else 0
         if slots and len(slots) < places:
-            slots.extend([None] * (places - len(slots)))
+            padded: list[Any] = []
+            pairs_to_split = (places - len(slots)) // 2
+            for i in range(0, len(slots), 2):
+                a, b = slots[i], slots[i + 1]
+                if pairs_to_split > 0 and a not in (None, draws.BYE) and b not in (None, draws.BYE):
+                    padded.extend([a, draws.BYE, b, draws.BYE])
+                    pairs_to_split -= 1
+                else:
+                    padded.extend([a, b])
+            if len(padded) < places:
+                padded.extend([None] * (places - len(padded)))
+            slots = padded
             warnings.append({"row": 0, "code": "padded_to_power_of_two", "places": places})
 
     elif kind == BracketTemplate.Kind.GROUPS_KNOCKOUT:
@@ -550,10 +605,28 @@ def _parse_draw_sheet(
         seen_group_of_reg: dict[str, str] = {}
         for row_num, row in body:
             stage_val = _cell_text(row, cols.get("stage")).upper()
-            group_val = _cell_text(row, cols.get("group")).upper()
-            if stage_val in ("KNOCKOUT", "THIRD") or not group_val:
+            raw_group = _cell_text(row, cols.get("group"))
+            if stage_val in ("KNOCKOUT", "THIRD"):
                 continue
-            letter = group_val[:1]
+            status_val = _cell_text(row, cols.get("status")).lower()
+            row_has_side_b = (
+                "side_b" in cols
+                and normalize_text_key(_cell_text(row, cols["side_b"])) not in PLACEHOLDER_TOKENS
+            )
+            is_fixture_row = row_has_side_b and status_val != "draft"
+            has_any_entry = any(
+                normalize_text_key(_cell_text(row, cols[c])) not in PLACEHOLDER_TOKENS
+                for c in ("side_a", "side_b")
+                if c in cols
+            )
+            if not raw_group:
+                if stage_val == "GROUP" or has_any_entry:
+                    errors.append({"row": row_num, "code": "invalid_group", "value": raw_group})
+                continue
+            letter = _parse_group_letter(raw_group)
+            if len(letter) != 1 or letter not in draws.LETTERS:
+                errors.append({"row": row_num, "code": "invalid_group", "value": raw_group})
+                continue
             bucket = group_entries.setdefault(letter, [])
             for col_name in ("side_a", "side_b"):
                 if col_name not in cols:
@@ -574,32 +647,38 @@ def _parse_draw_sheet(
                 if prev_group is not None and prev_group != letter:
                     errors.append({"row": row_num, "code": "duplicate_entry", "value": raw_name})
                     continue
-                if rid not in bucket:
-                    bucket.append(rid)
-                    seen_group_of_reg[rid] = letter
-                    placed_ids.add(rid)
-                    pairings.append(
-                        {
-                            "match_number": len(bucket),
-                            "group": letter,
-                            "side_a": reg_obj.display_name,
-                            "side_a_registration_id": reg_obj.id,
-                            "side_b": "",
-                            "side_b_registration_id": None,
-                        }
-                    )
+                if rid in bucket:
+                    if not is_fixture_row:
+                        errors.append(
+                            {"row": row_num, "code": "duplicate_entry", "value": raw_name}
+                        )
+                    continue
+                bucket.append(rid)
+                seen_group_of_reg[rid] = letter
+                placed_ids.add(rid)
+                pairings.append(
+                    {
+                        "match_number": len(bucket),
+                        "group": letter,
+                        "side_a": reg_obj.display_name,
+                        "side_a_registration_id": reg_obj.id,
+                        "side_b": "",
+                        "side_b_registration_id": None,
+                    }
+                )
 
-        if not group_entries:
-            errors.append({"row": 0, "code": "empty_sheet", "value": ""})
+        if not group_entries or not placed_ids:
+            if not errors:
+                errors.append({"row": 0, "code": "empty_sheet", "value": ""})
             places = 0
         else:
-            sorted_letters = sorted(group_entries.keys())
             existing_groups = (
                 int((current_draw.structure or {}).get("groups") or 0)
                 if current_draw is not None
                 else 0
             )
-            groups_count = max(existing_groups, len(sorted_letters), 2)
+            max_letter_idx = max(draws.LETTERS.index(k) + 1 for k in group_entries)
+            groups_count = max(existing_groups, max_letter_idx, 2)
             max_bucket = max(len(v) for v in group_entries.values())
             existing_size = (
                 draws.group_size(current_draw)
@@ -620,6 +699,12 @@ def _parse_draw_sheet(
         seen_regs: set[str] = set()
         ordered_regs: list[EventRegistration] = []
         for row_num, row in body:
+            status_val = _cell_text(row, cols.get("status")).lower()
+            row_has_side_b = (
+                not single_entry_mode
+                and normalize_text_key(_cell_text(row, cols["side_b"])) not in PLACEHOLDER_TOKENS
+            )
+            is_fixture_row = row_has_side_b and status_val != "draft"
             col_names = ("side_a",) if single_entry_mode else ("side_a", "side_b")
             for col_name in col_names:
                 raw_name = _cell_text(row, cols[col_name])
@@ -635,7 +720,7 @@ def _parse_draw_sheet(
                     continue
                 rid = str(reg_obj.pk)
                 if rid in seen_regs:
-                    if single_entry_mode:
+                    if not is_fixture_row:
                         errors.append(
                             {"row": row_num, "code": "duplicate_entry", "value": raw_name}
                         )
@@ -722,10 +807,12 @@ def commit_draw_import(
             )
             structure = dict(template.structure or {}) if template is not None else {}
             if kind == BracketTemplate.Kind.GROUPS_KNOCKOUT:
-                structure["groups"] = max(groups_count, 2)
-                structure.setdefault("advance", 2)
-                if not structure.get("crossover"):
-                    structure["crossover"] = [["A1", "B2"], ["B1", "A2"]]
+                prev_groups = int(structure.get("groups") or 0)
+                target_groups = max(groups_count, 2)
+                structure["groups"] = target_groups
+                advance = int(structure.setdefault("advance", 2))
+                if not structure.get("crossover") or prev_groups != target_groups:
+                    structure["crossover"] = _aligned_crossover(target_groups, advance)
             draw = Draw.objects.create(
                 category=category,
                 template=template,
@@ -743,8 +830,11 @@ def commit_draw_import(
         else:
             structure = dict(draw.structure or {})
             if kind == BracketTemplate.Kind.GROUPS_KNOCKOUT and groups_count:
+                prev_groups = int(structure.get("groups") or 0)
                 structure["groups"] = groups_count
-                structure.setdefault("advance", 2)
+                advance = int(structure.setdefault("advance", 2))
+                if not structure.get("crossover") or prev_groups != groups_count:
+                    structure["crossover"] = _aligned_crossover(groups_count, advance)
                 draw.structure = structure
             draw.places = places
             draw.slots = slots
@@ -884,7 +974,7 @@ def export_registrations_xlsx(
                         reg.requested_partner_name,
                     ]
                 )
-            sheet.append(row)
+            _append_safe_row(sheet, row)
             continue
 
         team = reg.team
@@ -893,7 +983,8 @@ def export_registrations_xlsx(
             sep = " & " if cat.entry_type == EventCategory.EntryType.DOUBLES else ", "
             member_names = sep.join(tm.display_name for tm in team_members if tm.display_name)
             partner_or_team = member_names or (team.name if team is not None else "")
-            sheet.append(
+            _append_safe_row(
+                sheet,
                 [
                     activity,
                     group,
@@ -902,12 +993,13 @@ def export_registrations_xlsx(
                     entry_type,
                     partner_or_team,
                     reg_status,
-                ]
+                ],
             )
             continue
 
         if not team_members:
-            sheet.append(
+            _append_safe_row(
+                sheet,
                 [
                     activity,
                     group,
@@ -924,13 +1016,14 @@ def export_registrations_xlsx(
                     "",
                     "",
                     reg.requested_partner_name,
-                ]
+                ],
             )
             continue
 
         for tm in team_members:
             member = tm.member
-            sheet.append(
+            _append_safe_row(
+                sheet,
                 [
                     activity,
                     group,
@@ -951,7 +1044,7 @@ def export_registrations_xlsx(
                     member.phone if member is not None else "",
                     member.email if member is not None else "",
                     reg.requested_partner_name,
-                ]
+                ],
             )
 
     out = io.BytesIO()

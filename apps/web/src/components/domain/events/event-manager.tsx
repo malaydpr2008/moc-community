@@ -45,7 +45,7 @@ import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet"
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
-import { fetchFestivalRequests } from "@/lib/events/intake-api";
+import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
 import {
   downloadBracketsExcel,
   downloadRegistrationsExcel,
@@ -60,11 +60,12 @@ import {
   createFestivalModule,
   deleteModule,
   fetchCategoryDetail,
+  fetchDraw,
   fetchFestivalDetail,
   fetchLibrary,
   updateFestival,
 } from "@/lib/events/api";
-import type { LocalMatchRecord } from "@/lib/offline/db";
+import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,7 @@ function isStageTemplate(templateType: string | undefined): boolean {
 }
 
 /**
- * Spec 022 US5 / FR-011: unified 4-tab Event Manager replacing the fragmented
+ * Spec 022 US5 / FR-011: unified 6-tab Event Manager replacing the fragmented
  * dashboard + 1,710-line legacy /work/festivals page.
  */
 export function EventManager({ slug }: { slug: string }) {
@@ -109,10 +110,12 @@ export function EventManager({ slug }: { slug: string }) {
   const [selectedModId, setSelectedModId] = useState<string>("");
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [catDetail, setCatDetail] = useState<CategoryDetail | null>(null);
+  const [drawLocked, setDrawLocked] = useState(false);
   const [addingGameOpen, setAddingGameOpen] = useState(false);
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
+  const [unpairedCount, setUnpairedCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
   const [bracketExcelOpen, setBracketExcelOpen] = useState(false);
@@ -120,21 +123,264 @@ export function EventManager({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadFestival = useCallback(async () => {
-    const res = await fetchFestivalDetail(slug);
-    if (!res.ok || !res.data) {
-      setFestival(null);
-      return;
+  const cacheFestivalLocal = useCallback(async (detail: FestivalDetail) => {
+    try {
+      const pending = await localDb.sync_outbox
+        .where("status")
+        .anyOf("QUEUED", "RETRYING")
+        .toArray();
+      const pendingFestFields = new Set<string>();
+      const pendingModFields = new Map<string, Set<string>>();
+      for (const item of pending) {
+        if (item.entity_type === "Festival" && item.entity_id === detail.id) {
+          for (const key of Object.keys(item.payload)) pendingFestFields.add(key);
+        } else if (item.entity_type === "ActivityModule") {
+          const set = pendingModFields.get(item.entity_id) ?? new Set<string>();
+          for (const key of Object.keys(item.payload)) set.add(key);
+          pendingModFields.set(item.entity_id, set);
+        }
+      }
+      const existingFest = await localDb.festivals.get(detail.id);
+      const nextFest = {
+        id: detail.id,
+        slug: detail.slug ?? slug,
+        title: detail.title ?? "",
+        title_hi: detail.title_hi,
+        description: detail.description,
+        description_hi: detail.description_hi,
+        start_date: detail.start_date ?? null,
+        end_date: detail.end_date ?? null,
+        venue: detail.venue,
+        venue_hi: detail.venue_hi,
+        is_published: Boolean(detail.is_published),
+        is_casual_bucket: detail.is_casual_bucket,
+        is_current: detail.is_current,
+        short_name: detail.short_name,
+        short_name_hi: detail.short_name_hi,
+        cover_url: detail.cover_url,
+        status: detail.status ?? "DRAFT",
+        who_can_join: detail.who_can_join,
+        public_intake_open: Boolean(detail.public_intake_open),
+        max_sports_per_person: detail.max_sports_per_person ?? null,
+        max_cultural_per_person: detail.max_cultural_per_person ?? null,
+        entries_open_at: detail.entries_open_at ?? null,
+        entries_close_at: detail.entries_close_at ?? null,
+        event_type: detail.event_type,
+        modules_count: detail.modules_count,
+        version: detail.version,
+        updated_at: detail.updated_at,
+      };
+      if (existingFest && pendingFestFields.size > 0) {
+        const merged = { ...nextFest } as Record<string, unknown>;
+        const prevRec = existingFest as unknown as Record<string, unknown>;
+        for (const field of pendingFestFields) {
+          if (field in prevRec) merged[field] = prevRec[field];
+        }
+        await localDb.festivals.put(merged as typeof nextFest);
+      } else {
+        await localDb.festivals.put(nextFest);
+      }
+      for (const mod of detail.modules) {
+        const modWithVer = mod as ActivityModule & { version?: number };
+        const existingMod = await localDb.modules.get(mod.id);
+        const modRec = {
+          id: mod.id,
+          festival_id: mod.festival_id,
+          name: mod.name ?? "",
+          name_hi: mod.name_hi,
+          slug: mod.slug ?? "",
+          kind: mod.kind ?? "",
+          template_type: mod.template_type ?? "",
+          template_config:
+            mod.template_config && typeof mod.template_config === "object"
+              ? (mod.template_config as Record<string, unknown>)
+              : {},
+          rules_summary: mod.rules_summary,
+          rules_summary_hi: mod.rules_summary_hi,
+          display_order: mod.display_order,
+          live_status: mod.live_status,
+          live_started_at: mod.live_started_at,
+          live_ended_at: mod.live_ended_at,
+          categories_count: mod.categories_count,
+          registrations_count: mod.registrations_count,
+          version: modWithVer.version ?? existingMod?.version ?? 0,
+          updated_at: new Date().toISOString(),
+        };
+        const protectedMod = pendingModFields.get(mod.id);
+        if (existingMod && protectedMod && protectedMod.size > 0) {
+          const merged = { ...modRec } as Record<string, unknown>;
+          const prevRec = existingMod as unknown as Record<string, unknown>;
+          for (const field of protectedMod) {
+            if (field in prevRec) merged[field] = prevRec[field];
+          }
+          await localDb.modules.put(merged as typeof modRec);
+        } else {
+          await localDb.modules.put(modRec);
+        }
+      }
+    } catch {
+      // Ignore cache write errors.
     }
-    setFestival(res.data);
-    void fetchFestivalRequests(slug, { status: "WAITING" }).then((rr) => {
-      if (rr.ok && rr.data) setWaitingCount(rr.data.counts.waiting);
-    });
-    setSelectedModId((prev) => {
-      if (prev && res.data!.modules.some((m) => m.id === prev)) return prev;
-      return res.data!.modules[0]?.id ?? "";
-    });
   }, [slug]);
+
+  const applyLocalFestivalFallback = useCallback(async () => {
+    try {
+      const localFest = await localDb.festivals.where("slug").equals(slug).first();
+      const localMods = localFest
+        ? await localDb.modules.where("festival_id").equals(localFest.id).toArray()
+        : [];
+      const localModById = new Map(localMods.map((m) => [m.id, m]));
+      if (localFest) {
+        const localReqs = await localDb.registration_requests
+          .where("festival_id")
+          .equals(localFest.id)
+          .toArray();
+        if (localReqs.length > 0) {
+          setWaitingCount(localReqs.filter((r) => r.status === "WAITING").length);
+        }
+        if (localMods.length > 0) {
+          const localCats = await localDb.categories
+            .where("module_id")
+            .anyOf(localMods.map((m) => m.id))
+            .toArray();
+          if (localCats.length > 0) {
+            const localRegs = await localDb.registrations
+              .where("category_id")
+              .anyOf(localCats.map((c) => c.id))
+              .toArray();
+            setUnpairedCount(
+              localRegs.filter(
+                (r) =>
+                  Boolean(r.needs_partner) &&
+                  (r.status === "REGISTERED" || r.status === "CHECKED_IN"),
+              ).length,
+            );
+          }
+        }
+      }
+
+      setFestival((prev) => {
+        if (prev && prev.slug === slug) {
+          const nextMods = prev.modules.map((m) => {
+            const lm = localModById.get(m.id);
+            if (!lm) return m;
+            return {
+              ...m,
+              ...(lm.live_status ? { live_status: lm.live_status } : {}),
+              ...(lm.live_started_at !== undefined ? { live_started_at: lm.live_started_at } : {}),
+              ...(lm.live_ended_at !== undefined ? { live_ended_at: lm.live_ended_at } : {}),
+              ...(lm.version !== undefined ? { version: lm.version } : {}),
+            };
+          });
+          return {
+            ...prev,
+            ...(localFest
+              ? {
+                  status: localFest.status as FestivalDetail["status"],
+                  is_published: localFest.is_published,
+                  public_intake_open: localFest.public_intake_open,
+                  max_sports_per_person: localFest.max_sports_per_person,
+                  max_cultural_per_person: localFest.max_cultural_per_person,
+                  version: localFest.version ?? prev.version,
+                }
+              : {}),
+            modules: nextMods,
+          };
+        }
+        if (!localFest) return prev === undefined ? null : prev;
+        return {
+          id: localFest.id,
+          slug: localFest.slug,
+          title: localFest.title,
+          title_hi: localFest.title_hi,
+          description: localFest.description,
+          description_hi: localFest.description_hi,
+          start_date: localFest.start_date,
+          end_date: localFest.end_date,
+          venue: localFest.venue,
+          venue_hi: localFest.venue_hi,
+          cover_url: localFest.cover_url ?? null,
+          is_published: localFest.is_published,
+          is_casual_bucket: Boolean(localFest.is_casual_bucket),
+          is_current: Boolean(localFest.is_current),
+          phase: localFest.status,
+          status: localFest.status as FestivalDetail["status"],
+          event_type: localFest.event_type ?? null,
+          who_can_join: localFest.who_can_join,
+          public_intake_open: localFest.public_intake_open,
+          entries_open_at: localFest.entries_open_at,
+          entries_close_at: localFest.entries_close_at,
+          max_sports_per_person: localFest.max_sports_per_person,
+          max_cultural_per_person: localFest.max_cultural_per_person,
+          modules_count: localMods.length,
+          activities: [],
+          version: localFest.version ?? 0,
+          updated_at: localFest.updated_at ?? "",
+          modules: localMods.map((lm) => ({
+            id: lm.id,
+            festival_id: lm.festival_id,
+            name: lm.name,
+            name_hi: lm.name_hi,
+            slug: lm.slug,
+            kind: lm.kind as ActivityModule["kind"],
+            template_type: lm.template_type as ActivityModule["template_type"],
+            template_config: lm.template_config,
+            rules_summary: lm.rules_summary,
+            rules_summary_hi: lm.rules_summary_hi,
+            display_order: lm.display_order,
+            live_status: lm.live_status ?? "UPCOMING",
+            live_started_at: lm.live_started_at ?? null,
+            live_ended_at: lm.live_ended_at ?? null,
+            categories_count: lm.categories_count ?? 0,
+            registrations_count: lm.registrations_count ?? 0,
+            has_existing_scores: false,
+            categories: [],
+            version: lm.version ?? 0,
+            updated_at: lm.updated_at ?? "",
+          })),
+        };
+      });
+      setSelectedModId((prev) => {
+        if (prev && localMods.some((m) => m.id === prev)) return prev;
+        return prev || localMods[0]?.id || "";
+      });
+    } catch {
+      setFestival((prev) => (prev === undefined ? null : prev));
+    }
+  }, [slug]);
+
+  const loadFestival = useCallback(async () => {
+    if (isOnline) {
+      const res = await fetchFestivalDetail(slug).catch(() => null);
+      if (res && res.ok && res.data) {
+        setFestival(res.data);
+        void cacheFestivalLocal(res.data);
+        void fetchFestivalRequests(slug, { status: "WAITING" })
+          .then((rr) => {
+            if (rr.ok && rr.data) setWaitingCount(rr.data.counts.waiting);
+          })
+          .catch(() => {});
+        void fetchVerificationSummary(slug)
+          .then((vr) => {
+            if (vr.ok && vr.data) {
+              setWaitingCount(vr.data.counts.waiting_requests);
+              setUnpairedCount(vr.data.counts.unpaired_doubles);
+            }
+          })
+          .catch(() => {});
+        setSelectedModId((prev) => {
+          if (prev && res.data!.modules.some((m) => m.id === prev)) return prev;
+          return res.data!.modules[0]?.id ?? "";
+        });
+        return;
+      }
+      if (res && (res.status === 404 || res.status === 403 || res.status === 401)) {
+        setFestival(null);
+        return;
+      }
+    }
+    await applyLocalFestivalFallback();
+  }, [isOnline, slug, cacheFestivalLocal, applyLocalFestivalFallback]);
 
   useEffect(() => {
     void loadFestival();
@@ -179,11 +425,23 @@ export function EventManager({ slug }: { slug: string }) {
   const loadCategory = useCallback(async () => {
     if (!activeCategory) {
       setCatDetail(null);
+      setDrawLocked(false);
       return;
     }
-    const res = await fetchCategoryDetail(activeCategory.id);
+    const stageOnly = isStageTemplate(activeModule?.template_type);
+    const [res, drawRes] = await Promise.all([
+      fetchCategoryDetail(activeCategory.id),
+      stageOnly ? Promise.resolve(null) : fetchDraw(activeCategory.id).catch(() => null),
+    ]);
     if (res.ok && res.data) setCatDetail(res.data);
-  }, [activeCategory]);
+    if (drawRes && drawRes.ok && drawRes.data) {
+      setDrawLocked(
+        Boolean(drawRes.data.draw?.state === "LOCKED" || drawRes.data.started),
+      );
+    } else if (stageOnly) {
+      setDrawLocked(false);
+    }
+  }, [activeCategory, activeModule?.template_type]);
 
   useEffect(() => {
     if (tab === "brackets") void loadCategory();
@@ -201,8 +459,10 @@ export function EventManager({ slug }: { slug: string }) {
     setNotice(null);
     try {
       const res = await downloadRegistrationsExcel(slug, mode);
-      if (res && !res.ok) {
-        setError(t("exportExcelFailed"));
+      if (!res.ok) {
+        if (res.status === 401) setError(t("exportExcelUnauthorized"));
+        else if (res.status === 403) setError(t("exportExcelForbidden"));
+        else setError(t("exportExcelFailed"));
         return;
       }
       setNotice(t("exportExcelDone"));
@@ -220,7 +480,9 @@ export function EventManager({ slug }: { slug: string }) {
     try {
       const res = await downloadBracketsExcel(slug);
       if (!res.ok) {
-        setError(tExcel("exportFailed"));
+        if (res.status === 401) setError(tExcel("downloadUnauthorized"));
+        else if (res.status === 403) setError(tExcel("downloadForbidden"));
+        else setError(tExcel("exportFailed"));
         return;
       }
       setNotice(tExcel("exportDone"));
@@ -239,16 +501,40 @@ export function EventManager({ slug }: { slug: string }) {
     setError(null);
     setNotice(null);
     if (!isOnline) {
-      await enqueueModuleLiveStatus({
-        moduleId: mod.id,
-        baseVersion: mod.version ?? 0,
-        liveStatus: nextStatus,
-        summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
-      });
-      await refreshLocalState();
-      setNotice(tLive("liveStatusQueued"));
-      setBusy(false);
-      await loadFestival();
+      try {
+        const existingMod = await localDb.modules.get(mod.id).catch(() => undefined);
+        if (!existingMod) {
+          await localDb.modules.put({
+            id: mod.id,
+            festival_id: mod.festival_id,
+            name: mod.name ?? "",
+            name_hi: mod.name_hi,
+            slug: mod.slug ?? "",
+            kind: mod.kind ?? "",
+            template_type: mod.template_type ?? "",
+            template_config:
+              mod.template_config && typeof mod.template_config === "object"
+                ? (mod.template_config as Record<string, unknown>)
+                : {},
+            live_status: mod.live_status ?? "UPCOMING",
+            version: mod.version ?? 0,
+            updated_at: new Date().toISOString(),
+          });
+        }
+        await enqueueModuleLiveStatus({
+          moduleId: mod.id,
+          baseVersion: existingMod?.version ?? mod.version ?? 0,
+          liveStatus: nextStatus,
+          summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
+        });
+        await refreshLocalState();
+        setNotice(tLive("liveStatusQueued"));
+        await loadFestival();
+      } catch {
+        setError(tLive("liveStatusFailed"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     const res = await setModuleLiveStatus(mod.id, nextStatus, mod.version);
@@ -269,6 +555,7 @@ export function EventManager({ slug }: { slug: string }) {
     const res = await updateFestival(slug, {
       is_published: nextPub,
       status: nextPub ? "OPEN_FOR_REGISTRATION" : "DRAFT",
+      public_intake_open: nextPub,
       setup_step: 0,
     });
     setBusy(false);
@@ -347,7 +634,7 @@ export function EventManager({ slug }: { slug: string }) {
     <div className="mx-auto max-w-4xl space-y-6 pb-8">
       <Link
         href="/work/events"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground print:hidden"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground print:hidden"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("backToEvents")}
@@ -416,6 +703,7 @@ export function EventManager({ slug }: { slug: string }) {
       <EventLifecycleBar
         festival={festival}
         waitingCount={waitingCount}
+        unpairedCount={unpairedCount}
         onChanged={async (msg, err) => {
           if (msg) setNotice(msg);
           if (err) setError(err);
@@ -475,7 +763,7 @@ export function EventManager({ slug }: { slug: string }) {
             <h2 className="font-heading text-lg font-bold">{t("detailsTitle")}</h2>
             <Link
               href={`/events/${slug}/info`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
             >
               <Info className="h-4 w-4" />
               {t("editInfoAndNotices")}
@@ -558,7 +846,7 @@ export function EventManager({ slug }: { slug: string }) {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleAddGame(g)}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold hover:border-primary"
+                        className="inline-flex min-h-12 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold hover:border-primary"
                       >
                         {g.icon && <span aria-hidden>{g.icon}</span>}
                         {pickField(locale, g, "name")}
@@ -581,7 +869,7 @@ export function EventManager({ slug }: { slug: string }) {
                     type="button"
                     onClick={() => setSelectedModId(m.id)}
                     className={cn(
-                      "min-h-11 rounded-full px-4 text-sm font-bold transition-colors",
+                      "min-h-12 rounded-full px-4 text-sm font-bold transition-colors",
                       m.id === activeModule?.id
                         ? "bg-primary text-primary-foreground"
                         : "border border-border bg-background hover:border-primary",
@@ -595,7 +883,7 @@ export function EventManager({ slug }: { slug: string }) {
                     type="button"
                     onClick={() => setConfirmRemoveGame(activeModule)}
                     aria-label={t("removeGame", { name: pickField(locale, activeModule, "name") })}
-                    className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-sm font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
+                    className="ml-auto inline-flex min-h-12 items-center gap-1 rounded-lg border border-border px-3 text-sm font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                     {t("removeGameShort")}
@@ -624,7 +912,7 @@ export function EventManager({ slug }: { slug: string }) {
                         type="button"
                         onClick={() => setSelectedCatId(c.id)}
                         className={cn(
-                          "min-h-11 rounded-full px-4 text-sm font-semibold",
+                          "min-h-12 rounded-full px-4 text-sm font-semibold",
                           c.id === activeCategory?.id
                             ? "bg-foreground text-background"
                             : "border border-border bg-card hover:border-primary",
@@ -671,7 +959,7 @@ export function EventManager({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={() => setVerifyOpen(false)}
-              className="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold"
+              className="min-h-12 rounded-lg border border-border px-3 text-sm font-semibold"
             >
               {t("close")}
             </button>
@@ -733,7 +1021,7 @@ export function EventManager({ slug }: { slug: string }) {
                       type="button"
                       onClick={() => setSelectedCatId(c.id)}
                       className={cn(
-                        "min-h-11 rounded-full px-4 text-sm font-semibold",
+                        "min-h-12 rounded-full px-4 text-sm font-semibold",
                         c.id === activeCategory?.id
                           ? "bg-foreground text-background"
                           : "border border-border bg-card hover:border-primary",
@@ -874,13 +1162,13 @@ export function EventManager({ slug }: { slug: string }) {
                                   <>
                                     <Link
                                       href={`/work/lineup/${m.id}`}
-                                      className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
+                                      className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
                                     >
                                       {t("lineup")}
                                     </Link>
                                     <Link
                                       href={`/work/scorecard/${m.id}`}
-                                      className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
+                                      className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
                                     >
                                       {t("openScoreboard")}
                                     </Link>
@@ -890,7 +1178,7 @@ export function EventManager({ slug }: { slug: string }) {
                                     type="button"
                                     onClick={() => setQuickMatch(m)}
                                     className={cn(
-                                      "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-bold",
+                                      "inline-flex min-h-12 items-center gap-1.5 rounded-lg px-4 text-sm font-bold",
                                       done
                                         ? "border border-emerald-400 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
                                         : "bg-primary text-primary-foreground",
@@ -920,6 +1208,7 @@ export function EventManager({ slug }: { slug: string }) {
           <ScheduleLiveTab
             festivalId={festival.id}
             slug={slug}
+            festivalStartDate={festival.start_date ?? null}
             modules={modules}
             onFestivalChanged={loadFestival}
           />
@@ -937,14 +1226,14 @@ export function EventManager({ slug }: { slug: string }) {
             <div className="flex flex-wrap gap-2">
               <Link
                 href={`/work/events/${slug}/awards`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
               >
                 <Award className="h-4 w-4" />
                 {t("awardsLink")}
               </Link>
               <Link
                 href={`/events/${slug}/winners`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
               >
                 <ExternalLink className="h-4 w-4" />
                 {t("viewWinnersPage")}
@@ -960,7 +1249,7 @@ export function EventManager({ slug }: { slug: string }) {
                   type="button"
                   onClick={() => setSelectedModId(m.id)}
                   className={cn(
-                    "min-h-11 rounded-full px-4 text-sm font-bold",
+                    "min-h-12 rounded-full px-4 text-sm font-bold",
                     m.id === activeModule?.id
                       ? "bg-primary text-primary-foreground"
                       : "border border-border bg-card hover:border-primary",
@@ -1028,6 +1317,15 @@ export function EventManager({ slug }: { slug: string }) {
           onOpenChange={setBracketExcelOpen}
           categoryId={activeCategory.id}
           categoryName={`${pickField(locale, activeModule, "name")} · ${pickField(locale, activeCategory, "name")}`}
+          isLocked={Boolean(
+            drawLocked ||
+              matches.some(
+                (m) =>
+                  m.status === "IN_PROGRESS" ||
+                  m.status === "COMPLETED" ||
+                  m.status === "WALKOVER",
+              ),
+          )}
           onImported={async () => {
             await Promise.all([loadCategory(), loadFestival()]);
           }}

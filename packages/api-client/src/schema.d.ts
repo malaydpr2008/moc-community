@@ -4163,6 +4163,8 @@ export interface components {
             scheduled_at?: string | null;
             /** @default  */
             notes: string;
+            /** @default false */
+            override_not_live: boolean;
         };
         /** @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer. */
         MatchPublic: {
@@ -4559,6 +4561,8 @@ export interface components {
             performance_title?: string;
             team_name?: string;
             teammates?: components["schemas"]["TeamRosterInput"][];
+            /** @default false */
+            override_cap: boolean;
         };
         PatchedFestivalList: {
             /** Format: uuid */
@@ -4866,8 +4870,6 @@ export interface components {
             final_rank?: number | null;
             award_label?: string;
             remarks?: string;
-            /** @default false */
-            override_not_live: boolean;
         };
         PublishWinnersRequest: {
             rankings: components["schemas"]["PublishWinnerRankItem"][];
@@ -4949,7 +4951,7 @@ export interface components {
             readonly submitted_by_name: string;
             readonly submitted_by_phone: string;
             readonly submitted_by_phone_raw: string;
-            readonly items: unknown;
+            readonly items: components["schemas"]["RegistrationRequestStaffItem"][];
             readonly correction_note: string;
             readonly warnings: unknown;
             /** Format: uuid */
@@ -4970,6 +4972,29 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        RegistrationRequestStaffItem: {
+            /** @default  */
+            category_id: string;
+            /** @default  */
+            module_label: string;
+            /** @default  */
+            module_label_hi: string;
+            /** @default  */
+            category_label: string;
+            /** @default  */
+            category_label_hi: string;
+            /** @default NONE */
+            partner_mode: string;
+            /** @default  */
+            partner_name: string;
+            /** @default  */
+            partner_phone: string;
+            /** @default  */
+            partner_phone_raw: string;
+            /** @default  */
+            performance_title: string;
+            warnings?: string[];
         };
         /**
          * @description * `WAITING` - Waiting
@@ -5497,6 +5522,9 @@ export interface components {
             schedule_breaks?: {
                 [key: string]: unknown;
             }[];
+            schedule_track_ids?: string[];
+            schedule_block_ids?: string[];
+            schedule_break_ids?: string[];
         };
         SyncPushRequest: {
             mutations: components["schemas"]["SyncMutationItem"][];

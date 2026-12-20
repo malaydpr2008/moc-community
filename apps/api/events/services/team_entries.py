@@ -17,6 +17,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival
+from events.services.caps import evaluate_member_combined_caps
 from events.services.teams import TeamError, can_manage_team, squad
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -126,12 +127,65 @@ def _write_squad(
     entry_team.save(update_fields=["captain_member", "updated_at"])
 
 
+def _enforce_squad_caps(
+    actor: MemberProfile,
+    category: EventCategory,
+    team: LastingTeam,
+    members: list[MemberProfile],
+    *,
+    override_cap: bool = False,
+) -> None:
+    if override_cap and not runs_event(actor, category):
+        raise TeamError("forbidden")
+    festival = category.module.festival
+    if festival.is_casual_bucket:
+        return
+    exceeded: list[dict[str, Any]] = []
+    for member in members:
+        res = evaluate_member_combined_caps(festival, member, [category.module])
+        if not res["ok"]:
+            violation = res["violations"][0]
+            exceeded.append(
+                {
+                    "member_id": str(member.pk),
+                    "full_name": member.full_name,
+                    "bucket": violation["bucket"],
+                    "current": violation["current"],
+                    "combined": violation["combined"],
+                    "limit": violation["limit"],
+                }
+            )
+    if not exceeded:
+        return
+    if override_cap:
+        record(
+            actor,
+            "registration.cap_overridden",
+            "team",
+            team.pk,
+            team.name,
+            {
+                "override_cap": True,
+                "group": str(category.pk),
+                "exceeded_members": exceeded,
+            },
+        )
+        return
+    first = exceeded[0]
+    raise TeamError(
+        "entry_limit_exceeded",
+        value=f"{first['full_name']} ({first['bucket']}: {first['combined']}/{first['limit']})",
+    )
+
+
 @transaction.atomic
 def enter_team(
     actor: MemberProfile,
     category: EventCategory,
     team: LastingTeam,
     member_ids: list[Any] | None = None,
+    *,
+    override_cap: bool = False,
 ) -> EventRegistration:
     if category.entry_type not in TEAM_TYPES:
         raise TeamError("not_team_group")
@@ -145,6 +199,13 @@ def enter_team(
     if any(m not in open_squad for m in chosen):
         raise TeamError("not_in_squad")
     _check(category, team, chosen)
+    _enforce_squad_caps(
+        actor,
+        category,
+        team,
+        [open_squad[m].member for m in chosen],
+        override_cap=override_cap,
+    )
     if not staff and category.max_participants:
         taken = category.registrations.filter(status__in=ACTIVE).count()
         if taken >= category.max_participants:
@@ -174,7 +235,11 @@ def enter_team(
 
 @transaction.atomic
 def change_entry_squad(
-    actor: MemberProfile, registration: EventRegistration, players: list[dict[str, Any]]
+    actor: MemberProfile,
+    registration: EventRegistration,
+    players: list[dict[str, Any]],
+    *,
+    override_cap: bool = False,
 ) -> EventRegistration:
     """Change who is in an entry (and their roles); the lasting squad is not touched."""
     entry_team = registration.team
@@ -198,6 +263,13 @@ def change_entry_squad(
             raise TeamError("bad_role")
         rows.append((allowed[member_id], roles))
     _check(category, lasting, [m.pk for m, _ in rows], exclude_team=entry_team)
+    _enforce_squad_caps(
+        actor,
+        category,
+        lasting,
+        [m for m, _ in rows],
+        override_cap=override_cap,
+    )
     for r in lasting.game.roles or []:
         if r.get("one") and sum(1 for _, roles in rows if r.get("code") in roles) > 1:
             raise TeamError("one_role_twice", value=r.get("en") or r.get("hi"))

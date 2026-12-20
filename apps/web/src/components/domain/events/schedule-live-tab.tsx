@@ -37,9 +37,16 @@ import {
   type ScheduleBreak,
   type ScheduleTrack,
 } from "@/lib/events/ops-api";
-import { formatScheduleClock, projectScheduleClient } from "@/lib/events/schedule";
+import {
+  formatScheduleClock,
+  projectScheduleClient,
+  type ProjectedScheduleBlock,
+  type ProjectedScheduleTrack,
+  type ScheduleBreakInput,
+} from "@/lib/events/schedule";
 import {
   localDb,
+  type LocalModuleRecord,
   type LocalScheduleBlockRecord,
   type LocalScheduleBreakRecord,
   type LocalScheduleTrackRecord,
@@ -114,6 +121,106 @@ function toLocalBreak(br: ScheduleBreak): LocalScheduleBreakRecord {
   };
 }
 
+function toScheduleBreakFromProjected(
+  br: ScheduleBreakInput,
+  fallback: LocalScheduleBreakRecord | undefined,
+  festivalId: string,
+): ScheduleBreak {
+  return {
+    id: br.id,
+    festival_id: fallback?.festival_id ?? festivalId,
+    day_number: br.day_number,
+    title: br.title,
+    title_hi: br.title_hi ?? fallback?.title_hi ?? "",
+    planned_duration_minutes: br.planned_duration_minutes,
+    state: br.state,
+    actual_started_at: br.actual_started_at ?? null,
+    actual_resumed_at: br.actual_resumed_at ?? null,
+    display_order: br.display_order ?? fallback?.display_order ?? 0,
+    version: fallback?.version ?? 0,
+  };
+}
+
+function toScheduleBlockFromProjected(
+  b: ProjectedScheduleBlock,
+  fallback: LocalScheduleBlockRecord | undefined,
+  trackId: string,
+): ScheduleBlock {
+  return {
+    id: b.id,
+    track_id: b.track_id ?? fallback?.track_id ?? trackId,
+    category_id: b.category_id ?? fallback?.category_id ?? null,
+    match_id: b.match_id ?? fallback?.match_id ?? null,
+    performance_id: b.performance_id ?? fallback?.performance_id ?? null,
+    order_index: b.order_index,
+    title: b.title ?? fallback?.title ?? "",
+    title_hi: b.title_hi ?? fallback?.title_hi ?? "",
+    duration_minutes: b.duration_minutes,
+    state: b.state,
+    actual_started_at: b.actual_started_at ?? null,
+    actual_ended_at: b.actual_ended_at ?? null,
+    projected_start_at: b.projected_start_at,
+    projected_end_at: b.projected_end_at,
+    after_break_id: b.after_break_id ?? fallback?.after_break_id ?? null,
+    version: fallback?.version ?? 0,
+  };
+}
+
+function toScheduleTrackFromProjected(
+  tr: ProjectedScheduleTrack,
+  fallback: LocalScheduleTrackRecord | undefined,
+  blockById: Map<string, LocalScheduleBlockRecord>,
+  festivalId: string,
+  moduleLiveById: Map<string, ActivityLiveStatus>,
+): ScheduleTrack {
+  const modId = tr.activity_module_id ?? fallback?.activity_module_id ?? null;
+  return {
+    id: tr.id,
+    festival_id: tr.festival_id ?? fallback?.festival_id ?? festivalId,
+    activity_module_id: modId,
+    activity_live_status: modId ? (moduleLiveById.get(modId) ?? null) : null,
+    title: tr.title,
+    title_hi: tr.title_hi ?? fallback?.title_hi ?? "",
+    day_number: tr.day_number,
+    default_item_minutes: tr.default_item_minutes,
+    state: tr.state,
+    planned_start_time: tr.planned_start_time ?? null,
+    anchor_started_at: tr.anchor_started_at ?? null,
+    active_offset_minutes: tr.active_offset_minutes ?? fallback?.active_offset_minutes ?? 0,
+    display_order: tr.display_order ?? fallback?.display_order ?? 0,
+    version: fallback?.version ?? 0,
+    blocks: tr.blocks.map((b) =>
+      toScheduleBlockFromProjected(b, blockById.get(b.id), tr.id),
+    ),
+  };
+}
+
+function toLocalModule(mod: ModuleWithLive): LocalModuleRecord {
+  return {
+    id: mod.id,
+    festival_id: mod.festival_id,
+    name: mod.name ?? "",
+    name_hi: mod.name_hi,
+    slug: mod.slug ?? "",
+    kind: mod.kind ?? "",
+    template_type: mod.template_type ?? "",
+    template_config:
+      mod.template_config && typeof mod.template_config === "object"
+        ? (mod.template_config as Record<string, unknown>)
+        : {},
+    rules_summary: mod.rules_summary,
+    rules_summary_hi: mod.rules_summary_hi,
+    display_order: mod.display_order,
+    live_status: mod.live_status ?? "UPCOMING",
+    live_started_at: mod.live_started_at ?? null,
+    live_ended_at: mod.live_ended_at ?? null,
+    categories_count: mod.categories_count,
+    registrations_count: mod.registrations_count,
+    version: mod.version ?? 0,
+    updated_at: new Date().toISOString(),
+  };
+}
+
 /**
  * Spec 024 (T034 + T040): Parallel duration-based dynamic event-day schedule
  * management, Lunch Break live trigger, track shifts, block reorder/duration,
@@ -122,11 +229,13 @@ function toLocalBreak(br: ScheduleBreak): LocalScheduleBreakRecord {
 export function ScheduleLiveTab({
   festivalId,
   slug,
+  festivalStartDate = null,
   modules,
   onFestivalChanged,
 }: {
   festivalId: string;
   slug: string;
+  festivalStartDate?: string | null;
   modules: ActivityModule[];
   onFestivalChanged: () => void | Promise<void>;
 }) {
@@ -148,6 +257,9 @@ export function ScheduleLiveTab({
   const [newTrackModId, setNewTrackModId] = useState("");
   const [newTrackMinutes, setNewTrackMinutes] = useState("15");
   const [confirmDeleteTrackId, setConfirmDeleteTrackId] = useState<string | null>(null);
+  const [confirmDeleteBreakId, setConfirmDeleteBreakId] = useState<string | null>(null);
+  const [confirmDeleteBlockId, setConfirmDeleteBlockId] = useState<string | null>(null);
+  const [localModules, setLocalModules] = useState<LocalModuleRecord[]>([]);
 
   const [addingBreakOpen, setAddingBreakOpen] = useState(false);
   const [newBreakTitle, setNewBreakTitle] = useState("");
@@ -159,47 +271,126 @@ export function ScheduleLiveTab({
   const [durationDrafts, setDurationDrafts] = useState<Record<string, string>>({});
 
   const loadOffline = useCallback(async () => {
-    const [tracks, breaks] = await Promise.all([
+    const [tracks, breaks, mods] = await Promise.all([
       localDb.schedule_tracks.where("festival_id").equals(festivalId).toArray().catch(() => []),
       localDb.schedule_breaks.where("festival_id").equals(festivalId).toArray().catch(() => []),
+      localDb.modules.where("festival_id").equals(festivalId).toArray().catch(() => []),
     ]);
+    setLocalModules(mods);
     const trackIds = tracks.map((tr) => tr.id);
     const blocks = trackIds.length
       ? await localDb.schedule_blocks.where("track_id").anyOf(trackIds).toArray().catch(() => [])
       : [];
+    const trackById = new Map(tracks.map((tr) => [tr.id, tr]));
+    const blockById = new Map(blocks.map((b) => [b.id, b]));
+    const breakById = new Map(breaks.map((br) => [br.id, br]));
+    const moduleLiveById = new Map<string, ActivityLiveStatus>();
+    for (const mod of mods) {
+      if (mod.live_status) moduleLiveById.set(mod.id, mod.live_status);
+    }
     const blocksByTrack = new Map<string, LocalScheduleBlockRecord[]>();
     for (const b of blocks) {
       const list = blocksByTrack.get(b.track_id) ?? [];
       list.push(b);
       blocksByTrack.set(b.track_id, list);
     }
+    const nowIso = new Date().toISOString();
     const projected = projectScheduleClient(
       tracks.map((tr) => ({
         ...tr,
         blocks: (blocksByTrack.get(tr.id) ?? []).sort((a, b) => a.order_index - b.order_index),
       })),
       breaks,
-      new Date().toISOString(),
+      nowIso,
+      { festivalStartDate },
     );
     setSchedule({
       festival: { id: festivalId, slug, title: "", title_hi: "", status: "LIVE" },
-      server_now: new Date().toISOString(),
-      active_break: projected.active_break as unknown as ScheduleBreak | null,
-      breaks: projected.breaks as unknown as ScheduleBreak[],
-      tracks: projected.tracks as unknown as ScheduleTrack[],
+      server_now: nowIso,
+      active_break: projected.active_break
+        ? toScheduleBreakFromProjected(
+            projected.active_break,
+            breakById.get(projected.active_break.id),
+            festivalId,
+          )
+        : null,
+      breaks: projected.breaks.map((br) =>
+        toScheduleBreakFromProjected(br, breakById.get(br.id), festivalId),
+      ),
+      tracks: projected.tracks.map((tr) =>
+        toScheduleTrackFromProjected(
+          tr,
+          trackById.get(tr.id),
+          blockById,
+          festivalId,
+          moduleLiveById,
+        ),
+      ),
     });
-  }, [festivalId, slug]);
+  }, [festivalId, slug, festivalStartDate]);
 
   const persistSchedule = useCallback(async (data: FestivalScheduleResponse) => {
     try {
-      await localDb.schedule_tracks.bulkPut(data.tracks.map(toLocalTrack));
-      await localDb.schedule_breaks.bulkPut(data.breaks.map(toLocalBreak));
-      const allBlocks = data.tracks.flatMap((tr) => tr.blocks.map(toLocalBlock));
-      if (allBlocks.length) await localDb.schedule_blocks.bulkPut(allBlocks);
+      const [pendingOutbox, existingTracks, existingBreaks] = await Promise.all([
+        localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray(),
+        localDb.schedule_tracks.where("festival_id").equals(festivalId).toArray(),
+        localDb.schedule_breaks.where("festival_id").equals(festivalId).toArray(),
+      ]);
+      const pendingTrackIds = new Set<string>();
+      const pendingBlockIds = new Set<string>();
+      const pendingBreakIds = new Set<string>();
+      for (const item of pendingOutbox) {
+        if (item.entity_type === "ScheduleTrack") pendingTrackIds.add(item.entity_id);
+        else if (item.entity_type === "ScheduleBlock") pendingBlockIds.add(item.entity_id);
+        else if (item.entity_type === "ScheduleBreak") pendingBreakIds.add(item.entity_id);
+      }
+
+      const keepTrackIds = new Set(data.tracks.map((tr) => tr.id));
+      const keepBreakIds = new Set(data.breaks.map((br) => br.id));
+      const incomingBlocks = data.tracks.flatMap((tr) => tr.blocks.map(toLocalBlock));
+      const keepBlockIds = new Set(incomingBlocks.map((b) => b.id));
+
+      const allTrackIds = Array.from(
+        new Set([...existingTracks.map((tr) => tr.id), ...data.tracks.map((tr) => tr.id)]),
+      );
+      const existingBlocks = allTrackIds.length
+        ? await localDb.schedule_blocks.where("track_id").anyOf(allTrackIds).toArray()
+        : [];
+
+      const tracksToPut = data.tracks
+        .filter((tr) => !pendingTrackIds.has(tr.id))
+        .map(toLocalTrack);
+      const breaksToPut = data.breaks
+        .filter((br) => !pendingBreakIds.has(br.id))
+        .map(toLocalBreak);
+      const blocksToPut = incomingBlocks.filter((b) => !pendingBlockIds.has(b.id));
+
+      const tracksToDelete = existingTracks
+        .filter((tr) => !keepTrackIds.has(tr.id) && !pendingTrackIds.has(tr.id))
+        .map((tr) => tr.id);
+      const breaksToDelete = existingBreaks
+        .filter((br) => !keepBreakIds.has(br.id) && !pendingBreakIds.has(br.id))
+        .map((br) => br.id);
+      const blocksToDelete = existingBlocks
+        .filter((b) => !keepBlockIds.has(b.id) && !pendingBlockIds.has(b.id))
+        .map((b) => b.id);
+
+      await localDb.transaction(
+        "rw",
+        [localDb.schedule_tracks, localDb.schedule_blocks, localDb.schedule_breaks],
+        async () => {
+          if (tracksToDelete.length) await localDb.schedule_tracks.bulkDelete(tracksToDelete);
+          if (breaksToDelete.length) await localDb.schedule_breaks.bulkDelete(breaksToDelete);
+          if (blocksToDelete.length) await localDb.schedule_blocks.bulkDelete(blocksToDelete);
+          if (tracksToPut.length) await localDb.schedule_tracks.bulkPut(tracksToPut);
+          if (breaksToPut.length) await localDb.schedule_breaks.bulkPut(breaksToPut);
+          if (blocksToPut.length) await localDb.schedule_blocks.bulkPut(blocksToPut);
+        },
+      );
     } catch {
       // Ignore cache write errors
     }
-  }, []);
+  }, [festivalId]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -219,6 +410,30 @@ export function ScheduleLiveTab({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void localDb.modules
+      .where("festival_id")
+      .equals(festivalId)
+      .toArray()
+      .then((mods) => {
+        if (mods.length) setLocalModules(mods);
+      })
+      .catch(() => {});
+  }, [festivalId, modules]);
+
+  const displayModules = useMemo<ModuleWithLive[]>(() => {
+    const localById = new Map(localModules.map((m) => [m.id, m]));
+    return (modules as ModuleWithLive[]).map((mod) => {
+      const local = localById.get(mod.id);
+      if (!local) return mod;
+      return {
+        ...mod,
+        live_status: !isOnline ? (local.live_status ?? mod.live_status) : (mod.live_status ?? local.live_status),
+        version: local.version ?? mod.version,
+      };
+    });
+  }, [modules, localModules, isOnline]);
 
   const availableDays = useMemo(() => {
     const s = new Set<number>([1]);
@@ -257,16 +472,32 @@ export function ScheduleLiveTab({
     setError(null);
     setNotice(null);
     if (!isOnline) {
-      await enqueueModuleLiveStatus({
-        moduleId: mod.id,
-        baseVersion: mod.version ?? 0,
-        liveStatus: nextStatus,
-        summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
-      });
-      await refreshLocalState();
-      setNotice(tLive("liveStatusQueued"));
-      setBusy(false);
-      await onFestivalChanged();
+      try {
+        const existingMod = await localDb.modules.get(mod.id).catch(() => undefined);
+        if (!existingMod) {
+          await localDb.modules.put(toLocalModule(mod));
+        }
+        await enqueueModuleLiveStatus({
+          moduleId: mod.id,
+          baseVersion: existingMod?.version ?? mod.version ?? 0,
+          liveStatus: nextStatus,
+          summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
+        });
+        await refreshLocalState();
+        const updatedMods = await localDb.modules
+          .where("festival_id")
+          .equals(festivalId)
+          .toArray()
+          .catch(() => []);
+        setLocalModules(updatedMods);
+        await loadOffline();
+        setNotice(tLive("liveStatusQueued"));
+        await onFestivalChanged();
+      } catch {
+        setError(tLive("liveStatusFailed"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     const res = await setModuleLiveStatus(mod.id, nextStatus, mod.version);
@@ -309,6 +540,7 @@ export function ScheduleLiveTab({
 
     if (!isOnline) {
       try {
+        let queuedAny = false;
         if (action === "start_event") {
           for (const tr of dayTracks) {
             if (tr.state === "NOT_STARTED") {
@@ -319,6 +551,7 @@ export function ScheduleLiveTab({
                 localRecord: toLocalTrack(tr),
                 summary: `Start ${tr.title}`,
               });
+              queuedAny = true;
             }
           }
         } else if (action === "start_track" && opts?.track_id) {
@@ -331,11 +564,12 @@ export function ScheduleLiveTab({
               localRecord: toLocalTrack(tr),
               summary: `Start ${tr.title}`,
             });
+            queuedAny = true;
           }
         } else if (action === "shift_track" && opts?.track_id && opts.delta_minutes) {
           const tr = dayTracks.find((x) => x.id === opts.track_id);
           if (tr) {
-            const nextOffset = tr.active_offset_minutes + opts.delta_minutes;
+            const nextOffset = Math.max(-360, Math.min(360, tr.active_offset_minutes + opts.delta_minutes));
             await enqueueScheduleTrackUpdate({
               trackId: tr.id,
               baseVersion: tr.version,
@@ -343,6 +577,7 @@ export function ScheduleLiveTab({
               localRecord: toLocalTrack(tr),
               summary: `Shift ${tr.title} ${opts.delta_minutes}m`,
             });
+            queuedAny = true;
           }
         } else if (action === "start_break" && opts?.break_id) {
           const br = dayBreaks.find((x) => x.id === opts.break_id);
@@ -354,6 +589,18 @@ export function ScheduleLiveTab({
               localRecord: toLocalBreak(br),
               summary: `Start ${br.title}`,
             });
+            queuedAny = true;
+            for (const tr of dayTracks) {
+              if (tr.state === "RUNNING") {
+                await enqueueScheduleTrackUpdate({
+                  trackId: tr.id,
+                  baseVersion: tr.version,
+                  payload: { state: "PAUSED_BREAK" },
+                  localRecord: toLocalTrack(tr),
+                  summary: `Pause ${tr.title}`,
+                });
+              }
+            }
           }
         } else if (action === "resume_break" && opts?.break_id) {
           const br = dayBreaks.find((x) => x.id === opts.break_id);
@@ -365,12 +612,25 @@ export function ScheduleLiveTab({
               localRecord: toLocalBreak(br),
               summary: `Resume ${br.title}`,
             });
+            queuedAny = true;
+            for (const tr of dayTracks) {
+              if (tr.state === "PAUSED_BREAK") {
+                await enqueueScheduleTrackUpdate({
+                  trackId: tr.id,
+                  baseVersion: tr.version,
+                  payload: { state: "RUNNING" },
+                  localRecord: toLocalTrack(tr),
+                  summary: `Resume ${tr.title}`,
+                });
+              }
+            }
           }
         }
         await refreshLocalState();
         await loadOffline();
-        setNotice(t("queuedOffline"));
+        if (queuedAny) setNotice(t("queuedOffline"));
       } catch {
+        setNotice(null);
         setError(t("actionFailed"));
       } finally {
         setBusy(false);
@@ -459,8 +719,10 @@ export function ScheduleLiveTab({
   };
 
   const handleDeleteBreak = async (breakId: string) => {
+    setConfirmDeleteBreakId(null);
     setBusy(true);
     setError(null);
+    setNotice(null);
     const res = await deleteScheduleBreak(breakId);
     setBusy(false);
     if (!res.ok) {
@@ -508,18 +770,30 @@ export function ScheduleLiveTab({
     }
     setBusy(true);
     setError(null);
+    setNotice(null);
     if (!isOnline) {
-      await enqueueScheduleBlockUpdate({
-        blockId: block.id,
-        baseVersion: block.version,
-        payload: { duration_minutes: mins },
-        localRecord: toLocalBlock(block),
-        summary: `${block.title}: ${mins}m`,
-      });
-      await refreshLocalState();
-      await loadOffline();
-      setNotice(t("queuedOffline"));
-      setBusy(false);
+      try {
+        await enqueueScheduleBlockUpdate({
+          blockId: block.id,
+          baseVersion: block.version,
+          payload: { duration_minutes: mins },
+          localRecord: toLocalBlock(block),
+          summary: `${block.title}: ${mins}m`,
+        });
+        await refreshLocalState();
+        await loadOffline();
+        setDurationDrafts((prev) => {
+          const next = { ...prev };
+          delete next[block.id];
+          return next;
+        });
+        setNotice(t("queuedOffline"));
+      } catch {
+        setNotice(null);
+        setError(t("actionFailed"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     const res = await updateScheduleBlock(block.id, { duration_minutes: mins });
@@ -545,40 +819,56 @@ export function ScheduleLiveTab({
     const sorted = [...track.blocks].sort((a, b) => a.order_index - b.order_index);
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= sorted.length) return;
-    const a = sorted[index];
-    const b = sorted[targetIdx];
-    const nextOrderA = b.order_index;
-    const nextOrderB = a.order_index === b.order_index ? index : a.order_index;
+    const hasTies =
+      new Set(sorted.map((item) => item.order_index)).size !== sorted.length;
+    const updates: Array<{ block: ScheduleBlock; orderIndex: number }> = [];
+    if (hasTies) {
+      const reordered = [...sorted];
+      const [moved] = reordered.splice(index, 1);
+      reordered.splice(targetIdx, 0, moved);
+      reordered.forEach((blk, idx) => {
+        if (blk.order_index !== idx) {
+          updates.push({ block: blk, orderIndex: idx });
+        }
+      });
+    } else {
+      const a = sorted[index];
+      const b = sorted[targetIdx];
+      updates.push({ block: a, orderIndex: b.order_index });
+      updates.push({ block: b, orderIndex: a.order_index });
+    }
+    if (updates.length === 0) return;
 
     setBusy(true);
     setError(null);
+    setNotice(null);
     if (!isOnline) {
-      await enqueueScheduleBlockUpdate({
-        blockId: a.id,
-        baseVersion: a.version,
-        payload: { order_index: nextOrderA },
-        localRecord: toLocalBlock(a),
-        summary: `Reorder ${a.title}`,
-      });
-      await enqueueScheduleBlockUpdate({
-        blockId: b.id,
-        baseVersion: b.version,
-        payload: { order_index: nextOrderB },
-        localRecord: toLocalBlock(b),
-        summary: `Reorder ${b.title}`,
-      });
-      await refreshLocalState();
-      await loadOffline();
-      setNotice(t("queuedOffline"));
-      setBusy(false);
+      try {
+        for (const u of updates) {
+          await enqueueScheduleBlockUpdate({
+            blockId: u.block.id,
+            baseVersion: u.block.version,
+            payload: { order_index: u.orderIndex },
+            localRecord: toLocalBlock(u.block),
+            summary: `Reorder ${u.block.title}`,
+          });
+        }
+        await refreshLocalState();
+        await loadOffline();
+        setNotice(t("queuedOffline"));
+      } catch {
+        setNotice(null);
+        setError(t("actionFailed"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
-    const [r1, r2] = await Promise.all([
-      updateScheduleBlock(a.id, { order_index: nextOrderA }),
-      updateScheduleBlock(b.id, { order_index: nextOrderB }),
-    ]);
+    const results = await Promise.all(
+      updates.map((u) => updateScheduleBlock(u.block.id, { order_index: u.orderIndex })),
+    );
     setBusy(false);
-    if (!r1.ok || !r2.ok) {
+    if (results.some((r) => !r.ok)) {
       setError(t("actionFailed"));
       return;
     }
@@ -589,18 +879,35 @@ export function ScheduleLiveTab({
     const nowIso = new Date().toISOString();
     setBusy(true);
     setError(null);
+    setNotice(null);
     if (!isOnline) {
-      await enqueueScheduleBlockUpdate({
-        blockId: block.id,
-        baseVersion: block.version,
-        payload: { state: "COMPLETED", actual_ended_at: nowIso },
-        localRecord: toLocalBlock(block),
-        summary: `Complete ${block.title}`,
-      });
-      await refreshLocalState();
-      await loadOffline();
-      setNotice(t("queuedOffline"));
-      setBusy(false);
+      try {
+        await enqueueScheduleBlockUpdate({
+          blockId: block.id,
+          baseVersion: block.version,
+          payload: { state: "COMPLETED", actual_ended_at: nowIso },
+          localRecord: toLocalBlock(block),
+          summary: `Complete ${block.title}`,
+        });
+        const parentTrack = schedule?.tracks.find((tr) => tr.id === block.track_id);
+        if (parentTrack && parentTrack.active_offset_minutes !== 0) {
+          await enqueueScheduleTrackUpdate({
+            trackId: parentTrack.id,
+            baseVersion: parentTrack.version,
+            payload: { active_offset_minutes: 0 },
+            localRecord: toLocalTrack(parentTrack),
+            summary: `Reset offset ${parentTrack.title}`,
+          });
+        }
+        await refreshLocalState();
+        await loadOffline();
+        setNotice(t("queuedOffline"));
+      } catch {
+        setNotice(null);
+        setError(t("actionFailed"));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     const res = await updateScheduleBlock(block.id, {
@@ -617,14 +924,17 @@ export function ScheduleLiveTab({
   };
 
   const handleDeleteBlock = async (blockId: string) => {
+    setConfirmDeleteBlockId(null);
     setBusy(true);
     setError(null);
+    setNotice(null);
     const res = await deleteScheduleBlock(blockId);
     setBusy(false);
     if (!res.ok) {
       setError(t("actionFailed"));
       return;
     }
+    setNotice(t("actionDone"));
     await load();
   };
 
@@ -669,9 +979,9 @@ export function ScheduleLiveTab({
             </Link>
           </div>
         </div>
-        {modules.length > 0 && (
+        {displayModules.length > 0 && (
           <div className="grid gap-2.5 sm:grid-cols-2">
-            {(modules as ModuleWithLive[]).map((mod) => {
+            {displayModules.map((mod) => {
               const ls: ActivityLiveStatus = mod.live_status ?? "UPCOMING";
               return (
                 <div
@@ -963,50 +1273,78 @@ export function ScheduleLiveTab({
             {dayBreaks.map((br) => (
               <div
                 key={br.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"
+                className="space-y-2 rounded-xl border border-border bg-background p-3"
               >
-                <div className="space-y-1">
-                  <p className="text-base font-bold">{pickField(locale, br, "title")}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
-                      {t(`breakState.${br.state}`)}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {t("minutesShort", { minutes: br.planned_duration_minutes })}
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-base font-bold">{pickField(locale, br, "title")}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
+                        {t(`breakState.${br.state}`)}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {t("minutesShort", { minutes: br.planned_duration_minutes })}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {br.state === "PLANNED" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleAction("start_break", { break_id: br.id })}
+                        className="min-h-12 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white"
+                      >
+                        {t("startBreak")}
+                      </button>
+                    )}
+                    {br.state === "ACTIVE" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleAction("resume_break", { break_id: br.id })}
+                        className="min-h-12 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white"
+                      >
+                        {t("resumeBreak")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || !isOnline}
+                      onClick={() => setConfirmDeleteBreakId(br.id)}
+                      aria-label={t("deleteBreak")}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border text-muted-foreground hover:border-destructive hover:text-destructive disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {br.state === "PLANNED" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleAction("start_break", { break_id: br.id })}
-                      className="min-h-12 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white"
-                    >
-                      {t("startBreak")}
-                    </button>
-                  )}
-                  {br.state === "ACTIVE" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleAction("resume_break", { break_id: br.id })}
-                      className="min-h-12 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white"
-                    >
-                      {t("resumeBreak")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busy || !isOnline}
-                    onClick={() => void handleDeleteBreak(br.id)}
-                    aria-label={t("deleteBreak")}
-                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border text-muted-foreground hover:border-destructive hover:text-destructive disabled:opacity-50"
+                {confirmDeleteBreakId === br.id && (
+                  <div
+                    role="alert"
+                    className="space-y-2 rounded-xl border border-rose-300 bg-rose-50 p-3 dark:bg-rose-950/40"
                   >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                    <p className="text-base font-semibold">
+                      {t("confirmDeleteBreak", { title: pickField(locale, br, "title") })}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteBreak(br.id)}
+                        className="min-h-12 flex-1 rounded-lg bg-destructive px-3 text-base font-bold text-white"
+                      >
+                        {t("deleteBreak")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteBreakId(null)}
+                        className="min-h-12 flex-1 rounded-lg border border-border bg-background px-3 text-base font-semibold"
+                      >
+                        {t("cancel")}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1047,7 +1385,12 @@ export function ScheduleLiveTab({
                       </span>
                       {track.active_offset_minutes !== 0 && (
                         <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-semibold text-sky-900 dark:bg-sky-950/60 dark:text-sky-200">
-                          {t("offsetLabel", { minutes: track.active_offset_minutes })}
+                          {t("offsetLabel", {
+                            minutes:
+                              track.active_offset_minutes > 0
+                                ? `+${track.active_offset_minutes}`
+                                : String(track.active_offset_minutes),
+                          })}
                         </span>
                       )}
                     </div>
@@ -1199,7 +1542,7 @@ export function ScheduleLiveTab({
                                 className="min-h-12 w-20 rounded-lg border border-border bg-background px-2 text-center text-base tabular-nums"
                               />
                               <span className="text-sm text-muted-foreground">
-                                {t("minutesShort", { minutes: block.duration_minutes }).replace(/^\d+\s*/, "")}
+                                {t("minutesUnit")}
                               </span>
                             </div>
                             <button
@@ -1234,13 +1577,41 @@ export function ScheduleLiveTab({
                             <button
                               type="button"
                               disabled={busy || !isOnline}
-                              onClick={() => void handleDeleteBlock(block.id)}
+                              onClick={() => setConfirmDeleteBlockId(block.id)}
                               aria-label={t("deleteBlock")}
                               className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border text-muted-foreground hover:border-destructive hover:text-destructive disabled:opacity-40"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </div>
+                          {confirmDeleteBlockId === block.id && (
+                            <div
+                              role="alert"
+                              className="space-y-2 rounded-xl border border-rose-300 bg-rose-50 p-3 dark:bg-rose-950/40"
+                            >
+                              <p className="text-base font-semibold">
+                                {t("confirmDeleteBlock", {
+                                  title: pickField(locale, block, "title") || "—",
+                                })}
+                              </p>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteBlock(block.id)}
+                                  className="min-h-12 flex-1 rounded-lg bg-destructive px-3 text-base font-bold text-white"
+                                >
+                                  {t("deleteBlock")}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteBlockId(null)}
+                                  className="min-h-12 flex-1 rounded-lg border border-border bg-background px-3 text-base font-semibold"
+                                >
+                                  {t("cancel")}
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -1253,6 +1624,7 @@ export function ScheduleLiveTab({
                     <div className="flex flex-wrap gap-2">
                       <input
                         type="text"
+                        aria-label={t("blockTitleLabel")}
                         placeholder={t("blockTitleLabel")}
                         value={newBlockTitle}
                         onChange={(e) => setNewBlockTitle(e.target.value)}

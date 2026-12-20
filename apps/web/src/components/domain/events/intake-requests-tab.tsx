@@ -246,7 +246,19 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
     submitted_by_name: r.submitted_by_name ?? "",
     submitted_by_phone: r.submitted_by_phone ?? "",
     submitted_by_phone_raw: r.submitted_by_phone_raw ?? "",
-    items: r.items,
+    items: r.items.map((item) => ({
+      category_id: item.category_id ?? "",
+      module_label: item.module_label ?? "",
+      module_label_hi: "",
+      category_label: item.category_label ?? "",
+      category_label_hi: "",
+      partner_mode: item.partner_mode ?? "NONE",
+      partner_name: item.partner_name ?? "",
+      partner_phone: item.partner_phone ?? "",
+      partner_phone_raw: item.partner_phone_raw ?? "",
+      performance_title: item.performance_title ?? "",
+      warnings: item.warnings,
+    })),
     correction_note: r.correction_note ?? "",
     warnings: r.warnings ?? [],
     matched_member_id: r.matched_member_id ?? null,
@@ -967,6 +979,34 @@ export function IntakeRequestsTab({
     await load();
   };
 
+  const formatSyncError = useCallback(
+    (raw: string): string => {
+      const clean = raw.trim();
+      if (!clean || clean === "Rejected") return t("syncErrorCode.generic");
+      if (clean === "REJECTED_FORBIDDEN" || clean === "forbidden") {
+        return t("syncErrorCode.forbidden");
+      }
+      if (
+        clean === "entry_limit_exceeded" ||
+        clean === "already_reviewed" ||
+        clean === "bracket_locked" ||
+        clean === "already_entered" ||
+        clean === "override_cap_forbidden" ||
+        clean === "invalid_registration_transition" ||
+        clean === "casual_bucket_forbidden" ||
+        clean === "invalid_payload" ||
+        clean === "not_found"
+      ) {
+        return t(`syncErrorCode.${clean}`);
+      }
+      if (/^[a-z0-9_]+$/i.test(clean)) {
+        return t("syncErrorCode.generic");
+      }
+      return clean;
+    },
+    [t],
+  );
+
   const countMap: Record<StatusFilter, number> = {
     WAITING: counts.waiting,
     AUTO_ADDED: counts.auto_added,
@@ -1014,7 +1054,7 @@ export function IntakeRequestsTab({
             key={tf}
             type="button"
             onClick={() => setTypeFilter(tf)}
-            className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold ${
+            className={`min-h-12 rounded-full border px-3.5 text-sm font-semibold ${
               typeFilter === tf
                 ? "border-foreground bg-foreground text-background"
                 : "border-border bg-background hover:bg-muted"
@@ -1101,7 +1141,7 @@ export function IntakeRequestsTab({
                         role="alert"
                         className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100"
                       >
-                        <strong>{t("syncError")}:</strong> {syncError}
+                        <strong>{t("syncError")}:</strong> {formatSyncError(syncError)}
                       </p>
                     )}
                     <p className="text-base text-muted-foreground">
@@ -1357,7 +1397,7 @@ export function IntakeRequestsTab({
                                         [catId]: e.target.value,
                                       }))
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base"
+                                    className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
                                   >
                                     <option value="">{t("partnerKeepAsName")}</option>
                                     {partnerChoices.map((p) => (
@@ -1722,7 +1762,7 @@ export function IntakeRequestsTab({
                       return (
                         <label
                           key={`${catId}-${idx}`}
-                          className="flex min-h-11 cursor-pointer items-center gap-2 text-base"
+                          className="flex min-h-12 cursor-pointer items-center gap-2 text-base"
                         >
                           <input
                             type="checkbox"
@@ -1753,7 +1793,7 @@ export function IntakeRequestsTab({
                       {existingRegs.map((reg) => (
                         <label
                           key={reg.id}
-                          className="flex min-h-11 cursor-pointer items-center gap-2 text-base"
+                          className="flex min-h-12 cursor-pointer items-center gap-2 text-base"
                         >
                           <input
                             type="checkbox"

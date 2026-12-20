@@ -7,6 +7,7 @@ import {
   type BulkEntryResult,
   type JoinCheck,
   type MyEntry,
+  type MemberMedals,
   type DrawState,
   type DrawTemplateList,
   type CategoryCulturalResults,
@@ -112,6 +113,7 @@ export async function updateFestival(
     is_published: boolean;
     status: string;
     who_can_join: "MEMBERS" | "STAFF";
+    event_type_id: string | null;
     entries_open_at: string | null;
     entries_close_at: string | null;
   }>,
@@ -237,6 +239,11 @@ export async function createCategoryRegistration(
 /** Spec 011 Part B: what the Join button says for me in this group. */
 export async function fetchJoinCheck(categoryId: string) {
   return apiFetch<JoinCheck>(`/api/v1/categories/${categoryId}/join/`);
+}
+
+/** Spec 011 Part C: a member's medals (name, photo and places only). */
+export async function fetchMemberMedals(memberId: string) {
+  return apiFetch<MemberMedals>(`/api/v1/members/${memberId}/medals/`);
 }
 
 /** Spec 011 Part B: the groups I am entered in. */

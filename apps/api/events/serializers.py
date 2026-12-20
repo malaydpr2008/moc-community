@@ -15,6 +15,7 @@ from events.models import (
     Division,
     EventCategory,
     EventRegistration,
+    EventType,
     Festival,
     JudgeScore,
     Match,
@@ -219,8 +220,17 @@ class FestivalActivitySerializer(serializers.Serializer):
     name_hi = serializers.CharField()
 
 
+class FestivalEventTypeSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    icon = serializers.CharField(allow_blank=True)
+
+
 class FestivalListSerializer(serializers.ModelSerializer):
     modules_count = serializers.SerializerMethodField()
+    event_type = serializers.SerializerMethodField()
+    event_type_id = serializers.UUIDField(required=False, allow_null=True)
     activities = serializers.SerializerMethodField()
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
@@ -248,6 +258,8 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "is_current",
             "phase",
             "status",
+            "event_type",
+            "event_type_id",
             "who_can_join",
             "entries_open_at",
             "entries_close_at",
@@ -263,6 +275,19 @@ class FestivalListSerializer(serializers.ModelSerializer):
 
     def get_modules_count(self, obj: Festival) -> int:
         return len(obj.modules.all())
+
+    @extend_schema_field(FestivalEventTypeSerializer(allow_null=True))
+    def get_event_type(self, obj: Festival) -> dict[str, str] | None:
+        """Spec 011 Part C: the kind of event, shown on the events list."""
+        e = obj.event_type
+        if e is None:
+            return None
+        return {"slug": e.slug, "name": e.name, "name_hi": e.name_hi, "icon": e.icon}
+
+    def validate_event_type_id(self, value: Any) -> Any:
+        if value and not EventType.objects.filter(pk=value).exists():
+            raise serializers.ValidationError("Event type not found.")
+        return value
 
     @extend_schema_field(FestivalActivitySerializer(many=True))
     def get_activities(self, obj: Festival) -> list[dict[str, str]]:
@@ -989,6 +1014,50 @@ class CategoryWinnersSerializer(serializers.Serializer):
     festival_title_hi = serializers.CharField()
     decided_at = serializers.DateTimeField()
     places = PodiumPlaceSerializer(many=True)
+    activity_slug = serializers.CharField()
+    activity_icon = serializers.CharField(allow_blank=True)
+    division_slug = serializers.CharField(allow_blank=True)
+    year = serializers.IntegerField(allow_null=True)
+
+
+class WinnersFilterOptionSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    icon = serializers.CharField(allow_blank=True, required=False)
+
+
+class WinnersPageSerializer(serializers.Serializer):
+    """Spec 011 Part C: winners of all events, with the filter choices."""
+
+    items = CategoryWinnersSerializer(many=True)
+    years = serializers.ListField(child=serializers.IntegerField())
+    activities = WinnersFilterOptionSerializer(many=True)
+    groups = WinnersFilterOptionSerializer(many=True)
+
+
+class MedalSerializer(serializers.Serializer):
+    rank = serializers.IntegerField()
+    team_name = serializers.CharField(allow_blank=True)
+    festival_slug = serializers.CharField()
+    festival_title = serializers.CharField(allow_blank=True)
+    festival_title_hi = serializers.CharField(allow_blank=True)
+    year = serializers.IntegerField(allow_null=True)
+    module_slug = serializers.CharField()
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    activity_icon = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    category_name_hi = serializers.CharField(allow_blank=True)
+
+
+class MemberMedalsSerializer(serializers.Serializer):
+    """Spec 011 Part C: public fields only (name, photo, places)."""
+
+    id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    avatar_url = serializers.CharField(allow_null=True)
+    medals = MedalSerializer(many=True)
 
 
 class RankingRowSerializer(serializers.Serializer):

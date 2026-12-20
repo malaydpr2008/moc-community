@@ -45,6 +45,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   members: Search,
   me: User,
   myEntries: ListChecks,
+  winners: Trophy,
   workspace: Briefcase,
 };
 

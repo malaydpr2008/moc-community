@@ -25,6 +25,7 @@ import { CulturalResultsPanel } from "@/components/domain/CulturalResultsPanel";
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
 import { groupFit } from "@/lib/entries";
 import { EntrySettings } from "@/components/domain/events/entry-settings";
+import { EventTypePicker } from "@/components/domain/events/event-type-picker";
 import { GroupRulePicker } from "@/components/domain/events/group-rule-picker";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { useSync } from "@/components/domain/sync-provider";
@@ -753,6 +754,16 @@ export default function WorkspaceFestivalsPage() {
                 {t("previewPublicPage")}
               </Link>
             </div>
+          )}
+          {activeFestival && (
+            <EventTypePicker
+              slug={activeFestival.slug}
+              current={activeFestival.event_type?.slug ?? null}
+              onSaved={async (message, err) => {
+                await loadFestivals();
+                notify(message, err ?? null);
+              }}
+            />
           )}
           {activeFestival && (
             <EntrySettings

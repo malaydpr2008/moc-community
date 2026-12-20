@@ -1206,6 +1206,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{member_id}/medals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's medals (name, photo and places only)
+         * @description Spec 011 Part C: a member's medals. Signed-in members see people in the directory and
+         *     themselves; only the name, photo and places are given.
+         */
+        get: operations["getMemberMedals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/modules/{module_id}/": {
         parameters: {
             query?: never;
@@ -1666,6 +1687,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/winners/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Winners of all events, newest first
+         * @description Spec 011 Part C: winners of all published events (filters: year, activity, group).
+         */
+        get: operations["listAllWinners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work/assignments/": {
         parameters: {
             query?: never;
@@ -1958,6 +1999,10 @@ export interface components {
             /** Format: date-time */
             decided_at: string;
             places: components["schemas"]["PodiumPlace"][];
+            activity_slug: string;
+            activity_icon: string;
+            division_slug: string;
+            year: number | null;
         };
         ClaimCode: {
             claim_code: string;
@@ -2321,6 +2366,9 @@ export interface components {
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            readonly event_type: components["schemas"]["FestivalEventType"] | null;
+            /** Format: uuid */
+            event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
             /** Format: date-time */
             entries_open_at?: string | null;
@@ -2332,6 +2380,12 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
             readonly modules: components["schemas"]["ActivityModule"][];
+        };
+        FestivalEventType: {
+            slug: string;
+            name: string;
+            name_hi: string;
+            icon: string;
         };
         FestivalList: {
             /** Format: uuid */
@@ -2357,6 +2411,9 @@ export interface components {
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            readonly event_type: components["schemas"]["FestivalEventType"] | null;
+            /** Format: uuid */
+            event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
             /** Format: date-time */
             entries_open_at?: string | null;
@@ -2868,6 +2925,20 @@ export interface components {
          * @enum {string}
          */
         MatchStatusEnum: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER" | "CANCELLED";
+        Medal: {
+            rank: number;
+            team_name: string;
+            festival_slug: string;
+            festival_title: string;
+            festival_title_hi: string;
+            year: number | null;
+            module_slug: string;
+            module_name: string;
+            module_name_hi: string;
+            activity_icon: string;
+            category_name: string;
+            category_name_hi: string;
+        };
         MemberImportResult: {
             saved: boolean;
             columns: components["schemas"]["ImportColumns"];
@@ -2884,6 +2955,14 @@ export interface components {
             readonly date_of_birth: string | null;
             readonly address: string;
             readonly signed_in: boolean;
+        };
+        /** @description Spec 011 Part C: public fields only (name, photo, places). */
+        MemberMedals: {
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            avatar_url: string | null;
+            medals: components["schemas"]["Medal"][];
         };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
@@ -3083,6 +3162,9 @@ export interface components {
             readonly is_current?: boolean;
             readonly phase?: string;
             status?: components["schemas"]["FestivalStatusEnum"];
+            readonly event_type?: components["schemas"]["FestivalEventType"] | null;
+            /** Format: uuid */
+            event_type_id?: string | null;
             who_can_join?: components["schemas"]["WhoCanJoinEnum"];
             /** Format: date-time */
             entries_open_at?: string | null;
@@ -3707,6 +3789,19 @@ export interface components {
          * @enum {string}
          */
         WhoCanJoinEnum: "MEMBERS" | "STAFF";
+        WinnersFilterOption: {
+            slug: string;
+            name: string;
+            name_hi: string;
+            icon?: string;
+        };
+        /** @description Spec 011 Part C: winners of all events, with the filter choices. */
+        WinnersPage: {
+            items: components["schemas"]["CategoryWinners"][];
+            years: number[];
+            activities: components["schemas"]["WinnersFilterOption"][];
+            groups: components["schemas"]["WinnersFilterOption"][];
+        };
         WorkAssignmentsResponse: {
             festivals: components["schemas"]["FestivalList"][];
             matches: components["schemas"]["MatchPublic"][];
@@ -6089,6 +6184,27 @@ export interface operations {
             };
         };
     };
+    getMemberMedals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMedals"];
+                };
+            };
+        };
+    };
     deleteModule: {
         parameters: {
             query?: never;
@@ -7092,6 +7208,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTeam"];
+                };
+            };
+        };
+    };
+    listAllWinners: {
+        parameters: {
+            query?: {
+                activity?: string;
+                group?: string;
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WinnersPage"];
                 };
             };
         };

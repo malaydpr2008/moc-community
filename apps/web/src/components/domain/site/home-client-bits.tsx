@@ -21,7 +21,7 @@ export function MemberQuickButtons() {
         <Search className="h-4 w-4" />
         {t("findPeople")}
       </Link>
-      <Link href="/me#entries" className={QUICK}>
+      <Link href="/me#my-entries" className={QUICK}>
         <ListChecks className="h-4 w-4" />
         {t("myEntries")}
       </Link>

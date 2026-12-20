@@ -24,6 +24,11 @@ export interface LocalMemberRecord {
 export interface LocalFestivalRecord {
   id: string;
   title: string;
+  /** Spec 011: the kind of event and who may join. */
+  event_type?: { slug: string; name: string; name_hi: string; icon: string } | null;
+  who_can_join?: "MEMBERS" | "STAFF";
+  entries_open_at?: string | null;
+  entries_close_at?: string | null;
   title_hi?: string;
   slug: string;
   description?: string;

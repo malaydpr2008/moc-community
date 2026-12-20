@@ -118,14 +118,20 @@ def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, 
     result = []
     categories = (
         EventCategory.objects.filter(module__festival=festival)
-        .select_related("module")
+        .select_related("module__activity_type", "division")
         .order_by("module__display_order", "module__name", "created_at")
     )
     for category in categories:
         places = category_podium(category, request)
         if places:
+            activity = category.module.activity_type
             result.append(
                 {
+                    # Spec 011 Part C: for the Winners page filters.
+                    "activity_slug": activity.slug if activity else category.module.slug,
+                    "activity_icon": activity.icon if activity else "",
+                    "division_slug": category.division.slug if category.division else "",
+                    "year": festival.start_date.year if festival.start_date else None,
                     "category_id": str(category.id),
                     "category_name": category.name,
                     "category_name_hi": category.name_hi,
@@ -158,3 +164,96 @@ def latest_winners(limit: int = 6, request: Any = None) -> list[dict[str, Any]]:
         items.extend(festival_winners(festival, request))
     items.sort(key=lambda w: w["decided_at"], reverse=True)
     return items[:limit]
+
+
+def public_festivals():  # noqa: ANN201
+    return Festival.objects.filter(is_published=True, is_casual_bucket=False).order_by(
+        "-start_date", "-created_at"
+    )
+
+
+def all_winners(
+    request: Any = None, year: int | None = None, activity: str = "", group: str = ""
+) -> dict[str, Any]:
+    """Spec 011 Part C: winners of every published event, newest first, with the filter choices."""
+    rows: list[dict[str, Any]] = []
+    for festival in public_festivals():
+        if year and (festival.start_date is None or festival.start_date.year != year):
+            continue
+        rows.extend(festival_winners(festival, request))
+    activities: dict[str, dict[str, str]] = {}
+    groups: dict[str, dict[str, str]] = {}
+    years: set[int] = set()
+    for row in rows:
+        activities.setdefault(
+            row["activity_slug"],
+            {
+                "slug": row["activity_slug"],
+                "name": row["module_name"],
+                "name_hi": row["module_name_hi"],
+                "icon": row["activity_icon"],
+            },
+        )
+        if row["division_slug"]:
+            groups.setdefault(
+                row["division_slug"],
+                {
+                    "slug": row["division_slug"],
+                    "name": row["category_name"],
+                    "name_hi": row["category_name_hi"],
+                },
+            )
+    for festival in public_festivals():
+        if festival.start_date:
+            years.add(festival.start_date.year)
+    if activity:
+        rows = [r for r in rows if r["activity_slug"] == activity]
+    if group:
+        rows = [r for r in rows if r["division_slug"] == group]
+    return {
+        "items": rows,
+        "years": sorted(years, reverse=True),
+        "activities": list(activities.values()),
+        "groups": list(groups.values()),
+    }
+
+
+def member_medals(member: Any) -> list[dict[str, Any]]:
+    """Spec 011 Part C: the places a member won (alone, in a pair or a team), newest first."""
+    mine = set(
+        str(i) for i in EventRegistration.objects.filter(member=member).values_list("id", flat=True)
+    ) | set(
+        str(i)
+        for i in EventRegistration.objects.filter(team__members__member=member).values_list(
+            "id", flat=True
+        )
+    )
+    if not mine:
+        return []
+    festivals = (
+        public_festivals().filter(modules__categories__registrations__id__in=list(mine)).distinct()
+    )
+    medals = []
+    for festival in festivals:
+        for row in festival_winners(festival):
+            for place in row["places"]:
+                if place["registration_id"] in mine:
+                    medals.append(
+                        {
+                            "rank": place["rank"],
+                            "team_name": place["name"]
+                            if place["name"] != getattr(member, "full_name", None)
+                            else "",
+                            "festival_slug": row["festival_slug"],
+                            "festival_title": row["festival_title"],
+                            "festival_title_hi": row["festival_title_hi"],
+                            "year": row["year"],
+                            "module_slug": row["module_slug"],
+                            "module_name": row["module_name"],
+                            "module_name_hi": row["module_name_hi"],
+                            "activity_icon": row["activity_icon"],
+                            "category_name": row["category_name"],
+                            "category_name_hi": row["category_name_hi"],
+                        }
+                    )
+    return medals

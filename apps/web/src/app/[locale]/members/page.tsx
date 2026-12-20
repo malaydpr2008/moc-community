@@ -117,7 +117,12 @@ export default function MembersPage() {
                   </div>
                 )}
                 <div className="min-w-0">
-                  <CardTitle className="truncate">{m.full_name}</CardTitle>
+                  <CardTitle className="truncate">
+                    {/* Spec 011: the member's page with their medals. */}
+                    <Link href={`/members/${m.id}`} className="hover:text-primary hover:underline">
+                      {m.full_name}
+                    </Link>
+                  </CardTitle>
                   {m.age_group && <CardDescription>{m.age_group}</CardDescription>}
                 </div>
               </CardHeader>

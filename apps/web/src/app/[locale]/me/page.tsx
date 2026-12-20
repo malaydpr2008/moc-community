@@ -8,6 +8,7 @@ import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { MedalsList } from "@/components/domain/events/medals-list";
 import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
 import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
@@ -26,6 +27,7 @@ export default function ProfilePage() {
   const tSync = useTranslations("sync");
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
+  const tWin = useTranslations("winnersPage");
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -416,6 +418,16 @@ export default function ProfilePage() {
 
       {/* Spec 011: what I joined, with withdraw before the draw. */}
       <MyEntriesCard />
+
+      {/* Spec 011 Part C: my medals. */}
+      <Card id="medals" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle className="text-base">{tWin("myMedalsTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <MedalsList memberId={session.profile.id} />
+        </CardContent>
+      </Card>
 
       {/* Spec 017: start a team, or run the ones you manage. */}
       <Card>

@@ -24,6 +24,7 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import (
     ActivityModule,
     ActivityType,
+    EventAward,
     EventCategory,
     EventInfo,
     EventNotice,
@@ -57,6 +58,8 @@ from events.serializers import (
     CategoryDetailSerializer,
     CategoryWinnersSerializer,
     CurrentFestivalSerializer,
+    EventAwardSerializer,
+    EventAwardsPageSerializer,
     EventCategorySerializer,
     EventDashboardSerializer,
     EventInfoSerializer,
@@ -74,6 +77,8 @@ from events.serializers import (
     FollowStateSerializer,
     GameRankingSerializer,
     HomeSerializer,
+    InningsFiguresSerializer,
+    InningsStatsPageSerializer,
     JoinCheckSerializer,
     JudgeScoreSerializer,
     JudgeScoreUpsertSerializer,
@@ -106,7 +111,7 @@ from events.serializers import (
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
-from events.services import eligibility, push, setup
+from events.services import eligibility, innings_stats, push, setup
 from events.services import innings as innings_svc
 from events.services.brackets import (
     RegenerationBlockedError,
@@ -2667,4 +2672,165 @@ class MatchScoringView(APIView):
         if refusal is not None:
             return refusal
         innings_svc.let_go(match, _request_profile(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Spec 018 Part D: figures, leaders and awards ---
+
+
+class InningsStatsView(APIView):
+    """Leaders from full scorecards (public; names only). Filters: event slug, year."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getInningsStats",
+        summary="Innings-game leaders (most runs, wickets, ...)",
+        tags=["Events"],
+        parameters=[
+            OpenApiParameter("event", str, required=False),
+            OpenApiParameter("year", int, required=False),
+        ],
+        responses={200: InningsStatsPageSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        try:
+            year = int(request.query_params.get("year") or 0) or None
+        except ValueError:
+            year = None
+        events = innings_stats.stats_events()
+        slug = str(request.query_params.get("event") or "")
+        festival = next((f for f in events if f.slug == slug), None)
+        if slug and festival is None:
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
+        data = {
+            "leaders": innings_stats.leaders(festival, None if festival else year),
+            "events": [
+                {
+                    "slug": f.slug,
+                    "title": f.title,
+                    "title_hi": f.title_hi,
+                    "year": f.start_date.year if f.start_date else None,
+                }
+                for f in events
+            ],
+            "years": sorted({f.start_date.year for f in events if f.start_date}, reverse=True),
+        }
+        return Response(InningsStatsPageSerializer(data).data)
+
+
+class MemberInningsFiguresView(APIView):
+    """A member's figures; the same people as their medals (directory or yourself)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getMemberInningsFigures",
+        summary="A member's innings-game figures (204 when there are none)",
+        tags=["Events"],
+        responses={200: InningsFiguresSerializer, 204: None},
+    )
+    def get(self, request: Request, member_id: str) -> Response:
+        viewer = _request_profile(request)
+        member = MemberProfile.objects.filter(pk=member_id, deleted_at__isnull=True).first()
+        visible = member is not None and (
+            member.pk == getattr(viewer, "pk", None)
+            or (member.directory_opt_in and not member.is_guest_profile)
+        )
+        if not visible:
+            return Response({"detail": "Member not found."}, status=status.HTTP_404_NOT_FOUND)
+        figures = innings_stats.member_figures(member)
+        if figures is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(InningsFiguresSerializer(figures).data)
+
+
+class FestivalAwardsView(APIView):
+    """FR-007: everyone sees the published awards; the event's managers see all, with
+    suggestions from the figures, and add awards."""
+
+    permission_classes = [AllowAny]
+
+    def _festival(self, request: Request, slug: str) -> tuple[Festival | None, bool]:
+        festival = Festival.objects.filter(slug=slug, is_casual_bucket=False).first()
+        viewer = _request_profile(request)
+        if festival is None or not can_view_festival(viewer, festival):
+            return None, False
+        return festival, can_manage_festival(viewer, festival.id)
+
+    @extend_schema(
+        operation_id="listEventAwards",
+        summary="The event's awards",
+        tags=["Events"],
+        responses={200: EventAwardsPageSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival, can_edit = self._festival(request, slug)
+        if festival is None:
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
+        awards = festival.awards.select_related("member")
+        if not can_edit:
+            awards = awards.filter(published=True)
+        data = {
+            "awards": list(awards),
+            "can_edit": can_edit,
+            "suggestions": innings_stats.suggestions(festival) if can_edit else [],
+            "players": innings_stats.players(festival) if can_edit else [],
+        }
+        return Response(EventAwardsPageSerializer(data).data)
+
+    @extend_schema(
+        operation_id="createEventAward",
+        summary="Add an award (the event's managers)",
+        tags=["Events"],
+        request=EventAwardSerializer,
+        responses={201: EventAwardSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival, can_edit = self._festival(request, slug)
+        if festival is None:
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not can_edit:
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = EventAwardSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        award = serializer.save(festival=festival)
+        return Response(EventAwardSerializer(award).data, status=status.HTTP_201_CREATED)
+
+
+class EventAwardDetailView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    def _award(self, request: Request, award_id: str) -> tuple[EventAward | None, Response | None]:
+        award = get_object_or_404(EventAward.objects.select_related("festival"), pk=award_id)
+        if not can_manage_festival(_request_profile(request), award.festival_id):
+            return None, Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        return award, None
+
+    @extend_schema(
+        operation_id="updateEventAward",
+        summary="Change or publish an award",
+        tags=["Events"],
+        request=EventAwardSerializer,
+        responses={200: EventAwardSerializer},
+    )
+    def patch(self, request: Request, award_id: str) -> Response:
+        award, refusal = self._award(request, award_id)
+        if refusal is not None:
+            return refusal
+        serializer = EventAwardSerializer(award, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return Response(EventAwardSerializer(serializer.save()).data)
+
+    @extend_schema(
+        operation_id="deleteEventAward",
+        summary="Remove an award",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, award_id: str) -> Response:
+        award, refusal = self._award(request, award_id)
+        if refusal is not None:
+            return refusal
+        award.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

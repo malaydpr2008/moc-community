@@ -972,3 +972,38 @@ class EventType(models.Model):
 
     def __str__(self) -> str:
         return self.name or self.name_hi
+
+
+class EventAward(models.Model):
+    """Spec 018 Part D: an award of an event (e.g. best bowler), suggested from the figures and
+    chosen by the Organizer; shown on the event's Winners page once published."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="awards")
+    title = models.CharField(max_length=120, blank=True, default="")
+    title_hi = models.CharField(max_length=120, blank=True, default="")
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Someone not in the list (e.g. a guest player): the name as written.
+    name = models.CharField(max_length=120, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+    note_hi = models.CharField(max_length=200, blank=True, default="")
+    published = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "created_at"]
+
+    @property
+    def winner_name(self) -> str:
+        return self.member.full_name if self.member else self.name
+
+    def __str__(self) -> str:
+        return f"{self.title or self.title_hi}: {self.winner_name}"

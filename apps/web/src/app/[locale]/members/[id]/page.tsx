@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
 import { MedalsList } from "@/components/domain/events/medals-list";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "@/i18n/routing";
@@ -51,6 +52,7 @@ export default function MemberMedalsPage() {
         <CardContent className="space-y-3">
           <h2 className="font-heading text-base font-bold">{t("medalsTitle")}</h2>
           <MedalsList memberId={id} onLoaded={setMember} />
+          {member && <InningsFiguresCard memberId={id} />}
           {member === null && <p className="text-sm text-muted-foreground">{t("notFoundHint")}</p>}
         </CardContent>
       </Card>

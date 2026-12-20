@@ -21,9 +21,9 @@
 
 ## Part D — stats and awards (US4, US5) · branch `018-cricket-scorecards-d`
 
-- [ ] T009 Player figures and leaders from full scorecards
-- [ ] T010 `EventAward`: suggest, edit, publish; on the Winners page
-- [ ] T011 Web: figures on the member page, `/stats/cricket` leaders, awards screen; tests (3 matches by hand); PR
+- [x] T009 Player figures and leaders from full scorecards
+- [x] T010 `EventAward`: suggest, edit, publish; on the Winners page
+- [x] T011 Web: figures on the member page, `/stats/innings` leaders, awards screen; tests (3 matches by hand); PR
 
 ## Owner checks
 

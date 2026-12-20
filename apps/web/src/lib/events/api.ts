@@ -32,6 +32,9 @@ import {
   type LiveFeed,
   type MatchPublic,
   type ScoringHold,
+  type EventAward,
+  type EventAwardsPage,
+  type InningsFigures,
   type OfflineBundle,
   type PerformanceEntry,
   type PopulateLineupResponse,
@@ -276,6 +279,32 @@ export async function fetchEventDashboard(slug: string) {
 /** Spec 011 Part C: a member's medals (name, photo and places only). */
 export async function fetchMemberMedals(memberId: string) {
   return apiFetch<MemberMedals>(`/api/v1/members/${memberId}/medals/`);
+}
+
+/** Spec 018 Part D: figures from full scorecards; 204 (data null) when there are none. */
+export async function fetchMemberInningsFigures(memberId: string) {
+  return apiFetch<InningsFigures>(`/api/v1/members/${memberId}/innings-figures/`);
+}
+
+export async function fetchEventAwards(slug: string) {
+  return apiFetch<EventAwardsPage>(`/api/v1/festivals/${encodeURIComponent(slug)}/awards/`);
+}
+
+export type AwardInput = Partial<Omit<EventAward, "id" | "winner_name">>;
+
+export async function createEventAward(slug: string, body: AwardInput) {
+  return apiFetch<EventAward>(`/api/v1/festivals/${encodeURIComponent(slug)}/awards/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateEventAward(id: string, body: AwardInput) {
+  return apiFetch<EventAward>(`/api/v1/awards/${id}/`, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export async function deleteEventAward(id: string) {
+  return apiFetch<null>(`/api/v1/awards/${id}/`, { method: "DELETE" });
 }
 
 /** Spec 011 Part B: the groups I am entered in. */

@@ -13,6 +13,7 @@ from accounts.models import MemberProfile
 from events.models import (
     ActivityModule,
     Division,
+    EventAward,
     EventCategory,
     EventRegistration,
     EventType,
@@ -1434,3 +1435,123 @@ class ScoringHoldSerializer(serializers.Serializer):
 
 class ScoringTakeSerializer(serializers.Serializer):
     take_over = serializers.BooleanField(required=False, default=False)
+
+
+# --- Spec 018 Part D: figures, leaders, awards ---
+
+
+class InningsFiguresSerializer(serializers.Serializer):
+    member_id = serializers.CharField()
+    name = serializers.CharField()
+    matches = serializers.IntegerField()
+    innings = serializers.IntegerField()
+    not_outs = serializers.IntegerField()
+    runs = serializers.IntegerField()
+    balls = serializers.IntegerField()
+    highest = serializers.CharField(help_text="'45*' when not out; empty if never batted.")
+    average = serializers.FloatField(allow_null=True)
+    strike_rate = serializers.FloatField(allow_null=True)
+    fifties = serializers.IntegerField()
+    hundreds = serializers.IntegerField()
+    fours = serializers.IntegerField()
+    sixes = serializers.IntegerField()
+    overs = serializers.CharField()
+    maidens = serializers.IntegerField()
+    runs_conceded = serializers.IntegerField()
+    wickets = serializers.IntegerField()
+    best_bowling = serializers.CharField(help_text="'3/24'; empty if never bowled.")
+    economy = serializers.FloatField(allow_null=True)
+    bowling_average = serializers.FloatField(allow_null=True)
+    catches = serializers.IntegerField()
+    stumpings = serializers.IntegerField()
+    run_outs = serializers.IntegerField()
+
+
+class LeaderSerializer(serializers.Serializer):
+    member_id = serializers.CharField()
+    name = serializers.CharField()
+    value = serializers.CharField()
+
+
+class InningsLeadersSerializer(serializers.Serializer):
+    most_runs = LeaderSerializer(many=True)
+    most_wickets = LeaderSerializer(many=True)
+    highest_score = LeaderSerializer(many=True)
+    best_bowling = LeaderSerializer(many=True)
+    most_catches = LeaderSerializer(many=True)
+    best_strike_rate = LeaderSerializer(many=True)
+    min_balls = serializers.IntegerField()
+
+
+class StatsEventSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    title = serializers.CharField()
+    title_hi = serializers.CharField()
+    year = serializers.IntegerField(allow_null=True)
+
+
+class InningsStatsPageSerializer(serializers.Serializer):
+    leaders = InningsLeadersSerializer()
+    events = StatsEventSerializer(many=True)
+    years = serializers.ListField(child=serializers.IntegerField())
+
+
+class AwardSuggestionSerializer(serializers.Serializer):
+    code = serializers.ChoiceField(
+        choices=["player_of_tournament", "best_batter", "best_bowler", "best_fielder"]
+    )
+    member_id = serializers.CharField()
+    name = serializers.CharField()
+    runs = serializers.IntegerField()
+    wickets = serializers.IntegerField()
+    dismissals = serializers.IntegerField()
+    points = serializers.IntegerField()
+
+
+class EventAwardSerializer(serializers.ModelSerializer):
+    member_id = serializers.PrimaryKeyRelatedField(
+        source="member",
+        queryset=MemberProfile.objects.filter(deleted_at__isnull=True),
+        allow_null=True,
+        required=False,
+    )
+    winner_name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = EventAward
+        fields = [
+            "id",
+            "title",
+            "title_hi",
+            "member_id",
+            "name",
+            "winner_name",
+            "note",
+            "note_hi",
+            "published",
+            "order",
+        ]
+        read_only_fields = ["id", "winner_name"]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        title = attrs.get("title", getattr(self.instance, "title", ""))
+        title_hi = attrs.get("title_hi", getattr(self.instance, "title_hi", ""))
+        if not (title or "").strip() and not (title_hi or "").strip():
+            raise serializers.ValidationError({"title": "Give the award a name."})
+        member = attrs.get("member", getattr(self.instance, "member", None))
+        name = attrs.get("name", getattr(self.instance, "name", ""))
+        if member is None and not (name or "").strip():
+            raise serializers.ValidationError({"member_id": "Choose who gets the award."})
+        return attrs
+
+
+class AwardPlayerSerializer(serializers.Serializer):
+    member_id = serializers.CharField()
+    name = serializers.CharField()
+
+
+class EventAwardsPageSerializer(serializers.Serializer):
+    awards = EventAwardSerializer(many=True)
+    can_edit = serializers.BooleanField()
+    suggestions = AwardSuggestionSerializer(many=True)
+    players = AwardPlayerSerializer(many=True, help_text="Managers: everyone with figures.")

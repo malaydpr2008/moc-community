@@ -83,8 +83,8 @@ innings: [{
 
 ### Part D — stats and awards
 
-- `cricket_figures(member, festival=None, year=None)` and leaders per event / season; figures on the member page
-  (spec 016's player page when it comes); `/stats/cricket` leaders with minimum balls for strike rate.
+- `innings_stats` (figures, leaders) and leaders per event / season; figures on the member page
+  (spec 016's player page when it comes); `/stats/innings` leaders with minimum balls for strike rate.
 - `EventAward`: suggestions from the figures; the Organizer edits and publishes; shown on the event's Winners page.
 
 ## Constitution check
@@ -123,3 +123,19 @@ innings: [{
   reader's language. Innings stack on phones and sit side by side from `lg`. Batting as rows (how out, runs and
   balls, 4s, 6s, strike rate), extras, did not bat, fall of wickets, bowling (wickets/runs, overs, maidens, economy).
 - Linked from the activity's match list (innings games with a score) and from the scorecard entry page.
+
+## Part D notes (built)
+
+- `services/innings_stats.py` (not "cricket": the spec 011 name check): figures from completed matches with a
+  full card in published events; a player in the lineup counts the match even without batting or bowling.
+  Not out = not out or retired hurt; 50s/100s; best bowling = most wickets, then fewest runs; fielding from
+  `fielder_id` on caught / stumped / run out (caught and bowled counts a catch).
+- `GET innings-stats/?event=|year=` (public, names only, top 5 per board, strike rate needs 30 balls);
+  `GET members/<id>/innings-figures/` (directory people or yourself, 204 when none).
+- `EventAward` (migration 0019): title (en/hi), member or a written name, note (en/hi), published, order.
+  `GET/POST festivals/<slug>/awards/` (everyone sees published; managers see all, suggestions and players);
+  `PATCH/DELETE awards/<id>/`. Suggestions: player of the tournament (runs + 20 × wickets + 10 × dismissals),
+  best batter (runs), best bowler (wickets, then economy), best fielder (dismissals).
+- Web: `/stats/innings` (filters by year or event), figures on `/members/<id>` and `/me`, awards screen at
+  `/work/events/<slug>/awards` (from the dashboard; remove asks first and offers Undo), published awards on the
+  event's Winners page.

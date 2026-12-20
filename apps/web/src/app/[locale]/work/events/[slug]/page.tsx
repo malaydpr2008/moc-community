@@ -63,6 +63,12 @@ export default function EventDashboardPage() {
           >
             {t("preview")}
           </Link>
+          <Link
+            href={`/work/events/${slug}/awards`}
+            className="inline-flex min-h-12 items-center rounded-lg border border-border bg-card px-4 text-sm font-semibold"
+          >
+            {t("awards")}
+          </Link>
         </div>
       </div>
 

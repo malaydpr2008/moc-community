@@ -370,6 +370,56 @@ paths:
       responses:
         '302':
           description: No response body
+  /api/v1/awards/{award_id}/:
+    patch:
+      operationId: updateEventAward
+      summary: Change or publish an award
+      parameters:
+      - in: path
+        name: award_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventAward'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventAward'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventAward'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAward'
+          description: ''
+    delete:
+      operationId: deleteEventAward
+      summary: Remove an award
+      parameters:
+      - in: path
+        name: award_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/bracket-templates/:
     get:
       operationId: listBracketTemplates
@@ -1745,6 +1795,66 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/awards/:
+    get:
+      operationId: listEventAwards
+      description: |-
+        FR-007: everyone sees the published awards; the event's managers see all, with
+        suggestions from the figures, and add awards.
+      summary: The event's awards
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAwardsPage'
+          description: ''
+    post:
+      operationId: createEventAward
+      description: |-
+        FR-007: everyone sees the published awards; the event's managers see all, with
+        suggestions from the figures, and add awards.
+      summary: Add an award (the event's managers)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventAward'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventAward'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventAward'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAward'
+          description: ''
   /api/v1/festivals/{slug}/dashboard/:
     get:
       operationId: getEventDashboard
@@ -2264,6 +2374,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/Home'
           description: ''
+  /api/v1/innings-stats/:
+    get:
+      operationId: getInningsStats
+      description: 'Leaders from full scorecards (public; names only). Filters: event
+        slug, year.'
+      summary: Innings-game leaders (most runs, wickets, ...)
+      parameters:
+      - in: query
+        name: event
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InningsStatsPage'
+          description: ''
   /api/v1/library/{kind}/:
     get:
       operationId: listLibrary
@@ -2749,6 +2886,32 @@ paths:
                 items:
                   $ref: '#/components/schemas/DirectoryMember'
           description: ''
+  /api/v1/members/{member_id}/innings-figures/:
+    get:
+      operationId: getMemberInningsFigures
+      description: A member's figures; the same people as their medals (directory
+        or yourself).
+      summary: A member's innings-game figures (204 when there are none)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InningsFigures'
+          description: ''
+        '204':
+          description: No response body
   /api/v1/members/{member_id}/medals/:
     get:
       operationId: getMemberMedals
@@ -4262,6 +4425,41 @@ components:
           format: uri
       required:
       - avatar
+    AwardPlayer:
+      type: object
+      properties:
+        member_id:
+          type: string
+        name:
+          type: string
+      required:
+      - member_id
+      - name
+    AwardSuggestion:
+      type: object
+      properties:
+        code:
+          $ref: '#/components/schemas/CodeEnum'
+        member_id:
+          type: string
+        name:
+          type: string
+        runs:
+          type: integer
+        wickets:
+          type: integer
+        dismissals:
+          type: integer
+        points:
+          type: integer
+      required:
+      - code
+      - dismissals
+      - member_id
+      - name
+      - points
+      - runs
+      - wickets
     BlankEnum:
       enum:
       - ''
@@ -4657,6 +4855,18 @@ components:
           maxLength: 16
       required:
       - claim_code
+    CodeEnum:
+      enum:
+      - player_of_tournament
+      - best_batter
+      - best_bowler
+      - best_fielder
+      type: string
+      description: |-
+        * `player_of_tournament` - player_of_tournament
+        * `best_batter` - best_batter
+        * `best_bowler` - best_bowler
+        * `best_fielder` - best_fielder
     ConflictResolveRequest:
       type: object
       properties:
@@ -5210,6 +5420,68 @@ components:
         * `DOUBLES` - Doubles
         * `TEAM` - Team
         * `GROUP` - Group
+    EventAward:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          maxLength: 120
+        winner_name:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          maxLength: 200
+        note_hi:
+          type: string
+          maxLength: 200
+        published:
+          type: boolean
+        order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+      required:
+      - id
+      - winner_name
+    EventAwardsPage:
+      type: object
+      properties:
+        awards:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventAward'
+        can_edit:
+          type: boolean
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AwardSuggestion'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/AwardPlayer'
+          description: 'Managers: everyone with figures.'
+      required:
+      - awards
+      - can_edit
+      - players
+      - suggestions
     EventCategory:
       type: object
       properties:
@@ -6406,6 +6678,146 @@ components:
           type: string
           default: ''
           maxLength: 2000
+    InningsFigures:
+      type: object
+      properties:
+        member_id:
+          type: string
+        name:
+          type: string
+        matches:
+          type: integer
+        innings:
+          type: integer
+        not_outs:
+          type: integer
+        runs:
+          type: integer
+        balls:
+          type: integer
+        highest:
+          type: string
+          description: '''45*'' when not out; empty if never batted.'
+        average:
+          type: number
+          format: double
+          nullable: true
+        strike_rate:
+          type: number
+          format: double
+          nullable: true
+        fifties:
+          type: integer
+        hundreds:
+          type: integer
+        fours:
+          type: integer
+        sixes:
+          type: integer
+        overs:
+          type: string
+        maidens:
+          type: integer
+        runs_conceded:
+          type: integer
+        wickets:
+          type: integer
+        best_bowling:
+          type: string
+          description: '''3/24''; empty if never bowled.'
+        economy:
+          type: number
+          format: double
+          nullable: true
+        bowling_average:
+          type: number
+          format: double
+          nullable: true
+        catches:
+          type: integer
+        stumpings:
+          type: integer
+        run_outs:
+          type: integer
+      required:
+      - average
+      - balls
+      - best_bowling
+      - bowling_average
+      - catches
+      - economy
+      - fifties
+      - fours
+      - highest
+      - hundreds
+      - innings
+      - maidens
+      - matches
+      - member_id
+      - name
+      - not_outs
+      - overs
+      - run_outs
+      - runs
+      - runs_conceded
+      - sixes
+      - strike_rate
+      - stumpings
+      - wickets
+    InningsLeaders:
+      type: object
+      properties:
+        most_runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        most_wickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        highest_score:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        best_bowling:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        most_catches:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        best_strike_rate:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leader'
+        min_balls:
+          type: integer
+      required:
+      - best_bowling
+      - best_strike_rate
+      - highest_score
+      - min_balls
+      - most_catches
+      - most_runs
+      - most_wickets
+    InningsStatsPage:
+      type: object
+      properties:
+        leaders:
+          $ref: '#/components/schemas/InningsLeaders'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsEvent'
+        years:
+          type: array
+          items:
+            type: integer
+      required:
+      - events
+      - leaders
+      - years
     JoinCheck:
       type: object
       description: 'Spec 011 Part B: what the Join button says for the person asking.'
@@ -6694,6 +7106,19 @@ components:
       - players
       - short_name
       - slug
+    Leader:
+      type: object
+      properties:
+        member_id:
+          type: string
+        name:
+          type: string
+        value:
+          type: string
+      required:
+      - member_id
+      - name
+      - value
     LibraryProblem:
       type: object
       properties:
@@ -7536,6 +7961,42 @@ components:
             nullable: true
         version:
           type: integer
+    PatchedEventAward:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 120
+        title_hi:
+          type: string
+          maxLength: 120
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          maxLength: 120
+        winner_name:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          maxLength: 200
+        note_hi:
+          type: string
+          maxLength: 200
+        published:
+          type: boolean
+        order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
     PatchedEventCategory:
       type: object
       properties:
@@ -8893,6 +9354,23 @@ components:
       - event_types
       - linked_activities
       - linked_groups
+    StatsEvent:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        year:
+          type: integer
+          nullable: true
+      required:
+      - slug
+      - title
+      - title_hi
+      - year
     SyncConflict:
       type: object
       properties:

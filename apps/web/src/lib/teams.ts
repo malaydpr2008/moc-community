@@ -30,3 +30,15 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "");
 }
+
+type EntryPickPlayer = { member_id: string; in_entry: boolean; in_squad: boolean; other_team?: string | null };
+
+/**
+ * Who is ticked on the entry page: the entry's players once entered; before that, the squad
+ * (not those already in another team), up to the group's limit.
+ */
+export function entryPick(players: readonly EntryPickPlayer[], max: number | null | undefined, entered: boolean): Set<string> {
+  if (entered) return new Set(players.filter((p) => p.in_entry).map((p) => p.member_id));
+  const free = players.filter((p) => p.in_squad && !p.other_team).map((p) => p.member_id);
+  return new Set(max ? free.slice(0, max) : free);
+}

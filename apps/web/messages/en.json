@@ -1322,6 +1322,47 @@
       "hidden": "Hidden",
       "facts": "{playing} play · squad up to {max}",
       "forbidden": "Only Admins can change team games."
-    }
+    },
+    "entry": {
+      "title": "Team entries",
+      "hint": "Enter a team into this group. Its squad is copied; tick who plays in this event. Later changes to the team don't change this entry.",
+      "closed": "Entries are closed for this group. Ask an Organizer if something must change.",
+      "closedStaff": "Entries are closed, but as an Organizer you can still enter teams and change squads.",
+      "limitsTitle": "Squad limits for this group",
+      "limitsHint": "Leave a box empty to use the game's usual numbers.",
+      "squad_min": "Fewest",
+      "squad_max": "Most",
+      "playing": "Playing",
+      "noTeams": "You don't run a team yet. Start one, add its players, then come back here.",
+      "isEntered": "Entered",
+      "count": "{count, plural, =0 {No players ticked} one {# player ticked} other {# players ticked}}",
+      "countOfMax": "{count} of up to {max} players",
+      "playingN": "{n} play in a match",
+      "otherTeam": "Already in {name}",
+      "misfitAge": "Age group doesn't match",
+      "misfitGender": "Gender doesn't match",
+      "leftSquad": "Has left the team",
+      "enter": "Enter this team",
+      "saveSquad": "Save the entry's players",
+      "entered": "{name} is entered.",
+      "squadSaved": "The entry's players are saved.",
+      "problem": {
+        "squad_too_big": "Too many players: at most {n}.",
+        "squad_too_small": "Too few players: at least {n}.",
+        "in_other_team": "Someone ticked is already in another team in this event.",
+        "entries_closed": "Entries are closed for this group.",
+        "already_entered": "This team is already entered.",
+        "not_team_group": "This group is for single players, not teams.",
+        "team_hidden": "This team is hidden.",
+        "group_full": "This group is full.",
+        "not_in_squad": "Someone ticked is not in the team's squad.",
+        "one_role_twice": "Two players have a role only one may hold.",
+        "bad_players": "The same player is ticked twice.",
+        "other": "Something went wrong. Please try again."
+      }
+    },
+    "enterTeams": "Team entries",
+    "enterTeamsHint": "Enter teams with their squads",
+    "haveTeam": "Have a team with its squad? Enter it here."
   }
 }

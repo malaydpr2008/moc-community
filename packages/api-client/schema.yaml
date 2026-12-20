@@ -1430,6 +1430,82 @@ paths:
                 items:
                   $ref: '#/components/schemas/StandingsRow'
           description: ''
+  /api/v1/categories/{category_id}/team-entry/:
+    get:
+      operationId: getTeamEntries
+      summary: Teams I can enter into this group, their squads and checks
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntryState'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+    post:
+      operationId: enterTeam
+      summary: 'Enter a team into this group: its squad (or the chosen players) is
+        copied'
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamEntryInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamEntryInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamEntryInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/categories/{category_id}/unpublish-winners/:
     post:
       operationId: unpublishCategoryWinners
@@ -2631,6 +2707,54 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventRegistrationPublic'
           description: ''
+  /api/v1/registrations/{registration_id}/squad/:
+    put:
+      operationId: setEntrySquad
+      summary: Change who is in a team's entry, and their roles (the team's squad
+        stays)
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntrySquadInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EntrySquadInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EntrySquadInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/site/:
     get:
       operationId: getSiteSettings
@@ -3812,6 +3936,24 @@ components:
           minimum: 0
           format: int64
           nullable: true
+        squad_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        squad_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        playing:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
         registration_open:
           type: boolean
         winners_published:
@@ -4255,6 +4397,127 @@ components:
       - reason
       - third_place
       - value
+    EntryLimits:
+      type: object
+      properties:
+        squad_min:
+          type: integer
+          nullable: true
+        squad_max:
+          type: integer
+          nullable: true
+        playing:
+          type: integer
+          nullable: true
+      required:
+      - playing
+      - squad_max
+      - squad_min
+    EntryPlayer:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items:
+            type: string
+        in_entry:
+          type: boolean
+          description: In this team's entry for the group.
+        in_squad:
+          type: boolean
+          description: In the team's squad now.
+        misfit:
+          type: array
+          items:
+            type: string
+          description: '''age'' / ''gender'' when the player doesn''t match.'
+        other_team:
+          type: string
+          nullable: true
+          description: Already in this team entry of the same activity.
+      required:
+      - avatar_url
+      - full_name
+      - in_entry
+      - in_squad
+      - member_id
+      - misfit
+      - other_team
+      - roles
+    EntrySquadInput:
+      type: object
+      properties:
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntrySquadRow'
+      required:
+      - players
+    EntrySquadRow:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+      - member_id
+    EntryTeam:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        colour:
+          type: string
+        logo_url:
+          type: string
+          nullable: true
+        game_name:
+          type: string
+        game_name_hi:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+        limits:
+          $ref: '#/components/schemas/EntryLimits'
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryPlayer'
+      required:
+      - colour
+      - game_name
+      - game_name_hi
+      - id
+      - limits
+      - logo_url
+      - name
+      - name_hi
+      - players
+      - registration_id
+      - roles
     EntryTypeEnum:
       enum:
       - SOLO
@@ -4295,6 +4558,24 @@ components:
           type: string
           maxLength: 32
         max_participants:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        squad_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        squad_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        playing:
           type: integer
           maximum: 9223372036854775807
           minimum: 0
@@ -6187,6 +6468,24 @@ components:
           minimum: 0
           format: int64
           nullable: true
+        squad_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        squad_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        playing:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
         registration_open:
           type: boolean
         winners_published:
@@ -7437,6 +7736,48 @@ components:
             $ref: '#/components/schemas/SyncMutationResult'
       required:
       - results
+    TeamEntryInput:
+      type: object
+      properties:
+        team_id:
+          type: string
+          format: uuid
+        member_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - team_id
+    TeamEntryState:
+      type: object
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        entries_open:
+          type: boolean
+        runs_event:
+          type: boolean
+          description: 'An Organizer of this event: may enter any team.'
+        limits:
+          $ref: '#/components/schemas/EntryLimits'
+        age_group_filter:
+          type: string
+        gender_filter:
+          type: string
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryTeam'
+      required:
+      - age_group_filter
+      - entries_open
+      - gender_filter
+      - group_id
+      - limits
+      - runs_event
+      - teams
     TeamGame:
       type: object
       properties:

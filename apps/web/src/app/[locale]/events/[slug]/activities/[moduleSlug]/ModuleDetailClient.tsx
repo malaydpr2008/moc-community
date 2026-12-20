@@ -42,6 +42,7 @@ export function ModuleDetailClient() {
   const t = useTranslations("events");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
+  const tTeams = useTranslations("teams");
   const { session } = useAuth();
   const follows = useFollows(slug);
 
@@ -369,6 +370,16 @@ export function ModuleDetailClient() {
                   ? t("confirmSoloRegistration")
                   : t("registerTeamTitle")}
               </h3>
+
+              {activeCategory.entry_type === "TEAM" && (
+                <Link
+                  href={`/work/teams/enter/${activeCategory.id}`}
+                  className="flex min-h-12 items-center gap-2 rounded-lg border border-primary/40 bg-card px-3 text-sm font-semibold text-primary hover:bg-primary/5"
+                >
+                  <Users className="h-4 w-4" />
+                  {tTeams("haveTeam")}
+                </Link>
+              )}
 
               {activeCategory.entry_type !== "SOLO" && (
                 <div className="space-y-3">

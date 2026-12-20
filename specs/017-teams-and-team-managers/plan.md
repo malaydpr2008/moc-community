@@ -138,3 +138,9 @@ A and B before the event on 2–3 January 2027; C should too (cricket); D may fo
 - Who sees an XI in the pull: Scorers and above always; a team manager their own side; everyone once the match
   has started. There is no public match page yet, so the public XI comes with the cricket scorecard (spec 018).
 
+## Part D notes (as built)
+
+- `GET /teams/public/{slug}/` (anyone; hidden teams 404; only published events). Medals come from
+  `category_podium` of each entry's group; each event lists the squad as it was then (the entry's copy).
+- The manager's team page lists **Former players** with **Bring back**, and links to the public page.
+

@@ -47,6 +47,7 @@ type Notice = { text: string; undo?: SquadPlayer };
 /** Spec 017: one team: details, logo, manager, and the squad with team roles. */
 export default function TeamPage() {
   const t = useTranslations("teams");
+  const tp = useTranslations("teams.page");
   const locale = useLocale();
   const params = useParams<{ teamId: string }>();
   const teamId = String(params?.teamId ?? "");
@@ -167,6 +168,11 @@ export default function TeamPage() {
           <p className="text-base text-muted-foreground">
             {pickField(locale, team.game, "name")} · {t("players", { count: team.players.length })}
           </p>
+          {team.active && (
+            <Link href={`/teams/${team.slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">
+              {tp("publicPage")}
+            </Link>
+          )}
         </div>
       </div>
       {!team.active && (
@@ -257,6 +263,23 @@ export default function TeamPage() {
           ))}
         </ul>
       </section>
+
+      {team.former.length > 0 && (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-lg font-bold">{tp("formerTitle")}</h2>
+          <ul className="space-y-2">
+            {team.former.map((p) => (
+              <li key={p.id} className="flex min-h-14 items-center gap-3 rounded-lg border border-border p-2">
+                <Face name={p.full_name} url={p.avatar_url} />
+                <span className="min-w-0 flex-1 truncate text-base">{p.full_name}</span>
+                <button type="button" className={btn} disabled={busy} onClick={() => void undo(p)}>
+                  {tp("bringBack")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="space-y-3 rounded-xl border border-border bg-card p-4">
         <h2 className="text-lg font-bold">{t("manager")}</h2>

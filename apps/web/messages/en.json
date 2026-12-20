@@ -1388,6 +1388,27 @@
       "open": "Playing XI",
       "matchesTitle": "Matches",
       "vs": "vs {name}"
+    },
+    "page": {
+      "manager": "Team manager: {name}",
+      "noManager": "No team manager",
+      "shareText": "{name} — squad and results",
+      "gold": "{count, plural, one {# gold} other {# gold}}",
+      "silver": "{count, plural, one {# silver} other {# silver}}",
+      "bronze": "{count, plural, one {# bronze} other {# bronze}}",
+      "squad": "Squad ({count})",
+      "noPlayers": "No players yet.",
+      "events": "Events played",
+      "noEvents": "This team hasn't played an event yet.",
+      "place1": "Winner",
+      "place2": "Runner-up",
+      "place3": "Third place",
+      "record": "Played {played} · won {won} · lost {lost}",
+      "bracket": "See the bracket",
+      "eventSquad": "Squad for this event ({count})",
+      "publicPage": "Public team page",
+      "formerTitle": "Former players",
+      "bringBack": "Bring back"
     }
   }
 }

@@ -163,6 +163,20 @@ def squad(team: LastingTeam) -> list[LastingTeamPlayer]:
     return list(team.players.filter(left_at__isnull=True).select_related("member"))
 
 
+def former(team: LastingTeam) -> list[LastingTeamPlayer]:
+    """People who left and are not back in the squad: the latest row per person."""
+    current = {p.member_id for p in squad(team)}
+    seen, out = set(), []
+    for p in (
+        team.players.filter(left_at__isnull=False).select_related("member").order_by("-left_at")
+    ):
+        if p.member_id in current or p.member_id in seen:
+            continue
+        seen.add(p.member_id)
+        out.append(p)
+    return out
+
+
 @transaction.atomic
 def add_player(
     actor: MemberProfile,

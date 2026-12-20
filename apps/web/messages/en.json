@@ -1707,7 +1707,8 @@
     "hasWinners": "winners ready",
     "openDraw": "Draw",
     "openOrder": "Order",
-    "noGroupsWarn": "{names}: no groups yet, so nobody can join. Go back to step 3 to tick groups."
+    "noGroupsWarn": "{names}: no groups yet, so nobody can join. Go back to step 3 to tick groups.",
+    "awards": "Awards"
   },
   "scorecard": {
     "title": "Scorecard",
@@ -1825,6 +1826,96 @@
       "retired_hurt": "retired hurt",
       "retired_out": "retired out",
       "did_not_bat": "did not bat"
+    }
+  },
+  "inningsStats": {
+    "title": "Innings game leaders",
+    "subtitle": "Top players from full scorecards, by event or year.",
+    "back": "Stats & rankings",
+    "linkHint": "Most runs, wickets, catches and more from full scorecards",
+    "empty": "No full scorecards yet. Leaders show here once Scorers fill them in.",
+    "filter": "Choose event or year",
+    "allTime": "All time",
+    "noneYet": "No one yet.",
+    "minBalls": "At least {count} balls faced",
+    "board": {
+      "most_runs": "Most runs",
+      "most_wickets": "Most wickets",
+      "highest_score": "Highest score",
+      "best_bowling": "Best bowling",
+      "most_catches": "Most catches",
+      "best_strike_rate": "Best strike rate"
+    },
+    "figuresTitle": "Innings game figures",
+    "batting": "Batting",
+    "bowling": "Bowling",
+    "fielding": "Fielding",
+    "fig": {
+      "matches": "Matches",
+      "innings": "Innings",
+      "runs": "Runs",
+      "highest": "Highest",
+      "average": "Average",
+      "strike_rate": "Strike rate",
+      "fifties": "50s",
+      "hundreds": "100s",
+      "fours": "Fours",
+      "sixes": "Sixes",
+      "overs": "Overs",
+      "wickets": "Wickets",
+      "best_bowling": "Best",
+      "economy": "Economy",
+      "bowling_average": "Average",
+      "maidens": "Maidens",
+      "catches": "Catches",
+      "stumpings": "Stumpings",
+      "run_outs": "Run outs"
+    }
+  },
+  "awards": {
+    "title": "Awards",
+    "hint": "The figures suggest who should get each award. You choose, then press Show on site.",
+    "back": "Back to the event",
+    "notAllowed": "Only the event's organisers can change awards.",
+    "failed": "That did not work. Please try again.",
+    "suggestionsTitle": "Suggested from the figures",
+    "noSuggestions": "No suggestions yet: they come from full scorecards of finished matches.",
+    "use": "Use this",
+    "added": "Award added. Press Show on site when ready.",
+    "saved": "Saved.",
+    "restored": "Award brought back.",
+    "listTitle": "This event's awards",
+    "none": "No awards yet.",
+    "add": "Add an award",
+    "newTitle": "New award",
+    "removed": "\"{title}\" removed.",
+    "undo": "Undo",
+    "confirmDelete": "Remove the award \"{title}\"?",
+    "delete": "Remove this award",
+    "shown": "Shown on the site",
+    "hidden": "Not shown yet",
+    "titleEn": "Award name (English)",
+    "titleHi": "Award name (Hindi)",
+    "who": "Who gets it",
+    "someoneElse": "Someone not in the list",
+    "nameAsWritten": "Their name",
+    "noteEn": "A short line (English, optional)",
+    "noteHi": "A short line (Hindi, optional)",
+    "save": "Save",
+    "publish": "Show on site",
+    "hide": "Hide from site",
+    "publicTitle": "Awards",
+    "name": {
+      "player_of_tournament": "Player of the tournament",
+      "best_batter": "Best batter",
+      "best_bowler": "Best bowler",
+      "best_fielder": "Best fielder"
+    },
+    "reason": {
+      "player_of_tournament": "{runs, plural, =1 {1 run} other {# runs}}, {wickets, plural, =1 {1 wicket} other {# wickets}}, {dismissals, plural, =1 {1 catch or run out} other {# catches or run outs}}",
+      "best_batter": "{runs, plural, =1 {1 run} other {# runs}}",
+      "best_bowler": "{wickets, plural, =1 {1 wicket} other {# wickets}}",
+      "best_fielder": "{dismissals, plural, =1 {1 catch, stumping or run out} other {# catches, stumpings or run outs}}"
     }
   }
 }

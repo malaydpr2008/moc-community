@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { Rankings } from "@moc-community/api-client";
+import type { InningsStatsPage, Rankings } from "@moc-community/api-client";
 
 import { SectionTitle } from "@/components/domain/site/event-bits";
 import { LogGameButton, RankingTable, YearPicker } from "@/components/domain/site/stats-bits";
@@ -42,10 +42,11 @@ export default async function StatsPage({
   setRequestLocale(locale);
   const year = yearOf((await searchParams).year);
   const t = await getTranslations("site.stats");
-  const data = await fetchPublicJson<Rankings>(
-    `/api/v1/stats/rankings/${year ? `?year=${year}` : ""}`,
-    30,
-  );
+  const [data, innings] = await Promise.all([
+    fetchPublicJson<Rankings>(`/api/v1/stats/rankings/${year ? `?year=${year}` : ""}`, 30),
+    fetchPublicJson<InningsStatsPage>("/api/v1/innings-stats/", 60),
+  ]);
+  const ti = await getTranslations("inningsStats");
 
   return (
     <div className="space-y-8">
@@ -59,6 +60,20 @@ export default async function StatsPage({
           <LogGameButton />
         </div>
       </div>
+
+      {/* Spec 018 Part D: leaders from full scorecards, when there are any. */}
+      {innings && innings.events.length > 0 && (
+        <Link
+          href="/stats/innings"
+          className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 hover:border-primary"
+        >
+          <span>
+            <span className="block text-base font-bold">{ti("title")}</span>
+            <span className="block text-sm text-muted-foreground">{ti("linkHint")}</span>
+          </span>
+          <span aria-hidden className="text-primary">→</span>
+        </Link>
+      )}
 
       {!data || data.games.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

@@ -8,6 +8,7 @@ import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
 import { MedalsList } from "@/components/domain/events/medals-list";
 import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
@@ -424,8 +425,9 @@ export default function ProfilePage() {
         <CardHeader>
           <CardTitle className="text-base">{tWin("myMedalsTitle")}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <MedalsList memberId={session.profile.id} />
+          <InningsFiguresCard memberId={session.profile.id} />
         </CardContent>
       </Card>
 

@@ -235,6 +235,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/awards/{award_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an award */
+        delete: operations["deleteEventAward"];
+        options?: never;
+        head?: never;
+        /** Change or publish an award */
+        patch: operations["updateEventAward"];
+        trace?: never;
+    };
     "/api/v1/bracket-templates/": {
         parameters: {
             query?: never;
@@ -794,6 +812,32 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/awards/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The event's awards
+         * @description FR-007: everyone sees the published awards; the event's managers see all, with
+         *     suggestions from the figures, and add awards.
+         */
+        get: operations["listEventAwards"];
+        put?: never;
+        /**
+         * Add an award (the event's managers)
+         * @description FR-007: everyone sees the published awards; the event's managers see all, with
+         *     suggestions from the figures, and add awards.
+         */
+        post: operations["createEventAward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -1085,6 +1129,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/innings-stats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Innings-game leaders (most runs, wickets, ...)
+         * @description Leaders from full scorecards (public; names only). Filters: event slug, year.
+         */
+        get: operations["getInningsStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/{kind}/": {
         parameters: {
             query?: never;
@@ -1282,6 +1346,26 @@ export interface paths {
         };
         /** Search opt-in Community Directory (excludes email, address, and DOB) */
         get: operations["listCommunityDirectory_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{member_id}/innings-figures/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's innings-game figures (204 when there are none)
+         * @description A member's figures; the same people as their medals (directory or yourself).
+         */
+        get: operations["getMemberInningsFigures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1957,6 +2041,19 @@ export interface components {
             /** Format: uri */
             avatar: string;
         };
+        AwardPlayer: {
+            member_id: string;
+            name: string;
+        };
+        AwardSuggestion: {
+            code: components["schemas"]["CodeEnum"];
+            member_id: string;
+            name: string;
+            runs: number;
+            wickets: number;
+            dismissals: number;
+            points: number;
+        };
         /** @enum {unknown} */
         BlankEnum: "";
         /**
@@ -2111,6 +2208,14 @@ export interface components {
         ClaimCode: {
             claim_code: string;
         };
+        /**
+         * @description * `player_of_tournament` - player_of_tournament
+         *     * `best_batter` - best_batter
+         *     * `best_bowler` - best_bowler
+         *     * `best_fielder` - best_fielder
+         * @enum {string}
+         */
+        CodeEnum: "player_of_tournament" | "best_batter" | "best_bowler" | "best_fielder";
         ConflictResolveRequest: {
             action: components["schemas"]["ActionEnum"];
             manual_overrides?: {
@@ -2324,6 +2429,28 @@ export interface components {
          * @enum {string}
          */
         EntryTypeEnum: "SOLO" | "DOUBLES" | "TEAM" | "GROUP";
+        EventAward: {
+            /** Format: uuid */
+            readonly id: string;
+            title?: string;
+            title_hi?: string;
+            /** Format: uuid */
+            member_id?: string | null;
+            name?: string;
+            readonly winner_name: string;
+            note?: string;
+            note_hi?: string;
+            published?: boolean;
+            /** Format: int64 */
+            order?: number;
+        };
+        EventAwardsPage: {
+            awards: components["schemas"]["EventAward"][];
+            can_edit: boolean;
+            suggestions: components["schemas"]["AwardSuggestion"][];
+            /** @description Managers: everyone with figures. */
+            players: components["schemas"]["AwardPlayer"][];
+        };
         EventCategory: {
             /** Format: uuid */
             readonly id: string;
@@ -2802,6 +2929,52 @@ export interface components {
             /** @default  */
             a_hi: string;
         };
+        InningsFigures: {
+            member_id: string;
+            name: string;
+            matches: number;
+            innings: number;
+            not_outs: number;
+            runs: number;
+            balls: number;
+            /** @description '45*' when not out; empty if never batted. */
+            highest: string;
+            /** Format: double */
+            average: number | null;
+            /** Format: double */
+            strike_rate: number | null;
+            fifties: number;
+            hundreds: number;
+            fours: number;
+            sixes: number;
+            overs: string;
+            maidens: number;
+            runs_conceded: number;
+            wickets: number;
+            /** @description '3/24'; empty if never bowled. */
+            best_bowling: string;
+            /** Format: double */
+            economy: number | null;
+            /** Format: double */
+            bowling_average: number | null;
+            catches: number;
+            stumpings: number;
+            run_outs: number;
+        };
+        InningsLeaders: {
+            most_runs: components["schemas"]["Leader"][];
+            most_wickets: components["schemas"]["Leader"][];
+            highest_score: components["schemas"]["Leader"][];
+            best_bowling: components["schemas"]["Leader"][];
+            most_catches: components["schemas"]["Leader"][];
+            best_strike_rate: components["schemas"]["Leader"][];
+            min_balls: number;
+        };
+        InningsStatsPage: {
+            leaders: components["schemas"]["InningsLeaders"];
+            events: components["schemas"]["StatsEvent"][];
+            years: number[];
+        };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
             state: components["schemas"]["JoinCheckStateEnum"];
@@ -2926,6 +3099,11 @@ export interface components {
             players: number;
             manager_name: string;
             can_manage: boolean;
+        };
+        Leader: {
+            member_id: string;
+            name: string;
+            value: string;
         };
         LibraryProblem: {
             /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
@@ -3254,6 +3432,21 @@ export interface components {
         PatchedDrawSave: {
             slots?: (string | null)[];
             version?: number;
+        };
+        PatchedEventAward: {
+            /** Format: uuid */
+            readonly id?: string;
+            title?: string;
+            title_hi?: string;
+            /** Format: uuid */
+            member_id?: string | null;
+            name?: string;
+            readonly winner_name?: string;
+            note?: string;
+            note_hi?: string;
+            published?: boolean;
+            /** Format: int64 */
+            order?: number;
         };
         PatchedEventCategory: {
             /** Format: uuid */
@@ -3788,6 +3981,12 @@ export interface components {
             event_types: number;
             linked_activities: number;
             linked_groups: number;
+        };
+        StatsEvent: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            year: number | null;
         };
         SyncConflict: {
             /** Format: uuid */
@@ -4335,6 +4534,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    deleteEventAward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                award_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateEventAward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                award_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEventAward"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEventAward"];
+                "multipart/form-data": components["schemas"]["PatchedEventAward"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAward"];
+                };
             };
         };
     };
@@ -5590,6 +5836,54 @@ export interface operations {
             };
         };
     };
+    listEventAwards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAwardsPage"];
+                };
+            };
+        };
+    };
+    createEventAward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventAward"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventAward"];
+                "multipart/form-data": components["schemas"]["EventAward"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAward"];
+                };
+            };
+        };
+    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -6057,6 +6351,28 @@ export interface operations {
             };
         };
     };
+    getInningsStats: {
+        parameters: {
+            query?: {
+                event?: string;
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InningsStatsPage"];
+                };
+            };
+        };
+    };
     listLibrary: {
         parameters: {
             query?: {
@@ -6501,6 +6817,34 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DirectoryMember"][];
                 };
+            };
+        };
+    };
+    getMemberInningsFigures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InningsFigures"];
+                };
+            };
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -11,6 +11,7 @@ import { clockTime, itemState } from "@/lib/live";
 import { pick, pickField } from "@/lib/pick";
 import { mediaPath, siteInitials, siteName } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+import { sideName } from "@/lib/draw";
 import { useLiveFeed, useNow } from "./use-live-feed";
 
 export const TV_SCREENS = ["live", "upNext", "finished", "standings", "medals", "notices"] as const;
@@ -65,9 +66,9 @@ function useWakeLock() {
   }, []);
 }
 
-function sides(item: LiveItem, tbd: string) {
+function sides(item: LiveItem, tbd: string, locale: string) {
   if (item.kind === "performance") return [item.performer_name];
-  return [item.side_a_name || tbd, item.side_b_name || tbd];
+  return [sideName(item.side_a_name, locale) || tbd, sideName(item.side_b_name, locale) || tbd];
 }
 
 function TvItem({ item }: { item: LiveItem }) {
@@ -75,7 +76,7 @@ function TvItem({ item }: { item: LiveItem }) {
   const locale = useLocale();
   const state = itemState(item);
   const finished = state === "finished";
-  const names = sides(item, t("tbd"));
+  const names = sides(item, t("tbd"), locale);
   return (
     <div
       className={cn(

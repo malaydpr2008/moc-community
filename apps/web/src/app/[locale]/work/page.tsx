@@ -15,6 +15,7 @@ import { fetchWorkAssignments } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { isMemberStaff } from "@/lib/roles";
+import { sideName } from "@/lib/draw";
 
 export default function WorkspacePage() {
   const t = useTranslations("work");
@@ -254,7 +255,7 @@ export default function WorkspacePage() {
                     {m.round_label}
                   </div>
                   <div className="mt-1 truncate text-sm font-bold text-foreground">
-                    {m.side_a_name} vs {m.side_b_name}
+                    {sideName(m.side_a_name, locale)} vs {sideName(m.side_b_name, locale)}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                     {String(m.score_payload?.summary ?? m.status)}

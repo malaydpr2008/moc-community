@@ -41,7 +41,12 @@
 - [x] T017 API: template list / copy / edit / hide (Admin); starters only copyable; tests (renamed final shows in both
   languages)
 - [x] T018 Web: `/work/brackets` (list, copy, edit form with round names en/hi); messages
-- [ ] T019 `just ci`; local run; PR, merge, deploy check
+- [x] T019 `just ci`; local run; PR, merge, deploy check
+
+## Part E — owner's changes · branch `012-bracket-templates-e`
+
+- [x] T021 Knockout places waiting for group results show the group and place in words ("Group A · 1st place" /
+  "समूह A · पहला स्थान") instead of codes like A1, everywhere a match is shown; test
 
 ## Validation
 

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Link } from "@/i18n/routing";
 import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { sideName } from "@/lib/draw";
 
 interface BracketTabsMobileProps {
   matches: LocalMatchRecord[];
@@ -78,7 +79,7 @@ export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobi
                   }`}
                 >
                   {match.side_a_seed ? `#${match.side_a_seed} ` : ""}
-                  {match.side_a_name}
+                  {sideName(match.side_a_name, locale)}
                 </div>
                 <div
                   className={`rounded-lg px-3 py-2 text-sm ${
@@ -88,7 +89,7 @@ export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobi
                   }`}
                 >
                   {match.side_b_seed ? `#${match.side_b_seed} ` : ""}
-                  {match.side_b_name}
+                  {sideName(match.side_b_name, locale)}
                 </div>
               </div>
 

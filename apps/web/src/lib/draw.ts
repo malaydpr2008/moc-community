@@ -101,3 +101,19 @@ export function smallGroups(
     )
     .map((g) => g.letter);
 }
+
+const PLACE_EN = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+const PLACE_HI = ["पहला", "दूसरा", "तीसरा", "चौथा", "पाँचवाँ", "छठा", "सातवाँ", "आठवाँ"];
+
+/**
+ * A groups knockout keeps codes like "A1" (Group A, 1st place) for its first
+ * round until the groups finish. Show them as words; any other name is kept.
+ */
+export function sideName(name: string | null | undefined, locale: string): string {
+  const m = /^([A-P])([1-8])$/.exec(name ?? "");
+  if (!m) return name ?? "";
+  const i = Number(m[2]) - 1;
+  return locale === "hi"
+    ? `समूह ${m[1]} · ${PLACE_HI[i]} स्थान`
+    : `Group ${m[1]} · ${PLACE_EN[i]} place`;
+}

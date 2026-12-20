@@ -11,6 +11,7 @@ import { ShareButton } from "@/components/domain/ShareButton";
 import { Link } from "@/i18n/routing";
 import { bracketRounds, printSize } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { sideName } from "@/lib/draw";
 import type { GroupStandings } from "@moc-community/api-client";
 
 import { GroupTables, goingThrough } from "./group-tables";
@@ -148,11 +149,11 @@ function LeagueRounds({
               className="rounded-lg bg-muted/40 px-3 py-2 text-sm"
             >
               <span className={m.winner_side === "A" ? "font-bold" : ""}>
-                {m.side_a_name}
+                {sideName(m.side_a_name, locale)}
               </span>
               {" v "}
               <span className={m.winner_side === "B" ? "font-bold" : ""}>
-                {m.side_b_name}
+                {sideName(m.side_b_name, locale)}
               </span>
               {m.score_payload?.summary ? (
                 <span className="ml-2 text-muted-foreground tabular-nums">
@@ -248,12 +249,12 @@ function PrintBracket({
                     className={`border border-black ${small ? "text-[8px]" : "text-[10px]"}`}
                   >
                     <PrintSide
-                      name={m.side_a_name}
+                      name={sideName(m.side_a_name, locale)}
                       won={m.winner_side === "A"}
                     />
                     <div className="border-t border-black" />
                     <PrintSide
-                      name={m.score_payload?.bye ? t("bye") : m.side_b_name}
+                      name={m.score_payload?.bye ? t("bye") : sideName(m.side_b_name, locale)}
                       won={m.winner_side === "B"}
                     />
                   </div>

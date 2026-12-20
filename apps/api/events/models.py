@@ -427,6 +427,36 @@ class EventRegistration(models.Model):
         return f"{self.category.display_name}: {self.display_name}"
 
 
+class MatchLineup(models.Model):
+    """Spec 017 Part C: one side's playing players (batting order), captain and keeper."""
+
+    class Side(models.TextChoices):
+        A = "A", "A"
+        B = "B", "B"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    match = models.ForeignKey("events.Match", on_delete=models.CASCADE, related_name="lineups")
+    side = models.CharField(max_length=1, choices=Side.choices)
+    players = models.JSONField(default=list, blank=True)  # member ids, in order
+    captain = models.UUIDField(null=True, blank=True)
+    keeper = models.UUIDField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["match", "side"], name="one_lineup_per_match_side"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.match_id} {self.side}: {len(self.players)}"
+
+
 class BracketTemplate(models.Model):
     """Spec 012: a bracket shape kept as data (starter templates come from a data migration)."""
 

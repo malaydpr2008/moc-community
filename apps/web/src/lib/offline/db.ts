@@ -96,8 +96,13 @@ export interface LocalRegistrationRecord {
     display_name: string;
     guest_name?: string;
     role_label?: string;
+    roles?: string[];
     age_group?: string;
   }>;
+  /** Spec 017: the team game's roles, how many play, and the lasting team. */
+  team_roles?: Array<{ code?: string; en: string; hi: string; one?: boolean }>;
+  lineup_size?: number | null;
+  lasting_team_id?: string | null;
   status: string;
   seed_number?: number | null;
   version?: number;
@@ -143,6 +148,19 @@ export interface LocalMatchRecord {
   status: string;
   notes?: string;
   recorded_by_id?: string | null;
+  version?: number;
+  updated_at?: string;
+}
+
+/** Spec 017: one side's playing players for a match; keyed by `${match_id}:${side}`. */
+export interface LocalLineupRecord {
+  key: string;
+  id: string;
+  match_id: string;
+  side: "A" | "B";
+  players: string[];
+  captain: string;
+  keeper: string;
   version?: number;
   updated_at?: string;
 }
@@ -218,6 +236,7 @@ export class CommunityLocalDB extends Dexie {
   matches!: Table<LocalMatchRecord, string>;
   performances!: Table<LocalPerformanceRecord, string>;
   judge_scores!: Table<LocalJudgeScoreRecord, string>;
+  lineups!: Table<LocalLineupRecord, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -258,6 +277,10 @@ export class CommunityLocalDB extends Dexie {
       judge_scores: "id, entry_id, category_id, judge_member_id, [entry_id+judge_member_id]",
       sync_outbox: "mutation_id, status, entity_type, entity_id, created_at",
       sync_meta: "key",
+    });
+    // Spec 017: playing lineups.
+    this.version(4).stores({
+      lineups: "key, match_id",
     });
   }
 }

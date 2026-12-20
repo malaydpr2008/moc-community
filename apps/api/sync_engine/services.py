@@ -313,10 +313,12 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         EventRegistrationPublicSerializer,
         FestivalListSerializer,
         JudgeScoreSerializer,
+        MatchLineupSerializer,
         MatchPublicSerializer,
         PerformanceEntrySerializer,
     )
     from events.services.casual import get_or_create_casual_festival
+    from events.services.lineups import visible_lineups
 
     # Ensure casual bucket & default casual categories exist proactively for offline devices
     get_or_create_casual_festival()
@@ -395,7 +397,13 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             entry__category__module__festival_id__in=visible_fest_ids,
         ).select_related("entry")
 
+    lineup_qs = visible_lineups(actor, visible_fest_ids, is_scorer_or_above)
+
     if since_dt is not None:
+        # A lineup becomes visible to everyone when its match starts: send it then too.
+        lineup_qs = lineup_qs.filter(
+            Q(updated_at__gte=since_dt) | Q(match__updated_at__gte=since_dt)
+        )
         fest_qs = fest_qs.filter(updated_at__gte=since_dt)
         mod_qs = mod_qs.filter(updated_at__gte=since_dt)
         cat_qs = cat_qs.filter(updated_at__gte=since_dt)
@@ -417,6 +425,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "matches": MatchPublicSerializer(match_qs, many=True).data,
         "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
         "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
+        "lineups": MatchLineupSerializer(lineup_qs, many=True).data,
     }
 
 

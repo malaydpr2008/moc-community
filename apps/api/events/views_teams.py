@@ -687,6 +687,15 @@ class EntryLimitsSerializer(serializers.Serializer):
     playing = serializers.IntegerField(allow_null=True)
 
 
+class EntryMatchSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    round_label = serializers.CharField(allow_blank=True)
+    round_label_hi = serializers.CharField(allow_blank=True)
+    opponent = serializers.CharField()
+    status = serializers.CharField()
+    scheduled_at = serializers.DateTimeField(allow_null=True)
+
+
 class EntryTeamSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     name = serializers.CharField()
@@ -699,6 +708,7 @@ class EntryTeamSerializer(serializers.Serializer):
     limits = EntryLimitsSerializer()
     registration_id = serializers.UUIDField(allow_null=True)
     players = EntryPlayerSerializer(many=True)
+    matches = EntryMatchSerializer(many=True, help_text="The entry's matches (pick each XI).")
 
 
 class TeamEntryStateSerializer(serializers.Serializer):
@@ -766,7 +776,35 @@ def _entry_team(category: EventCategory, team: LastingTeam) -> dict[str, Any]:
         "limits": te.limits(category, team),
         "registration_id": entry.pk if entry else None,
         "players": players,
+        "matches": _entry_matches(entry) if entry else [],
     }
+
+
+def _entry_matches(entry: EventRegistration) -> list[dict[str, Any]]:
+    from django.db.models import Q
+
+    from events.models import Match
+
+    rows = (
+        Match.objects.filter(Q(side_a_registration=entry) | Q(side_b_registration=entry))
+        .exclude(status=Match.Status.CANCELLED)
+        .select_related("side_a_registration__team", "side_b_registration__team")
+        .order_by("round_number", "scheduled_at")
+    )
+    out = []
+    for m in rows:
+        other = m.side_b_name if m.side_a_registration_id == entry.pk else m.side_a_name
+        out.append(
+            {
+                "id": m.pk,
+                "round_label": m.round_label,
+                "round_label_hi": m.round_label_hi,
+                "opponent": other,
+                "status": m.status,
+                "scheduled_at": m.scheduled_at,
+            }
+        )
+    return out
 
 
 class CategoryTeamEntryView(APIView):

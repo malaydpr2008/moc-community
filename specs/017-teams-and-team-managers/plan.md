@@ -127,3 +127,14 @@ A and B before the event on 2–3 January 2027; C should too (cricket); D may fo
 - Page `/work/teams/enter/[categoryId]`, linked from the organizer's group (Team / Doubles) and the public
   group's team form. Organizers set squad limits there.
 
+## Part C notes (as built)
+
+- Lineups travel only through the sync engine (entity `MatchLineup`), like scores; no separate REST write.
+  `resolve_instance` finds the row by match and side, so two phones that both start an XI offline edit one row;
+  each field (players, captain, keeper) is newest-edit-wins. Every payload carries `match_id` and `side`.
+- Phones keep lineups in Dexie table `lineups` keyed `matchId:side` (db version 4).
+- Registrations now carry `team_roles`, `lineup_size` and `lasting_team_id`; team members carry `roles`, so the
+  page works with no internet.
+- Who sees an XI in the pull: Scorers and above always; a team manager their own side; everyone once the match
+  has started. There is no public match page yet, so the public XI comes with the cricket scorecard (spec 018).
+

@@ -151,6 +151,12 @@ export default function MatchScorerPage() {
         </h1>
       </div>
 
+      {/* Spec 017: team games pick each side's playing players first. */}
+      <LineupLink
+        matchId={match.id}
+        registrationIds={[match.side_a_registration_id, match.side_b_registration_id].filter(Boolean).join(",")}
+      />
+
       {toast && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           {toast}
@@ -174,3 +180,22 @@ export default function MatchScorerPage() {
     </div>
   );
 }
+
+function LineupLink({ matchId, registrationIds }: { matchId: string; registrationIds: string }) {
+  const tl = useTranslations("teams.lineup");
+  const [isTeam, setIsTeam] = useState(false);
+  useEffect(() => {
+    const ids = registrationIds.split(",").filter(Boolean);
+    void localDb.registrations.bulkGet(ids).then((rows) => setIsTeam(rows.some((r) => (r?.team_members?.length ?? 0) > 0)));
+  }, [registrationIds]);
+  if (!isTeam) return null;
+  return (
+    <Link
+      href={`/work/lineup/${matchId}`}
+      className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 text-base font-semibold text-primary hover:bg-primary/10"
+    >
+      {tl("open")}
+    </Link>
+  );
+}
+

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Lock, LogOut, Ticket, Upload } from "lucide-react";
+import { Lock, LogOut, Shield, Ticket, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 
@@ -24,6 +24,7 @@ export default function ProfilePage() {
   const tAuth = useTranslations("auth");
   const tSync = useTranslations("sync");
   const tCultural = useTranslations("cultural");
+  const tTeams = useTranslations("teams");
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
@@ -409,6 +410,24 @@ export default function ProfilePage() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* Spec 017: start a team, or run the ones you manage. */}
+      <Card>
+        <CardHeader className="flex-row items-center gap-3 space-y-0">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+            <Shield className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-base">{tTeams("myTeamsTitle")}</CardTitle>
+            <CardDescription>{tTeams("myTeamsDesc")}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline" className="min-h-12">
+            <Link href="/work/teams">{tTeams("openMyTeams")}</Link>
+          </Button>
         </CardContent>
       </Card>
 

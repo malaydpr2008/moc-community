@@ -22,6 +22,7 @@ import {
   type GameRanking,
   type HomePayload,
   type JudgeScore,
+  type LastingTeam,
   type JudgeSheetResponse,
   type LiveFeed,
   type MatchPublic,
@@ -33,6 +34,9 @@ import {
   type Rankings,
   type SiteSettings,
   type StandingsRow,
+  type TeamGame,
+  type TeamList,
+  type TeamPerson,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
 
@@ -612,4 +616,75 @@ export async function deleteBracketTemplate(id: string) {
   return apiFetch<BracketTemplate | null>(`/api/v1/bracket-templates/${id}/`, {
     method: "DELETE",
   });
+}
+
+// --- Spec 017: teams -------------------------------------------------------------------------
+
+export type TeamRoleInput = { code?: string; en: string; hi: string; one?: boolean };
+export type TeamGameChange = {
+  name?: string;
+  name_hi?: string;
+  roles?: TeamRoleInput[];
+  playing?: number;
+  squad_max?: number;
+  active?: boolean;
+};
+export type TeamChange = {
+  game_id?: string;
+  name?: string;
+  name_hi?: string;
+  short_name?: string;
+  colour?: string;
+  area?: string;
+  active?: boolean;
+};
+
+const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
+
+export async function fetchTeamGames() {
+  return apiFetch<TeamGame[]>("/api/v1/team-games/");
+}
+export async function createTeamGame(change: TeamGameChange) {
+  return apiFetch<TeamGame>("/api/v1/team-games/", json("POST", change));
+}
+export async function updateTeamGame(id: string, change: TeamGameChange) {
+  return apiFetch<TeamGame>(`/api/v1/team-games/${id}/`, json("PATCH", change));
+}
+export async function deleteTeamGame(id: string) {
+  return apiFetch<TeamGame | null>(`/api/v1/team-games/${id}/`, { method: "DELETE" });
+}
+export async function fetchTeams() {
+  return apiFetch<TeamList>("/api/v1/teams/");
+}
+export async function createTeam(change: TeamChange) {
+  return apiFetch<LastingTeam>("/api/v1/teams/", json("POST", change));
+}
+export async function fetchTeam(id: string) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/`);
+}
+export async function updateTeam(id: string, change: TeamChange) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/`, json("PATCH", change));
+}
+export async function uploadTeamLogo(id: string, file: File) {
+  const body = new FormData();
+  body.append("logo", file);
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/logo/`, { method: "POST", body });
+}
+export async function setTeamManager(id: string, memberId: string | null) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/manager/`, json("PUT", { member_id: memberId }));
+}
+export async function searchTeamPeople(id: string, q: string) {
+  return apiFetch<TeamPerson[]>(`/api/v1/teams/${id}/people/?q=${encodeURIComponent(q)}`);
+}
+export async function addTeamPlayer(id: string, who: { member_id?: string; name?: string }) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/players/`, json("POST", who));
+}
+export async function setTeamPlayerRoles(id: string, playerId: string, roles: string[]) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/players/${playerId}/`, json("PATCH", { roles }));
+}
+export async function removeTeamPlayer(id: string, playerId: string) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/players/${playerId}/`, { method: "DELETE" });
+}
+export async function bringBackTeamPlayer(id: string, playerId: string) {
+  return apiFetch<LastingTeam>(`/api/v1/teams/${id}/players/${playerId}/back/`, { method: "POST" });
 }

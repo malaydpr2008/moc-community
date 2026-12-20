@@ -17,7 +17,14 @@ ALLOWED_AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
 class RoleAssignmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = RoleAssignment
-        fields = ["id", "role", "scope_festival_id", "scope_module_id", "created_at"]
+        fields = [
+            "id",
+            "role",
+            "scope_festival_id",
+            "scope_module_id",
+            "scope_team_id",
+            "created_at",
+        ]
         read_only_fields = ["id", "created_at"]
 
 

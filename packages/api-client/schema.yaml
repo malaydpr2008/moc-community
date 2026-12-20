@@ -2772,6 +2772,551 @@ paths:
               schema:
                 $ref: '#/components/schemas/SyncPushResponse'
           description: ''
+  /api/v1/team-games/:
+    get:
+      operationId: listTeamGames
+      summary: Games played by teams, with their team roles (hidden ones for Admins)
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeamGame'
+          description: ''
+    post:
+      operationId: createTeamGame
+      summary: Add a team game (Admin)
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamGameInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamGameInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamGameInput'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamGame'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/team-games/{game_id}/:
+    patch:
+      operationId: updateTeamGame
+      summary: 'Change a team game: names, team roles, how many play (Admin)'
+      parameters:
+      - in: path
+        name: game_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamGameInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamGameInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamGameInput'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamGame'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+    delete:
+      operationId: deleteTeamGame
+      summary: Delete a team game; hidden instead while teams use it (Admin)
+      parameters:
+      - in: path
+        name: game_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamGame'
+          description: ''
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/:
+    get:
+      operationId: listTeams
+      summary: 'Teams I can run: all for Admins and Organizers, else the ones I manage'
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+    post:
+      operationId: createTeam
+      summary: Start a team (a member who starts one becomes its manager)
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/:
+    get:
+      operationId: getTeam
+      summary: A team with its squad (its manager, Admins and Organizers)
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+    patch:
+      operationId: updateTeam
+      summary: 'Change a team''s name, short name, colour, area (or hide it: Admins,
+        Organizers)'
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTeamInput'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/logo/:
+    post:
+      operationId: uploadTeamLogo
+      summary: Upload a team's logo (JPEG/PNG/WebP, max 2 MB)
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamLogo'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamLogo'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/manager/:
+    put:
+      operationId: setTeamManager
+      summary: Choose or clear a team's manager (Admins and Organizers)
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamManagerInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamManagerInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamManagerInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/people/:
+    get:
+      operationId: searchTeamPeople
+      description: 'Names to add to a squad: members and cards, names and photos only.'
+      summary: Find people to add to a squad (names and photos only)
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeamPerson'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/players/:
+    post:
+      operationId: addTeamPlayer
+      summary: 'Add a player to the squad: a member, or a new person by name (makes
+        a card)'
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SquadAdd'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SquadAdd'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SquadAdd'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/players/{player_id}/:
+    patch:
+      operationId: setTeamPlayerRoles
+      summary: Set a player's team roles (captain, vice-captain, ...)
+      parameters:
+      - in: path
+        name: player_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSquadRoles'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSquadRoles'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSquadRoles'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+    delete:
+      operationId: removeTeamPlayer
+      summary: Take a player out of the squad (past events keep them)
+      parameters:
+      - in: path
+        name: player_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+  /api/v1/teams/{team_id}/players/{player_id}/back/:
+    post:
+      operationId: bringBackTeamPlayer
+      summary: Undo taking a player out
+      parameters:
+      - in: path
+        name: player_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LastingTeam'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/work/assignments/:
     get:
       operationId: getWorkAssignments
@@ -4841,6 +5386,111 @@ components:
       description: |-
         * `en` - en
         * `hi` - hi
+    LastingTeam:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        short_name:
+          type: string
+        colour:
+          type: string
+        area:
+          type: string
+        active:
+          type: boolean
+        logo_url:
+          type: string
+          nullable: true
+        game:
+          $ref: '#/components/schemas/TeamGame'
+        manager:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          nullable: true
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/SquadPlayer'
+        can_manage:
+          type: boolean
+        is_staff:
+          type: boolean
+          description: 'Admin or Organizer: may choose the manager and hide.'
+        version:
+          type: integer
+      required:
+      - active
+      - area
+      - can_manage
+      - colour
+      - game
+      - id
+      - is_staff
+      - logo_url
+      - manager
+      - name
+      - name_hi
+      - players
+      - short_name
+      - slug
+      - version
+    LastingTeamSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        short_name:
+          type: string
+        colour:
+          type: string
+        active:
+          type: boolean
+        logo_url:
+          type: string
+          nullable: true
+        game_id:
+          type: string
+          format: uuid
+        game_name:
+          type: string
+        game_name_hi:
+          type: string
+        players:
+          type: integer
+        manager_name:
+          type: string
+        can_manage:
+          type: boolean
+      required:
+      - active
+      - can_manage
+      - colour
+      - game_id
+      - game_name
+      - game_name_hi
+      - id
+      - logo_url
+      - manager_name
+      - name
+      - name_hi
+      - players
+      - short_name
+      - slug
     LiveCounts:
       type: object
       properties:
@@ -5846,6 +6496,59 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedSquadRoles:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+    PatchedTeamGameInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+        playing:
+          type: integer
+          maximum: 50
+          minimum: 1
+        squad_max:
+          type: integer
+          maximum: 60
+          minimum: 1
+        active:
+          type: boolean
+    PatchedTeamInput:
+      type: object
+      properties:
+        game_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        short_name:
+          type: string
+          maxLength: 12
+        colour:
+          type: string
+          maxLength: 9
+        area:
+          type: string
+          maxLength: 120
+        active:
+          type: boolean
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -5965,6 +6668,21 @@ components:
         remarks:
           type: string
           maxLength: 1000
+    Person:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+      required:
+      - avatar_url
+      - full_name
+      - id
     PodiumPlace:
       type: object
       properties:
@@ -6204,6 +6922,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        scope_team_id:
+          type: string
+          format: uuid
+          nullable: true
         created_at:
           type: string
           format: date-time
@@ -6220,6 +6942,7 @@ components:
       - JUDGE
       - EDITOR
       - MEMBER_MANAGER
+      - TEAM_MANAGER
       - MEMBER
       type: string
       description: |-
@@ -6229,6 +6952,7 @@ components:
         * `JUDGE` - Judge
         * `EDITOR` - Editor
         * `MEMBER_MANAGER` - Member manager
+        * `TEAM_MANAGER` - Team manager
         * `MEMBER` - Member
     RoundName:
       type: object
@@ -6416,6 +7140,54 @@ components:
       - is_default
       - logo_url
       - updated_at
+    SquadAdd:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          description: 'A new person: makes a card.'
+          maxLength: 150
+        roles:
+          type: array
+          items:
+            type: string
+    SquadPlayer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+        is_card:
+          type: boolean
+          description: A card for someone not yet signed in.
+        roles:
+          type: array
+          items:
+            type: string
+        left_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - avatar_url
+      - full_name
+      - id
+      - is_card
+      - left_at
+      - member_id
+      - roles
     StandingsRow:
       type: object
       properties:
@@ -6665,6 +7437,162 @@ components:
             $ref: '#/components/schemas/SyncMutationResult'
       required:
       - results
+    TeamGame:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+        playing:
+          type: integer
+        squad_max:
+          type: integer
+        active:
+          type: boolean
+        teams:
+          type: integer
+          description: Teams of this game.
+      required:
+      - active
+      - id
+      - name
+      - name_hi
+      - playing
+      - roles
+      - squad_max
+      - teams
+    TeamGameInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRole'
+        playing:
+          type: integer
+          maximum: 50
+          minimum: 1
+        squad_max:
+          type: integer
+          maximum: 60
+          minimum: 1
+        active:
+          type: boolean
+    TeamInput:
+      type: object
+      properties:
+        game_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        short_name:
+          type: string
+          maxLength: 12
+        colour:
+          type: string
+          maxLength: 9
+        area:
+          type: string
+          maxLength: 120
+        active:
+          type: boolean
+    TeamList:
+      type: object
+      properties:
+        is_staff:
+          type: boolean
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/LastingTeamSummary'
+      required:
+      - is_staff
+      - teams
+    TeamLogo:
+      type: object
+      properties:
+        logo:
+          type: string
+          format: uri
+      required:
+      - logo
+    TeamManagerInput:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - member_id
+    TeamPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        avatar_url:
+          type: string
+          nullable: true
+        is_card:
+          type: boolean
+        in_squad:
+          type: boolean
+      required:
+      - avatar_url
+      - full_name
+      - id
+      - in_squad
+      - is_card
+    TeamProblem:
+      type: object
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+        value:
+          type: string
+          nullable: true
+      required:
+      - code
+      - detail
+    TeamRole:
+      type: object
+      properties:
+        code:
+          type: string
+        en:
+          type: string
+        hi:
+          type: string
+        one:
+          type: boolean
+          description: Only one player may hold it.
+      required:
+      - en
+      - hi
     TeamRosterInput:
       type: object
       properties:

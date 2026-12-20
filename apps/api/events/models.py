@@ -200,8 +200,17 @@ class EventCategory(models.Model):
 
 
 class Team(models.Model):
+    """One entry's squad in one group. Spec 017: copied from a lasting team when it enters."""
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     category = models.ForeignKey(EventCategory, on_delete=models.CASCADE, related_name="teams")
+    lasting_team = models.ForeignKey(
+        "events.LastingTeam",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entry_squads",
+    )
     name = models.CharField(max_length=120)
     captain_member = models.ForeignKey(
         "accounts.MemberProfile",
@@ -232,6 +241,8 @@ class TeamMember(models.Model):
     )
     guest_name = models.CharField(max_length=120, blank=True)
     role_label = models.CharField(max_length=60, blank=True)
+    # Spec 017: team-role codes from the team game (e.g. ["captain", "keeper"]).
+    roles = models.JSONField(default=list, blank=True)
 
     class Meta:
         constraints = [
@@ -249,6 +260,95 @@ class TeamMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.team.name}: {self.display_name}"
+
+
+class TeamGame(models.Model):
+    """Spec 017: a game played by lasting teams, with its team roles (data, not code)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    # [{"code": "captain", "en": "Captain", "hi": "कप्तान", "one": true}, ...]
+    roles = models.JSONField(default=list, blank=True)
+    playing = models.PositiveIntegerField(default=11)
+    squad_max = models.PositiveIntegerField(default=15)
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return self.name or self.name_hi
+
+
+class LastingTeam(models.Model):
+    """Spec 017: a team that keeps its squad across events, run by its team manager."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    game = models.ForeignKey(TeamGame, on_delete=models.PROTECT, related_name="teams")
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    short_name = models.CharField(max_length=12, blank=True, default="")
+    slug = models.SlugField(max_length=140, unique=True)
+    logo = models.ImageField(upload_to="teams/", null=True, blank=True)
+    colour = models.CharField(max_length=9, blank=True, default="")
+    area = models.CharField(max_length=120, blank=True, default="")
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="teams_started",
+    )
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def save(self, *args, **kwargs) -> None:
+        if not self.slug:
+            base = slugify(self.name)[:120] or "team"
+            candidate, counter = base, 2
+            while LastingTeam.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base}-{counter}"
+                counter += 1
+            self.slug = candidate
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class LastingTeamPlayer(models.Model):
+    """Spec 017: a person in a lasting team's squad; `left_at` set when they leave."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team = models.ForeignKey(LastingTeam, on_delete=models.CASCADE, related_name="players")
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="lasting_teams"
+    )
+    roles = models.JSONField(default=list, blank=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["joined_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "member"],
+                condition=Q(left_at__isnull=True),
+                name="one_open_squad_place_per_person",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.team.name}: {self.member.full_name}"
 
 
 class EventRegistration(models.Model):

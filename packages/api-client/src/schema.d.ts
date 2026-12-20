@@ -1360,6 +1360,184 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/team-games/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Games played by teams, with their team roles (hidden ones for Admins) */
+        get: operations["listTeamGames"];
+        put?: never;
+        /** Add a team game (Admin) */
+        post: operations["createTeamGame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team-games/{game_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a team game; hidden instead while teams use it (Admin) */
+        delete: operations["deleteTeamGame"];
+        options?: never;
+        head?: never;
+        /** Change a team game: names, team roles, how many play (Admin) */
+        patch: operations["updateTeamGame"];
+        trace?: never;
+    };
+    "/api/v1/teams/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Teams I can run: all for Admins and Organizers, else the ones I manage */
+        get: operations["listTeams"];
+        put?: never;
+        /** Start a team (a member who starts one becomes its manager) */
+        post: operations["createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A team with its squad (its manager, Admins and Organizers) */
+        get: operations["getTeam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a team's name, short name, colour, area (or hide it: Admins, Organizers) */
+        patch: operations["updateTeam"];
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/logo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a team's logo (JPEG/PNG/WebP, max 2 MB) */
+        post: operations["uploadTeamLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/manager/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose or clear a team's manager (Admins and Organizers) */
+        put: operations["setTeamManager"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find people to add to a squad (names and photos only)
+         * @description Names to add to a squad: members and cards, names and photos only.
+         */
+        get: operations["searchTeamPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/players/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a player to the squad: a member, or a new person by name (makes a card) */
+        post: operations["addTeamPlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/players/{player_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a player out of the squad (past events keep them) */
+        delete: operations["removeTeamPlayer"];
+        options?: never;
+        head?: never;
+        /** Set a player's team roles (captain, vice-captain, ...) */
+        patch: operations["setTeamPlayerRoles"];
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/players/{player_id}/back/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo taking a player out */
+        post: operations["bringBackTeamPlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work/assignments/": {
         parameters: {
             query?: never;
@@ -2197,6 +2375,43 @@ export interface components {
          * @enum {string}
          */
         LanguageEnum: "en" | "hi";
+        LastingTeam: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_hi: string;
+            short_name: string;
+            colour: string;
+            area: string;
+            active: boolean;
+            logo_url: string | null;
+            game: components["schemas"]["TeamGame"];
+            manager: components["schemas"]["Person"] | null;
+            players: components["schemas"]["SquadPlayer"][];
+            can_manage: boolean;
+            /** @description Admin or Organizer: may choose the manager and hide. */
+            is_staff: boolean;
+            version: number;
+        };
+        LastingTeamSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_hi: string;
+            short_name: string;
+            colour: string;
+            active: boolean;
+            logo_url: string | null;
+            /** Format: uuid */
+            game_id: string;
+            game_name: string;
+            game_name_hi: string;
+            players: number;
+            manager_name: string;
+            can_manage: boolean;
+        };
         LiveCounts: {
             matches_live: number;
             performances_live: number;
@@ -2585,6 +2800,27 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        PatchedSquadRoles: {
+            roles?: string[];
+        };
+        PatchedTeamGameInput: {
+            name?: string;
+            name_hi?: string;
+            roles?: components["schemas"]["TeamRole"][];
+            playing?: number;
+            squad_max?: number;
+            active?: boolean;
+        };
+        PatchedTeamInput: {
+            /** Format: uuid */
+            game_id?: string;
+            name?: string;
+            name_hi?: string;
+            short_name?: string;
+            colour?: string;
+            area?: string;
+            active?: boolean;
+        };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
             /** Format: uuid */
@@ -2632,6 +2868,12 @@ export interface components {
             status?: components["schemas"]["PerformanceEntryStatusEnum"];
             award_label?: string;
             remarks?: string;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            avatar_url: string | null;
         };
         PodiumPlace: {
             rank: number;
@@ -2733,6 +2975,8 @@ export interface components {
             scope_festival_id?: string | null;
             /** Format: uuid */
             scope_module_id?: string | null;
+            /** Format: uuid */
+            scope_team_id?: string | null;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -2743,10 +2987,11 @@ export interface components {
          *     * `JUDGE` - Judge
          *     * `EDITOR` - Editor
          *     * `MEMBER_MANAGER` - Member manager
+         *     * `TEAM_MANAGER` - Team manager
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -2808,6 +3053,26 @@ export interface components {
             readonly is_default: boolean;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        SquadAdd: {
+            /** Format: uuid */
+            member_id?: string | null;
+            /** @description A new person: makes a card. */
+            name?: string;
+            roles?: string[];
+        };
+        SquadPlayer: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            member_id: string;
+            full_name: string;
+            avatar_url: string | null;
+            /** @description A card for someone not yet signed in. */
+            is_card: boolean;
+            roles: string[];
+            /** Format: date-time */
+            left_at: string | null;
         };
         StandingsRow: {
             /** Format: uuid */
@@ -2919,6 +3184,68 @@ export interface components {
         };
         SyncPushResponse: {
             results: components["schemas"]["SyncMutationResult"][];
+        };
+        TeamGame: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            roles: components["schemas"]["TeamRole"][];
+            playing: number;
+            squad_max: number;
+            active: boolean;
+            /** @description Teams of this game. */
+            teams: number;
+        };
+        TeamGameInput: {
+            name?: string;
+            name_hi?: string;
+            roles?: components["schemas"]["TeamRole"][];
+            playing?: number;
+            squad_max?: number;
+            active?: boolean;
+        };
+        TeamInput: {
+            /** Format: uuid */
+            game_id?: string;
+            name?: string;
+            name_hi?: string;
+            short_name?: string;
+            colour?: string;
+            area?: string;
+            active?: boolean;
+        };
+        TeamList: {
+            is_staff: boolean;
+            teams: components["schemas"]["LastingTeamSummary"][];
+        };
+        TeamLogo: {
+            /** Format: uri */
+            logo: string;
+        };
+        TeamManagerInput: {
+            /** Format: uuid */
+            member_id: string | null;
+        };
+        TeamPerson: {
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            avatar_url: string | null;
+            is_card: boolean;
+            in_squad: boolean;
+        };
+        TeamProblem: {
+            detail: string;
+            code: string;
+            value?: string | null;
+        };
+        TeamRole: {
+            code?: string;
+            en: string;
+            hi: string;
+            /** @description Only one player may hold it. */
+            one?: boolean;
         };
         TeamRosterInput: {
             /** Format: uuid */
@@ -5471,6 +5798,524 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPushResponse"];
+                };
+            };
+        };
+    };
+    listTeamGames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamGame"][];
+                };
+            };
+        };
+    };
+    createTeamGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TeamGameInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamGameInput"];
+                "multipart/form-data": components["schemas"]["TeamGameInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamGame"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    deleteTeamGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamGame"];
+                };
+            };
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    updateTeamGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTeamGameInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTeamGameInput"];
+                "multipart/form-data": components["schemas"]["PatchedTeamGameInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamGame"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    listTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    createTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TeamInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamInput"];
+                "multipart/form-data": components["schemas"]["TeamInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    getTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    updateTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTeamInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTeamInput"];
+                "multipart/form-data": components["schemas"]["PatchedTeamInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    uploadTeamLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["TeamLogo"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamLogo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    setTeamManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamManagerInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamManagerInput"];
+                "multipart/form-data": components["schemas"]["TeamManagerInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    searchTeamPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPerson"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    addTeamPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SquadAdd"];
+                "application/x-www-form-urlencoded": components["schemas"]["SquadAdd"];
+                "multipart/form-data": components["schemas"]["SquadAdd"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    removeTeamPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: string;
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    setTeamPlayerRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: string;
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSquadRoles"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSquadRoles"];
+                "multipart/form-data": components["schemas"]["PatchedSquadRoles"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    bringBackTeamPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: string;
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastingTeam"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
                 };
             };
         };

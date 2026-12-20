@@ -43,6 +43,7 @@ DEFAULT_TEMPLATE_CONFIGS: dict[str, dict[str, Any]] = {
         "points_win": 2.0,
         "points_draw": 1.0,
         "points_loss": 0.0,
+        "points_no_result": 1.0,
     },
     ActivityModule.TemplateType.GENERIC_SCORE: {
         "score_unit": "Points",

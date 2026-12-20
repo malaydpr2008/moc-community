@@ -111,6 +111,7 @@ export function BracketPage({
           <GroupTables
             groups={groups}
             advance={goingThrough(matches, groups.length)}
+            innings={matches[0]?.module_template_type === "CRICKET_INNINGS"}
           />
           {groups.length > 0 && (
             <h2 className="pt-2 text-lg font-bold">{t("knockoutTitle")}</h2>

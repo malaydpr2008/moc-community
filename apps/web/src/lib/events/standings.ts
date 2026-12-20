@@ -1,6 +1,16 @@
 /** Client-side Round-Robin standings calculator (mirrors server standings.py for offline parity). */
 
-import type { LocalMatchRecord, LocalRegistrationRecord } from "@/lib/offline/db";
+import { netRunRate, oversText, runRateParts, type Side } from "@/lib/innings";
+import { localDb, type LocalMatchRecord, type LocalRegistrationRecord } from "@/lib/offline/db";
+
+/** Playing players per match and side from the phone's saved lineups (offline "all out"). */
+export async function localLineupSizes(matchIds: string[]): Promise<Record<string, Partial<Record<Side, number>>>> {
+  if (!matchIds.length) return {};
+  const rows = await localDb.lineups.where("match_id").anyOf(matchIds).toArray();
+  const out: Record<string, Partial<Record<Side, number>>> = {};
+  for (const r of rows) if (r.players.length) (out[r.match_id] ??= {})[r.side] = r.players.length;
+  return out;
+}
 
 export interface StandingsRowView {
   registration_id: string;
@@ -14,6 +24,12 @@ export interface StandingsRowView {
   score_against: number;
   score_diff: number;
   points: number;
+  /** Spec 018 Part B: innings games only. */
+  no_result?: number;
+  nrr?: number | null;
+  overs_faced?: string;
+  overs_bowled?: string;
+  tie_break?: string;
 }
 
 function extractMetrics(
@@ -46,7 +62,12 @@ export function computeLocalStandings(
   matches: LocalMatchRecord[],
   templateType: string,
   templateConfig: Record<string, unknown>,
+  /** Playing players per match and side, for "all out" (spec 017 lineups). */
+  lineupSizes: Record<string, Partial<Record<Side, number>>> = {},
 ): StandingsRowView[] {
+  const innings = templateType === "CRICKET_INNINGS";
+  const ptsNoResult = Number(templateConfig.points_no_result ?? templateConfig.points_draw ?? 1);
+  const rr = new Map<string, { rf: number; bf: number; ra: number; bb: number }>();
   const defaultWin = templateType === "WIN_DRAW_LOSS" ? 1 : 2;
   const defaultDraw = templateType === "WIN_DRAW_LOSS" ? 0.5 : 1;
   const ptsWin = Number(templateConfig.points_win ?? defaultWin);
@@ -68,7 +89,10 @@ export function computeLocalStandings(
       score_against: 0,
       score_diff: 0,
       points: 0,
+      no_result: 0,
+      nrr: null,
     });
+    rr.set(reg.id, { rf: 0, bf: 0, ra: 0, bb: 0 });
   }
 
   for (const m of matches) {
@@ -81,6 +105,29 @@ export function computeLocalStandings(
 
     rowA.played += 1;
     rowB.played += 1;
+
+    if (innings && m.score_payload?.no_result) {
+      for (const row of [rowA, rowB]) {
+        row.no_result = (row.no_result ?? 0) + 1;
+        row.points += ptsNoResult;
+      }
+      continue;
+    }
+    if (innings) {
+      const parts = runRateParts(m.score_payload ?? {}, templateConfig, lineupSizes[m.id]);
+      if (parts) {
+        for (const [id, mine, theirs] of [
+          [rowA.registration_id, "A", "B"],
+          [rowB.registration_id, "B", "A"],
+        ] as const) {
+          const r = rr.get(id)!;
+          r.rf += parts[mine][0];
+          r.bf += parts[mine][1];
+          r.ra += parts[theirs][0];
+          r.bb += parts[theirs][1];
+        }
+      }
+    }
 
     const [sfA, sfB] = extractMetrics(templateType, templateConfig, m.score_payload ?? {});
     rowA.score_for += sfA;
@@ -112,12 +159,16 @@ export function computeLocalStandings(
     score_for: Math.round(r.score_for * 100) / 100,
     score_against: Math.round(r.score_against * 100) / 100,
     points: Math.round(r.points * 100) / 100,
+    ...(() => {
+      const x = rr.get(r.registration_id)!;
+      return { nrr: netRunRate(x.rf, x.bf, x.ra, x.bb), overs_faced: oversText(x.bf), overs_bowled: oversText(x.bb) };
+    })(),
   }));
 
   rows.sort(
     (a, b) =>
       b.points - a.points ||
-      b.score_diff - a.score_diff ||
+      (innings ? (b.nrr ?? 0) - (a.nrr ?? 0) : b.score_diff - a.score_diff) ||
       b.won - a.won ||
       a.display_name.toLowerCase().localeCompare(b.display_name.toLowerCase()),
   );

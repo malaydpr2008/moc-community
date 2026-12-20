@@ -356,3 +356,41 @@ def let_go(match: Any, member: Any) -> None:
         match.scoring_by = None
         match.scoring_at = None
         match.save(update_fields=["scoring_by", "scoring_at", "updated_at"])
+
+
+def run_rate_parts(
+    payload: dict[str, Any], config: dict[str, Any], lineups: dict[str, list[str]] | None = None
+) -> dict[str, tuple[int, int]] | None:
+    """Spec 018 Part B: (runs, balls faced) of each side for net run rate, or None when the
+    match does not count (no result, or not both innings). A side bowled out counts the full
+    overs of the innings, as usual."""
+    if not payload or payload.get("bye") or payload.get("no_result"):
+        return None
+    innings = [i for i in payload.get("innings") or [] if isinstance(i, dict)]
+    sides = {str(i.get("side") or "").upper(): i for i in innings}
+    if set(sides) != {"A", "B"}:
+        return None
+    players = int(config.get("players_per_team", 11) or 11)
+    limit = int(payload.get("reduced_overs") or config.get("overs_per_side", 10) or 10)
+    lineups = lineups or {}
+    out: dict[str, tuple[int, int]] = {}
+    for side, inn in sides.items():
+        try:
+            runs = int(inn.get("runs") or 0)
+            wickets = int(inn.get("wickets") or 0)
+            faced = balls(inn.get("overs"))
+        except (TypeError, ValueError, ValidationError):
+            return None
+        all_out = max(1, (len(lineups[side]) if lineups.get(side) else players) - 1)
+        if wickets >= all_out:
+            faced = limit * 6
+        out[side] = (runs, faced)
+    return out
+
+
+def net_run_rate(
+    runs_for: int, balls_faced: int, runs_against: int, balls_bowled: int
+) -> float | None:
+    if not balls_faced or not balls_bowled:
+        return None
+    return round(runs_for * 6 / balls_faced - runs_against * 6 / balls_bowled, 3)

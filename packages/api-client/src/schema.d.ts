@@ -2625,7 +2625,17 @@ export interface components {
             score_diff: number;
             /** Format: double */
             points: number;
-            /** @description Why this row is above the next on equal points: score_diff, won, name or empty. */
+            /** @description Spec 018: innings games abandoned. */
+            no_result: number;
+            /**
+             * Format: double
+             * @description Spec 018: net run rate (innings games), else null.
+             */
+            nrr: number | null;
+            /** @description Spec 018: overs batted, all out = full overs. */
+            overs_faced: string;
+            overs_bowled: string;
+            /** @description Why this row is above the next on equal points: score_diff, nrr, won, name or empty. */
             tie_break: string;
         };
         GuestCreate: {
@@ -3731,6 +3741,16 @@ export interface components {
             score_diff: number;
             /** Format: double */
             points: number;
+            /** @description Spec 018: innings games abandoned. */
+            no_result: number;
+            /**
+             * Format: double
+             * @description Spec 018: net run rate (innings games), else null.
+             */
+            nrr: number | null;
+            /** @description Spec 018: overs batted, all out = full overs. */
+            overs_faced: string;
+            overs_bowled: string;
         };
         StarterResult: {
             activities: number;

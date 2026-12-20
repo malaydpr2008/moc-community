@@ -617,11 +617,19 @@ class StandingsRowSerializer(serializers.Serializer):
     score_against = serializers.FloatField()
     score_diff = serializers.FloatField()
     points = serializers.FloatField()
+    no_result = serializers.IntegerField(help_text="Spec 018: innings games abandoned.")
+    nrr = serializers.FloatField(
+        allow_null=True, help_text="Spec 018: net run rate (innings games), else null."
+    )
+    overs_faced = serializers.CharField(help_text="Spec 018: overs batted, all out = full overs.")
+    overs_bowled = serializers.CharField()
 
 
 class GroupStandingsRowSerializer(StandingsRowSerializer):
     tie_break = serializers.CharField(
-        help_text="Why this row is above the next on equal points: score_diff, won, name or empty."
+        help_text=(
+            "Why this row is above the next on equal points: score_diff, nrr, won, name or empty."
+        )
     )
 
 

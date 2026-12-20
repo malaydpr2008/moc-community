@@ -10,6 +10,9 @@ import {
   emptyExtras,
   inningsFrom,
   inningsPayload,
+  netRunRate,
+  nrrText,
+  runRateParts,
   oversText,
   totals,
   type Innings,
@@ -91,4 +94,22 @@ test("payload leaves out batters who did not bat, and a saved card loads back in
   assert.deepEqual(back.batting.map((b) => b.member_id), ["a3", "a1", "a2"]);
   assert.equal(back.batting[1].runs, 30);
   assert.equal(back.runs, "45");
+});
+
+test("run rate: a side bowled out counts the full overs; no result does not count", () => {
+  const payload = {
+    innings: [
+      { side: "A", runs: 80, wickets: 10, overs: "8.0" },
+      { side: "B", runs: 81, wickets: 2, overs: "6.0" },
+    ],
+  };
+  assert.deepEqual(runRateParts(payload, { overs_per_side: 10, players_per_team: 11 }), { A: [80, 60], B: [81, 36] });
+  // A 7-player lineup is all out at 6 wickets.
+  const small = { innings: [{ side: "A", runs: 50, wickets: 6, overs: "5.0" }, { side: "B", runs: 51, wickets: 1, overs: "4.0" }] };
+  assert.deepEqual(runRateParts(small, { overs_per_side: 8 }, { A: 7 })?.A, [50, 48]);
+  assert.equal(runRateParts({ ...payload, no_result: true }, {}), null);
+  // S in the server's hand-checked table: 322 in 144 balls, 330 in 180.
+  assert.equal(netRunRate(322, 144, 330, 180), 2.417);
+  assert.equal(nrrText(0.3), "+0.300");
+  assert.equal(nrrText(null), "–");
 });

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from events.models import ActivityModule, EventCategory, EventRegistration, Match
+from events.services.innings import lineups_of, net_run_rate, overs_text, run_rate_parts
 from events.services.templates import normalize_template_config
 
 
@@ -52,6 +53,8 @@ def compute_category_standings(
     pts_win = float(config.get("points_win", 2.0))
     pts_draw = float(config.get("points_draw", 1.0))
     pts_loss = float(config.get("points_loss", 0.0))
+    innings_style = module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS
+    pts_no_result = float(config.get("points_no_result", pts_draw))
 
     regs = (
         EventRegistration.objects.filter(
@@ -81,12 +84,21 @@ def compute_category_standings(
             "score_against": 0.0,
             "score_diff": 0.0,
             "points": 0.0,
+            # Spec 018 Part B: innings games only (else 0 / None).
+            "no_result": 0,
+            "balls_faced": 0,
+            "runs_against_nrr": 0,
+            "runs_for_nrr": 0,
+            "balls_bowled": 0,
+            "nrr": None,
         }
 
     matches = Match.objects.filter(
         category=category,
         status__in=[Match.Status.COMPLETED, Match.Status.WALKOVER],
     ).select_related("side_a_registration", "side_b_registration")
+    if innings_style:
+        matches = matches.prefetch_related("lineups")
     if group:
         matches = matches.filter(stage="GROUP", group_label=group)
 
@@ -104,6 +116,21 @@ def compute_category_standings(
         row_b = rows[id_b]
         row_a["played"] += 1
         row_b["played"] += 1
+        payload = match.score_payload or {}
+
+        if innings_style and payload.get("no_result"):
+            for row in (row_a, row_b):
+                row["no_result"] += 1
+                row["points"] += pts_no_result
+            continue
+        if innings_style:
+            parts = run_rate_parts(payload, config, lineups_of(match))
+            if parts:
+                for row, mine, theirs in ((row_a, "A", "B"), (row_b, "B", "A")):
+                    row["runs_for_nrr"] += parts[mine][0]
+                    row["balls_faced"] += parts[mine][1]
+                    row["runs_against_nrr"] += parts[theirs][0]
+                    row["balls_bowled"] += parts[theirs][1]
 
         sf_a, sf_b = _extract_score_for_against(
             module.template_type, config, match.score_payload or {}
@@ -135,8 +162,22 @@ def compute_category_standings(
         row["score_for"] = round(row["score_for"], 2)
         row["score_against"] = round(row["score_against"], 2)
         row["points"] = round(row["points"], 2)
+        row["nrr"] = net_run_rate(
+            row.pop("runs_for_nrr"),
+            row["balls_faced"],
+            row.pop("runs_against_nrr"),
+            row["balls_bowled"],
+        )
+        row["overs_faced"] = overs_text(row.pop("balls_faced"))
+        row["overs_bowled"] = overs_text(row.pop("balls_bowled"))
 
-    result.sort(
-        key=lambda r: (-r["points"], -r["score_diff"], -r["won"], r["display_name"].lower())
-    )
+    if innings_style:
+        # Spec 018 FR-004: points, then net run rate, then wins, then name.
+        result.sort(
+            key=lambda r: (-r["points"], -(r["nrr"] or 0.0), -r["won"], r["display_name"].lower())
+        )
+    else:
+        result.sort(
+            key=lambda r: (-r["points"], -r["score_diff"], -r["won"], r["display_name"].lower())
+        )
     return result

@@ -22,7 +22,7 @@ import {
   fetchCategoryDetail,
   fetchModuleDetail,
 } from "@/lib/events/api";
-import { computeLocalStandings, type StandingsRowView } from "@/lib/events/standings";
+import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
 import {
   localDb,
   type LocalCategoryRecord,
@@ -89,7 +89,13 @@ export function ModuleDetailClient() {
         setPerformances(cachedPerfs);
         if (cat.format === "ROUND_ROBIN") {
           setStandings(
-            computeLocalStandings(cachedRegs, cachedMatches, mod.template_type, mod.template_config),
+            computeLocalStandings(
+              cachedRegs,
+              cachedMatches,
+              mod.template_type,
+              mod.template_config,
+              await localLineupSizes(cachedMatches.map((m) => m.id)),
+            ),
           );
         }
       }
@@ -583,13 +589,16 @@ export function ModuleDetailClient() {
               <GroupTables
                 groups={groupStandings}
                 advance={goingThrough(matches, groupStandings.length)}
+                innings={moduleData?.template_type === "CRICKET_INNINGS"}
               />
               <BracketTreeDesktop matches={treeMatches} canScore={canScore} />
               <BracketTabsMobile matches={treeMatches} canScore={canScore} />
             </div>
           )}
 
-          {activeTab === "standings" && <StandingsTable rows={standings} />}
+          {activeTab === "standings" && (
+            <StandingsTable rows={standings} innings={moduleData?.template_type === "CRICKET_INNINGS"} />
+          )}
 
           {activeTab === "matches" && (
             <div className="space-y-3">

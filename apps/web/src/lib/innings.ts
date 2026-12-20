@@ -274,3 +274,39 @@ export function inningsPayload(inn: Innings): Record<string, unknown> {
     fall_of_wickets: inn.fall_of_wickets,
   };
 }
+
+/** Spec 018 Part B: (runs, balls faced) of each side for net run rate, or null when the match does
+ * not count (no result, or not both innings). A side bowled out counts the full overs. */
+export function runRateParts(
+  payload: Record<string, unknown> | undefined,
+  config: Record<string, unknown>,
+  lineupSizes: Partial<Record<Side, number>> = {},
+): Record<Side, [number, number]> | null {
+  if (!payload || payload.bye || payload.no_result) return null;
+  const innings = Array.isArray(payload.innings) ? (payload.innings as Record<string, unknown>[]) : [];
+  const bySide = new Map(innings.map((i) => [String(i.side ?? "").toUpperCase(), i]));
+  if (!bySide.has("A") || !bySide.has("B") || bySide.size !== 2) return null;
+  const players = num(config.players_per_team) || 11;
+  const limit = num(payload.reduced_overs) || num(config.overs_per_side) || 10;
+  const out = {} as Record<Side, [number, number]>;
+  for (const side of ["A", "B"] as Side[]) {
+    const inn = bySide.get(side)!;
+    const overs = String(inn.overs ?? "0");
+    if (!validOvers(overs)) return null;
+    const allOut = Math.max(1, (lineupSizes[side] || players) - 1);
+    const faced = num(inn.wickets) >= allOut ? limit * 6 : balls(overs);
+    out[side] = [num(inn.runs), faced];
+  }
+  return out;
+}
+
+export function netRunRate(runsFor: number, ballsFaced: number, runsAgainst: number, ballsBowled: number): number | null {
+  if (!ballsFaced || !ballsBowled) return null;
+  return Math.round((runsFor * 6 / ballsFaced - runsAgainst * 6 / ballsBowled) * 1000) / 1000;
+}
+
+/** "+0.300", "-1.853", "–" for none. */
+export function nrrText(nrr: number | null | undefined): string {
+  if (nrr === null || nrr === undefined) return "–";
+  return `${nrr > 0 ? "+" : ""}${nrr.toFixed(3)}`;
+}

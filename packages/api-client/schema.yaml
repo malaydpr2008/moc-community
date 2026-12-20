@@ -6013,15 +6013,32 @@ components:
         points:
           type: number
           format: double
+        no_result:
+          type: integer
+          description: 'Spec 018: innings games abandoned.'
+        nrr:
+          type: number
+          format: double
+          nullable: true
+          description: 'Spec 018: net run rate (innings games), else null.'
+        overs_faced:
+          type: string
+          description: 'Spec 018: overs batted, all out = full overs.'
+        overs_bowled:
+          type: string
         tie_break:
           type: string
           description: 'Why this row is above the next on equal points: score_diff,
-            won, name or empty.'
+            nrr, won, name or empty.'
       required:
       - age_group
       - display_name
       - drawn
       - lost
+      - no_result
+      - nrr
+      - overs_bowled
+      - overs_faced
       - played
       - points
       - registration_id
@@ -8782,11 +8799,28 @@ components:
         points:
           type: number
           format: double
+        no_result:
+          type: integer
+          description: 'Spec 018: innings games abandoned.'
+        nrr:
+          type: number
+          format: double
+          nullable: true
+          description: 'Spec 018: net run rate (innings games), else null.'
+        overs_faced:
+          type: string
+          description: 'Spec 018: overs batted, all out = full overs.'
+        overs_bowled:
+          type: string
       required:
       - age_group
       - display_name
       - drawn
       - lost
+      - no_result
+      - nrr
+      - overs_bowled
+      - overs_faced
       - played
       - points
       - registration_id

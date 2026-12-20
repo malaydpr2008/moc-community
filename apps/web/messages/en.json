@@ -275,7 +275,10 @@
       "drawn": "D",
       "lost": "L",
       "diff": "Diff",
-      "points": "Pts"
+      "points": "Pts",
+      "tied": "T",
+      "noResult": "NR",
+      "nrr": "NRR"
     },
     "festivalStatus": {
       "DRAFT": "Draft",
@@ -300,7 +303,8 @@
       "PARTICIPATION": "Participation"
     },
     "roundN": "Round {n}",
-    "openBracketPage": "Open the bracket page (share, print)"
+    "openBracketPage": "Open the bracket page (share, print)",
+    "nrrHint": "T = tied, NR = no result, NRR = net run rate (runs scored per over minus runs given per over). Level on points, the higher NRR goes above."
   },
   "scorer": {
     "back": "Back",
@@ -1165,8 +1169,10 @@
     "tie": {
       "score_diff": "Level on points: ahead on score difference",
       "won": "Level on points: ahead on wins",
-      "name": "Level on everything: placed by name order"
-    }
+      "name": "Level on everything: placed by name order",
+      "nrr": "Level on points: ahead on net run rate"
+    },
+    "rowFactsInnings": "Played {played} · Won {won} · Lost {lost} · Tied {tied} · No result {nr} · Net run rate {nrr}"
   },
   "brackets": {
     "back": "Back to Workspace",

@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from core.history import record
 from events.models import (
+    ActivityModule,
     BracketTemplate,
     Draw,
     EventCategory,
@@ -552,19 +553,23 @@ def group_tables(draw: Draw) -> dict[str, list[dict[str, Any]]]:
     from events.services.standings import compute_category_standings
 
     tables: dict[str, list[dict[str, Any]]] = {}
+    innings = draw.category.module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS
     for letter, ids in group_members(draw).items():
         rows = compute_category_standings(draw.category, group=letter, members=ids)
+        keys = ("nrr", "won") if innings else ("score_diff", "won")
         for row, below in zip(rows, [*rows[1:], None], strict=False):
-            row["tie_break"] = _tie_reason(row, below)
+            row["tie_break"] = _tie_reason(row, below, keys)
         tables[letter] = rows
     return tables
 
 
-def _tie_reason(row: dict[str, Any], below: dict[str, Any] | None) -> str:
+def _tie_reason(
+    row: dict[str, Any], below: dict[str, Any] | None, keys: tuple[str, ...] = ("score_diff", "won")
+) -> str:
     """Why a row is above the next one on the same points: shown on the table (FR-005)."""
     if below is None or row["played"] == 0 or row["points"] != below["points"]:
         return ""
-    for key in ("score_diff", "won"):
+    for key in keys:
         if row[key] != below[key]:
             return key
     return "name"

@@ -3,6 +3,7 @@
 import type { GroupStandings } from "@moc-community/api-client";
 import { useTranslations } from "next-intl";
 
+import { nrrText } from "@/lib/innings";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 import { cn } from "@/lib/utils";
 
@@ -23,9 +24,12 @@ export function goingThrough(
 export function GroupTables({
   groups,
   advance,
+  innings = false,
 }: {
   groups: GroupStandings[];
   advance: number;
+  /** Spec 018: innings games show tied, no result and net run rate. */
+  innings?: boolean;
 }) {
   const t = useTranslations("bracketPage");
   if (!groups.length) return null;
@@ -72,16 +76,25 @@ export function GroupTables({
                       </span>
                     </div>
                     <p className="pl-7 text-xs text-muted-foreground">
-                      {t("rowFacts", {
-                        played: row.played,
-                        won: row.won,
-                        drawn: row.drawn,
-                        lost: row.lost,
-                        diff:
-                          row.score_diff > 0
-                            ? `+${row.score_diff}`
-                            : String(row.score_diff),
-                      })}
+                      {innings
+                        ? t("rowFactsInnings", {
+                            played: row.played,
+                            won: row.won,
+                            lost: row.lost,
+                            tied: row.drawn,
+                            nr: row.no_result ?? 0,
+                            nrr: nrrText(row.nrr),
+                          })
+                        : t("rowFacts", {
+                            played: row.played,
+                            won: row.won,
+                            drawn: row.drawn,
+                            lost: row.lost,
+                            diff:
+                              row.score_diff > 0
+                                ? `+${row.score_diff}`
+                                : String(row.score_diff),
+                          })}
                     </p>
                     {row.tie_break && (
                       <p className="pl-7 text-xs font-semibold text-amber-700 dark:text-amber-400">

@@ -104,3 +104,13 @@ innings: [{
   `scorecard_problems` with the list.
 - The quick score panel keeps a full card as it is and points to the scorecard page.
 - The hold answers 200 with `ok: false` and the holder's name; the page asks before taking over.
+
+## Part B notes (built)
+
+- Rows gain `no_result`, `nrr` (null for other result styles or before any counted match), `overs_faced`,
+  `overs_bowled`. A no-result match gives each side `points_no_result` (default 1) and does not count for NRR.
+  A tie is the existing "drawn" count, shown as "T" for innings games.
+- All out = the match lineup size − 1 (else players per team − 1); then the full overs (reduced overs if set)
+  count. The phone mirrors this offline from its saved lineups.
+- Innings tables order by points, NRR, wins, name; group tables give "ahead on net run rate" as the reason.
+- The league table is cards on phones and a table from `sm` up.

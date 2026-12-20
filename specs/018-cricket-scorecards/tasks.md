@@ -11,8 +11,8 @@
 
 ## Part B — points table (US2) · branch `018-cricket-scorecards-b`
 
-- [ ] T005 Cricket standings: tied, no result, net run rate, order
-- [ ] T006 Web tables show NRR; tests (4 teams, 6 matches, hand-checked); PR
+- [x] T005 Cricket standings: tied, no result, net run rate, order
+- [x] T006 Web tables show NRR; tests (4 teams, 6 matches, hand-checked); PR
 
 ## Part C — public scorecard (US3) · branch `018-cricket-scorecards-c`
 

@@ -248,6 +248,7 @@ def validate_and_normalize_score_payload(
     is_knockout: bool = False,
     status: str = "IN_PROGRESS",
     explicit_winner_side: str = "",
+    lineups: dict[str, list[str]] | None = None,
 ) -> tuple[dict[str, Any], str, bool]:
     """Validate score_payload and return (normalized_payload, inferred_winner_side, is_draw)."""
     config = normalize_template_config(template_type, template_config)
@@ -339,74 +340,19 @@ def validate_and_normalize_score_payload(
         }
 
     elif template_type == ActivityModule.TemplateType.CRICKET_INNINGS:
-        max_wickets = max(1, int(config.get("players_per_team", 11)) - 1)
-        raw_innings = payload.get("innings") or []
-        if not isinstance(raw_innings, list) or len(raw_innings) > 2:
-            raise ValidationError("innings must be a list of up to 2 innings objects.")
-        cleaned_innings: list[dict[str, Any]] = []
-        runs_by_side: dict[str, int] = {}
-        wickets_by_side: dict[str, int] = {}
-        for inn in raw_innings:
-            if not isinstance(inn, dict):
-                raise ValidationError("Each innings must be an object.")
-            side = str(inn.get("side") or "").upper()
-            if side not in ("A", "B"):
-                raise ValidationError("Innings side must be 'A' or 'B'.")
-            runs = int(inn.get("runs", 0))
-            wickets = int(inn.get("wickets", 0))
-            overs_str = str(inn.get("overs", "0.0")).strip()
-            if runs < 0:
-                raise ValidationError("Runs cannot be negative.")
-            if wickets < 0 or wickets > max_wickets:
-                raise ValidationError(f"Wickets must be between 0 and {max_wickets}.")
-            if overs_str and not OVERS_PATTERN.match(overs_str):
-                raise ValidationError("Overs must be like 10.0 or 9.4.")
-            cleaned_innings.append(
-                {"side": side, "runs": runs, "wickets": wickets, "overs": overs_str}
-            )
-            runs_by_side[side] = runs
-            wickets_by_side[side] = wickets
+        # Spec 018: quick totals or a full scorecard; the result comes from the innings.
+        from events.services.innings import normalize as innings_normalize
 
-        result_text = str(payload.get("result_text") or "").strip()
-        if "A" in runs_by_side and "B" in runs_by_side:
-            runs_a = runs_by_side["A"]
-            runs_b = runs_by_side["B"]
-            if runs_a > runs_b:
-                winner_side = "A"
-                if not result_text:
-                    result_text = f"{side_a_name} won by {runs_a - runs_b} runs"
-            elif runs_b > runs_a:
-                winner_side = "B"
-                if not result_text:
-                    if cleaned_innings and cleaned_innings[1]["side"] == "B":
-                        wkts_left = max(1, max_wickets - wickets_by_side["B"])
-                        result_text = f"{side_b_name} won by {wkts_left} wickets"
-                    else:
-                        result_text = f"{side_b_name} won by {runs_b - runs_a} runs"
-            elif status == "COMPLETED":
-                is_draw = True
-                winner_side = ""
-                if not result_text:
-                    result_text = "Match Tied"
-
-        summary_parts = [
-            (
-                f"{(side_a_name if i['side'] == 'A' else side_b_name)} "
-                f"{i['runs']}/{i['wickets']} ({i['overs']})"
-            )
-            for i in cleaned_innings
-        ]
-        summary = result_text or " vs ".join(summary_parts)
-
-        payload = {
-            "toss_winner": payload.get("toss_winner", ""),
-            "toss_decision": payload.get("toss_decision", ""),
-            "innings": cleaned_innings,
-            "result_text": result_text,
-            "player_of_the_match_member_id": payload.get("player_of_the_match_member_id"),
-            "top_performers": list(payload.get("top_performers") or [])[:6],
-            "summary": summary,
-        }
+        payload, derived, is_draw = innings_normalize(
+            payload,
+            config=config,
+            side_a_name=side_a_name,
+            side_b_name=side_b_name,
+            status=status,
+            lineups=lineups,
+        )
+        if derived or is_draw or payload.get("no_result") or len(payload["innings"]) == 2:
+            winner_side = derived
 
     elif template_type == ActivityModule.TemplateType.GENERIC_SCORE:
         score_a = payload.get("score_a")

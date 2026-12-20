@@ -59,7 +59,8 @@ export function MatchScorerPanel({
     String(initialPayload.termination ?? ""),
   );
 
-  // CRICKET_INNINGS state
+  // CRICKET_INNINGS state. Spec 018: a full scorecard is changed on its own page, so keep it.
+  const fullCard = String(initialPayload.mode ?? "") === "FULL";
   const initInnings: CricketInningsEntry[] =
     Array.isArray(initialPayload.innings) && initialPayload.innings.length === 2
       ? (initialPayload.innings as CricketInningsEntry[])
@@ -111,9 +112,10 @@ export function MatchScorerPanel({
     }
     if (templateType === "CRICKET_INNINGS") {
       return {
+        ...(fullCard ? initialPayload : {}),
         toss_winner: tossWinner,
         toss_decision: tossDecision,
-        innings,
+        innings: fullCard ? initialPayload.innings : innings,
         result_text: resultText,
         player_of_the_match_member_id: playerOfMatch.trim() || null,
         top_performers: topPerformers
@@ -339,7 +341,10 @@ export function MatchScorerPanel({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          {fullCard && (
+            <p className="rounded-xl border border-border bg-card p-4 text-base">{t("fullCardNote")}</p>
+          )}
+          <div className={fullCard ? "hidden" : "grid gap-4 sm:grid-cols-2"}>
             {innings.map((inn, idx) => (
               <div key={inn.side} className="space-y-3 rounded-xl border border-border bg-card p-4">
                 <div className="font-heading text-base font-bold">

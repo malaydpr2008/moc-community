@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft (waits for the owner's yes)
+**Status**: Approved (owner, 2026-12-20: "go ahead with spec 018")
 
 **Input**: owner, 2026-12-19: "we also have cricket in tournament do we have proper record and team manager for it?"
 

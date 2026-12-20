@@ -644,6 +644,15 @@ class Match(models.Model):
         blank=True,
         related_name="recorded_matches",
     )
+    # Spec 018: one Scorer edits the scorecard at a time (others may take it over).
+    scoring_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    scoring_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

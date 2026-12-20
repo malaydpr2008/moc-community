@@ -157,6 +157,9 @@ export default function MatchScorerPage() {
         registrationIds={[match.side_a_registration_id, match.side_b_registration_id].filter(Boolean).join(",")}
       />
 
+      {/* Spec 018: innings games can fill a full scorecard. */}
+      {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} />}
+
       {toast && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           {toast}
@@ -199,3 +202,15 @@ function LineupLink({ matchId, registrationIds }: { matchId: string; registratio
   );
 }
 
+
+function ScorecardLink({ matchId }: { matchId: string }) {
+  const ts = useTranslations("scorecard");
+  return (
+    <Link
+      href={`/work/scorecard/${matchId}`}
+      className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 text-base font-semibold text-primary hover:bg-primary/10"
+    >
+      {ts("open")}
+    </Link>
+  );
+}

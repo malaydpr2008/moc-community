@@ -2540,6 +2540,58 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/matches/{match_id}/scoring/:
+    post:
+      operationId: takeMatchScoring
+      description: 'Spec 018 FR-006: take (or take over) the scorecard; let it go.'
+      summary: Take the scorecard (or take it over)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoringTake'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScoringTake'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScoringTake'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoringHold'
+          description: ''
+    delete:
+      operationId: releaseMatchScoring
+      description: 'Spec 018 FR-006: take (or take over) the scorecard; let it go.'
+      summary: Let the scorecard go
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/me/:
     get:
       operationId: getMyProfile
@@ -8455,6 +8507,27 @@ components:
       - gender
       - id
       - is_guest_profile
+    ScoringHold:
+      type: object
+      description: 'Spec 018: who is entering this match''s scorecard.'
+      properties:
+        ok:
+          type: boolean
+        holder_name:
+          type: string
+        since:
+          type: string
+          format: date-time
+      required:
+      - holder_name
+      - ok
+      - since
+    ScoringTake:
+      type: object
+      properties:
+        take_over:
+          type: boolean
+          default: false
     SelfMemberProfile:
       type: object
       properties:

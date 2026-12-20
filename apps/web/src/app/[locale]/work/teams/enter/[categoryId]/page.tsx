@@ -11,6 +11,7 @@ import { Face } from "@/components/domain/teams/person-picker";
 import { btn, input, primary, TeamBadge } from "@/components/domain/teams/team-bits";
 import { Link, useRouter } from "@/i18n/routing";
 import { enterTeam, fetchTeamEntries, setEntrySquad, updateCategory } from "@/lib/events/api";
+import { sideName } from "@/lib/draw";
 import { pickField } from "@/lib/pick";
 import { entryPick, roleLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -164,6 +165,7 @@ function TeamCard({
 }) {
   const t = useTranslations("teams");
   const te = useTranslations("teams.entry");
+  const tl = useTranslations("teams.lineup");
   const locale = useLocale();
   const entered = Boolean(team.registration_id);
   const [picked, setPicked] = useState<Set<string>>(() => entryPick(team.players, team.limits.squad_max, entered));
@@ -274,6 +276,23 @@ function TeamCard({
           );
         })}
       </ul>
+      {team.matches.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <p className="text-sm font-bold">{tl("matchesTitle")}</p>
+          {team.matches.map((m) => (
+            <Link
+              key={m.id}
+              href={`/work/lineup/${m.id}`}
+              className="flex min-h-12 items-center gap-2 rounded-lg border border-border px-3 hover:border-primary"
+            >
+              <span className="min-w-0 flex-1 truncate text-base">
+                {pickField(locale, m, "round_label")} · {tl("vs", { name: sideName(m.opponent, locale) })}
+              </span>
+              <span className="text-sm font-semibold text-primary">{tl("open")}</span>
+            </Link>
+          ))}
+        </div>
+      )}
       {canAct && (
         <button
           type="button"

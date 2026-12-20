@@ -265,7 +265,15 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TeamMember
-        fields = ["id", "member_id", "display_name", "guest_name", "role_label", "age_group"]
+        fields = [
+            "id",
+            "member_id",
+            "display_name",
+            "guest_name",
+            "role_label",
+            "roles",
+            "age_group",
+        ]
 
     def get_age_group(self, obj: TeamMember) -> str:
         return obj.member.age_group if obj.member else ""
@@ -282,6 +290,11 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     avatar_url = serializers.SerializerMethodField()
     is_guest = serializers.SerializerMethodField()
     team_members = serializers.SerializerMethodField()
+    team_roles = serializers.SerializerMethodField(help_text="Spec 017: the team game's roles.")
+    lasting_team_id = serializers.SerializerMethodField(help_text="Spec 017: the lasting team.")
+    lineup_size = serializers.SerializerMethodField(
+        help_text="Spec 017: how many play in a match (the group's number, else the team game's)."
+    )
     performance_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -296,6 +309,9 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             "avatar_url",
             "is_guest",
             "team_members",
+            "team_roles",
+            "lineup_size",
+            "lasting_team_id",
             "status",
             "seed_number",
             "performance_title",
@@ -319,6 +335,27 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
         return TeamMemberPublicSerializer(
             obj.team.members.select_related("member").all(), many=True
         ).data
+
+    def _game(self, obj: EventRegistration) -> Any:
+        lasting = obj.team.lasting_team if obj.team is not None else None
+        return lasting.game if lasting is not None else None
+
+    def get_lasting_team_id(self, obj: EventRegistration) -> str | None:
+        if obj.team is None or obj.team.lasting_team_id is None:
+            return None
+        return str(obj.team.lasting_team_id)
+
+    def get_team_roles(self, obj: EventRegistration) -> list[dict[str, Any]]:
+        game = self._game(obj)
+        return list(game.roles or []) if game else []
+
+    def get_lineup_size(self, obj: EventRegistration) -> int | None:
+        if obj.team is None:
+            return None
+        if obj.category.playing:
+            return obj.category.playing
+        game = self._game(obj)
+        return game.playing if game else None
 
     def get_performance_summary(self, obj: EventRegistration) -> dict[str, Any] | None:
         perf = obj.performance_entries.select_related("category").first()
@@ -1127,3 +1164,28 @@ class BulkEntryResultSerializer(serializers.Serializer):
     added = serializers.IntegerField()
     already = serializers.IntegerField()
     skipped = serializers.IntegerField()
+
+
+class MatchLineupSerializer(serializers.Serializer):
+    """Spec 017: a side's playing players (member ids in order), captain and wicket-keeper."""
+
+    id = serializers.UUIDField()
+    match_id = serializers.UUIDField()
+    side = serializers.CharField()
+    players = serializers.ListField(child=serializers.CharField())
+    captain = serializers.CharField(allow_blank=True)
+    keeper = serializers.CharField(allow_blank=True)
+    version = serializers.IntegerField()
+    updated_at = serializers.DateTimeField()
+
+    def to_representation(self, instance: Any) -> dict[str, Any]:
+        return {
+            "id": str(instance.id),
+            "match_id": str(instance.match_id),
+            "side": instance.side,
+            "players": [str(p) for p in instance.players or []],
+            "captain": str(instance.captain) if instance.captain else "",
+            "keeper": str(instance.keeper) if instance.keeper else "",
+            "version": instance.version,
+            "updated_at": instance.updated_at.isoformat().replace("+00:00", "Z"),
+        }

@@ -1363,6 +1363,31 @@
     },
     "enterTeams": "Team entries",
     "enterTeamsHint": "Enter teams with their squads",
-    "haveTeam": "Have a team with its squad? Enter it here."
+    "haveTeam": "Have a team with its squad? Enter it here.",
+    "lineup": {
+      "back": "Back",
+      "notFound": "This match isn't on this phone yet. Connect to the internet once and open it again.",
+      "hint": "Pick who plays, the batting order, the captain and the wicket-keeper. It saves on this phone and syncs when there is internet.",
+      "countOf": "{count} of {max} picked",
+      "count": "{count, plural, =0 {Nobody picked} one {# picked} other {# picked}}",
+      "readOnly": "Only this team's manager or the match Scorer can change this.",
+      "playing": "Playing (batting order)",
+      "nonePicked": "Nobody picked yet.",
+      "bench": "Bench",
+      "pick": "Pick",
+      "full": "Full",
+      "toBench": "Move to the bench",
+      "up": "Move up",
+      "down": "Move down",
+      "captainShort": "C",
+      "keeperShort": "WK",
+      "save": "Save the playing players",
+      "saved": "Saved.",
+      "savedOffline": "Saved on this phone. It will sync when there is internet.",
+      "summary": "Playing players: {team} ({count})",
+      "open": "Playing XI",
+      "matchesTitle": "Matches",
+      "vs": "vs {name}"
+    }
   }
 }

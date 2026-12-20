@@ -9,6 +9,7 @@ import {
   type LocalCategoryRecord,
   type LocalFestivalRecord,
   type LocalJudgeScoreRecord,
+  type LocalLineupRecord,
   type LocalMatchRecord,
   type LocalMemberRecord,
   type LocalModuleRecord,
@@ -244,6 +245,54 @@ async function getUnsyncedFieldsByEntity(): Promise<Map<string, Set<string>>> {
   return map;
 }
 
+/** Spec 017: save a side's XI on this phone and queue it (match_id and side always travel along). */
+export async function enqueueLineupMutation(params: {
+  record: LocalLineupRecord;
+  changed: Array<"players" | "captain" | "keeper">;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const { record } = params;
+  const payload: Record<string, unknown> = { match_id: record.match_id, side: record.side };
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of params.changed) {
+    payload[key] = record[key];
+    fieldTimestamps[key] = nowIso;
+  }
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "MatchLineup",
+    entity_id: record.id,
+    operation: "UPSERT",
+    base_version: record.version ?? 0,
+    payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.transaction("rw", localDb.lineups, localDb.sync_outbox, async () => {
+    await localDb.lineups.put({ ...record, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+  return item;
+}
+
+/** Fields of a side's XI still waiting to sync, by `${match_id}:${side}`. */
+async function getUnsyncedLineupFields(): Promise<Map<string, Set<string>>> {
+  const items = await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray();
+  const map = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (item.entity_type !== "MatchLineup") continue;
+    const key = `${item.payload.match_id}:${item.payload.side}`;
+    const set = map.get(key) ?? new Set<string>();
+    for (const field of Object.keys(item.payload)) if (field !== "match_id" && field !== "side") set.add(field);
+    map.set(key, set);
+  }
+  return map;
+}
+
 export async function pullDeltaFromServer(): Promise<{
   ok: boolean;
   authExpired: boolean;
@@ -270,6 +319,7 @@ export async function pullDeltaFromServer(): Promise<{
 
   const data = res.data;
   const unsyncedFields = await getUnsyncedFieldsByEntity();
+  const unsyncedLineups = await getUnsyncedLineupFields();
 
   await localDb.transaction(
     "rw",
@@ -282,6 +332,7 @@ export async function pullDeltaFromServer(): Promise<{
       localDb.matches,
       localDb.performances,
       localDb.judge_scores,
+      localDb.lineups,
       localDb.sync_meta,
     ],
     async () => {
@@ -376,6 +427,17 @@ export async function pullDeltaFromServer(): Promise<{
           }
         }
         await localDb.judge_scores.put(merged as unknown as LocalJudgeScoreRecord);
+      }
+
+      for (const raw of (data as { lineups?: Array<Record<string, unknown>> }).lineups || []) {
+        const key = `${raw.match_id}:${raw.side}`;
+        const existing = await localDb.lineups.get(key);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...raw, key };
+        const protectedFields = unsyncedLineups.get(key);
+        if (existing && protectedFields) {
+          for (const f of protectedFields) merged[f] = (existing as unknown as Record<string, unknown>)[f];
+        }
+        await localDb.lineups.put(merged as unknown as LocalLineupRecord);
       }
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });

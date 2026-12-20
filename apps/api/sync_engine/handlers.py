@@ -224,6 +224,7 @@ class MemberProfileSyncHandler:
 
 
 def _build_handlers() -> dict[str, Any]:
+    from events.services.lineups import MatchLineupSyncHandler
     from events.services.sync_handlers import (
         EventRegistrationSyncHandler,
         JudgeScoreSyncHandler,
@@ -237,6 +238,7 @@ def _build_handlers() -> dict[str, Any]:
         "EventRegistration": EventRegistrationSyncHandler(),
         "PerformanceEntry": PerformanceEntrySyncHandler(),
         "JudgeScore": JudgeScoreSyncHandler(),
+        "MatchLineup": MatchLineupSyncHandler(),
     }
 
 

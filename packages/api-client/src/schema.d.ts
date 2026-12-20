@@ -1960,6 +1960,16 @@ export interface components {
             squad_max: number | null;
             playing: number | null;
         };
+        EntryMatch: {
+            /** Format: uuid */
+            id: string;
+            round_label: string;
+            round_label_hi: string;
+            opponent: string;
+            status: string;
+            /** Format: date-time */
+            scheduled_at: string | null;
+        };
         EntryPlayer: {
             /** Format: uuid */
             member_id: string;
@@ -1997,6 +2007,8 @@ export interface components {
             /** Format: uuid */
             registration_id: string | null;
             players: components["schemas"]["EntryPlayer"][];
+            /** @description The entry's matches (pick each XI). */
+            matches: components["schemas"]["EntryMatch"][];
         };
         /**
          * @description * `SOLO` - Solo
@@ -2115,6 +2127,14 @@ export interface components {
             readonly team_members: {
                 [key: string]: unknown;
             }[];
+            /** @description Spec 017: the team game's roles. */
+            readonly team_roles: {
+                [key: string]: unknown;
+            }[];
+            /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
+            readonly lineup_size: number | null;
+            /** @description Spec 017: the lasting team. */
+            readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
             /** Format: int64 */
             seed_number?: number | null;
@@ -3272,6 +3292,9 @@ export interface components {
                 [key: string]: unknown;
             }[];
             judge_scores?: {
+                [key: string]: unknown;
+            }[];
+            lineups?: {
                 [key: string]: unknown;
             }[];
         };

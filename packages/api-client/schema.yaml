@@ -4413,6 +4413,31 @@ components:
       - playing
       - squad_max
       - squad_min
+    EntryMatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        opponent:
+          type: string
+        status:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - opponent
+      - round_label
+      - round_label_hi
+      - scheduled_at
+      - status
     EntryPlayer:
       type: object
       properties:
@@ -4506,6 +4531,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EntryPlayer'
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryMatch'
+          description: The entry's matches (pick each XI).
       required:
       - colour
       - game_name
@@ -4513,6 +4543,7 @@ components:
       - id
       - limits
       - logo_url
+      - matches
       - name
       - name_hi
       - players
@@ -4810,6 +4841,24 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        team_roles:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+          description: 'Spec 017: the team game''s roles.'
+        lineup_size:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: how many play in a match (the group''s number, else
+            the team game''s).'
+        lasting_team_id:
+          type: string
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: the lasting team.'
         status:
           $ref: '#/components/schemas/RegistrationStatusEnum'
         seed_number:
@@ -4842,10 +4891,13 @@ components:
       - display_name
       - id
       - is_guest
+      - lasting_team_id
+      - lineup_size
       - member_id
       - performance_summary
       - team_id
       - team_members
+      - team_roles
       - updated_at
     FestivalActivity:
       type: object
@@ -7708,6 +7760,11 @@ components:
             type: object
             additionalProperties: {}
         judge_scores:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        lineups:
           type: array
           items:
             type: object

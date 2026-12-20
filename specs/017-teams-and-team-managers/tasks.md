@@ -24,14 +24,15 @@
 - [x] T009 Tests: two events use one team; 16th player refused at 15; second team refused; Organizer can manage the
   entry; past squad unchanged after a squad change
 - [x] T010 Web: Enter my team / Enter a team; the entry's squad and warnings; group settings for squad limits
-- [ ] T011 `just ci`; local run; PR, merge, deploy check
+- [x] T011 `just ci`; local run; PR, merge, deploy check
 
 ## Part C — playing XI (US3) · branch `017-teams-and-team-managers-c`
 
-- [ ] T012 `MatchLineup`; API get / put; sync entity `lineup`; checks (from the entry squad, at most `playing`,
+- [x] T012 `MatchLineup`; API get / put; sync entity `lineup`; checks (from the entry squad, at most `playing`,
   captain and keeper among them)
-- [ ] T013 Tests: 11 of 14; 12th refused; offline edit synced exactly (SC-003); rights
-- [ ] T014 Web: Playing XI on the scorer screen (offline, Dexie), shown on the public match once started
+- [x] T013 Tests: 11 of 14; 12th refused; offline edit synced exactly (SC-003); rights
+- [x] T014 Web: Playing XI page `/work/lineup/[matchId]` (offline, Dexie), linked from the scorer screen and the
+  team's entry; the public view comes with the scorecard (spec 018)
 - [ ] T015 `just ci`; local run; PR, merge, deploy check
 
 ## Part D — team page and moves (US4, US5) · branch `017-teams-and-team-managers-d`

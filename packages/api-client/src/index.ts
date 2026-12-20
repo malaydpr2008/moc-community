@@ -69,6 +69,7 @@ export type TeamPerson = components["schemas"]["TeamPerson"];
 export type TeamEntryState = components["schemas"]["TeamEntryState"];
 export type EntryTeam = components["schemas"]["EntryTeam"];
 export type EntryPlayer = components["schemas"]["EntryPlayer"];
+export type EntryMatch = components["schemas"]["EntryMatch"];
 export type DrawInfo = components["schemas"]["Draw"];
 export type DrawTemplateList = components["schemas"]["DrawTemplateList"];
 export type DrawTemplateOption = components["schemas"]["DrawTemplateOption"];

@@ -1,4 +1,5 @@
-/** Client-side mirror of game scoring templates, presets, validation & summaries. */
+/** Client-side mirror of the result styles (scoring templates): validation & summaries.
+ * The games themselves are library data (spec 011). */
 
 export type GameTemplateType =
   | "SETS_POINTS"
@@ -81,111 +82,6 @@ export interface CricketTopPerformer {
   name?: string;
   note: string;
 }
-
-export interface GamePresetDef {
-  key: string;
-  name: string;
-  name_hi: string;
-  template_type: GameTemplateType;
-  template_config: Record<string, unknown>;
-  rules_summary: string;
-}
-
-export const LOCAL_GAME_PRESETS: GamePresetDef[] = [
-  {
-    key: "carrom",
-    name: "Carrom",
-    name_hi: "कैरम",
-    template_type: "SETS_POINTS",
-    template_config: {
-      unit_label: "Board",
-      best_of: 3,
-      points_to_win: 25,
-      allow_doubles: true,
-      track_queen: true,
-    },
-    rules_summary: "Best of 3 boards to 25 points (Queen tracking enabled).",
-  },
-  {
-    key: "badminton",
-    name: "Badminton",
-    name_hi: "बैडमिंटन",
-    template_type: "SETS_POINTS",
-    template_config: {
-      unit_label: "Set",
-      best_of: 3,
-      points_to_win: 21,
-      allow_doubles: true,
-      track_queen: false,
-    },
-    rules_summary: "Best of 3 sets to 21 points (Singles & Doubles).",
-  },
-  {
-    key: "table_tennis",
-    name: "Table Tennis",
-    name_hi: "टेबल टेनिस",
-    template_type: "SETS_POINTS",
-    template_config: {
-      unit_label: "Game",
-      best_of: 5,
-      points_to_win: 11,
-      allow_doubles: true,
-      track_queen: false,
-    },
-    rules_summary: "Best of 5 games to 11 points.",
-  },
-  {
-    key: "chess",
-    name: "Chess",
-    name_hi: "शतरंज",
-    template_type: "WIN_DRAW_LOSS",
-    template_config: {
-      allow_draw: true,
-      points_win: 1.0,
-      points_draw: 0.5,
-      points_loss: 0.0,
-      default_time_control: "10+5",
-    },
-    rules_summary: "Standard Chess scoring (1 Win, 0.5 Draw, 0 Loss).",
-  },
-  {
-    key: "cricket",
-    name: "Cricket",
-    name_hi: "क्रिकेट",
-    template_type: "CRICKET_INNINGS",
-    template_config: {
-      overs_per_side: 10,
-      players_per_team: 11,
-    },
-    rules_summary: "10 overs per side community cricket innings summary.",
-  },
-  {
-    key: "generic",
-    name: "Custom Game",
-    name_hi: "अन्य खेल",
-    template_type: "GENERIC_SCORE",
-    template_config: {
-      score_unit: "Points",
-      higher_is_better: true,
-      allow_draw: true,
-    },
-    rules_summary: "Configurable score unit and win direction for any community game.",
-  },
-];
-
-export interface CulturalPresetDef {
-  key: string;
-  name: string;
-  template_type: CulturalTemplateType;
-}
-
-export const LOCAL_CULTURAL_PRESETS: CulturalPresetDef[] = [
-  { key: "singing", name: "Singing", template_type: "JUDGE_RUBRIC" },
-  { key: "poetry", name: "Poetry", template_type: "JUDGE_RUBRIC" },
-  { key: "speech", name: "Speech", template_type: "JUDGE_RUBRIC" },
-  { key: "custom_cultural", name: "Cultural Stage", template_type: "JUDGE_RUBRIC" },
-  { key: "participation", name: "Community Showcase", template_type: "PARTICIPATION" },
-];
 
 export function computeClientScoreSummary(
   templateType: string,

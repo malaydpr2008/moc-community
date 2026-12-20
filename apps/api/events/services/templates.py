@@ -1,4 +1,6 @@
-"""Game scoring template registry, starter presets, config & score_payload validation."""
+"""Result styles (scoring templates): defaults, config and score_payload validation.
+
+The games themselves are library data (spec 011), not code."""
 
 from __future__ import annotations
 
@@ -63,230 +65,6 @@ DEFAULT_TEMPLATE_CONFIGS: dict[str, dict[str, Any]] = {
     },
     ActivityModule.TemplateType.PARTICIPATION: {},
 }
-
-MODULE_PRESETS: list[dict[str, Any]] = [
-    {
-        "key": "carrom",
-        "name": "Carrom",
-        "name_hi": "कैरम",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.SETS_POINTS,
-        "template_config": {
-            "unit_label": "Board",
-            "best_of": 3,
-            "points_to_win": 25,
-            "allow_doubles": True,
-            "track_queen": True,
-            "points_win": 2.0,
-            "points_draw": 1.0,
-            "points_loss": 0.0,
-        },
-        "rules_summary": "Best of 3 boards to 25 points (Queen tracking enabled).",
-        "rules_summary_hi": (
-            "3 में से 2 बोर्ड जीतने वाला विजेता, हर बोर्ड 25 अंक तक (क्वीन का हिसाब रखा जाता है)।"
-        ),
-    },
-    {
-        "key": "badminton",
-        "name": "Badminton",
-        "name_hi": "बैडमिंटन",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.SETS_POINTS,
-        "template_config": {
-            "unit_label": "Set",
-            "best_of": 3,
-            "points_to_win": 21,
-            "allow_doubles": True,
-            "track_queen": False,
-            "points_win": 2.0,
-            "points_draw": 1.0,
-            "points_loss": 0.0,
-        },
-        "rules_summary": "Best of 3 sets to 21 points (Singles & Doubles).",
-        "rules_summary_hi": "3 में से 2 सेट जीतने वाला विजेता, हर सेट 21 अंक तक (एकल और युगल)।",
-    },
-    {
-        "key": "table_tennis",
-        "name": "Table Tennis",
-        "name_hi": "टेबल टेनिस",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.SETS_POINTS,
-        "template_config": {
-            "unit_label": "Game",
-            "best_of": 5,
-            "points_to_win": 11,
-            "allow_doubles": True,
-            "track_queen": False,
-            "points_win": 2.0,
-            "points_draw": 1.0,
-            "points_loss": 0.0,
-        },
-        "rules_summary": "Best of 5 games to 11 points.",
-        "rules_summary_hi": "5 में से 3 गेम जीतने वाला विजेता, हर गेम 11 अंक तक।",
-    },
-    {
-        "key": "chess",
-        "name": "Chess",
-        "name_hi": "शतरंज",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.WIN_DRAW_LOSS,
-        "template_config": {
-            "allow_draw": True,
-            "points_win": 1.0,
-            "points_draw": 0.5,
-            "points_loss": 0.0,
-            "default_time_control": "10+5",
-        },
-        "rules_summary": "Standard Chess scoring (1 Win, 0.5 Draw, 0 Loss).",
-        "rules_summary_hi": "शतरंज के सामान्य अंक (जीत 1, बराबरी 0.5, हार 0)।",
-    },
-    {
-        "key": "cricket",
-        "name": "Cricket",
-        "name_hi": "क्रिकेट",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.CRICKET_INNINGS,
-        "template_config": {
-            "overs_per_side": 10,
-            "players_per_team": 11,
-            "points_win": 2.0,
-            "points_draw": 1.0,
-            "points_loss": 0.0,
-        },
-        "rules_summary": "10 overs per side community cricket innings summary.",
-        "rules_summary_hi": "हर टीम के 10 ओवर; पारी का सारांश।",
-    },
-    {
-        "key": "generic",
-        "name": "Custom Game",
-        "name_hi": "अन्य खेल",
-        "kind": ActivityModule.Kind.GAME,
-        "template_type": ActivityModule.TemplateType.GENERIC_SCORE,
-        "template_config": {
-            "score_unit": "Points",
-            "higher_is_better": True,
-            "allow_draw": True,
-            "points_win": 2.0,
-            "points_draw": 1.0,
-            "points_loss": 0.0,
-        },
-        "rules_summary": "Configurable score unit and win direction for any community game.",
-        "rules_summary_hi": "किसी भी खेल के लिए: अंक की इकाई और जीत का नियम खुद तय करें।",
-    },
-    {
-        "key": "singing",
-        "name": "Singing",
-        "name_hi": "गायन",
-        "kind": ActivityModule.Kind.CULTURAL,
-        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
-        "template_config": {
-            "criteria": [
-                {"key": "sur_pitch", "label": "Sur / Pitch", "max_score": 10, "weight": 1.0},
-                {"key": "taal_rhythm", "label": "Taal / Rhythm", "max_score": 10, "weight": 1.0},
-                {
-                    "key": "expression",
-                    "label": "Expression & Confidence",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-            ],
-            "show_individual_judge_scores_publicly": False,
-        },
-        "rules_summary": "Judged on Sur/Pitch (10), Taal/Rhythm (10), and Expression (10).",
-        "rules_summary_hi": "सुर (10), ताल (10) और भाव (10) पर निर्णय।",
-    },
-    {
-        "key": "poetry",
-        "name": "Poetry",
-        "name_hi": "कविता पाठ",
-        "kind": ActivityModule.Kind.CULTURAL,
-        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
-        "template_config": {
-            "criteria": [
-                {
-                    "key": "content",
-                    "label": "Content & Originality",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-                {
-                    "key": "delivery",
-                    "label": "Delivery & Voice Modulation",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-                {"key": "expression", "label": "Expression", "max_score": 10, "weight": 1.0},
-            ],
-            "show_individual_judge_scores_publicly": False,
-        },
-        "rules_summary": "Judged on Content & Originality, Delivery, and Expression.",
-        "rules_summary_hi": "विषय और मौलिकता, प्रस्तुति और भाव पर निर्णय।",
-    },
-    {
-        "key": "speech",
-        "name": "Speech",
-        "name_hi": "भाषण",
-        "kind": ActivityModule.Kind.CULTURAL,
-        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
-        "template_config": {
-            "criteria": [
-                {
-                    "key": "content",
-                    "label": "Content & Structure",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-                {
-                    "key": "clarity",
-                    "label": "Clarity & Delivery",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-                {
-                    "key": "stage_presence",
-                    "label": "Stage Presence & Time Adherence",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-            ],
-            "show_individual_judge_scores_publicly": False,
-        },
-        "rules_summary": "Judged on Content & Structure, Clarity, and Stage Presence.",
-        "rules_summary_hi": "विषय और क्रम, स्पष्टता और मंच पर आत्मविश्वास पर निर्णय।",
-    },
-    {
-        "key": "custom_cultural",
-        "name": "Custom Cultural Event",
-        "name_hi": "अन्य सांस्कृतिक कार्यक्रम",
-        "kind": ActivityModule.Kind.CULTURAL,
-        "template_type": ActivityModule.TemplateType.JUDGE_RUBRIC,
-        "template_config": {
-            "criteria": [
-                {
-                    "key": "overall",
-                    "label": "Overall Performance",
-                    "max_score": 10,
-                    "weight": 1.0,
-                },
-            ],
-            "show_individual_judge_scores_publicly": False,
-        },
-        "rules_summary": "Customizable judge rubric criteria for any cultural competition.",
-        "rules_summary_hi": "किसी भी सांस्कृतिक प्रतियोगिता के लिए: निर्णय के मापदंड खुद तय करें।",
-    },
-    {
-        "key": "participation",
-        "name": "Showcase / Participation",
-        "name_hi": "प्रस्तुति / भागीदारी",
-        "kind": ActivityModule.Kind.OTHER,
-        "template_type": ActivityModule.TemplateType.PARTICIPATION,
-        "template_config": {},
-        "rules_summary": "Non-scored showcase, open mic, or felicitation session.",
-        "rules_summary_hi": "बिना अंक की प्रस्तुति, खुला मंच या सम्मान समारोह।",
-    },
-]
-
-PRESET_BY_KEY: dict[str, dict[str, Any]] = {p["key"]: p for p in MODULE_PRESETS}
 
 OVERS_PATTERN = re.compile(r"^\d+(\.[0-5])?$")
 
@@ -578,11 +356,11 @@ def validate_and_normalize_score_payload(
             wickets = int(inn.get("wickets", 0))
             overs_str = str(inn.get("overs", "0.0")).strip()
             if runs < 0:
-                raise ValidationError("Cricket runs cannot be negative.")
+                raise ValidationError("Runs cannot be negative.")
             if wickets < 0 or wickets > max_wickets:
-                raise ValidationError(f"Cricket wickets must be between 0 and {max_wickets}.")
+                raise ValidationError(f"Wickets must be between 0 and {max_wickets}.")
             if overs_str and not OVERS_PATTERN.match(overs_str):
-                raise ValidationError("Overs must use valid cricket notation (e.g., 10.0 or 9.4).")
+                raise ValidationError("Overs must be like 10.0 or 9.4.")
             cleaned_innings.append(
                 {"side": side, "runs": runs, "wickets": wickets, "overs": overs_str}
             )

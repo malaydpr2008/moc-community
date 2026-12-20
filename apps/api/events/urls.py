@@ -35,7 +35,6 @@ from events.views import (
     MatchDetailUpdateView,
     ModuleCategoryCreateView,
     ModuleDetailUpdateDeleteView,
-    ModulePresetListView,
     NoticeDetailView,
     PerformanceDetailUpdateDeleteView,
     PerformanceJudgeScoreUpsertView,
@@ -58,6 +57,7 @@ from events.views_draws import (
     DrawUnlockView,
     DrawView,
 )
+from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
 from events.views_teams import (
     CategoryTeamEntryView,
     PublicTeamView,
@@ -75,7 +75,6 @@ from events.views_teams import (
 )
 
 urlpatterns = [
-    path("module-presets/", ModulePresetListView.as_view(), name="module-presets"),
     path("festivals/", FestivalListCreateView.as_view(), name="festival-list-create"),
     path("home/", HomeView.as_view(), name="home"),
     path("festivals/current/", CurrentFestivalView.as_view(), name="festival-current"),
@@ -228,6 +227,9 @@ urlpatterns = [
         name="category-unpublish-winners",
     ),
     # Spec 012: draws
+    path("library/starter/", LibraryStarterView.as_view(), name="library-starter"),
+    path("library/<str:kind>/", LibraryListView.as_view(), name="library-list"),
+    path("library/<str:kind>/<uuid:item_id>/", LibraryDetailView.as_view(), name="library-detail"),
     path("team-games/", TeamGameListView.as_view(), name="team-games"),
     path(
         "categories/<uuid:category_id>/team-entry/",

@@ -43,6 +43,14 @@ class Festival(models.Model):
     short_name = models.CharField(max_length=40, blank=True, default="")
     short_name_hi = models.CharField(max_length=40, blank=True, default="")
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.DRAFT)
+    # Spec 011: the kind of event, from the library (null = not chosen).
+    event_type = models.ForeignKey(
+        "events.EventType",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="festivals",
+    )
     created_by = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -122,6 +130,15 @@ class ActivityModule(models.Model):
     rules_summary = models.TextField(blank=True)
     rules_summary_hi = models.TextField(blank=True, default="")
     display_order = models.PositiveIntegerField(default=0)
+    # Spec 011: the library activity this was made from. Its rules were copied, so later
+    # library changes don't change this event.
+    activity_type = models.ForeignKey(
+        "events.ActivityType",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="modules",
+    )
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -179,6 +196,14 @@ class EventCategory(models.Model):
     format = models.CharField(max_length=16, choices=Format.choices, default=Format.MANUAL)
     age_group_filter = models.CharField(max_length=32, blank=True)
     gender_filter = models.CharField(max_length=32, blank=True)
+    # Spec 011: the library group (who fits). Null = only the old filters above.
+    division = models.ForeignKey(
+        "events.Division",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="categories",
+    )
     max_participants = models.PositiveIntegerField(null=True, blank=True)
     # Spec 017: team entries. Null = no lower limit / the team game's usual numbers.
     squad_min = models.PositiveIntegerField(null=True, blank=True)
@@ -839,3 +864,89 @@ class PushSent(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["subscription", "key"], name="unique_push_sent")
         ]
+
+
+class ActivityType(models.Model):
+    """Spec 011: one game or programme of the samaj's library (data, not code)."""
+
+    class EntryKind(models.TextChoices):
+        SOLO = "SOLO", "One person"
+        DOUBLES = "DOUBLES", "Pair"
+        TEAM = "TEAM", "Team"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    slug = models.SlugField(max_length=60, unique=True)
+    icon = models.CharField(max_length=16, blank=True, default="")
+    colour = models.CharField(max_length=9, blank=True, default="")
+    kind = models.CharField(
+        max_length=16, choices=ActivityModule.Kind.choices, default=ActivityModule.Kind.GAME
+    )
+    template_type = models.CharField(
+        max_length=32,
+        choices=ActivityModule.TemplateType.choices,
+        default=ActivityModule.TemplateType.GENERIC_SCORE,
+    )
+    template_config = models.JSONField(default=dict, blank=True)
+    rules_summary = models.TextField(blank=True, default="")
+    rules_summary_hi = models.TextField(blank=True, default="")
+    entry_kind = models.CharField(max_length=8, choices=EntryKind.choices, default=EntryKind.SOLO)
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return self.name or self.name_hi
+
+
+class Division(models.Model):
+    """Spec 011: a group of people an activity may be for, e.g. by age and gender."""
+
+    class Gender(models.TextChoices):
+        ANY = "", "Anyone"
+        MALE = "MALE", "Male"
+        FEMALE = "FEMALE", "Female"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    slug = models.SlugField(max_length=60, unique=True)
+    # Age in whole years on the event's first day; null = no limit.
+    age_min = models.PositiveIntegerField(null=True, blank=True)
+    age_max = models.PositiveIntegerField(null=True, blank=True)
+    gender = models.CharField(max_length=8, choices=Gender.choices, blank=True, default="")
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return self.name or self.name_hi
+
+
+class EventType(models.Model):
+    """Spec 011: a kind of event (library data)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    slug = models.SlugField(max_length=60, unique=True)
+    icon = models.CharField(max_length=16, blank=True, default="")
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self) -> str:
+        return self.name or self.name_hi

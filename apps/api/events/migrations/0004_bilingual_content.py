@@ -5,10 +5,15 @@ from django.db import migrations, models
 
 def fill_preset_hindi(apps, schema_editor):  # noqa: ANN001, ANN201
     """Games made from a preset before spec 020 get the preset's Hindi name and rules."""
-    from events.services.templates import MODULE_PRESETS
+    # The presets left the code in spec 011; their words now live in the starter library file.
+    import json
+    from pathlib import Path
+
+    starter = Path(__file__).resolve().parent.parent / "starter" / "library.json"
+    presets = json.loads(starter.read_text(encoding="utf-8"))["activities"]
 
     ActivityModule = apps.get_model("events", "ActivityModule")
-    for preset in MODULE_PRESETS:
+    for preset in presets:
         ActivityModule.objects.filter(name=preset["name"], name_hi="").update(
             name_hi=preset["name_hi"]
         )

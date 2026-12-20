@@ -151,7 +151,7 @@ class MatchSyncHandler:
 
         # Casual match offline creation (supports casual_preset even if category_id is omitted)
         if payload.get("is_casual") or payload.get("casual_preset"):
-            preset = str(payload.get("casual_preset") or payload.get("game_preset") or "carrom")
+            preset = str(payload.get("casual_preset") or payload.get("game_preset") or "")
             opp_id = payload.get("opponent_member_id")
             try:
                 opp_uuid = UUID(str(opp_id)) if opp_id else None

@@ -4,8 +4,8 @@ import { Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
-import { fetchCasualMatches } from "@/lib/events/api";
-import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
+import { fetchCasualMatches, fetchLibrary } from "@/lib/events/api";
+import { type ActivityType, casualGames, readCasualList, saveCasualList } from "@/lib/library";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 
@@ -16,6 +16,18 @@ export function RecentGamesClient() {
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [selectedGame, setSelectedGame] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [games, setGames] = useState<ActivityType[]>([]);
+
+  // Spec 011: the filter offers the library's games (kept for offline use).
+  useEffect(() => {
+    setGames(casualGames(readCasualList()));
+    void fetchLibrary<ActivityType>("activities").then((res) => {
+      if (!res.ok || !res.data) return;
+      const list = casualGames(res.data);
+      setGames(list);
+      saveCasualList(list);
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -61,11 +73,11 @@ export function RecentGamesClient() {
         >
           {t("allGames")}
         </button>
-        {LOCAL_GAME_PRESETS.map((preset) => {
-          const slug = preset.key.replace("_", "-");
+        {games.map((preset) => {
+          const slug = preset.slug;
           return (
             <button
-              key={preset.key}
+              key={slug}
               type="button"
               onClick={() => setSelectedGame(slug)}
               className={`min-h-10 rounded-full px-4 text-xs font-semibold ${

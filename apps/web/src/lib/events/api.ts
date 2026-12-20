@@ -26,7 +26,6 @@ import {
   type JudgeSheetResponse,
   type LiveFeed,
   type MatchPublic,
-  type ModulePreset,
   type OfflineBundle,
   type PerformanceEntry,
   type PopulateLineupResponse,
@@ -35,15 +34,43 @@ import {
   type SiteSettings,
   type StandingsRow,
   type TeamGame,
+  type StarterResult,
   type TeamList,
   type TeamPerson,
   type TeamEntryState,
   type EntryTeam,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
+import type { LibraryItem } from "@/lib/library";
 
-export async function fetchModulePresets() {
-  return apiFetch<ModulePreset[]>("/api/v1/module-presets/");
+// --- Spec 011: the library (activities, groups, event types) ---------------------------------
+
+export type LibraryKind = "activities" | "divisions" | "event-types";
+
+export async function fetchLibrary<T = LibraryItem>(kind: LibraryKind, all = false) {
+  return apiFetch<T[]>(`/api/v1/library/${kind}/${all ? "?all=1" : ""}`);
+}
+export async function createLibraryItem<T = LibraryItem>(kind: LibraryKind, change: Record<string, unknown>) {
+  return apiFetch<T>(`/api/v1/library/${kind}/`, {
+    method: "POST",
+    body: JSON.stringify(change),
+  });
+}
+export async function updateLibraryItem<T = LibraryItem>(
+  kind: LibraryKind,
+  id: string,
+  change: Record<string, unknown>,
+) {
+  return apiFetch<T>(`/api/v1/library/${kind}/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(change),
+  });
+}
+export async function deleteLibraryItem(kind: LibraryKind, id: string) {
+  return apiFetch<null>(`/api/v1/library/${kind}/${id}/`, { method: "DELETE" });
+}
+export async function loadLibraryStarter() {
+  return apiFetch<StarterResult>("/api/v1/library/starter/", { method: "POST" });
 }
 
 export async function fetchFestivals(includeDrafts = false) {
@@ -94,6 +121,7 @@ export async function createFestivalModule(
   slug: string,
   payload: {
     preset_key?: string;
+    activity_type_id?: string;
     name?: string;
     name_hi?: string;
     kind?: string;

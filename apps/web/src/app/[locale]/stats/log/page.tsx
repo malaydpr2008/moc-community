@@ -9,8 +9,8 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link, useRouter } from "@/i18n/routing";
-import { createCasualMatchApi } from "@/lib/events/api";
-import { LOCAL_GAME_PRESETS } from "@/lib/events/templates";
+import { createCasualMatchApi, fetchLibrary } from "@/lib/events/api";
+import { type ActivityType, casualGames, readCasualList, saveCasualList } from "@/lib/library";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { enqueueMatchMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -22,13 +22,29 @@ export default function NewCasualMatchPage() {
   const { session } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
-  const [presetKey, setPresetKey] = useState("carrom");
+  const [games, setGames] = useState<ActivityType[]>([]);
+  const [presetKey, setPresetKey] = useState("");
   const [directoryMembers, setDirectoryMembers] = useState<DirectoryMember[]>([]);
   const [opponentMemberId, setOpponentMemberId] = useState("");
   const [opponentName, setOpponentName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Spec 011: the games come from the library; the last list is kept for offline use.
+  useEffect(() => {
+    const saved = casualGames(readCasualList());
+    if (saved.length) setGames(saved);
+    void fetchLibrary<ActivityType>("activities").then((res) => {
+      if (!res.ok || !res.data) return;
+      const list = casualGames(res.data);
+      setGames(list);
+      saveCasualList(list);
+    });
+  }, []);
+  useEffect(() => {
+    if (games.length && !games.some((g) => g.slug === presetKey)) setPresetKey(games[0].slug);
+  }, [games, presetKey]);
 
   useEffect(() => {
     async function loadDir() {
@@ -44,8 +60,8 @@ export default function NewCasualMatchPage() {
     if (session?.authenticated) void loadDir();
   }, [session?.authenticated]);
 
-  const activePreset =
-    LOCAL_GAME_PRESETS.find((p) => p.key === presetKey) ?? LOCAL_GAME_PRESETS[0];
+  const activePreset = games.find((g) => g.slug === presetKey) ?? games[0];
+  const presetConfig = (activePreset?.template_config ?? {}) as Record<string, unknown>;
 
   const sideAName = session?.profile?.full_name || "You";
   const selectedDirMember = directoryMembers.find((m) => m.id === opponentMemberId);
@@ -74,6 +90,7 @@ export default function NewCasualMatchPage() {
   }) => {
     setError(null);
     setNotice(null);
+    if (!activePreset) return;
     if (!opponentMemberId && !opponentName.trim()) {
       setError(t("opponentRequiredError"));
       return;
@@ -108,11 +125,11 @@ export default function NewCasualMatchPage() {
       const localRecord: LocalMatchRecord = {
         id: matchId,
         category_id: "",
-        module_name: activePreset.name,
-        module_name_hi: activePreset.name_hi,
-        module_slug: activePreset.key.replace("_", "-"),
-        module_template_type: activePreset.template_type,
-        module_template_config: activePreset.template_config,
+        module_name: activePreset.name ?? "",
+        module_name_hi: activePreset.name_hi ?? "",
+        module_slug: activePreset.slug,
+        module_template_type: String(activePreset.template_type ?? ""),
+        module_template_config: presetConfig,
         is_casual: true,
         round_label: "Casual",
         round_number: 1,
@@ -174,21 +191,25 @@ export default function NewCasualMatchPage() {
             {t("selectGame")}
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {LOCAL_GAME_PRESETS.map((p) => (
+            {games.map((p) => (
               <button
-                key={p.key}
+                key={p.slug}
                 type="button"
-                onClick={() => setPresetKey(p.key)}
-                className={`min-h-10 rounded-full px-4 text-xs font-semibold ${
-                  presetKey === p.key
+                onClick={() => setPresetKey(p.slug)}
+                className={`min-h-12 rounded-full px-4 text-sm font-semibold ${
+                  presetKey === p.slug
                     ? "bg-primary text-primary-foreground"
                     : "border border-border bg-background text-muted-foreground"
                 }`}
               >
+                {p.icon ? `${p.icon} ` : ""}
                 {pickField(locale, p, "name")}
               </button>
             ))}
           </div>
+          {games.length === 0 && (
+            <p className="mt-2 text-sm text-muted-foreground">{t("noGamesYet")}</p>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -241,16 +262,18 @@ export default function NewCasualMatchPage() {
         </div>
       )}
 
+      {activePreset && (
       <MatchScorerPanel
         key={presetKey}
-        templateType={activePreset.template_type}
-        templateConfig={activePreset.template_config}
+        templateType={String(activePreset.template_type ?? "")}
+        templateConfig={presetConfig}
         sideAName={sideAName}
         sideBName={sideBName}
         initialPayload={{}}
         saving={saving}
         onSave={handleSave}
       />
+      )}
     </div>
   );
 }

@@ -58,10 +58,10 @@ def test_cultural_presets_rubric_validation_and_lineup_carryover():
     admin_client = _client_for(admin_user)
 
     # Presets include singing, poetry, speech, custom_cultural, participation
-    presets_res = admin_client.get("/api/v1/module-presets/")
+    presets_res = admin_client.get("/api/v1/library/activities/")
     assert presets_res.status_code == 200
-    keys = {p["key"] for p in presets_res.json()}
-    assert {"singing", "poetry", "speech", "custom_cultural", "participation"}.issubset(keys)
+    keys = {p["slug"] for p in presets_res.json()}
+    assert {"singing", "poetry", "speech", "custom-cultural", "participation"}.issubset(keys)
 
     # Create published festival & Singing module from preset
     fest = Festival.objects.create(title="Cultural Fest 2026", is_published=True, status="LIVE")

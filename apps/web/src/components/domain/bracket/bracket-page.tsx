@@ -21,6 +21,7 @@ const DONE = new Set(["COMPLETED", "WALKOVER"]);
 /** Spec 012 US5: one group's bracket: tree on a computer, round cards on a phone, share, print. */
 export function BracketPage({
   slug,
+  moduleSlug,
   categoryId,
   eventTitle,
   gameName,
@@ -31,6 +32,7 @@ export function BracketPage({
   print,
 }: {
   slug: string;
+  moduleSlug?: string;
   categoryId: string;
   eventTitle: string;
   gameName: string;
@@ -64,11 +66,11 @@ export function BracketPage({
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <Link
-        href={`/events/${slug}/draws`}
+        href={moduleSlug ? `/events/${slug}/activities/${moduleSlug}` : `/events/${slug}`}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        {t("allDraws")}
+        {moduleSlug ? gameName : t("allDraws")}
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

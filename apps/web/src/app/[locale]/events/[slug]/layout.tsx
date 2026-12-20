@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { FestivalList, FestivalSections } from "@moc-community/api-client";
 
 import { EventMenu } from "@/components/domain/event-site/event-menu";
+import { LiveCricketBanner } from "@/components/domain/event-site/live-cricket-banner";
 import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { EventMeta, EventStateBadge } from "@/components/domain/site/event-bits";
@@ -70,6 +71,11 @@ export default async function EventLayout({
           </div>
         </div>
       </header>
+
+      <LiveCricketBanner
+        slug={festival.slug ?? slug}
+        hasInnings={Boolean(sections?.has_innings)}
+      />
 
       <EventMenu slug={festival.slug ?? slug} sections={sections} />
 

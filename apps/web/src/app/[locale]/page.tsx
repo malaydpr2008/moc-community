@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, BarChart3, CalendarDays, GitBranch, ListOrdered, Medal } from "lucide-react";
+import { ArrowRight, Info, Medal } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { FestivalSections, HomePayload } from "@moc-community/api-client";
 
@@ -9,7 +9,6 @@ import {
   EventCard,
   EventMeta,
   EventStateBadge,
-  RankingsMini,
   SectionTitle,
   WinnersGrid,
 } from "@/components/domain/site/event-bits";
@@ -32,11 +31,9 @@ export async function generateMetadata({
   return buildPageMetadata({ locale, path: "/", title: brand.siteName, isHome: true });
 }
 
-const SECTION_LINKS: { key: keyof FestivalSections; path: string; icon: typeof CalendarDays }[] = [
-  { key: "schedule", path: "schedule", icon: CalendarDays },
-  { key: "draws", path: "draws", icon: GitBranch },
-  { key: "results", path: "results", icon: ListOrdered },
+const SECTION_LINKS: { key: keyof FestivalSections; path: string; icon: typeof Medal }[] = [
   { key: "winners", path: "winners", icon: Medal },
+  { key: "info", path: "info", icon: Info },
 ];
 
 const QUICK =
@@ -58,7 +55,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const upcoming = (home?.upcoming ?? []).filter((f) => f.id !== current?.id);
   const finished = (home?.finished ?? []).filter((f) => f.id !== current?.id);
   const winners = home?.latest_winners ?? [];
-  const rankings = home?.rankings ?? [];
   const hasEvents = Boolean(current || upcoming.length || finished.length || home?.live_now.length);
   const name = siteName(site, locale);
   const aboutLine = siteTagline(site, locale) || siteAbout(site, locale);
@@ -212,23 +208,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </section>
           )}
         </div>
-      )}
-
-      {/* 7. Stats & rankings */}
-      {rankings.length > 0 && (
-        <section>
-          <SectionTitle
-            action={
-              <Link href="/stats" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
-                <BarChart3 className="h-4 w-4" />
-                {t("allRankings")}
-              </Link>
-            }
-          >
-            {t("rankings")}
-          </SectionTitle>
-          <RankingsMini games={rankings} />
-        </section>
       )}
 
       <InstallPwaBanner />

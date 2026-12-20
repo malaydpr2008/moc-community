@@ -11,9 +11,16 @@ import { sideName } from "@/lib/draw";
 interface BracketTabsMobileProps {
   matches: LocalMatchRecord[];
   canScore?: boolean;
+  isInnings?: boolean;
+  onSelectMatch?: (match: LocalMatchRecord) => void;
 }
 
-export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobileProps) {
+export function BracketTabsMobile({
+  matches,
+  canScore = false,
+  isInnings = false,
+  onSelectMatch,
+}: BracketTabsMobileProps) {
   const t = useTranslations("events");
 
   const locale = useLocale();
@@ -100,12 +107,22 @@ export function BracketTabsMobile({ matches, canScore = false }: BracketTabsMobi
               )}
 
               {canScore && !isBye && match.side_a_registration_id && match.side_b_registration_id && (
-                <Link
-                  href={`/work/score/${match.id}`}
-                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-                >
-                  {t("scoreMatch")}
-                </Link>
+                isInnings ? (
+                  <Link
+                    href={`/work/scorecard/${match.id}`}
+                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                  >
+                    {t("scoreMatch")}
+                  </Link>
+                ) : onSelectMatch ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectMatch(match)}
+                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                  >
+                    {t("scoreMatch")}
+                  </button>
+                ) : null
               )}
             </div>
           );

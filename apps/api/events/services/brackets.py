@@ -20,6 +20,10 @@ class RegenerationConfirmationRequiredError(Exception):
     """Raised when unstarted matches already exist and confirm_replace=False."""
 
 
+class NextMatchDecidedError(Exception):
+    """Spec 022 U1: raised when clearing a match result whose next knockout round is decided."""
+
+
 def _round_label(round_number: int, total_rounds: int) -> str:
     remaining = total_rounds - round_number
     if remaining == 0:
@@ -303,3 +307,38 @@ def generate_round_robin_schedule(
         slots = [slots[0], slots[-1], *slots[1:-1]]
 
     return created
+
+
+def assert_can_clear_match_result(match: Match) -> None:
+    """Raise NextMatchDecidedError if the downstream knockout match has already started/finished."""
+    if not match.next_match_id:
+        return
+    next_match = Match.objects.filter(pk=match.next_match_id).first()
+    if next_match is None:
+        return
+    if next_match.status in {
+        Match.Status.IN_PROGRESS,
+        Match.Status.COMPLETED,
+        Match.Status.WALKOVER,
+    }:
+        raise NextMatchDecidedError("The next round match is already decided.")
+
+
+def clear_knockout_advance(match: Match) -> None:
+    """Remove this match's previously advanced winner from the next knockout slot."""
+    if not match.next_match_id or match.next_match_slot not in (Match.Side.A, Match.Side.B):
+        return
+    next_match = Match.objects.select_for_update().filter(pk=match.next_match_id).first()
+    if next_match is None:
+        return
+    field = (
+        "side_a_registration" if match.next_match_slot == Match.Side.A else "side_b_registration"
+    )
+    if getattr(next_match, f"{field}_id") is None:
+        return
+    setattr(next_match, field, None)
+    stamps = dict(next_match.field_updated_at or {})
+    stamps[field] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    next_match.field_updated_at = stamps
+    next_match.version += 1
+    next_match.save(update_fields=[field, "field_updated_at", "version", "updated_at"])

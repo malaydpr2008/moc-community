@@ -5,28 +5,26 @@ import { buildNavigation, eventShortName, isActivePath, showSyncBadge } from "./
 
 const event = { slug: "annual-meet", title: "Annual Sports and Culture Meet", shortName: "" };
 
-test("a visitor sees no workspace, no profile menu, and sign in under Me", () => {
+test("a visitor sees 4 clear desktop links, 4 mobile tabs, and sign in under Me", () => {
   const nav = buildNavigation({ currentEvent: null, signedIn: false, isStaff: false });
   assert.deepEqual(
     nav.main.map((i) => i.key),
-    ["home", "events", "winners", "stats", "about"],
+    ["home", "events", "winners", "about"],
   );
   assert.deepEqual(
     nav.bottom.map((i) => i.key),
-    ["home", "events", "stats", "me"],
+    ["home", "events", "winners", "me"],
   );
   assert.equal(nav.bottom.at(-1)?.href, "/auth/login");
   assert.deepEqual(nav.profile, []);
   assert.ok(!JSON.stringify(nav).includes("workspace"));
+  assert.ok(!JSON.stringify(nav).includes("stats"));
 });
 
-test("the current event comes second, with a short name on the phone bar", () => {
+test("current event does not crowd primary bars (kept at 4 clean destinations)", () => {
   const nav = buildNavigation({ currentEvent: event, signedIn: false, isStaff: false });
-  assert.equal(nav.main[1]?.key, "currentEvent");
-  assert.equal(nav.main[1]?.href, "/events/annual-meet");
-  assert.equal(nav.main[1]?.label, "Annual Sports and Cultu…");
-  assert.equal(nav.bottom[1]?.label, "Annual");
-  assert.ok(nav.bottom.length <= 5);
+  assert.equal(nav.main.length, 4);
+  assert.equal(nav.bottom.length, 4);
 });
 
 test("a member gets a profile menu; only staff get Workspace", () => {
@@ -40,11 +38,11 @@ test("a member gets a profile menu; only staff get Workspace", () => {
   assert.equal(staff.bottom.at(-1)?.href, "/me");
 });
 
-test("the ☰ menu holds Winners, About, Stats and Find samaj people", () => {
+test("the ☰ menu holds secondary destinations without repeating bottom bar tabs", () => {
   const nav = buildNavigation({ currentEvent: null, signedIn: false, isStaff: false });
   assert.deepEqual(
     nav.more.map((i) => i.key),
-    ["winners", "about", "stats", "members"],
+    ["about", "members"],
   );
 });
 
@@ -59,6 +57,6 @@ test("short names and active paths", () => {
   assert.equal(eventShortName({ title: "Meet", shortName: "Holi 27" }), "Holi 27");
   assert.equal(isActivePath("/", "/"), true);
   assert.equal(isActivePath("/events/x", "/"), false);
-  assert.equal(isActivePath("/events/x/schedule", "/events/x"), true);
+  assert.equal(isActivePath("/events/x/winners", "/events/x"), true);
   assert.equal(isActivePath("/me", "/me#my-entries"), true);
 });

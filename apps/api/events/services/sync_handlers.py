@@ -7,6 +7,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
+from django.utils.dateparse import parse_datetime
 
 from accounts.models import MemberProfile
 from events.models import (
@@ -23,7 +24,13 @@ from events.permissions import (
     can_manage_festival,
     can_score_module,
 )
-from events.services.brackets import advance_knockout_winner, needs_winner
+from events.services.brackets import (
+    NextMatchDecidedError,
+    advance_knockout_winner,
+    assert_can_clear_match_result,
+    clear_knockout_advance,
+    needs_winner,
+)
 from events.services.casual import create_casual_match
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
@@ -43,6 +50,7 @@ MATCH_UPDATE_FIELDS = {
     "is_draw",
     "court_or_table",
     "round_label",
+    "scheduled_at",
     "notes",
 }
 
@@ -136,6 +144,14 @@ class MatchSyncHandler:
                 cleaned[key] = value
             elif key in ("court_or_table", "round_label"):
                 cleaned[key] = str(value or "").strip()[:64]
+            elif key == "scheduled_at":
+                if value in (None, ""):
+                    cleaned[key] = None
+                else:
+                    parsed = parse_datetime(str(value))
+                    if parsed is None:
+                        raise InvalidSyncPayloadError("Invalid scheduled_at datetime.")
+                    cleaned[key] = parsed
             elif key == "notes":
                 cleaned[key] = str(value or "").strip()[:500]
         return cleaned
@@ -234,9 +250,28 @@ class MatchSyncHandler:
         timestamps: dict[str, str],
     ) -> Match:
         cleaned = self.validate_fields(fields)
+        prev_status = instance.status
         new_status = cleaned.get("status", instance.status)
         raw_payload = cleaned.get("score_payload", instance.score_payload)
         explicit_winner = cleaned.get("winner_side", instance.winner_side)
+        explicit_draw = cleaned.get("is_draw", instance.is_draw)
+
+        if (
+            new_status == Match.Status.IN_PROGRESS
+            and instance.category.module.template_type
+            != ActivityModule.TemplateType.CRICKET_INNINGS
+        ):
+            raise InvalidSyncPayloadError("live_innings_only")
+
+        clearing = (
+            prev_status in (Match.Status.COMPLETED, Match.Status.WALKOVER)
+            and new_status == Match.Status.SCHEDULED
+        )
+        if clearing:
+            try:
+                assert_can_clear_match_result(instance)
+            except NextMatchDecidedError as exc:
+                raise InvalidSyncPayloadError("next_match_decided") from exc
 
         try:
             normalized_payload, inferred_winner, is_draw = validate_and_normalize_score_payload(
@@ -248,6 +283,7 @@ class MatchSyncHandler:
                 is_knockout=needs_winner(instance),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
+                explicit_is_draw=explicit_draw,
                 lineups=lineups_of(instance),
             )
         except DjangoValidationError as exc:
@@ -264,7 +300,7 @@ class MatchSyncHandler:
         else:
             instance.winner_registration = None
 
-        for simple_field in ("court_or_table", "round_label", "notes"):
+        for simple_field in ("court_or_table", "round_label", "scheduled_at", "notes"):
             if simple_field in cleaned:
                 setattr(instance, simple_field, cleaned[simple_field])
 
@@ -272,7 +308,9 @@ class MatchSyncHandler:
         instance.field_updated_at = timestamps
         instance.save()
 
-        if instance.category.format in (
+        if clearing:
+            clear_knockout_advance(instance)
+        elif instance.category.format in (
             EventCategory.Format.KNOCKOUT,
             EventCategory.Format.GROUPS_KNOCKOUT,
         ):

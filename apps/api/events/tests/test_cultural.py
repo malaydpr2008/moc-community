@@ -63,8 +63,13 @@ def test_cultural_presets_rubric_validation_and_lineup_carryover():
     keys = {p["slug"] for p in presets_res.json()}
     assert {"singing", "poetry", "speech", "custom-cultural", "participation"}.issubset(keys)
 
-    # Create published festival & Singing module from preset
-    fest = Festival.objects.create(title="Cultural Fest 2026", is_published=True, status="LIVE")
+    # Create published festival & Singing module from preset (self-join enabled for this test)
+    fest = Festival.objects.create(
+        title="Cultural Fest 2026",
+        is_published=True,
+        status="LIVE",
+        who_can_join=Festival.WhoCanJoin.MEMBERS,
+    )
     mod_res = admin_client.post(
         f"/api/v1/festivals/{fest.slug}/modules/",
         {"preset_key": "singing"},

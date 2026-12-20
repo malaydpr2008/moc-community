@@ -10,6 +10,7 @@ export type BracketData = {
   category: CategoryDetail;
   eventTitle: string;
   gameName: string;
+  moduleSlug: string;
   groupName: string;
 };
 
@@ -36,6 +37,7 @@ export async function loadBracket(
     category,
     eventTitle: pickField(locale, festival, "title"),
     gameName: pickField(locale, game, "name"),
+    moduleSlug: game.slug ?? "",
     groupName: pickField(locale, category, "name"),
   };
 }

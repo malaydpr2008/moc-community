@@ -1,13 +1,11 @@
-"use client";
+import { redirect } from "@/i18n/routing";
 
-import { useParams, useSearchParams } from "next/navigation";
-
-import { EventHelper } from "@/components/domain/events/event-helper";
-import { clampStep } from "@/lib/event-helper";
-
-/** Spec 011 Part D: the New event helper for a saved draft, at the step in the address. */
-export default function EventSetupPage() {
-  const params = useParams<{ slug: string }>();
-  const search = useSearchParams();
-  return <EventHelper slug={String(params?.slug ?? "")} step={clampStep(search.get("step"))} />;
+/** Spec 022 C2: legacy /setup wizard redirects cleanly into Event Manager Details tab. */
+export default async function EventSetupRedirect({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}) {
+  const { locale, slug } = await params;
+  redirect({ href: `/work/events/${slug}?tab=details`, locale });
 }

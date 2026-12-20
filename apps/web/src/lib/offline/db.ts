@@ -62,6 +62,7 @@ export interface LocalModuleRecord {
   rules_summary_hi?: string;
   display_order?: number;
   categories_count?: number;
+  registrations_count?: number;
   version?: number;
   updated_at?: string;
 }
@@ -113,6 +114,7 @@ export interface LocalRegistrationRecord {
     role_label?: string;
     roles?: string[];
     age_group?: string;
+    avatar_url?: string | null;
   }>;
   /** Spec 017: the team game's roles, how many play, and the lasting team. */
   team_roles?: Array<{ code?: string; en: string; hi: string; one?: boolean }>;

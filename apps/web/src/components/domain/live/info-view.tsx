@@ -3,11 +3,12 @@
 import * as React from "react";
 import { Clock, HelpCircle, MapPin, Navigation, Phone, Plus, Trash2, Utensils, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { EventInfo, InfoContact, InfoPlace, InfoQa } from "@moc-community/api-client";
+import type { EventInfo, EventNotice, InfoContact, InfoPlace, InfoQa } from "@moc-community/api-client";
 
 import { BilingualField } from "@/components/domain/bilingual-field";
+import { NoticesPanel } from "@/components/domain/live/notices";
 import { Input } from "@/components/ui/input";
-import { fetchFestivalInfo, saveFestivalInfo } from "@/lib/events/api";
+import { fetchFestivalInfo, fetchNotices, saveFestivalInfo } from "@/lib/events/api";
 import { pick, pickField } from "@/lib/pick";
 
 type Draft = Omit<EventInfo, "can_edit">;
@@ -59,10 +60,12 @@ export function InfoView({ slug }: { slug: string }) {
   const t = useTranslations("live.info");
   const locale = useLocale();
   const [info, setInfo] = React.useState<FullInfo | null>(null);
+  const [notices, setNotices] = React.useState<EventNotice[]>([]);
   const [editing, setEditing] = React.useState(false);
 
   const load = React.useCallback(() => {
     void fetchFestivalInfo(slug).then((res) => res.ok && res.data && setInfo(withLists(res.data)));
+    void fetchNotices(slug).then((res) => res.ok && res.data && setNotices(res.data.notices ?? []));
   }, [slug]);
   React.useEffect(load, [load]);
 
@@ -83,10 +86,11 @@ export function InfoView({ slug }: { slug: string }) {
   const reach = pick(locale, info.how_to_reach, info.how_to_reach_hi);
   const timings = pick(locale, info.timings, info.timings_hi);
   const facilities = pick(locale, info.facilities, info.facilities_hi);
-  const empty = !reach && !info.map_link && !timings && !facilities && !info.places.length && !info.qa.length && !info.contacts.length;
+  const empty = !reach && !info.map_link && !timings && !facilities && !info.places.length && !info.qa.length && !info.contacts.length && !notices.length;
 
   return (
     <div className="space-y-4">
+      <NoticesPanel slug={slug} notices={notices} modules={[]} onChanged={load} />
       {info.can_edit && (
         <button
           type="button"

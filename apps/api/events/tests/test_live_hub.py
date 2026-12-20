@@ -27,7 +27,7 @@ def _event_with_matches():  # noqa: ANN202
         title="Live Fest", is_published=True, start_date=_days(0), end_date=_days(1)
     )
     module = ActivityModule.objects.create(
-        festival=fest, name="Carrom", name_hi="कैरम", template_type="SETS_POINTS"
+        festival=fest, name="Innings Cup", name_hi="पारी कप", template_type="CRICKET_INNINGS"
     )
     cat = EventCategory.objects.create(module=module, name="Open")
     regs = []
@@ -66,7 +66,7 @@ def test_feed_lists_live_up_next_and_just_finished():
     assert data["phase"] == "during"
     assert [i["id"] for i in data["live"]] == [str(m["live"].id)]
     assert data["live"][0]["score_summary"] == "12–9"
-    assert data["live"][0]["module_name_hi"] == "कैरम"
+    assert data["live"][0]["module_name_hi"] == "पारी कप"
     assert [i["id"] for i in data["up_next"]] == [str(m["late"].id), str(m["later"].id)]
     assert data["up_next"][0]["delayed"] is True
     assert data["up_next"][1]["delayed"] is False
@@ -97,6 +97,8 @@ def test_feed_unchanged_reply_and_stale_live_match():
 
 @pytest.mark.django_db
 def test_performances_hide_ranks_until_winners_are_published():
+    from events.services.live import performance_item
+
     admin_user, admin = _member("perf-admin@samaj.test", "Perf Admin", RoleAssignment.Role.ADMIN)
     fest = Festival.objects.create(title="Stage Fest", is_published=True, start_date=_days(0))
     module = ActivityModule.objects.create(
@@ -105,10 +107,12 @@ def test_performances_hide_ranks_until_winners_are_published():
     cat = EventCategory.objects.create(module=module, name="Solo")
     _, mp = _member("singer@samaj.test", "Singer One")
     reg = EventRegistration.objects.create(category=cat, member=mp, registered_by=admin)
-    PerformanceEntry.objects.create(
+    perf = PerformanceEntry.objects.create(
         category=cat, registration=reg, status="PERFORMING", final_rank=1, computed_total_score=27
     )
-    item = _client().get(f"/api/v1/festivals/{fest.slug}/live/").data["live"][0]
+    # Spec 022 FR-007: non-innings performances do not appear in the live scoreboard feed.
+    assert _client().get(f"/api/v1/festivals/{fest.slug}/live/").data["live"] == []
+    item = performance_item(perf)
     assert item["kind"] == "performance"
     assert item["performer_name"] == "Singer One"
     assert item["final_rank"] is None

@@ -51,6 +51,7 @@ export default async function BracketRoute({
   return (
     <BracketPage
       slug={slug}
+      moduleSlug={data.moduleSlug}
       categoryId={categoryId}
       eventTitle={data.eventTitle}
       gameName={data.gameName}

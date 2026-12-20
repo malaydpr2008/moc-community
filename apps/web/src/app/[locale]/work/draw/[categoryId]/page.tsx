@@ -16,7 +16,7 @@ import {
   Undo2,
   Unlock,
 } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -64,7 +64,10 @@ const btn =
 /** Spec 012: choose a template, place entries (or groups), fill by seeding or lots, lock. */
 export default function DrawPage() {
   const params = useParams<{ categoryId: string }>();
+  const searchParams = useSearchParams();
   const categoryId = String(params?.categoryId ?? "");
+  const eventSlug = searchParams.get("event") || "";
+  const backHref = eventSlug ? `/work/events/${eventSlug}?tab=brackets` : "/work/events";
   const t = useTranslations("draw");
   const locale = useLocale();
 
@@ -285,7 +288,7 @@ export default function DrawPage() {
   // --- render ---
   if (forbidden) {
     return (
-      <Shell back={t("back")}>
+      <Shell back={t("back")} backHref={backHref}>
         <p className="rounded-xl border border-border bg-card p-5 text-base">
           {t("forbidden")}
         </p>
@@ -294,7 +297,7 @@ export default function DrawPage() {
   }
 
   return (
-    <Shell back={t("back")}>
+    <Shell back={t("back")} backHref={backHref}>
       <div>
         <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
         <p className="text-base text-muted-foreground">
@@ -858,15 +861,17 @@ export default function DrawPage() {
 
 function Shell({
   back,
+  backHref = "/work/events",
   children,
 }: {
   back: string;
+  backHref?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
       <Link
-        href="/work/festivals"
+        href={backHref}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />

@@ -96,6 +96,11 @@ export type PublicTeam = components["schemas"]["PublicTeam"];
 export type DrawInfo = components["schemas"]["Draw"];
 export type DrawTemplateList = components["schemas"]["DrawTemplateList"];
 export type DrawTemplateOption = components["schemas"]["DrawTemplateOption"];
+// Spec 022: modular category lists and pairs
+export type CombineCategoriesResult = components["schemas"]["CombineCategoriesResult"];
+export type PairEntryResult = components["schemas"]["PairEntryResult"];
+export type BracketLockedError = components["schemas"]["BracketLockedError"];
+export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

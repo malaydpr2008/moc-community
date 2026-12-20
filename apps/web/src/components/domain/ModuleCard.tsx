@@ -55,6 +55,9 @@ export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
           </span>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
             {t("categoriesCount", { count: module.categories_count ?? 0 })}
+            {(module.registrations_count ?? 0) > 0
+              ? ` · ${t("entriesCount", { count: module.registrations_count ?? 0 })}`
+              : ""}
           </span>
         </div>
 

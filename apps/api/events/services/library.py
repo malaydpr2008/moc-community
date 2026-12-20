@@ -12,6 +12,7 @@ from django.db import transaction
 from events.models import (
     ActivityModule,
     ActivityType,
+    CategoryModule,
     Division,
     EventCategory,
     EventType,
@@ -45,6 +46,16 @@ ACTIVITY_FIELDS = (
 )
 DIVISION_FIELDS = ("name", "name_hi", "age_min", "age_max", "gender", "display_order")
 EVENT_TYPE_FIELDS = ("name", "name_hi", "icon", "display_order")
+CATEGORY_MODULE_FIELDS = (
+    "name",
+    "name_hi",
+    "entry_type",
+    "gender",
+    "age_min",
+    "age_max",
+    "is_default_neutral",
+    "display_order",
+)
 
 
 def starter_data() -> dict[str, list[dict[str, Any]]]:
@@ -57,19 +68,36 @@ def load_starter(models: dict[str, Any] | None = None) -> dict[str, int]:
 
     `models` lets a data migration pass its historical models.
     """
-    m = models or {"ActivityType": ActivityType, "Division": Division, "EventType": EventType}
+    m = models or {
+        "ActivityType": ActivityType,
+        "Division": Division,
+        "EventType": EventType,
+        "CategoryModule": CategoryModule,
+    }
     data = starter_data()
-    added = {"activities": 0, "divisions": 0, "event_types": 0}
-    for key, model, fields in (
-        ("activities", m["ActivityType"], ACTIVITY_FIELDS),
-        ("divisions", m["Division"], DIVISION_FIELDS),
-        ("event_types", m["EventType"], EVENT_TYPE_FIELDS),
+    added = {"activities": 0, "divisions": 0, "event_types": 0, "category_modules": 0}
+    for key, model_name, fields in (
+        ("activities", "ActivityType", ACTIVITY_FIELDS),
+        ("divisions", "Division", DIVISION_FIELDS),
+        ("event_types", "EventType", EVENT_TYPE_FIELDS),
     ):
+        model = m.get(model_name)
+        if model is None:
+            continue
         for row in data.get(key, []):
             _, made = model.objects.get_or_create(
                 slug=row["slug"], defaults={f: row[f] for f in fields if f in row}
             )
             added[key] += int(made)
+    cm_model = m.get("CategoryModule")
+    if cm_model is not None:
+        for row in data.get("category_modules", []):
+            _, made = cm_model.objects.get_or_create(
+                dimension=row["dimension"],
+                slug=row["slug"],
+                defaults={f: row[f] for f in CATEGORY_MODULE_FIELDS if f in row},
+            )
+            added["category_modules"] += int(made)
     return added
 
 
@@ -147,11 +175,13 @@ def load_and_link() -> dict[str, int]:
     return added
 
 
-def in_use(obj: ActivityType | Division | EventType) -> bool:
+def in_use(obj: ActivityType | Division | EventType | CategoryModule) -> bool:
     if isinstance(obj, ActivityType):
         return ActivityModule.objects.filter(activity_type=obj).exists()
     if isinstance(obj, Division):
         return EventCategory.objects.filter(division=obj).exists()
+    if isinstance(obj, CategoryModule):
+        return EventCategory.objects.filter(source_modules=obj).exists()
     return Festival.objects.filter(event_type=obj).exists()
 
 

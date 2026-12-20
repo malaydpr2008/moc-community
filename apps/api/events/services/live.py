@@ -17,6 +17,7 @@ from django.db.models import Count, Max
 from django.utils import timezone
 
 from events.models import (
+    ActivityModule,
     EventNotice,
     EventRegistration,
     Festival,
@@ -172,13 +173,14 @@ def build_feed(festival: Festival) -> dict[str, Any]:
         .exclude(score_payload__has_key="bye")
         .select_related(*_MATCH_RELATED)
     )
-    performances = PerformanceEntry.objects.filter(
-        category__module__festival=festival
-    ).select_related("category__module", "registration__member", "registration__team")
 
-    live = [match_item(m, now) for m in matches.filter(status=Match.Status.IN_PROGRESS)]
-    live += [
-        performance_item(p) for p in performances.filter(status=PerformanceEntry.Status.PERFORMING)
+    # Spec 022 FR-007: Live Scoreboard applies strictly to innings-style (single-ground) games.
+    live = [
+        match_item(m, now)
+        for m in matches.filter(
+            status=Match.Status.IN_PROGRESS,
+            category__module__template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        )
     ]
 
     scheduled = list(

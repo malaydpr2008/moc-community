@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
-import { eventHref } from "@/lib/event-helper";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { manageScope } from "@/lib/roles";
@@ -64,37 +63,28 @@ export default function WorkEventsPage() {
         </p>
       ) : (
         <ul className="space-y-3">
-          {events.map((f) => {
-            const step = f.setup_step ?? 0;
-            return (
-              <li key={f.id}>
-                <Link
-                  href={eventHref({ slug: f.slug ?? "", setup_step: f.setup_step })}
-                  className="flex min-h-16 items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 hover:border-primary"
-                >
-                  <span className="min-w-0">
-                    <span className="block font-semibold">
-                      {f.event_type?.icon ? `${f.event_type.icon} ` : ""}
-                      {pickField(locale, f, "title")}
-                    </span>
-                    <span className="block text-sm text-muted-foreground">
-                      {step ? t("draftAtStep", { step }) : f.is_published ? t("published") : t("draft")}
-                      {f.start_date ? ` · ${f.start_date}` : ""}
-                    </span>
+          {events.map((f) => (
+            <li key={f.id}>
+              <Link
+                href={`/work/events/${f.slug ?? ""}`}
+                className="flex min-h-16 items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 hover:border-primary"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">
+                    {f.event_type?.icon ? `${f.event_type.icon} ` : ""}
+                    {pickField(locale, f, "title")}
                   </span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-                </Link>
-              </li>
-            );
-          })}
+                  <span className="block text-sm text-muted-foreground">
+                    {f.is_published ? t("published") : t("draft")}
+                    {f.start_date ? ` · ${f.start_date}` : ""}
+                  </span>
+                </span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
-      <p className="text-sm text-muted-foreground">
-        {t("oldPageHint")}{" "}
-        <Link href="/work/festivals" className="font-semibold text-primary underline">
-          {t("oldPage")}
-        </Link>
-      </p>
     </div>
   );
 }

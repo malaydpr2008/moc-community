@@ -8,7 +8,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+from django.db import transaction
+from django.utils import timezone
+
+from core.history import record
+from events.models import (
+    ActivityModule,
+    CategoryPodium,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
+)
 from events.services.standings import compute_category_standings
 
 DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
@@ -96,7 +107,20 @@ def _stage_places(category: EventCategory, request: Any) -> list[dict[str, Any]]
     return [p for e in entries if (p := _place(e.final_rank, e.registration, request))]
 
 
+def _manual_places(category: EventCategory, request: Any) -> list[dict[str, Any]]:
+    if not category.winners_published:
+        return []
+    rows = category.manual_podium.select_related(
+        "registration__member", "registration__team"
+    ).order_by("rank", "created_at")
+    return [p for r in rows if (p := _place(r.rank, r.registration, request))]
+
+
 def category_podium(category: EventCategory, request: Any = None) -> list[dict[str, Any]]:
+    # Spec 022 FR-006: explicit quick podium wins when published.
+    manual = _manual_places(category, request)
+    if manual:
+        return manual
     module = category.module
     if module.template_type in (
         ActivityModule.TemplateType.JUDGE_RUBRIC,
@@ -111,6 +135,81 @@ def category_podium(category: EventCategory, request: Any = None) -> list[dict[s
     if category.format == EventCategory.Format.ROUND_ROBIN:
         return _league_places(category, request)
     return []
+
+
+@transaction.atomic
+def save_quick_podium(
+    category: EventCategory,
+    places: list[dict[str, Any]],
+    *,
+    publish: bool = True,
+    actor: Any = None,
+    request: Any = None,
+) -> list[dict[str, Any]]:
+    """Spec 022 FR-006: save explicit 1st/2nd/3rd places picked from a category's list."""
+    rank_counts = {1: 0, 2: 0, 3: 0}
+    seen_regs: set[str] = set()
+    reg_ids = [row["registration_id"] for row in places]
+    regs_by_id = EventRegistration.objects.filter(category=category, pk__in=reg_ids).in_bulk()
+
+    cleaned: list[tuple[int, EventRegistration]] = []
+    for row in places:
+        rank = int(row["rank"])
+        if rank not in (1, 2, 3):
+            raise ValueError("Rank must be 1, 2, or 3.")
+        reg = regs_by_id.get(row["registration_id"])
+        if reg is None:
+            raise ValueError("Every winner must belong to this list.")
+        reg_key = str(reg.pk)
+        if reg_key in seen_regs:
+            raise ValueError("The same entry cannot hold two places.")
+        seen_regs.add(reg_key)
+        rank_counts[rank] += 1
+        cleaned.append((rank, reg))
+
+    if rank_counts[1] > 1 or rank_counts[2] > 1 or rank_counts[3] > 2:
+        raise ValueError("At most one 1st place, one 2nd place, and two 3rd places are allowed.")
+
+    category.manual_podium.all().delete()
+    for rank, reg in cleaned:
+        CategoryPodium.objects.create(category=category, rank=rank, registration=reg)
+
+    category.winners_published = bool(publish and cleaned)
+    category.winners_published_at = timezone.now() if category.winners_published else None
+    category.version += 1
+    category.save(
+        update_fields=["winners_published", "winners_published_at", "version", "updated_at"]
+    )
+
+    if actor is not None:
+        record(
+            actor,
+            "event.podium.save",
+            "category",
+            category.pk,
+            category.display_name,
+            {"count": len(cleaned), "published": category.winners_published},
+        )
+    return [
+        p
+        for r in category.manual_podium.select_related(
+            "registration__member", "registration__team"
+        ).order_by("rank", "created_at")
+        if (p := _place(r.rank, r.registration, request))
+    ]
+
+
+@transaction.atomic
+def clear_quick_podium(category: EventCategory, actor: Any = None) -> None:
+    category.manual_podium.all().delete()
+    category.winners_published = False
+    category.winners_published_at = None
+    category.version += 1
+    category.save(
+        update_fields=["winners_published", "winners_published_at", "version", "updated_at"]
+    )
+    if actor is not None:
+        record(actor, "event.podium.clear", "category", category.pk, category.display_name)
 
 
 def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, Any]]:

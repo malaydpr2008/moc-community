@@ -13,7 +13,9 @@ from events.views import (
     CategoryJoinCheckView,
     CategoryJudgeSheetView,
     CategoryMatchCreateView,
+    CategoryPairCreateView,
     CategoryPerformanceListCreateView,
+    CategoryPodiumView,
     CategoryPopulateLineupView,
     CategoryPublishWinnersView,
     CategoryRegistrationListCreateView,
@@ -44,6 +46,7 @@ from events.views import (
     MemberInningsFiguresView,
     MemberMedalsView,
     ModuleCategoryCreateView,
+    ModuleCombineCategoriesView,
     ModuleDetailUpdateDeleteView,
     ModuleSetGroupsView,
     MyEntriesView,
@@ -165,6 +168,11 @@ urlpatterns = [
         CategoryBulkEntryView.as_view(),
         name="category-bulk-entry",
     ),
+    path(
+        "categories/<uuid:category_id>/pairs/",
+        CategoryPairCreateView.as_view(),
+        name="category-pair-create",
+    ),
     path("categories/<uuid:category_id>/join/", CategoryJoinCheckView.as_view(), name="join-check"),
     path("me/entries/", MyEntriesView.as_view(), name="my-entries"),
     path("winners/", WinnersListView.as_view(), name="all-winners"),
@@ -196,6 +204,11 @@ urlpatterns = [
         "modules/<uuid:module_id>/library-groups/",
         ModuleSetGroupsView.as_view(),
         name="module-set-groups",
+    ),
+    path(
+        "modules/<uuid:module_id>/combine-categories/",
+        ModuleCombineCategoriesView.as_view(),
+        name="module-combine-categories",
     ),
     path("members/<uuid:member_id>/medals/", MemberMedalsView.as_view(), name="member-medals"),
     path(
@@ -271,6 +284,11 @@ urlpatterns = [
         "categories/<uuid:category_id>/unpublish-winners/",
         CategoryUnpublishWinnersView.as_view(),
         name="category-unpublish-winners",
+    ),
+    path(
+        "categories/<uuid:category_id>/podium/",
+        CategoryPodiumView.as_view(),
+        name="category-podium",
     ),
     # Spec 012: draws
     path("library/starter/", LibraryStarterView.as_view(), name="library-starter"),

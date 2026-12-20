@@ -1,20 +1,18 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import type { FestivalSections } from "@moc-community/api-client";
 
-import { ScheduleView } from "@/components/domain/live/schedule-view";
-import { buildFestivalMetadata } from "@/lib/seo/metadata";
+import { redirect } from "@/i18n/routing";
+import { fetchPublicJson } from "@/lib/site/server";
 
-export async function generateMetadata({
+/** Spec 022 FR-008: legacy /schedule redirects to /info if filled, else the event page. */
+export default async function EventScheduleRedirect({
   params,
 }: {
   params: Promise<{ locale: string; slug: string }>;
-}): Promise<Metadata> {
+}) {
   const { locale, slug } = await params;
-  const t = await getTranslations({ locale, namespace: "site.sections" });
-  return buildFestivalMetadata(locale, slug, { path: "schedule", title: t("schedule") });
-}
-
-export default async function EventSchedulePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  return <ScheduleView slug={slug} />;
+  const sections = await fetchPublicJson<FestivalSections>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/sections/`,
+    30,
+  );
+  redirect({ href: sections?.info ? `/events/${slug}/info` : `/events/${slug}`, locale });
 }

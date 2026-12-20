@@ -94,7 +94,7 @@ def test_followed_match_alerts_once_each_for_live_and_result(django_capture_on_c
     assert fan[1]["body"].startswith("Player 4 won")
     hindi = [p for e, p in sent if e.endswith("/hindi")]
     assert hindi[0]["title"].startswith("अभी खेल रहे हैं")
-    assert hindi[0]["body"].startswith("कैरम")
+    assert hindi[0]["body"].startswith("पारी कप")
     assert hindi[0]["url"] == f"/hi/events/{fest.slug}"
     assert PushSent.objects.count() == 4
 

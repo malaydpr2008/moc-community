@@ -79,6 +79,9 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "format",
             "age_group_filter",
             "gender_filter",
+            "age_min",
+            "age_max",
+            "module_signature",
             "division_id",
             "division",
             "age_on",
@@ -98,6 +101,7 @@ class EventCategorySerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "module_id",
+            "module_signature",
             "winners_published",
             "winners_published_at",
             "version",
@@ -148,6 +152,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
     categories = EventCategorySerializer(many=True, read_only=True)
     categories_count = serializers.SerializerMethodField()
+    registrations_count = serializers.SerializerMethodField()
     has_existing_scores = serializers.SerializerMethodField()
     preset_key = serializers.CharField(
         write_only=True,
@@ -176,6 +181,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "rules_summary_hi",
             "display_order",
             "categories_count",
+            "registrations_count",
             "has_existing_scores",
             "categories",
             "preset_key",
@@ -190,6 +196,15 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
 
     def get_categories_count(self, obj: ActivityModule) -> int:
         return obj.categories.count()
+
+    def get_registrations_count(self, obj: ActivityModule) -> int:
+        return EventRegistration.objects.filter(
+            category__module=obj,
+            status__in=[
+                EventRegistration.Status.REGISTERED,
+                EventRegistration.Status.CHECKED_IN,
+            ],
+        ).count()
 
     def get_has_existing_scores(self, obj: ActivityModule) -> bool:
         if obj.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
@@ -345,6 +360,7 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
     member_id = serializers.UUIDField(read_only=True, allow_null=True)
     display_name = serializers.CharField(read_only=True)
     age_group = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
 
     class Meta:
         model = TeamMember
@@ -356,10 +372,14 @@ class TeamMemberPublicSerializer(serializers.ModelSerializer):
             "role_label",
             "roles",
             "age_group",
+            "avatar_url",
         ]
 
     def get_age_group(self, obj: TeamMember) -> str:
         return obj.member.age_group if obj.member else ""
+
+    def get_avatar_url(self, obj: TeamMember) -> str | None:
+        return _member_avatar_url(obj.member, self.context.get("request"))
 
 
 class EventRegistrationPublicSerializer(serializers.ModelSerializer):
@@ -416,7 +436,9 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
         if obj.team is None:
             return []
         return TeamMemberPublicSerializer(
-            obj.team.members.select_related("member").all(), many=True
+            obj.team.members.select_related("member").all(),
+            many=True,
+            context=self.context,
         ).data
 
     def _game(self, obj: EventRegistration) -> Any:
@@ -985,6 +1007,8 @@ class WorkAssignmentsResponseSerializer(serializers.Serializer):
 
 
 class FestivalSectionsSerializer(serializers.Serializer):
+    games = serializers.BooleanField()
+    has_innings = serializers.BooleanField()
     activities = serializers.BooleanField()
     schedule = serializers.BooleanField()
     draws = serializers.BooleanField()
@@ -1555,3 +1579,95 @@ class EventAwardsPageSerializer(serializers.Serializer):
     can_edit = serializers.BooleanField()
     suggestions = AwardSuggestionSerializer(many=True)
     players = AwardPlayerSerializer(many=True, help_text="Managers: everyone with figures.")
+
+
+class CombineCategoryItemSerializer(serializers.Serializer):
+    format_id = serializers.UUIDField(required=False, allow_null=True)
+    group_id = serializers.UUIDField(required=False, allow_null=True)
+    age_tier_id = serializers.UUIDField(required=False, allow_null=True)
+    name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    name_hi = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    format = serializers.ChoiceField(
+        choices=EventCategory.Format.choices,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class CombineCategoriesSerializer(serializers.Serializer):
+    combinations = CombineCategoryItemSerializer(many=True, min_length=1, max_length=100)
+
+
+class CombineCategoriesResultSerializer(serializers.Serializer):
+    created = EventCategorySerializer(many=True)
+    skipped = serializers.IntegerField()
+
+
+class PairEntrySerializer(serializers.Serializer):
+    """Spec 022 US2: add a Doubles pair by picking two people or typing a quick pair name."""
+
+    member_a_id = serializers.UUIDField(required=False, allow_null=True)
+    guest_a_name = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
+    member_b_id = serializers.UUIDField(required=False, allow_null=True)
+    guest_b_name = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
+    pair_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        pair_name = (attrs.get("pair_name") or "").strip()
+        guest_a = (attrs.get("guest_a_name") or "").strip()
+        guest_b = (attrs.get("guest_b_name") or "").strip()
+        mem_a = attrs.get("member_a_id")
+        mem_b = attrs.get("member_b_id")
+        attrs["pair_name"] = pair_name
+        attrs["guest_a_name"] = guest_a
+        attrs["guest_b_name"] = guest_b
+
+        has_a = bool(mem_a or guest_a)
+        has_b = bool(mem_b or guest_b)
+        if not pair_name and not (has_a and has_b):
+            raise serializers.ValidationError(
+                {"pair_name": "Pick two players or enter a pair name."}
+            )
+        if mem_a and mem_b and mem_a == mem_b:
+            raise serializers.ValidationError(
+                {"member_b_id": "Choose two different players for a pair."}
+            )
+        return attrs
+
+
+class PairEntryMisfitSerializer(serializers.Serializer):
+    member_id = serializers.CharField()
+    name = serializers.CharField()
+    problems = serializers.ListField(child=serializers.CharField())
+    unknown = serializers.ListField(child=serializers.CharField())
+
+
+class PairEntryResultSerializer(serializers.Serializer):
+    registration = EventRegistrationPublicSerializer()
+    misfits = PairEntryMisfitSerializer(many=True)
+
+
+class BracketLockedErrorSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    detail = serializers.CharField()
+    match_ids = serializers.ListField(child=serializers.CharField())
+
+
+class QuickPodiumPlaceInputSerializer(serializers.Serializer):
+    rank = serializers.IntegerField(min_value=1, max_value=3)
+    registration_id = serializers.UUIDField()
+
+
+class QuickPodiumWriteSerializer(serializers.Serializer):
+    places = QuickPodiumPlaceInputSerializer(many=True, max_length=4)
+    publish = serializers.BooleanField(default=True)
+
+
+class QuickPodiumResponseSerializer(serializers.Serializer):
+    places = PodiumPlaceSerializer(many=True)
+    winners_published = serializers.BooleanField()

@@ -31,7 +31,12 @@ def _client(user) -> APIClient:  # noqa: ANN001
 
 
 def _group(division: Division | None = None, **kw) -> EventCategory:  # noqa: ANN003
-    fest = Festival.objects.create(title="Meet", is_published=True, start_date=DAY)
+    fest = Festival.objects.create(
+        title="Meet",
+        is_published=True,
+        start_date=DAY,
+        who_can_join=Festival.WhoCanJoin.MEMBERS,
+    )
     mod = ActivityModule.objects.create(festival=fest, name="Race")
     return EventCategory.objects.create(module=mod, name="G", division=division, **kw)
 

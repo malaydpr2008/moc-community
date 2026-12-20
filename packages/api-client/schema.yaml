@@ -1273,6 +1273,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/MatchPublic'
           description: ''
+  /api/v1/categories/{category_id}/pairs/:
+    post:
+      operationId: createCategoryPair
+      description: 'Spec 022 US2: add a Doubles pair from two people or a quick pair
+        label.'
+      summary: Add a Doubles pair entry to a game list
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairEntry'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PairEntry'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PairEntry'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairEntryResult'
+          description: ''
   /api/v1/categories/{category_id}/performances/:
     get:
       operationId: listCategoryPerformances
@@ -1331,6 +1366,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/PerformanceEntry'
           description: ''
+  /api/v1/categories/{category_id}/podium/:
+    get:
+      operationId: getCategoryPodium
+      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
+        from a category''s list.'
+      summary: Read current explicit or computed 1st/2nd/3rd winners for a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickPodiumResponse'
+          description: ''
+    put:
+      operationId: saveCategoryPodium
+      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
+        from a category''s list.'
+      summary: Save and publish explicit 1st/2nd/3rd winners picked from a category's
+        list
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuickPodiumWrite'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QuickPodiumWrite'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QuickPodiumWrite'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickPodiumResponse'
+          description: ''
+    delete:
+      operationId: clearCategoryPodium
+      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
+        from a category''s list.'
+      summary: Clear explicit quick podium winners for a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/categories/{category_id}/populate-lineup/:
     post:
       operationId: populateCategoryLineup
@@ -2410,15 +2524,25 @@ paths:
         name: all
         schema:
           type: boolean
+      - in: query
+        name: dimension
+        schema:
+          type: string
+          enum:
+          - AGE_TIER
+          - FORMAT
+          - GROUP
+        description: Filter category-modules by FORMAT, GROUP, or AGE_TIER
       - in: path
         name: kind
         schema:
           type: string
           enum:
           - activities
+          - category-modules
           - divisions
           - event-types
-        description: activities, divisions (groups) or event-types
+        description: activities, divisions (groups), event-types, or category-modules
         required: true
       tags:
       - Library
@@ -2444,9 +2568,10 @@ paths:
           type: string
           enum:
           - activities
+          - category-modules
           - divisions
           - event-types
-        description: activities, divisions (groups) or event-types
+        description: activities, divisions (groups), event-types, or category-modules
         required: true
       tags:
       - Library
@@ -2501,9 +2626,10 @@ paths:
           type: string
           enum:
           - activities
+          - category-modules
           - divisions
           - event-types
-        description: activities, divisions (groups) or event-types
+        description: activities, divisions (groups), event-types, or category-modules
         required: true
       tags:
       - Library
@@ -2557,9 +2683,10 @@ paths:
           type: string
           enum:
           - activities
+          - category-modules
           - divisions
           - event-types
-        description: activities, divisions (groups) or event-types
+        description: activities, divisions (groups), event-types, or category-modules
         required: true
       tags:
       - Library
@@ -3020,6 +3147,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventCategory'
           description: ''
+  /api/v1/modules/{module_id}/combine-categories/:
+    post:
+      operationId: combineModuleCategories
+      description: 'Spec 022 US1: combine Play format, Group, and Age tier modules
+        into game lists.'
+      summary: Create game lists from selected category module combinations
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CombineCategories'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CombineCategories'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CombineCategories'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CombineCategoriesResult'
+          description: ''
   /api/v1/modules/{module_id}/library-groups/:
     put:
       operationId: setActivityGroups
@@ -3294,6 +3457,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventRegistrationPublic'
+          description: ''
+    delete:
+      operationId: deleteEventRegistration
+      summary: Remove an entry from a game list (refused with 409 if bracket is locked)
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '403':
+          description: No response body
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BracketLockedError'
           description: ''
   /api/v1/registrations/{registration_id}/squad/:
     put:
@@ -4148,6 +4336,9 @@ components:
         categories_count:
           type: integer
           readOnly: true
+        registrations_count:
+          type: integer
+          readOnly: true
         has_existing_scores:
           type: boolean
           readOnly: true
@@ -4179,6 +4370,7 @@ components:
       - festival_id
       - has_existing_scores
       - id
+      - registrations_count
       - updated_at
       - version
     ActivityType:
@@ -4473,6 +4665,21 @@ components:
         * `KNOCKOUT` - Knockout
         * `LEAGUE` - League
         * `GROUPS_KNOCKOUT` - Groups, then knockout
+    BracketLockedError:
+      type: object
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        match_ids:
+          type: array
+          items:
+            type: string
+      required:
+      - code
+      - detail
+      - match_ids
     BracketTemplate:
       type: object
       properties:
@@ -4657,6 +4864,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        module_signature:
+          type: string
+          readOnly: true
         division_id:
           type: string
           format: uuid
@@ -4759,6 +4981,7 @@ components:
       - matches
       - matches_count
       - module_id
+      - module_signature
       - performances
       - performances_count
       - registrations
@@ -4867,6 +5090,55 @@ components:
         * `best_batter` - best_batter
         * `best_bowler` - best_bowler
         * `best_fielder` - best_fielder
+    CombineCategories:
+      type: object
+      properties:
+        combinations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CombineCategoryItem'
+      required:
+      - combinations
+    CombineCategoriesResult:
+      type: object
+      properties:
+        created:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCategory'
+        skipped:
+          type: integer
+      required:
+      - created
+      - skipped
+    CombineCategoryItem:
+      type: object
+      properties:
+        format_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_id:
+          type: string
+          format: uuid
+          nullable: true
+        age_tier_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          default: ''
+          maxLength: 120
+        name_hi:
+          type: string
+          default: ''
+          maxLength: 120
+        format:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/FormatEnum'
+          - $ref: '#/components/schemas/BlankEnum'
     ConflictResolveRequest:
       type: object
       properties:
@@ -5509,6 +5781,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        module_signature:
+          type: string
+          readOnly: true
         division_id:
           type: string
           format: uuid
@@ -5580,6 +5867,7 @@ components:
       - id
       - matches_count
       - module_id
+      - module_signature
       - performances_count
       - registrations_count
       - updated_at
@@ -6134,6 +6422,10 @@ components:
     FestivalSections:
       type: object
       properties:
+        games:
+          type: boolean
+        has_innings:
+          type: boolean
         activities:
           type: boolean
         schedule:
@@ -6153,6 +6445,8 @@ components:
       required:
       - activities
       - draws
+      - games
+      - has_innings
       - info
       - news
       - photos
@@ -7817,6 +8111,63 @@ components:
       - judge_name
       - total_score
       - updated_at
+    PairEntry:
+      type: object
+      description: 'Spec 022 US2: add a Doubles pair by picking two people or typing
+        a quick pair name.'
+      properties:
+        member_a_id:
+          type: string
+          format: uuid
+          nullable: true
+        guest_a_name:
+          type: string
+          default: ''
+          maxLength: 120
+        member_b_id:
+          type: string
+          format: uuid
+          nullable: true
+        guest_b_name:
+          type: string
+          default: ''
+          maxLength: 120
+        pair_name:
+          type: string
+          default: ''
+          maxLength: 120
+    PairEntryMisfit:
+      type: object
+      properties:
+        member_id:
+          type: string
+        name:
+          type: string
+        problems:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+      required:
+      - member_id
+      - name
+      - problems
+      - unknown
+    PairEntryResult:
+      type: object
+      properties:
+        registration:
+          $ref: '#/components/schemas/EventRegistrationPublic'
+        misfits:
+          type: array
+          items:
+            $ref: '#/components/schemas/PairEntryMisfit'
+      required:
+      - misfits
+      - registration
     PatchedActivityModule:
       type: object
       properties:
@@ -7853,6 +8204,9 @@ components:
           minimum: 0
           format: int64
         categories_count:
+          type: integer
+          readOnly: true
+        registrations_count:
           type: integer
           readOnly: true
         has_existing_scores:
@@ -8024,6 +8378,21 @@ components:
         gender_filter:
           type: string
           maxLength: 32
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        module_signature:
+          type: string
+          readOnly: true
         division_id:
           type: string
           format: uuid
@@ -8844,6 +9213,43 @@ components:
       required:
       - endpoint
       - festival
+    QuickPodiumPlaceInput:
+      type: object
+      properties:
+        rank:
+          type: integer
+          maximum: 3
+          minimum: 1
+        registration_id:
+          type: string
+          format: uuid
+      required:
+      - rank
+      - registration_id
+    QuickPodiumResponse:
+      type: object
+      properties:
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/PodiumPlace'
+        winners_published:
+          type: boolean
+      required:
+      - places
+      - winners_published
+    QuickPodiumWrite:
+      type: object
+      properties:
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuickPodiumPlaceInput'
+        publish:
+          type: boolean
+          default: true
+      required:
+      - places
     RankingRow:
       type: object
       properties:
@@ -9344,12 +9750,15 @@ components:
           type: integer
         event_types:
           type: integer
+        category_modules:
+          type: integer
         linked_activities:
           type: integer
         linked_groups:
           type: integer
       required:
       - activities
+      - category_modules
       - divisions
       - event_types
       - linked_activities

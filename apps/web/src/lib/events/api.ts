@@ -3,8 +3,10 @@
 import {
   apiFetch,
   type ActivityModule,
+  type BracketLockedError,
   type BracketTemplate,
   type BulkEntryResult,
+  type CombineCategoriesResult,
   type JoinCheck,
   type MyEntry,
   type MemberMedals,
@@ -36,9 +38,11 @@ import {
   type EventAwardsPage,
   type InningsFigures,
   type OfflineBundle,
+  type PairEntryResult,
   type PerformanceEntry,
   type PopulateLineupResponse,
   type PushKey,
+  type QuickPodiumResponse,
   type Rankings,
   type SiteSettings,
   type StandingsRow,
@@ -50,14 +54,21 @@ import {
   type EntryTeam,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
-import type { LibraryItem } from "@/lib/library";
+import type { CategoryModuleDimension, CategoryModuleItem, LibraryItem } from "@/lib/library";
 
-// --- Spec 011: the library (activities, groups, event types) ---------------------------------
+// --- Spec 011 / 022: the library (activities, category modules, event types) ----------------
 
-export type LibraryKind = "activities" | "divisions" | "event-types";
+export type LibraryKind = "activities" | "divisions" | "event-types" | "category-modules";
 
 export async function fetchLibrary<T = LibraryItem>(kind: LibraryKind, all = false) {
   return apiFetch<T[]>(`/api/v1/library/${kind}/${all ? "?all=1" : ""}`);
+}
+export async function fetchCategoryModules(dimension?: CategoryModuleDimension, all = false) {
+  const qs = new URLSearchParams();
+  if (all) qs.set("all", "1");
+  if (dimension) qs.set("dimension", dimension);
+  const tail = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<CategoryModuleItem[]>(`/api/v1/library/category-modules/${tail}`);
 }
 export async function createLibraryItem<T = LibraryItem>(kind: LibraryKind, change: Record<string, unknown>) {
   return apiFetch<T>(`/api/v1/library/${kind}/`, {
@@ -269,6 +280,68 @@ export async function setActivityGroups(moduleId: string, divisionIds: string[])
     method: "PUT",
     body: JSON.stringify({ division_ids: divisionIds }),
   });
+}
+
+/** Spec 022 US1: create game lists from selected Play format × Group × Age tier combinations. */
+export async function combineModuleCategories(
+  moduleId: string,
+  combinations: Array<{
+    format_id?: string | null;
+    group_id?: string | null;
+    age_tier_id?: string | null;
+    name?: string;
+    name_hi?: string;
+    format?: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN" | "GROUPS_KNOCKOUT";
+  }>,
+) {
+  return apiFetch<CombineCategoriesResult>(`/api/v1/modules/${moduleId}/combine-categories/`, {
+    method: "POST",
+    body: JSON.stringify({ combinations }),
+  });
+}
+
+/** Spec 022 US2: add a Doubles pair (two members/guests or quick pair label). */
+export async function createCategoryPair(
+  categoryId: string,
+  payload: {
+    member_a_id?: string | null;
+    guest_a_name?: string;
+    member_b_id?: string | null;
+    guest_b_name?: string;
+    pair_name?: string;
+  },
+) {
+  return apiFetch<PairEntryResult>(`/api/v1/categories/${categoryId}/pairs/`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Spec 022 US2: remove an entry from a game list (409 bracket_locked if placed in a locked draw). */
+export async function deleteRegistration(registrationId: string) {
+  return apiFetch<BracketLockedError | null>(`/api/v1/registrations/${registrationId}/`, {
+    method: "DELETE",
+  });
+}
+
+/** Spec 022 FR-006: read, save, or clear explicit 1st/2nd/3rd quick podium winners. */
+export async function fetchCategoryPodium(categoryId: string) {
+  return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`);
+}
+
+export async function saveCategoryPodium(
+  categoryId: string,
+  places: Array<{ rank: 1 | 2 | 3; registration_id: string }>,
+  publish = true,
+) {
+  return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`, {
+    method: "PUT",
+    body: JSON.stringify({ places, publish }),
+  });
+}
+
+export async function clearCategoryPodium(categoryId: string) {
+  return apiFetch<null>(`/api/v1/categories/${categoryId}/podium/`, { method: "DELETE" });
 }
 
 /** Spec 011 Part D: the event's jobs in order. */

@@ -48,9 +48,9 @@ class Festival(models.Model):
         MEMBERS = "MEMBERS", "Members join themselves"
         STAFF = "STAFF", "Only staff enter people"
 
-    # Spec 011 Part B: who may join, and when entries open and close (empty = no limit).
+    # Spec 011 Part B / Spec 022 FR-003: new events default to staff-entered lists.
     who_can_join = models.CharField(
-        max_length=8, choices=WhoCanJoin.choices, default=WhoCanJoin.MEMBERS
+        max_length=8, choices=WhoCanJoin.choices, default=WhoCanJoin.STAFF
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
@@ -209,6 +209,15 @@ class EventCategory(models.Model):
     format = models.CharField(max_length=16, choices=Format.choices, default=Format.MANUAL)
     age_group_filter = models.CharField(max_length=32, blank=True)
     gender_filter = models.CharField(max_length=32, blank=True)
+    # Spec 022: snapshot limits copied from combined CategoryModule building blocks.
+    age_min = models.PositiveIntegerField(null=True, blank=True)
+    age_max = models.PositiveIntegerField(null=True, blank=True)
+    module_signature = models.CharField(max_length=200, blank=True, default="")
+    source_modules = models.ManyToManyField(
+        "events.CategoryModule",
+        blank=True,
+        related_name="categories",
+    )
     # Spec 011: the library group (who fits). Null = only the old filters above.
     division = models.ForeignKey(
         "events.Division",
@@ -1007,3 +1016,113 @@ class EventAward(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title or self.title_hi}: {self.winner_name}"
+
+
+class CategoryModule(models.Model):
+    """Spec 022: reusable category building block in one of three library lists."""
+
+    class Dimension(models.TextChoices):
+        FORMAT = "FORMAT", "Play format"
+        GROUP = "GROUP", "Group"
+        AGE_TIER = "AGE_TIER", "Age tier"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    dimension = models.CharField(max_length=16, choices=Dimension.choices)
+    name = models.CharField(max_length=120, blank=True)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
+    slug = models.SlugField(max_length=60)
+    entry_type = models.CharField(
+        max_length=16,
+        choices=EventCategory.EntryType.choices,
+        blank=True,
+        default="",
+    )
+    gender = models.CharField(
+        max_length=8,
+        choices=Division.Gender.choices,
+        blank=True,
+        default="",
+    )
+    age_min = models.PositiveIntegerField(null=True, blank=True)
+    age_max = models.PositiveIntegerField(null=True, blank=True)
+    is_default_neutral = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["dimension", "display_order", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dimension", "slug"],
+                name="unique_category_module_slug_per_dimension",
+            ),
+        ]
+
+    def clean(self) -> None:
+        if not (self.name or "").strip() and not (self.name_hi or "").strip():
+            raise ValidationError({"name": "Fill at least one: English or Hindi."})
+        if self.dimension == self.Dimension.FORMAT:
+            if not self.entry_type:
+                raise ValidationError({"entry_type": "Play format requires an entry style."})
+            if self.gender or self.age_min is not None or self.age_max is not None:
+                raise ValidationError("Play format cannot carry gender or age limits.")
+        elif self.dimension == self.Dimension.GROUP:
+            if self.entry_type or self.age_min is not None or self.age_max is not None:
+                raise ValidationError("Group cannot carry entry style or age limits.")
+        elif self.dimension == self.Dimension.AGE_TIER:
+            if self.entry_type or self.gender:
+                raise ValidationError("Age tier cannot carry entry style or gender.")
+            if (
+                self.age_min is not None
+                and self.age_max is not None
+                and self.age_min > self.age_max
+            ):
+                raise ValidationError({"age_max": "Maximum age cannot be below minimum age."})
+
+    def __str__(self) -> str:
+        return f"{self.dimension}: {self.name or self.name_hi}"
+
+
+class CategoryPodium(models.Model):
+    """Spec 022 FR-006: explicit 1st/2nd/3rd winners picked directly from a category's list."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(
+        EventCategory,
+        on_delete=models.CASCADE,
+        related_name="manual_podium",
+    )
+    rank = models.PositiveSmallIntegerField()
+    registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.CASCADE,
+        related_name="podium_places",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["rank", "created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rank__in=[1, 2, 3]),
+                name="category_podium_rank_1_to_3",
+            ),
+            models.UniqueConstraint(
+                fields=["category", "registration"],
+                name="unique_podium_registration_per_category",
+            ),
+        ]
+
+    def clean(self) -> None:
+        if (
+            self.registration_id
+            and self.category_id
+            and self.registration.category_id != self.category_id
+        ):
+            raise ValidationError({"registration": "Winner must belong to the same category list."})
+
+    def __str__(self) -> str:
+        return f"#{self.rank} {self.registration.display_name} ({self.category.display_name})"

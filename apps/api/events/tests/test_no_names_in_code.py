@@ -64,3 +64,21 @@ def test_no_starter_names_in_the_source():
     found = _hits(_code_files(), activities + _names("event_types"))
     found += _hits((WEB / "messages").glob("*.json"), activities)
     assert not found, "Names belong in the library, not the code:\n" + "\n".join(found)
+
+
+def test_starter_category_modules_live_in_data_file():
+    """Spec 022: starter category modules (Play format, Group, Age tier) live in library.json."""
+    rows = starter_data().get("category_modules") or []
+    dimensions = {row.get("dimension") for row in rows}
+    assert dimensions == {"FORMAT", "GROUP", "AGE_TIER"}
+    for row in rows:
+        assert row.get("slug")
+        assert row.get("name") and row.get("name_hi")
+    # Guard against hardcoding a static category-module starter list in source files.
+    forbidden = [re.compile(r"\bLOCAL_CATEGORY_MODULES\b|\bCATEGORY_MODULE_PRESETS\b")]
+    hits = []
+    for path in _code_files():
+        text = path.read_text(encoding="utf-8")
+        if any(rx.search(text) for rx in forbidden):
+            hits.append(str(path.relative_to(REPO)))
+    assert not hits, "Category modules belong in library.json, not code:\n" + "\n".join(hits)

@@ -125,10 +125,14 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
     client = APIClient()
     client.force_authenticate(user=scorer_user)
 
-    # Allowed on assigned Carrom module
+    # Allowed on assigned Carrom module (non-innings uses completed/quick result per Spec 022)
     ok_res = client.patch(
         f"/api/v1/matches/{m_carrom.id}/",
-        {"status": "IN_PROGRESS", "score_payload": {"sets": [{"a": 12, "b": 8}]}},
+        {
+            "status": "COMPLETED",
+            "winner_side": "A",
+            "score_payload": {"quick": True, "summary": "12-8"},
+        },
         format="json",
     )
     assert ok_res.status_code == 200
@@ -144,7 +148,9 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
 
 @pytest.mark.django_db
 def test_member_team_self_registration_blocks_non_opted_in_teammate():
-    f1 = Festival.objects.create(title="Team Fest", is_published=True)
+    f1 = Festival.objects.create(
+        title="Team Fest", is_published=True, who_can_join=Festival.WhoCanJoin.MEMBERS
+    )
     mod = ActivityModule.objects.create(
         festival=f1, name="Cricket", template_type=ActivityModule.TemplateType.CRICKET_INNINGS
     )

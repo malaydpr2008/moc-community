@@ -586,6 +586,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/pairs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a Doubles pair entry to a game list
+         * @description Spec 022 US2: add a Doubles pair from two people or a quick pair label.
+         */
+        post: operations["createCategoryPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/performances/": {
         parameters: {
             query?: never;
@@ -599,6 +619,34 @@ export interface paths {
         /** Add a performance entry to a cultural/other category lineup */
         post: operations["createCategoryPerformance"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/podium/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read current explicit or computed 1st/2nd/3rd winners for a category
+         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         */
+        get: operations["getCategoryPodium"];
+        /**
+         * Save and publish explicit 1st/2nd/3rd winners picked from a category's list
+         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         */
+        put: operations["saveCategoryPodium"];
+        post?: never;
+        /**
+         * Clear explicit quick podium winners for a category
+         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         */
+        delete: operations["clearCategoryPodium"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1430,6 +1478,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/modules/{module_id}/combine-categories/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create game lists from selected category module combinations
+         * @description Spec 022 US1: combine Play format, Group, and Age tier modules into game lists.
+         */
+        post: operations["combineModuleCategories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/modules/{module_id}/library-groups/": {
         parameters: {
             query?: never;
@@ -1564,7 +1632,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove an entry from a game list (refused with 409 if bracket is locked) */
+        delete: operations["deleteEventRegistration"];
         options?: never;
         head?: never;
         /** Update registration status, seed number, or team roster */
@@ -1939,6 +2008,7 @@ export interface components {
             /** Format: int64 */
             display_order?: number;
             readonly categories_count: number;
+            readonly registrations_count: number;
             readonly has_existing_scores: boolean;
             readonly categories: components["schemas"]["EventCategory"][];
             /** @description A library activity's short code (old name; prefer activity_type_id). */
@@ -2063,6 +2133,11 @@ export interface components {
          * @enum {string}
          */
         BracketKindEnum: "KNOCKOUT" | "LEAGUE" | "GROUPS_KNOCKOUT";
+        BracketLockedError: {
+            code: string;
+            detail: string;
+            match_ids: string[];
+        };
         BracketTemplate: {
             /** Format: uuid */
             id: string;
@@ -2137,6 +2212,11 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            readonly module_signature: string;
             /** Format: uuid */
             division_id?: string | null;
             readonly division: components["schemas"]["CategoryDivision"] | null;
@@ -2216,6 +2296,27 @@ export interface components {
          * @enum {string}
          */
         CodeEnum: "player_of_tournament" | "best_batter" | "best_bowler" | "best_fielder";
+        CombineCategories: {
+            combinations: components["schemas"]["CombineCategoryItem"][];
+        };
+        CombineCategoriesResult: {
+            created: components["schemas"]["EventCategory"][];
+            skipped: number;
+        };
+        CombineCategoryItem: {
+            /** Format: uuid */
+            format_id?: string | null;
+            /** Format: uuid */
+            group_id?: string | null;
+            /** Format: uuid */
+            age_tier_id?: string | null;
+            /** @default  */
+            name: string;
+            /** @default  */
+            name_hi: string;
+            /** @default  */
+            format: components["schemas"]["FormatEnum"] | components["schemas"]["BlankEnum"];
+        };
         ConflictResolveRequest: {
             action: components["schemas"]["ActionEnum"];
             manual_overrides?: {
@@ -2462,6 +2563,11 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            readonly module_signature: string;
             /** Format: uuid */
             division_id?: string | null;
             readonly division: components["schemas"]["CategoryDivision"] | null;
@@ -2692,6 +2798,8 @@ export interface components {
             readonly updated_at: string;
         };
         FestivalSections: {
+            games: boolean;
+            has_innings: boolean;
             activities: boolean;
             schedule: boolean;
             draws: boolean;
@@ -3368,6 +3476,29 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /** @description Spec 022 US2: add a Doubles pair by picking two people or typing a quick pair name. */
+        PairEntry: {
+            /** Format: uuid */
+            member_a_id?: string | null;
+            /** @default  */
+            guest_a_name: string;
+            /** Format: uuid */
+            member_b_id?: string | null;
+            /** @default  */
+            guest_b_name: string;
+            /** @default  */
+            pair_name: string;
+        };
+        PairEntryMisfit: {
+            member_id: string;
+            name: string;
+            problems: string[];
+            unknown: string[];
+        };
+        PairEntryResult: {
+            registration: components["schemas"]["EventRegistrationPublic"];
+            misfits: components["schemas"]["PairEntryMisfit"][];
+        };
         PatchedActivityModule: {
             /** Format: uuid */
             readonly id?: string;
@@ -3384,6 +3515,7 @@ export interface components {
             /** Format: int64 */
             display_order?: number;
             readonly categories_count?: number;
+            readonly registrations_count?: number;
             readonly has_existing_scores?: boolean;
             readonly categories?: components["schemas"]["EventCategory"][];
             /** @description A library activity's short code (old name; prefer activity_type_id). */
@@ -3459,6 +3591,11 @@ export interface components {
             format?: components["schemas"]["FormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            readonly module_signature?: string;
             /** Format: uuid */
             division_id?: string | null;
             readonly division?: components["schemas"]["CategoryDivision"] | null;
@@ -3776,6 +3913,20 @@ export interface components {
             /** Format: uri */
             endpoint: string;
         };
+        QuickPodiumPlaceInput: {
+            rank: number;
+            /** Format: uuid */
+            registration_id: string;
+        };
+        QuickPodiumResponse: {
+            places: components["schemas"]["PodiumPlace"][];
+            winners_published: boolean;
+        };
+        QuickPodiumWrite: {
+            places: components["schemas"]["QuickPodiumPlaceInput"][];
+            /** @default true */
+            publish: boolean;
+        };
         RankingRow: {
             position: number;
             registration_id: string;
@@ -3979,6 +4130,7 @@ export interface components {
             activities: number;
             divisions: number;
             event_types: number;
+            category_modules: number;
             linked_activities: number;
             linked_groups: number;
         };
@@ -5387,6 +5539,33 @@ export interface operations {
             };
         };
     };
+    createCategoryPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PairEntry"];
+                "application/x-www-form-urlencoded": components["schemas"]["PairEntry"];
+                "multipart/form-data": components["schemas"]["PairEntry"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairEntryResult"];
+                };
+            };
+        };
+    };
     listCategoryPerformances: {
         parameters: {
             query?: never;
@@ -5432,6 +5611,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PerformanceEntry"];
                 };
+            };
+        };
+    };
+    getCategoryPodium: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickPodiumResponse"];
+                };
+            };
+        };
+    };
+    saveCategoryPodium: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickPodiumWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuickPodiumWrite"];
+                "multipart/form-data": components["schemas"]["QuickPodiumWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickPodiumResponse"];
+                };
+            };
+        };
+    };
+    clearCategoryPodium: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6377,11 +6624,13 @@ export interface operations {
         parameters: {
             query?: {
                 all?: boolean;
+                /** @description Filter category-modules by FORMAT, GROUP, or AGE_TIER */
+                dimension?: "AGE_TIER" | "FORMAT" | "GROUP";
             };
             header?: never;
             path: {
-                /** @description activities, divisions (groups) or event-types */
-                kind: "activities" | "divisions" | "event-types";
+                /** @description activities, divisions (groups), event-types, or category-modules */
+                kind: "activities" | "category-modules" | "divisions" | "event-types";
             };
             cookie?: never;
         };
@@ -6402,8 +6651,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description activities, divisions (groups) or event-types */
-                kind: "activities" | "divisions" | "event-types";
+                /** @description activities, divisions (groups), event-types, or category-modules */
+                kind: "activities" | "category-modules" | "divisions" | "event-types";
             };
             cookie?: never;
         };
@@ -6447,8 +6696,8 @@ export interface operations {
             header?: never;
             path: {
                 item_id: string;
-                /** @description activities, divisions (groups) or event-types */
-                kind: "activities" | "divisions" | "event-types";
+                /** @description activities, divisions (groups), event-types, or category-modules */
+                kind: "activities" | "category-modules" | "divisions" | "event-types";
             };
             cookie?: never;
         };
@@ -6485,8 +6734,8 @@ export interface operations {
             header?: never;
             path: {
                 item_id: string;
-                /** @description activities, divisions (groups) or event-types */
-                kind: "activities" | "divisions" | "event-types";
+                /** @description activities, divisions (groups), event-types, or category-modules */
+                kind: "activities" | "category-modules" | "divisions" | "event-types";
             };
             cookie?: never;
         };
@@ -6943,6 +7192,33 @@ export interface operations {
             };
         };
     };
+    combineModuleCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CombineCategories"];
+                "application/x-www-form-urlencoded": components["schemas"]["CombineCategories"];
+                "multipart/form-data": components["schemas"]["CombineCategories"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombineCategoriesResult"];
+                };
+            };
+        };
+    };
     setActivityGroups: {
         parameters: {
             query?: never;
@@ -7156,6 +7432,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushResult"];
+                };
+            };
+        };
+    };
+    deleteEventRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No response body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BracketLockedError"];
                 };
             };
         };

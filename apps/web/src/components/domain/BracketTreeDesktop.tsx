@@ -10,9 +10,16 @@ import { sideName } from "@/lib/draw";
 interface BracketTreeDesktopProps {
   matches: LocalMatchRecord[];
   canScore?: boolean;
+  isInnings?: boolean;
+  onSelectMatch?: (match: LocalMatchRecord) => void;
 }
 
-export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDesktopProps) {
+export function BracketTreeDesktop({
+  matches,
+  canScore = false,
+  isInnings = false,
+  onSelectMatch,
+}: BracketTreeDesktopProps) {
   const t = useTranslations("events");
 
   const locale = useLocale();
@@ -95,12 +102,22 @@ export function BracketTreeDesktop({ matches, canScore = false }: BracketTreeDes
                     )}
 
                     {canScore && !isBye && match.side_a_registration_id && match.side_b_registration_id && (
-                      <Link
-                        href={`/work/score/${match.id}`}
-                        className="mt-2.5 inline-flex w-full items-center justify-center rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
-                      >
-                        {t("scoreMatch")}
-                      </Link>
+                      isInnings ? (
+                        <Link
+                          href={`/work/scorecard/${match.id}`}
+                          className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
+                        >
+                          {t("scoreMatch")}
+                        </Link>
+                      ) : onSelectMatch ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectMatch(match)}
+                          className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
+                        >
+                          {t("scoreMatch")}
+                        </button>
+                      ) : null
                     )}
                   </div>
                 );

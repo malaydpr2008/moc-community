@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.services.roles import member_is_global_admin
 from core.history import record
-from events.models import ActivityType, Division, EventType
+from events.models import ActivityType, CategoryModule, Division, EventType
 from events.services import library
 from events.services.templates import DEFAULT_TEMPLATE_CONFIGS, normalize_template_config
 
@@ -93,10 +93,41 @@ class EventTypeSerializer(serializers.ModelSerializer):
         extra_kwargs = {"name": {"required": False, "allow_blank": True}}
 
 
+class CategoryModuleSerializer(serializers.ModelSerializer):
+    uses = serializers.IntegerField(
+        read_only=True, help_text="Event game lists built using this module."
+    )
+
+    class Meta:
+        model = CategoryModule
+        fields = [
+            "id",
+            "dimension",
+            "slug",
+            "name",
+            "name_hi",
+            "entry_type",
+            "gender",
+            "age_min",
+            "age_max",
+            "is_default_neutral",
+            "active",
+            "display_order",
+            "uses",
+        ]
+        read_only_fields = ["id", "slug", "uses"]
+        extra_kwargs = {
+            "name": {"required": False, "allow_blank": True},
+            "entry_type": {"required": False, "allow_blank": True},
+            "gender": {"required": False, "allow_blank": True},
+        }
+
+
 class StarterResultSerializer(serializers.Serializer):
     activities = serializers.IntegerField()
     divisions = serializers.IntegerField()
     event_types = serializers.IntegerField()
+    category_modules = serializers.IntegerField()
     linked_activities = serializers.IntegerField()
     linked_groups = serializers.IntegerField()
 
@@ -122,6 +153,13 @@ KINDS: dict[str, dict[str, Any]] = {
         "uses": "festivals",
         "target": "event_type",
         "label": "event type",
+    },
+    "category-modules": {
+        "model": CategoryModule,
+        "serializer": CategoryModuleSerializer,
+        "uses": "categories",
+        "target": "category_module",
+        "label": "category module",
     },
 }
 
@@ -152,10 +190,11 @@ def _is_admin(request: Request) -> bool:
     return member is not None and member_is_global_admin(member)
 
 
-def _slug_for(model, name: str) -> str:
+def _slug_for(model, name: str, scope: dict[str, Any] | None = None) -> str:
     base = slugify(name)[:50] or model.__name__.lower()
     candidate, n = base, 2
-    while model.objects.filter(slug=candidate).exists():
+    filters = dict(scope or {})
+    while model.objects.filter(slug=candidate, **filters).exists():
         candidate, n = f"{base}-{n}", n + 1
     return candidate
 
@@ -199,15 +238,42 @@ def _clean(kind: str, data: dict[str, Any], obj: Any = None) -> dict[str, Any]:
         hi = data.get("age_max", obj.age_max if obj else None)
         if lo is not None and hi is not None and lo > hi:
             raise LibraryError("bad_ages")
+    elif kind == "category-modules":
+        dim = data.get("dimension", obj.dimension if obj else "")
+        if obj is not None and "dimension" in data and data["dimension"] != obj.dimension:
+            raise LibraryError("bad_dimension")
+        if dim == CategoryModule.Dimension.FORMAT:
+            entry_type = data.get("entry_type", obj.entry_type if obj else "")
+            if not entry_type:
+                raise LibraryError("entry_type_needed")
+            data["gender"] = ""
+            data["age_min"] = None
+            data["age_max"] = None
+        elif dim == CategoryModule.Dimension.GROUP:
+            data["entry_type"] = ""
+            data["age_min"] = None
+            data["age_max"] = None
+        elif dim == CategoryModule.Dimension.AGE_TIER:
+            lo = data.get("age_min", obj.age_min if obj else None)
+            hi = data.get("age_max", obj.age_max if obj else None)
+            if lo is not None and hi is not None and lo > hi:
+                raise LibraryError("bad_ages")
+            data["entry_type"] = ""
+            data["gender"] = ""
+        else:
+            raise LibraryError("bad_dimension")
     return data
 
 
 def _with_uses(kind: str):
     spec = KINDS[kind]
     # GROUP BY drops Meta.ordering, so order again.
-    return (
-        spec["model"].objects.annotate(uses=Count(spec["uses"])).order_by("display_order", "name")
+    order = (
+        ("dimension", "display_order", "name")
+        if kind == "category-modules"
+        else ("display_order", "name")
     )
+    return spec["model"].objects.annotate(uses=Count(spec["uses"])).order_by(*order)
 
 
 KIND_PARAM = OpenApiParameter(
@@ -215,7 +281,7 @@ KIND_PARAM = OpenApiParameter(
     type=str,
     location=OpenApiParameter.PATH,
     enum=list(KINDS),
-    description="activities, divisions (groups) or event-types",
+    description="activities, divisions (groups), event-types, or category-modules",
 )
 
 
@@ -226,13 +292,27 @@ class LibraryListView(APIView):
         operation_id="listLibrary",
         summary="Library items, active ones (Admins: all with ?all=1)",
         tags=["Library"],
-        parameters=[KIND_PARAM, OpenApiParameter(name="all", type=bool, required=False)],
+        parameters=[
+            KIND_PARAM,
+            OpenApiParameter(name="all", type=bool, required=False),
+            OpenApiParameter(
+                name="dimension",
+                type=str,
+                required=False,
+                enum=list(CategoryModule.Dimension.values),
+                description="Filter category-modules by FORMAT, GROUP, or AGE_TIER",
+            ),
+        ],
         responses={200: ActivityTypeSerializer(many=True)},
     )
     def get(self, request: Request, kind: str) -> Response:
         if kind not in KINDS:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         qs = _with_uses(kind)
+        if kind == "category-modules":
+            dim = (request.query_params.get("dimension") or "").strip().upper()
+            if dim:
+                qs = qs.filter(dimension=dim)
         if not (request.query_params.get("all") and _is_admin(request)):
             qs = qs.filter(active=True)
         return Response(KINDS[kind]["serializer"](qs, many=True).data)
@@ -261,7 +341,8 @@ class LibraryListView(APIView):
             data = _clean(kind, dict(s.validated_data))
         except LibraryError as exc:
             return _problem(exc.code, exc.message)
-        data["slug"] = _slug_for(spec["model"], data["name"])
+        scope = {"dimension": data["dimension"]} if kind == "category-modules" else None
+        data["slug"] = _slug_for(spec["model"], data["name"], scope)
         obj = spec["model"].objects.create(**data)
         record(
             _profile(request), f"library.{spec['target']}.create", spec["target"], obj.pk, obj.name
@@ -356,6 +437,7 @@ class LibraryStarterView(APIView):
                 "activities": out["activities"],
                 "divisions": out["divisions"],
                 "event_types": out["event_types"],
+                "category_modules": out.get("category_modules", 0),
                 "linked_activities": out["activities_linked"],
                 "linked_groups": out["groups"],
             }

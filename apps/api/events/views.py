@@ -51,12 +51,15 @@ from events.permissions import (
 )
 from events.serializers import (
     ActivityModuleSerializer,
+    BracketLockedErrorSerializer,
     BulkEntryRequestSerializer,
     BulkEntryResultSerializer,
     CasualMatchCreateSerializer,
     CategoryCulturalResultsSerializer,
     CategoryDetailSerializer,
     CategoryWinnersSerializer,
+    CombineCategoriesResultSerializer,
+    CombineCategoriesSerializer,
     CurrentFestivalSerializer,
     EventAwardSerializer,
     EventAwardsPageSerializer,
@@ -92,6 +95,8 @@ from events.serializers import (
     MemberMedalsSerializer,
     MyEntrySerializer,
     OfflineBundleSerializer,
+    PairEntryResultSerializer,
+    PairEntrySerializer,
     PerformanceEntrySerializer,
     PerformanceEntryWriteSerializer,
     PopulateLineupResponseSerializer,
@@ -100,6 +105,8 @@ from events.serializers import (
     PushResultSerializer,
     PushSubscribeSerializer,
     PushUnsubscribeSerializer,
+    QuickPodiumResponseSerializer,
+    QuickPodiumWriteSerializer,
     RankingsSerializer,
     ScoringHoldSerializer,
     ScoringTakeSerializer,
@@ -111,12 +118,15 @@ from events.serializers import (
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
-from events.services import eligibility, innings_stats, push, setup
+from events.services import category_modules, draws, eligibility, innings_stats, push, setup
 from events.services import innings as innings_svc
 from events.services.brackets import (
+    NextMatchDecidedError,
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
     advance_knockout_winner,
+    assert_can_clear_match_result,
+    clear_knockout_advance,
     generate_knockout_bracket,
     generate_round_robin_schedule,
     needs_winner,
@@ -149,9 +159,12 @@ from events.services.templates import (
 )
 from events.services.winners import (
     all_winners,
+    category_podium,
+    clear_quick_podium,
     festival_winners,
     latest_winners,
     member_medals,
+    save_quick_podium,
 )
 
 
@@ -766,6 +779,159 @@ class RegistrationUpdateView(APIView):
             EventRegistrationPublicSerializer(registration, context={"request": request}).data
         )
 
+    @extend_schema(
+        operation_id="deleteEventRegistration",
+        summary="Remove an entry from a game list (refused with 409 if bracket is locked)",
+        tags=["Events"],
+        responses={204: None, 403: None, 409: BracketLockedErrorSerializer},
+    )
+    def delete(self, request: Request, registration_id: str) -> Response:
+        registration = get_object_or_404(
+            EventRegistration.objects.select_related("category__module", "member", "team"),
+            pk=registration_id,
+        )
+        profile = _request_profile(request)
+        if not can_enter_people(profile, registration.category.module):
+            return Response(
+                {"detail": "You do not have permission to remove entries from this list."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            draws.remove_registration(registration, actor=profile)
+        except draws.DrawError as exc:
+            if exc.code == "bracket_locked":
+                return Response(
+                    {
+                        "code": "bracket_locked",
+                        "detail": "This entry is already in a locked bracket.",
+                        "match_ids": exc.params.get("match_ids", []),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            return Response({"detail": exc.code}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CategoryPairCreateView(APIView):
+    """Spec 022 US2: add a Doubles pair from two people or a quick pair label."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="createCategoryPair",
+        summary="Add a Doubles pair entry to a game list",
+        tags=["Events"],
+        request=PairEntrySerializer,
+        responses={201: PairEntryResultSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_enter_people(profile, category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        if category.entry_type != EventCategory.EntryType.DOUBLES:
+            return Response(
+                {"detail": "Pairs can only be added to a Doubles list."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = PairEntrySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        mem_a = (
+            get_object_or_404(MemberProfile, pk=data["member_a_id"], deleted_at__isnull=True)
+            if data.get("member_a_id")
+            else None
+        )
+        mem_b = (
+            get_object_or_404(MemberProfile, pk=data["member_b_id"], deleted_at__isnull=True)
+            if data.get("member_b_id")
+            else None
+        )
+        selected_members = [m for m in (mem_a, mem_b) if m is not None]
+
+        # Reject duplicate member already entered in an active pair of this category.
+        if selected_members:
+            existing_member_ids = set(
+                TeamMember.objects.filter(
+                    team__category=category,
+                    team__registrations__status__in=[
+                        EventRegistration.Status.REGISTERED,
+                        EventRegistration.Status.CHECKED_IN,
+                    ],
+                    member_id__in=[m.id for m in selected_members],
+                ).values_list("member_id", flat=True)
+            )
+            if existing_member_ids:
+                return Response(
+                    {
+                        "code": "already_entered",
+                        "detail": "One of the selected players is already in this list.",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        name_a = mem_a.full_name if mem_a is not None else data["guest_a_name"]
+        name_b = mem_b.full_name if mem_b is not None else data["guest_b_name"]
+        pair_name = data["pair_name"] or f"{name_a} & {name_b}"
+        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+        with transaction.atomic():
+            team = Team.objects.create(
+                category=category,
+                name=pair_name[:120],
+                captain_member=mem_a,
+            )
+            if mem_a is not None or data["guest_a_name"]:
+                TeamMember.objects.create(
+                    team=team,
+                    member=mem_a,
+                    guest_name="" if mem_a is not None else data["guest_a_name"],
+                )
+            if mem_b is not None or data["guest_b_name"]:
+                TeamMember.objects.create(
+                    team=team,
+                    member=mem_b,
+                    guest_name="" if mem_b is not None else data["guest_b_name"],
+                )
+            if not team.members.exists():
+                TeamMember.objects.create(team=team, guest_name=pair_name[:120])
+
+            registration = EventRegistration.objects.create(
+                category=category,
+                team=team,
+                status=EventRegistration.Status.REGISTERED,
+                registered_by=profile,
+                version=1,
+                field_updated_at={"status": now_iso},
+            )
+
+        misfits = []
+        for m in selected_members:
+            fit = eligibility.fits(m, category)
+            if not fit.ok or fit.unknown:
+                misfits.append(
+                    {
+                        "member_id": str(m.id),
+                        "name": m.full_name,
+                        "problems": fit.problems,
+                        "unknown": fit.unknown,
+                    }
+                )
+
+        return Response(
+            {
+                "registration": EventRegistrationPublicSerializer(
+                    registration, context={"request": request}
+                ).data,
+                "misfits": misfits,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
 
 class CategoryGenerateBracketView(APIView):
     permission_classes = [IsAuthenticatedMember]
@@ -995,9 +1161,39 @@ class MatchDetailUpdateView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        prev_status = match.status
         new_status = data.get("status", match.status)
         raw_payload = data.get("score_payload", match.score_payload)
         explicit_winner = data.get("winner_side", match.winner_side)
+        explicit_draw = data.get("is_draw", match.is_draw)
+
+        if (
+            new_status == Match.Status.IN_PROGRESS
+            and match.category.module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS
+        ):
+            return Response(
+                {
+                    "code": "live_innings_only",
+                    "detail": "Live tracking is only available for innings games.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        clearing = (
+            prev_status in (Match.Status.COMPLETED, Match.Status.WALKOVER)
+            and new_status == Match.Status.SCHEDULED
+        )
+        if clearing:
+            try:
+                assert_can_clear_match_result(match)
+            except NextMatchDecidedError:
+                return Response(
+                    {
+                        "code": "next_match_decided",
+                        "detail": "The next round match is already decided.",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
         try:
             normalized_payload, inferred_winner, is_draw = validate_and_normalize_score_payload(
@@ -1009,6 +1205,7 @@ class MatchDetailUpdateView(APIView):
                 is_knockout=needs_winner(match),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
+                explicit_is_draw=explicit_draw,
                 lineups=innings_svc.lineups_of(match),
             )
         except innings_svc.ScorecardError as exc:
@@ -1018,7 +1215,16 @@ class MatchDetailUpdateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except DjangoValidationError as exc:
-            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+            msg = exc.messages[0]
+            if msg == "draw_not_allowed":
+                return Response(
+                    {
+                        "code": "draw_not_allowed",
+                        "detail": "Knockout matches cannot end in a draw.",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
 
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         timestamps = dict(match.field_updated_at or {})
@@ -1056,7 +1262,9 @@ class MatchDetailUpdateView(APIView):
             match.field_updated_at = timestamps
             match.save()
 
-            if match.category.format in (
+            if clearing:
+                clear_knockout_advance(match)
+            elif match.category.format in (
                 EventCategory.Format.KNOCKOUT,
                 EventCategory.Format.GROUPS_KNOCKOUT,
             ):
@@ -2573,6 +2781,128 @@ class ModuleSetGroupsView(APIView):
         serializer.is_valid(raise_exception=True)
         result = setup.set_groups(module, serializer.validated_data["division_ids"])
         return Response(SetupResultSerializer(result).data)
+
+
+class ModuleCombineCategoriesView(APIView):
+    """Spec 022 US1: combine Play format, Group, and Age tier modules into game lists."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="combineModuleCategories",
+        summary="Create game lists from selected category module combinations",
+        tags=["Events"],
+        request=CombineCategoriesSerializer,
+        responses={200: CombineCategoriesResultSerializer},
+    )
+    def post(self, request: Request, module_id: str) -> Response:
+        module = get_object_or_404(
+            ActivityModule.objects.select_related("activity_type"), pk=module_id
+        )
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, module.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = CombineCategoriesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            created, skipped = category_modules.combine_categories(
+                module,
+                serializer.validated_data["combinations"],
+                actor=profile,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "created": EventCategorySerializer(created, many=True).data,
+                "skipped": skipped,
+            }
+        )
+
+
+class CategoryPodiumView(APIView):
+    """Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getCategoryPodium",
+        summary="Read current explicit or computed 1st/2nd/3rd winners for a category",
+        tags=["Events"],
+        responses={200: QuickPodiumResponseSerializer},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        if not can_manage_festival(_request_profile(request), category.module.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        manual_rows = list(
+            category.manual_podium.select_related(
+                "registration__member", "registration__team"
+            ).order_by("rank", "created_at")
+        )
+        if manual_rows:
+            places = [
+                {
+                    "rank": r.rank,
+                    "registration_id": str(r.registration_id),
+                    "name": r.registration.display_name,
+                    "avatar_url": (
+                        request.build_absolute_uri(r.registration.member.avatar.url)
+                        if r.registration.member and r.registration.member.avatar
+                        else None
+                    ),
+                }
+                for r in manual_rows
+            ]
+        else:
+            places = category_podium(category, request)
+        return Response({"places": places, "winners_published": category.winners_published})
+
+    @extend_schema(
+        operation_id="saveCategoryPodium",
+        summary="Save and publish explicit 1st/2nd/3rd winners picked from a category's list",
+        tags=["Events"],
+        request=QuickPodiumWriteSerializer,
+        responses={200: QuickPodiumResponseSerializer},
+    )
+    def put(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, category.module.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = QuickPodiumWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            places = save_quick_podium(
+                category,
+                serializer.validated_data["places"],
+                publish=serializer.validated_data["publish"],
+                actor=profile,
+                request=request,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"places": places, "winners_published": category.winners_published})
+
+    @extend_schema(
+        operation_id="clearCategoryPodium",
+        summary="Clear explicit quick podium winners for a category",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, category.module.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        clear_quick_podium(category, actor=profile)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FestivalDashboardView(APIView):

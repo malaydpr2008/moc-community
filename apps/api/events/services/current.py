@@ -14,7 +14,15 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.utils import timezone
 
-from events.models import EventCategory, Festival, Match, PerformanceEntry
+from events.models import (
+    ActivityModule,
+    EventAward,
+    EventCategory,
+    EventNotice,
+    Festival,
+    Match,
+    PerformanceEntry,
+)
 
 CURRENT_CACHE_KEY = "moc_community:current_festival_id"
 CURRENT_CACHE_SECONDS = 60
@@ -98,7 +106,17 @@ def sections_of(festival: Festival) -> dict[str, bool]:
     )
     from events.services.winners import festival_has_winners
 
+    has_winners = (
+        festival_has_winners(festival)
+        or EventAward.objects.filter(festival=festival, published=True).exists()
+    )
+    has_innings = festival.modules.filter(
+        template_type=ActivityModule.TemplateType.CRICKET_INNINGS
+    ).exists()
+
     return {
+        "games": True,
+        "has_innings": has_innings,
         "activities": festival.modules.exists(),
         "schedule": matches.exists() or performances.exists(),
         "draws": categories.filter(
@@ -110,7 +128,7 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         ).exists()
         and matches.exists(),
         "results": has_results,
-        "winners": festival_has_winners(festival),
+        "winners": has_winners,
         "photos": False,  # spec 014
         "news": False,  # spec 013
         "info": _has_info(festival),
@@ -121,16 +139,20 @@ def _has_info(festival: Festival) -> bool:
     from events.models import EventInfo
 
     info = EventInfo.objects.filter(festival=festival).first()
-    return bool(info and info.has_content)
+    if info and info.has_content:
+        return True
+    return EventNotice.objects.filter(festival=festival, is_removed=False).exists()
 
 
 def live_counts(festival: Festival) -> dict[str, Any]:
-    matches = Match.objects.filter(category__module__festival=festival)
+    """Spec 022 FR-007: count only live innings-style (single-ground) matches."""
+    matches = Match.objects.filter(
+        category__module__festival=festival,
+        category__module__template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+    )
     return {
         "matches_live": matches.filter(status=Match.Status.IN_PROGRESS).count(),
-        "performances_live": PerformanceEntry.objects.filter(
-            category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
-        ).count(),
+        "performances_live": 0,
     }
 
 

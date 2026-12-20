@@ -28,7 +28,25 @@ export interface EventTypeItem {
   uses: number;
 }
 
-export type LibraryItem = ActivityType | Division | EventTypeItem;
+export type CategoryModuleDimension = "FORMAT" | "GROUP" | "AGE_TIER";
+
+export interface CategoryModuleItem {
+  id: string;
+  dimension: CategoryModuleDimension;
+  slug: string;
+  name: string;
+  name_hi: string;
+  entry_type: "" | "SOLO" | "DOUBLES" | "TEAM" | "GROUP";
+  gender: "" | "MALE" | "FEMALE";
+  age_min: number | null;
+  age_max: number | null;
+  is_default_neutral: boolean;
+  active: boolean;
+  display_order: number;
+  uses: number;
+}
+
+export type LibraryItem = ActivityType | Division | EventTypeItem | CategoryModuleItem;
 
 /** Result styles stay in code; each has its own scoring screen. Labels live in the messages. */
 export const RESULT_STYLES = [

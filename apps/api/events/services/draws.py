@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from core.history import record
@@ -672,4 +673,45 @@ def send_loser_to_third(match: Match) -> None:
     stamps[field.removesuffix("_id")] = _now_iso()
     third.field_updated_at = stamps
     third.version += 1
-    third.save()
+    third.save(update_fields=[field, "field_updated_at", "version", "updated_at"])
+
+
+@transaction.atomic
+def remove_registration(registration: EventRegistration, actor: Any = None) -> None:
+    """Spec 022 US2/FR-004: remove an entry from a list, protecting locked brackets.
+
+    If a locked draw or any match references this registration, raises
+    `DrawError("bracket_locked", match_ids=[...])`. Otherwise prunes its ID from any
+    unlocked draft draw slots and deletes the entry cleanly.
+    """
+    reg_id = str(registration.pk)
+    match_ids = [
+        str(mid)
+        for mid in Match.objects.filter(category_id=registration.category_id)
+        .filter(
+            Q(side_a_registration_id=registration.pk)
+            | Q(side_b_registration_id=registration.pk)
+            | Q(winner_registration_id=registration.pk)
+        )
+        .values_list("id", flat=True)
+    ]
+    draw = Draw.objects.select_for_update().filter(category_id=registration.category_id).first()
+    in_locked_draw = (
+        draw is not None and draw.state == Draw.State.LOCKED and reg_id in (draw.slots or [])
+    )
+    if match_ids or in_locked_draw:
+        raise DrawError("bracket_locked", match_ids=match_ids)
+
+    if draw is not None and draw.state == Draw.State.DRAFT and reg_id in (draw.slots or []):
+        draw.slots = [None if s == reg_id else s for s in draw.slots]
+        draw.version += 1
+        draw.save(update_fields=["slots", "version", "updated_at"])
+
+    team = registration.team
+    label = registration.display_name
+    cat_id = registration.category_id
+    registration.delete()
+    if team is not None and not EventRegistration.objects.filter(team=team).exists():
+        team.delete()
+    if actor is not None:
+        record(actor, "event.registration.remove", "category", cat_id, label)

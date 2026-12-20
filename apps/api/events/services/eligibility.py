@@ -60,8 +60,29 @@ def _old_band(member: MemberProfile, day: date) -> str:
 def fits(member: MemberProfile, category: EventCategory) -> Fit:
     """Does the member fit the group? Missing details are allowed and reported."""
     out = Fit()
-    division = category.division
     gender_known = member.gender in KNOWN_GENDERS
+    # Spec 022: modular category snapshot limits take precedence when present.
+    has_modular_snapshot = (
+        category.age_min is not None
+        or category.age_max is not None
+        or bool(category.module_signature)
+    )
+    if has_modular_snapshot:
+        if category.age_min is not None or category.age_max is not None:
+            age = age_on(member.date_of_birth, event_day(category))
+            if age is None:
+                out.unknown.append("age")
+            elif (category.age_min is not None and age < category.age_min) or (
+                category.age_max is not None and age > category.age_max
+            ):
+                out.problems.append("age")
+        if category.gender_filter in KNOWN_GENDERS:
+            if not gender_known:
+                out.unknown.append("gender")
+            elif member.gender != category.gender_filter:
+                out.problems.append("gender")
+        return out
+    division = category.division
     if division is not None:
         if division.age_min is not None or division.age_max is not None:
             age = age_on(member.date_of_birth, event_day(category))

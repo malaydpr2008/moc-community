@@ -249,6 +249,7 @@ def validate_and_normalize_score_payload(
     is_knockout: bool = False,
     status: str = "IN_PROGRESS",
     explicit_winner_side: str = "",
+    explicit_is_draw: bool = False,
     lineups: dict[str, list[str]] | None = None,
 ) -> tuple[dict[str, Any], str, bool]:
     """Validate score_payload and return (normalized_payload, inferred_winner_side, is_draw)."""
@@ -262,11 +263,30 @@ def validate_and_normalize_score_payload(
         if explicit_winner_side not in ("A", "B"):
             raise ValidationError("Walkover matches must specify winner_side ('A' or 'B').")
         winner_name = side_a_name if explicit_winner_side == "A" else side_b_name
-        payload["summary"] = payload.get("summary") or f"Walkover — {winner_name}"
+        note = str(payload.get("summary") or "").strip()[:120]
+        payload["summary"] = note or f"Walkover — {winner_name}"
         return payload, explicit_winner_side, False
 
-    if status in ("SCHEDULED", "CANCELLED") and not payload:
+    if status in ("SCHEDULED", "CANCELLED") and (not payload or payload.get("quick")):
         return {}, "", False
+
+    # Spec 022 FR-005: direct Win / Lose / Draw quick result for non-innings games.
+    if payload.get("quick") and template_type != ActivityModule.TemplateType.CRICKET_INNINGS:
+        note = str(payload.get("summary") or "").strip()[:120]
+        if explicit_is_draw:
+            if is_knockout:
+                raise ValidationError("draw_not_allowed")
+            return {"quick": True, "summary": note or "Draw"}, "", True
+        if explicit_winner_side in ("A", "B"):
+            winner_name = side_a_name if explicit_winner_side == "A" else side_b_name
+            return (
+                {"quick": True, "summary": note or f"{winner_name} won"},
+                explicit_winner_side,
+                False,
+            )
+        if status == "COMPLETED":
+            raise ValidationError("Choose a winner or Draw to complete this match.")
+        return ({"quick": True, "summary": note} if note else {"quick": True}), "", False
 
     winner_side = explicit_winner_side
     is_draw = False

@@ -12,7 +12,7 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { LiveHub } from "@/components/domain/live/live-hub";
+import { LiveCricketBanner } from "@/components/domain/event-site/live-cricket-banner";
 
 /** The event's activities; its own header only when the event mini-site's header is not shown (drafts). */
 export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean }) {
@@ -89,6 +89,8 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
       m.template_type === "PARTICIPATION",
   );
 
+  const hasInnings = modules.some((m) => m.template_type === "CRICKET_INNINGS");
+
   return (
     <div className="space-y-6">
       {withHeader && (
@@ -149,7 +151,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
         </>
       )}
 
-      <LiveHub slug={festival.slug} modules={modules} />
+      {withHeader && <LiveCricketBanner slug={festival.slug} hasInnings={hasInnings} />}
 
       {modules.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

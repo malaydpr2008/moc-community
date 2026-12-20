@@ -1,7 +1,7 @@
 "use client";
 
 import { apiFetch, type DirectoryMember, type GroupStandings } from "@moc-community/api-client";
-import { ArrowLeft, Plus, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -11,8 +11,7 @@ import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
 import { JoinPanel } from "@/components/domain/events/join-panel";
-import { FollowStar } from "@/components/domain/live/follow-star";
-import { useFollows } from "@/components/domain/live/use-follows";
+import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
@@ -20,6 +19,7 @@ import { Link } from "@/i18n/routing";
 import {
   createCategoryRegistration,
   fetchCategoryDetail,
+  fetchFestivalDetail,
   fetchModuleDetail,
 } from "@/lib/events/api";
 import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
@@ -32,6 +32,7 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { mediaPath } from "@/lib/site/shared";
 
 /** Formats whose page opens on the bracket tree (spec 012: groups then knockout too). */
 const TREE_FORMATS = new Set(["KNOCKOUT", "GROUPS_KNOCKOUT"]);
@@ -41,14 +42,16 @@ export function ModuleDetailClient() {
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
   const t = useTranslations("events");
+  const tBracket = useTranslations("bracketPage");
   const tsc = useTranslations("scorecardPublic");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
   const tJoin = useTranslations("join");
   const { session } = useAuth();
-  const follows = useFollows(slug);
 
+  const [whoCanJoin, setWhoCanJoin] = useState<string>("STAFF");
+  const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
   const [selectedCatId, setSelectedCatId] = useState<string>("");
@@ -161,7 +164,13 @@ export function ModuleDetailClient() {
         }
       }
 
-      const res = await fetchModuleDetail(slug, moduleSlug);
+      const [festRes, res] = await Promise.all([
+        fetchFestivalDetail(slug).catch(() => null),
+        fetchModuleDetail(slug, moduleSlug),
+      ]);
+      if (active && festRes && festRes.ok && festRes.data) {
+        setWhoCanJoin(festRes.data.who_can_join ?? "STAFF");
+      }
       if (active && res.ok && res.data) {
         const modRec = res.data as unknown as LocalModuleRecord;
         const catRecs = (res.data.categories ?? []) as unknown as LocalCategoryRecord[];
@@ -198,6 +207,13 @@ export function ModuleDetailClient() {
 
   const activeCategory = categories.find((c) => c.id === selectedCatId) ?? null;
   const treeMatches = matches.filter((m) => m.stage !== "GROUP");
+  const matchById = new Map(matches.map((m) => [m.id, m]));
+  const canClearMatch = (m: LocalMatchRecord): boolean => {
+    if (!m.next_match_id) return true;
+    const next = matchById.get(m.next_match_id);
+    if (!next) return true;
+    return next.status === "SCHEDULED";
+  };
 
   const handleSelectCategory = (cat: LocalCategoryRecord) => {
     setSelectedCatId(cat.id);
@@ -352,13 +368,15 @@ export function ModuleDetailClient() {
 
           </div>
 
-          <JoinPanel
-            group={activeCategory}
-            needsForm={activeCategory.entry_type !== "SOLO" || isCulturalModule}
-            onJoinForm={() => setShowRegForm(true)}
-            onChanged={() => loadCategoryData(activeCategory, moduleData)}
-            refreshKey={joinKey}
-          />
+          {whoCanJoin === "MEMBERS" && (
+            <JoinPanel
+              group={activeCategory}
+              needsForm={activeCategory.entry_type !== "SOLO" || isCulturalModule}
+              onJoinForm={() => setShowRegForm(true)}
+              onChanged={() => loadCategoryData(activeCategory, moduleData)}
+              refreshKey={joinKey}
+            />
+          )}
 
           {regMessage && (
             <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -580,20 +598,46 @@ export function ModuleDetailClient() {
           {activeTab === "bracket" && (
             <div className="space-y-3">
               {activeCategory && matches.length > 0 && (
-                <Link
-                  href={`/events/${slug}/bracket/${activeCategory.id}`}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
-                >
-                  {t("openBracketPage")}
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/events/${slug}/bracket/${activeCategory.id}`}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                  >
+                    {t("openBracketPage")}
+                  </Link>
+                  <ShareButton
+                    title={`${pickField(locale, moduleData, "name")} — ${pickField(locale, activeCategory, "name")}`}
+                    text={tBracket("shareText", {
+                      title: `${pickField(locale, moduleData, "name")} — ${pickField(locale, activeCategory, "name")}`,
+                    })}
+                    path={`/events/${slug}/bracket/${activeCategory.id}`}
+                  />
+                  <Link
+                    href={`/events/${slug}/bracket/${activeCategory.id}?print=1`}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                  >
+                    <Printer className="h-4 w-4" />
+                    {tBracket("print")}
+                  </Link>
+                </div>
               )}
               <GroupTables
                 groups={groupStandings}
                 advance={goingThrough(matches, groupStandings.length)}
                 innings={moduleData?.template_type === "CRICKET_INNINGS"}
               />
-              <BracketTreeDesktop matches={treeMatches} canScore={canScore} />
-              <BracketTabsMobile matches={treeMatches} canScore={canScore} />
+              <BracketTreeDesktop
+                matches={treeMatches}
+                canScore={canScore}
+                isInnings={moduleData?.template_type === "CRICKET_INNINGS"}
+                onSelectMatch={(m) => setQuickMatch(m)}
+              />
+              <BracketTabsMobile
+                matches={treeMatches}
+                canScore={canScore}
+                isInnings={moduleData?.template_type === "CRICKET_INNINGS"}
+                onSelectMatch={(m) => setQuickMatch(m)}
+              />
             </div>
           )}
 
@@ -648,12 +692,22 @@ export function ModuleDetailClient() {
                           </Link>
                         )}
                       {canScore && !m.score_payload?.bye && (
-                        <Link
-                          href={`/work/score/${m.id}`}
-                          className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-                        >
-                          {t("scoreMatch")}
-                        </Link>
+                        moduleData?.template_type === "CRICKET_INNINGS" ? (
+                          <Link
+                            href={`/work/scorecard/${m.id}`}
+                            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                          >
+                            {t("scoreMatch")}
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setQuickMatch(m)}
+                            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                          >
+                            {t("scoreMatch")}
+                          </button>
+                        )
                       )}
                     </div>
                   );
@@ -664,38 +718,67 @@ export function ModuleDetailClient() {
 
           {activeTab === "participants" && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {registrations.map((reg) => (
-                <div
-                  key={reg.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-card p-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 font-semibold text-foreground">
-                      <Users className="h-4 w-4 text-primary" />
-                      <span>
-                        {reg.seed_number ? `#${reg.seed_number} ` : ""}
-                        {reg.display_name}
-                      </span>
-                    </div>
-                    {reg.age_group && (
-                      <div className="mt-0.5 text-xs text-muted-foreground">{reg.age_group}</div>
-                    )}
-                    {reg.team_members && reg.team_members.length > 0 && (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {reg.team_members.map((tm) => tm.display_name).join(", ")}
+              {registrations.map((reg) => {
+                const avatar = mediaPath(reg.avatar_url);
+                const partnerAvatars = (reg.team_members ?? [])
+                  .map((tm) => ({
+                    name: tm.display_name,
+                    url: mediaPath(tm.avatar_url),
+                  }))
+                  .filter((p) => Boolean(p.url));
+                return (
+                  <div
+                    key={reg.id}
+                    className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
+                  >
+                    {avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatar}
+                        alt={reg.display_name}
+                        className="h-10 w-10 shrink-0 rounded-full object-cover border border-border"
+                      />
+                    ) : partnerAvatars.length > 0 ? (
+                      <div className="flex -space-x-2 shrink-0">
+                        {partnerAvatars.slice(0, 2).map((p, idx) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={`${reg.id}-p-${idx}`}
+                            src={p.url!}
+                            alt={p.name}
+                            className="h-9 w-9 rounded-full object-cover border-2 border-card"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        <Users className="h-4 w-4" />
                       </div>
                     )}
+                    <div className="min-w-0">
+                      <div className="truncate text-base font-semibold text-foreground">
+                        {reg.seed_number ? `#${reg.seed_number} ` : ""}
+                        {reg.display_name}
+                      </div>
+                      {reg.team_members && reg.team_members.length > 0 && (
+                        <div className="mt-0.5 truncate text-sm text-muted-foreground">
+                          {reg.team_members.map((tm) => tm.display_name).join(" · ")}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold">
-                      {reg.status}
-                    </span>
-                    <FollowStar follows={follows} id={reg.id} name={reg.display_name} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
+
+          <QuickResultSheet
+            match={quickMatch}
+            allowDraw={activeCategory.format === "ROUND_ROBIN" || activeCategory.format === "MANUAL" || quickMatch?.stage === "GROUP"}
+            canClear={quickMatch ? canClearMatch(quickMatch) : true}
+            onOpenChange={(open) => !open && setQuickMatch(null)}
+            onSaved={() => moduleData && activeCategory && loadCategoryData(activeCategory, moduleData)}
+          />
             </>
           )}
         </div>

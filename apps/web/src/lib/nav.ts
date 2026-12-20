@@ -1,5 +1,6 @@
 /**
- * The site's menus in one place (spec 015 US4, FR-004, FR-005). No imports, so plain Node can test it.
+ * The site's menus in one place (spec 015, simplified in spec 022 FR-010).
+ * No imports, so plain Node can test it.
  * News and Gallery join the menus when specs 013 and 014 add them.
  */
 
@@ -18,7 +19,7 @@ export type NavKey =
 export interface NavItem {
   key: NavKey;
   href: string;
-  /** The event's name, for the current-event item; other items use their translated label. */
+  /** Optional override label; other items use their translated label. */
   label?: string;
 }
 
@@ -29,11 +30,11 @@ export interface NavInput {
 }
 
 export interface Navigation {
-  /** Computer header menu. */
+  /** Computer header menu (4 clear destinations). */
   main: NavItem[];
-  /** Phone bottom bar (five places at most). */
+  /** Phone bottom bar (4 spacious tabs, >= 48 px height). */
   bottom: NavItem[];
-  /** Phone ☰ menu. */
+  /** Phone ☰ menu (secondary destinations not on the bottom bar). */
   more: NavItem[];
   /** Profile menu of a signed-in member. */
   profile: NavItem[];
@@ -46,7 +47,7 @@ export function shortenLabel(text: string, max = MAX_MENU_LABEL): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** The event's short name for the phone bar: its short name, else its first word. */
+/** The event's short name helper kept for compact badges/cards. */
 export function eventShortName(event: { title: string; shortName?: string | null }): string {
   const short = event.shortName?.trim();
   if (short) return shortenLabel(short, 12);
@@ -56,24 +57,15 @@ export function eventShortName(event: { title: string; shortName?: string | null
 export function buildNavigation(input: NavInput): Navigation {
   const home: NavItem = { key: "home", href: "/" };
   const events: NavItem = { key: "events", href: "/events" };
-  const stats: NavItem = { key: "stats", href: "/stats" };
   const winners: NavItem = { key: "winners", href: "/winners" };
   const about: NavItem = { key: "about", href: "/about" };
   const members: NavItem = { key: "members", href: "/members" };
   const me: NavItem = { key: "me", href: input.signedIn ? "/me" : "/auth/login" };
 
-  const event = input.currentEvent;
-  const main: NavItem[] = [home];
-  const bottom: NavItem[] = [home];
-  if (event) {
-    const href = `/events/${event.slug}`;
-    main.push({ key: "currentEvent", href, label: shortenLabel(event.title) });
-    bottom.push({ key: "currentEvent", href, label: eventShortName(event) });
-  }
-  main.push(events, winners, stats, about);
-  bottom.push(events, stats, me);
-
-  const more: NavItem[] = [winners, about, stats, members];
+  // Spec 022 FR-010: 4 clear primary items on desktop and 4 spacious tabs on mobile.
+  const main: NavItem[] = [home, events, winners, about];
+  const bottom: NavItem[] = [home, events, winners, me];
+  const more: NavItem[] = [about, members];
 
   const profile: NavItem[] = input.signedIn
     ? [

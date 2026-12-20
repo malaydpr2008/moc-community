@@ -11,6 +11,7 @@ import { Link } from "@/i18n/routing";
 import {
   createLibraryItem,
   deleteLibraryItem,
+  fetchCategoryModules,
   fetchLibrary,
   loadLibraryStarter,
   updateLibraryItem,
@@ -18,7 +19,8 @@ import {
 } from "@/lib/events/api";
 import {
   type ActivityType,
-  type Division,
+  type CategoryModuleDimension,
+  type CategoryModuleItem,
   type EventTypeItem,
   type LibraryItem,
   divisionRule,
@@ -32,10 +34,24 @@ import { cn } from "@/lib/utils";
 
 type Form = Record<string, string | boolean>;
 
-const KINDS: LibraryKind[] = ["activities", "divisions", "event-types"];
+type TabKey = "activities" | "formats" | "groups" | "age-tiers" | "event-types";
 
-function toForm(kind: LibraryKind, item: LibraryItem | null): Form {
-  if (kind === "activities") {
+const TABS: TabKey[] = ["activities", "formats", "groups", "age-tiers", "event-types"];
+
+function tabDimension(tab: TabKey): CategoryModuleDimension | null {
+  if (tab === "formats") return "FORMAT";
+  if (tab === "groups") return "GROUP";
+  if (tab === "age-tiers") return "AGE_TIER";
+  return null;
+}
+
+function apiKindFor(tab: TabKey): LibraryKind {
+  if (tab === "activities" || tab === "event-types") return tab;
+  return "category-modules";
+}
+
+function toForm(tab: TabKey, item: LibraryItem | null): Form {
+  if (tab === "activities") {
     const a = (item ?? {}) as Partial<ActivityType>;
     const cfg = (a.template_config ?? {}) as Record<string, unknown>;
     return {
@@ -55,14 +71,17 @@ function toForm(kind: LibraryKind, item: LibraryItem | null): Form {
       score_unit: String(cfg.score_unit ?? ""),
     };
   }
-  if (kind === "divisions") {
-    const d = (item ?? {}) as Partial<Division>;
+  const dim = tabDimension(tab);
+  if (dim) {
+    const m = (item ?? {}) as Partial<CategoryModuleItem>;
     return {
-      name: d.name ?? "",
-      name_hi: d.name_hi ?? "",
-      age_min: d.age_min != null ? String(d.age_min) : "",
-      age_max: d.age_max != null ? String(d.age_max) : "",
-      gender: d.gender ?? "",
+      name: m.name ?? "",
+      name_hi: m.name_hi ?? "",
+      entry_type: m.entry_type ?? "SOLO",
+      gender: m.gender ?? "",
+      age_min: m.age_min != null ? String(m.age_min) : "",
+      age_max: m.age_max != null ? String(m.age_max) : "",
+      is_default_neutral: Boolean(m.is_default_neutral),
     };
   }
   const e = (item ?? {}) as Partial<EventTypeItem>;
@@ -71,12 +90,25 @@ function toForm(kind: LibraryKind, item: LibraryItem | null): Form {
 
 const num = (v: string | boolean) => (v === "" ? null : Number(v));
 
-/** What we send for a form; result style details only for the chosen style. */
-function toBody(kind: LibraryKind, f: Form, item: LibraryItem | null): Record<string, unknown> {
-  if (kind === "divisions") {
-    return { name: f.name, name_hi: f.name_hi, age_min: num(f.age_min), age_max: num(f.age_max), gender: f.gender };
+function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, unknown> {
+  const dim = tabDimension(tab);
+  if (dim) {
+    return {
+      dimension: dim,
+      name: f.name,
+      name_hi: f.name_hi,
+      ...(dim === "FORMAT" ? { entry_type: String(f.entry_type || "SOLO") } : {}),
+      ...(dim === "GROUP" ? { gender: String(f.gender || "") } : {}),
+      ...(dim === "AGE_TIER"
+        ? {
+            age_min: num(f.age_min),
+            age_max: num(f.age_max),
+            is_default_neutral: Boolean(f.is_default_neutral),
+          }
+        : {}),
+    };
   }
-  if (kind === "event-types") return { name: f.name, name_hi: f.name_hi, icon: f.icon };
+  if (tab === "event-types") return { name: f.name, name_hi: f.name_hi, icon: f.icon };
   const style = String(f.template_type);
   const old = item as ActivityType | null;
   const styleChanged = !old || old.template_type !== style;
@@ -105,21 +137,23 @@ function toBody(kind: LibraryKind, f: Form, item: LibraryItem | null): Record<st
   };
 }
 
-/** Spec 011: Admins keep the samaj's activities, groups and event types. Nothing is fixed in code. */
+/** Spec 011 & Spec 022 US1: Admins keep games, Play formats, Groups, Age tiers, and Event types. */
 export default function LibraryPage() {
   const t = useTranslations("library");
   const locale = useLocale();
   const { session, isLoading } = useAuth();
-  const [kind, setKind] = useState<LibraryKind>("activities");
-  const [rows, setRows] = useState<Record<LibraryKind, LibraryItem[] | null>>({
+  const [tab, setTab] = useState<TabKey>("activities");
+  const [rows, setRows] = useState<Record<TabKey, LibraryItem[] | null>>({
     activities: null,
-    divisions: null,
+    formats: null,
+    groups: null,
+    "age-tiers": null,
     "event-types": null,
   });
   const [editing, setEditing] = useState<LibraryItem | "new" | null>(null);
   const [form, setForm] = useState<Form>({});
   const [asking, setAsking] = useState<LibraryItem | null>(null);
-  const [undo, setUndo] = useState<{ kind: LibraryKind; body: Record<string, unknown>; name: string } | null>(null);
+  const [undo, setUndo] = useState<{ tab: TabKey; body: Record<string, unknown>; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -132,53 +166,64 @@ export default function LibraryPage() {
     [t],
   );
 
-  const load = useCallback(async (k: LibraryKind) => {
-    const res = await fetchLibrary(k, true);
-    if (res.ok && res.data) setRows((r) => ({ ...r, [k]: res.data }));
+  const loadTab = useCallback(async (target: TabKey) => {
+    const dim = tabDimension(target);
+    if (dim) {
+      const res = await fetchCategoryModules(dim, true);
+      if (res.ok && res.data) setRows((r) => ({ ...r, [target]: res.data }));
+      return;
+    }
+    const res = await fetchLibrary(apiKindFor(target), true);
+    if (res.ok && res.data) setRows((r) => ({ ...r, [target]: res.data }));
   }, []);
 
   useEffect(() => {
     if (isLoading || !session.is_global_admin) return;
-    KINDS.forEach((k) => void load(k));
-  }, [isLoading, session.is_global_admin, load]);
+    TABS.forEach((k) => void loadTab(k));
+  }, [isLoading, session.is_global_admin, loadTab]);
 
-  const list = rows[kind] ?? [];
-  const replace = (item: LibraryItem) =>
+  const list = rows[tab] ?? [];
+  const replace = (target: TabKey, item: LibraryItem) =>
     setRows((r) => {
-      const cur = r[kind] ?? [];
+      const cur = r[target] ?? [];
       const next = cur.some((x) => x.id === item.id) ? cur.map((x) => (x.id === item.id ? item : x)) : [...cur, item];
-      return { ...r, [kind]: next };
+      return { ...r, [target]: next };
     });
 
   const open = (item: LibraryItem | "new") => {
-    setForm(toForm(kind, item === "new" ? null : item));
+    setForm(toForm(tab, item === "new" ? null : item));
     setError(null);
     setEditing(item);
   };
 
   const save = async () => {
     const item = editing === "new" ? null : (editing as LibraryItem);
-    if (kind === "activities" && nameClash(list as ActivityType[], String(form.name), String(form.template_type), item?.id)) {
+    if (tab === "activities" && nameClash(list as ActivityType[], String(form.name), String(form.template_type), item?.id)) {
       setError(problem("same_name"));
       return;
     }
     setBusy(true);
     setError(null);
-    const body = toBody(kind, form, item);
+    const kind = apiKindFor(tab);
+    const body = toBody(tab, form, item);
     const res = item ? await updateLibraryItem(kind, item.id, body) : await createLibraryItem(kind, body);
     setBusy(false);
     if (res.ok && res.data) {
-      replace(res.data);
+      replace(tab, res.data);
       setEditing(null);
       setNotice(t("saved"));
     } else setError(problem(res.error));
   };
 
   const toggle = async (item: LibraryItem) => {
-    const res = await updateLibraryItem(kind, item.id, { active: !item.active });
+    const res = await updateLibraryItem(apiKindFor(tab), item.id, { active: !item.active });
     if (res.ok && res.data) {
-      replace(res.data);
-      setNotice(res.data.active ? t("switchedOn", { name: pickField(locale, item, "name") }) : t("switchedOff", { name: pickField(locale, item, "name") }));
+      replace(tab, res.data);
+      setNotice(
+        res.data.active
+          ? t("switchedOn", { name: pickField(locale, item, "name") })
+          : t("switchedOff", { name: pickField(locale, item, "name") }),
+      );
     } else setError(problem(res.error));
   };
 
@@ -190,15 +235,19 @@ export default function LibraryPage() {
       await toggle(item);
       return;
     }
-    const res = await deleteLibraryItem(kind, item.id);
+    const res = await deleteLibraryItem(apiKindFor(tab), item.id);
     if (!res.ok) {
       setError(problem(res.error));
       return;
     }
-    setRows((r) => ({ ...r, [kind]: (r[kind] ?? []).filter((x) => x.id !== item.id) }));
-    const body = toBody(kind, toForm(kind, item), null);
-    if (kind === "activities") body.template_config = (item as ActivityType).template_config;
-    setUndo({ kind, body: { ...body, display_order: item.display_order, active: item.active }, name: pickField(locale, item, "name") });
+    setRows((r) => ({ ...r, [tab]: (r[tab] ?? []).filter((x) => x.id !== item.id) }));
+    const body = toBody(tab, toForm(tab, item), null);
+    if (tab === "activities") body.template_config = (item as ActivityType).template_config;
+    setUndo({
+      tab,
+      body: { ...body, display_order: item.display_order, active: item.active },
+      name: pickField(locale, item, "name"),
+    });
     setNotice(null);
   };
 
@@ -206,10 +255,9 @@ export default function LibraryPage() {
     const u = undo;
     setUndo(null);
     if (!u) return;
-    const res = await createLibraryItem(u.kind, u.body);
+    const res = await createLibraryItem(apiKindFor(u.tab), u.body);
     if (res.ok && res.data) {
-      const item = res.data;
-      setRows((r) => ({ ...r, [u.kind]: [...(r[u.kind] ?? []), item] }));
+      replace(u.tab, res.data);
     } else setError(problem(res.error));
   };
 
@@ -218,9 +266,13 @@ export default function LibraryPage() {
     const res = await loadLibraryStarter();
     setBusy(false);
     if (res.ok && res.data) {
-      const n = res.data.activities + res.data.divisions + res.data.event_types;
+      const n =
+        res.data.activities +
+        res.data.divisions +
+        res.data.event_types +
+        (res.data.category_modules ?? 0);
       setNotice(n > 0 ? t("starterAdded", { count: n }) : t("starterNothing"));
-      KINDS.forEach((k) => void load(k));
+      TABS.forEach((k) => void loadTab(k));
     } else setError(problem(res.error));
   };
 
@@ -235,6 +287,7 @@ export default function LibraryPage() {
 
   const set = (key: string, value: string | boolean) => setForm((f) => ({ ...f, [key]: value }));
   const style = String(form.template_type ?? "");
+  const dim = tabDimension(tab);
 
   return (
     <Shell back={t("back")}>
@@ -243,28 +296,28 @@ export default function LibraryPage() {
         <p className="text-base text-muted-foreground">{t("hint")}</p>
       </div>
 
-      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-        {KINDS.map((k) => (
+      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
+        {TABS.map((k) => (
           <button
             key={k}
             role="tab"
             type="button"
-            aria-selected={kind === k}
+            aria-selected={tab === k}
             onClick={() => {
-              setKind(k);
+              setTab(k);
               setError(null);
               setNotice(null);
             }}
             className={cn(
               "min-h-12 rounded-lg px-2 text-sm font-semibold",
-              kind === k ? "bg-background shadow-sm" : "text-muted-foreground",
+              tab === k ? "bg-background shadow-sm" : "text-muted-foreground",
             )}
           >
             {t(`tab.${k}`)}
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">{t(`tabHint.${kind}`)}</p>
+      <p className="text-sm text-muted-foreground">{t(`tabHint.${tab}`)}</p>
 
       {error && !editing && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
@@ -295,7 +348,7 @@ export default function LibraryPage() {
       <div className="flex flex-wrap gap-2">
         <button type="button" className={primary} onClick={() => open("new")}>
           <Plus className="h-5 w-5" />
-          {t(`add.${kind}`)}
+          {t(`add.${tab}`)}
         </button>
         <button type="button" className={btn} disabled={busy} onClick={() => void starter()}>
           <Download className="h-4 w-4" />
@@ -303,7 +356,7 @@ export default function LibraryPage() {
         </button>
       </div>
 
-      {rows[kind] !== null && list.length === 0 && (
+      {rows[tab] !== null && list.length === 0 && (
         <p className="rounded-xl border border-dashed border-border p-5 text-base text-muted-foreground">{t("empty")}</p>
       )}
 
@@ -329,8 +382,8 @@ export default function LibraryPage() {
                 </span>
               )}
             </div>
-            <ItemFacts kind={kind} item={item} />
-            <p className="text-xs text-muted-foreground">{t(`uses.${kind}`, { count: item.uses })}</p>
+            <ItemFacts tab={tab} item={item} />
+            <p className="text-xs text-muted-foreground">{t(`uses.${tab}`, { count: item.uses })}</p>
             <div className="grid grid-cols-3 gap-2 pt-1">
               <button type="button" className={btn} onClick={() => open(item)}>
                 <Pencil className="h-4 w-4" />
@@ -352,8 +405,8 @@ export default function LibraryPage() {
       <Sheet open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <SheetContent className="overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>{editing === "new" ? t(`add.${kind}`) : t("edit")}</SheetTitle>
-            <SheetDescription>{t(`tabHint.${kind}`)}</SheetDescription>
+            <SheetTitle>{editing === "new" ? t(`add.${tab}`) : t("edit")}</SheetTitle>
+            <SheetDescription>{t(`tabHint.${tab}`)}</SheetDescription>
           </SheetHeader>
           <div className="space-y-3">
             <Field label={t("name")}>
@@ -368,7 +421,7 @@ export default function LibraryPage() {
               />
             </Field>
 
-            {kind !== "divisions" && (
+            {!dim && (
               <Field label={t("icon")}>
                 <input
                   className={input}
@@ -380,7 +433,7 @@ export default function LibraryPage() {
               </Field>
             )}
 
-            {kind === "activities" && (
+            {tab === "activities" && (
               <>
                 <Field label={t("colour")}>
                   <div className="flex items-center gap-2">
@@ -518,7 +571,45 @@ export default function LibraryPage() {
               </>
             )}
 
-            {kind === "divisions" && (
+            {dim === "FORMAT" && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">{t("entryKind")}</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {ENTRY_KINDS.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={form.entry_type === k}
+                      onClick={() => set("entry_type", k)}
+                      className={cn(btn, form.entry_type === k && "border-primary bg-primary/10")}
+                    >
+                      {t(`entry.${k}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {dim === "GROUP" && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">{t("gender")}</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["", "FEMALE", "MALE"] as const).map((g) => (
+                    <button
+                      key={g || "any"}
+                      type="button"
+                      aria-pressed={form.gender === g}
+                      onClick={() => set("gender", g)}
+                      className={cn(btn, form.gender === g && "border-primary bg-primary/10")}
+                    >
+                      {t(`genderOpt.${g || "ANY"}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {dim === "AGE_TIER" && (
               <>
                 <div className="grid grid-cols-2 gap-2">
                   <Field label={t("ageFrom")}>
@@ -545,22 +636,15 @@ export default function LibraryPage() {
                   </Field>
                 </div>
                 <p className="text-sm text-muted-foreground">{t("ageHint")}</p>
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-semibold">{t("gender")}</legend>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(["", "FEMALE", "MALE"] as const).map((g) => (
-                      <button
-                        key={g || "any"}
-                        type="button"
-                        aria-pressed={form.gender === g}
-                        onClick={() => set("gender", g)}
-                        className={cn(btn, form.gender === g && "border-primary bg-primary/10")}
-                      >
-                        {t(`genderOpt.${g || "ANY"}`)}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                <label className="flex min-h-12 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={Boolean(form.is_default_neutral)}
+                    onChange={(e) => set("is_default_neutral", e.target.checked)}
+                  />
+                  <span className="text-sm">{t("neutralHint")}</span>
+                </label>
               </>
             )}
 
@@ -614,10 +698,10 @@ export default function LibraryPage() {
   );
 }
 
-function ItemFacts({ kind, item }: { kind: LibraryKind; item: LibraryItem }) {
+function ItemFacts({ tab, item }: { tab: TabKey; item: LibraryItem }) {
   const t = useTranslations("library");
   const locale = useLocale();
-  if (kind === "activities") {
+  if (tab === "activities") {
     const a = item as ActivityType;
     return (
       <>
@@ -630,13 +714,19 @@ function ItemFacts({ kind, item }: { kind: LibraryKind; item: LibraryItem }) {
       </>
     );
   }
-  if (kind === "divisions") {
-    const r = divisionRule(item as Division);
-    return (
-      <p className="text-sm">
-        {t(`ageRule.${r.age}`, { min: r.min ?? 0, max: r.max ?? 0 })} · {t(`genderOpt.${r.gender || "ANY"}`)}
-      </p>
-    );
+  const dim = tabDimension(tab);
+  if (dim === "FORMAT") {
+    const m = item as CategoryModuleItem;
+    return <p className="text-sm">{t(`entry.${m.entry_type || "SOLO"}`)}</p>;
+  }
+  if (dim === "GROUP") {
+    const m = item as CategoryModuleItem;
+    return <p className="text-sm">{t(`genderOpt.${m.gender || "ANY"}`)}</p>;
+  }
+  if (dim === "AGE_TIER") {
+    const m = item as CategoryModuleItem;
+    const r = divisionRule({ age_min: m.age_min, age_max: m.age_max, gender: "" });
+    return <p className="text-sm">{t(`ageRule.${r.age}`, { min: r.min ?? 0, max: r.max ?? 0 })}</p>;
   }
   return null;
 }

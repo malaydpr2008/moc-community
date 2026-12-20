@@ -1,24 +1,42 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarRange, GitBranch, Library, Mic2, Settings, Shield, ShieldAlert, ShieldCheck, Trophy, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarPlus,
+  CalendarRange,
+  ChevronRight,
+  GitBranch,
+  Library,
+  Mic2,
+  Settings,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Trophy,
+  Upload,
+  Users,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { useSync } from "@/components/domain/sync-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
+import { sideName } from "@/lib/draw";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { isMemberStaff } from "@/lib/roles";
-import { sideName } from "@/lib/draw";
+import { isMemberStaff, manageScope } from "@/lib/roles";
 
+/** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
 export default function WorkspacePage() {
   const t = useTranslations("work");
+  const tSimple = useTranslations("workSimple");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tp = useTranslations("people");
@@ -27,6 +45,7 @@ export default function WorkspacePage() {
   const { openConflictsCount } = useSync();
   const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
   const [culturalCats, setCulturalCats] = React.useState<AssignedCulturalCategory[]>([]);
+  const [quickMatch, setQuickMatch] = React.useState<LocalMatchRecord | null>(null);
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
@@ -34,30 +53,27 @@ export default function WorkspacePage() {
     }
   }, [isLoading, session.authenticated, router]);
 
-  React.useEffect(() => {
-    let active = true;
-    async function loadAssignments() {
-      const cached = await localDb.matches
-        .filter((m) => !m.is_casual && !m.score_payload?.bye)
-        .toArray();
-      if (active && cached.length > 0) {
-        setMatches(cached.slice(0, 20));
-      }
-      const res = await fetchWorkAssignments();
-      if (active && res.ok && res.data) {
-        const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
-        setMatches(list);
-        setCulturalCats(res.data.assigned_cultural_categories ?? []);
-        if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
-      }
+  const loadAssignments = React.useCallback(async () => {
+    const cached = await localDb.matches
+      .filter((m) => !m.is_casual && !m.score_payload?.bye)
+      .toArray();
+    if (cached.length > 0) {
+      setMatches(cached.slice(0, 20));
     }
+    const res = await fetchWorkAssignments();
+    if (res.ok && res.data) {
+      const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
+      setMatches(list);
+      setCulturalCats(res.data.assigned_cultural_categories ?? []);
+      if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
+    }
+  }, []);
+
+  React.useEffect(() => {
     if (session.authenticated && session.has_workspace_access) {
       void loadAssignments();
     }
-    return () => {
-      active = false;
-    };
-  }, [session.authenticated, session.has_workspace_access]);
+  }, [session.authenticated, session.has_workspace_access, loadAssignments]);
 
   if (isLoading || !session.authenticated) {
     return null;
@@ -75,150 +91,107 @@ export default function WorkspacePage() {
     );
   }
 
+  const eventScope = manageScope(session.profile?.roles);
+  const canManageEvents =
+    session.is_global_admin || eventScope.all || eventScope.eventIds.length > 0;
+  const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
+  const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">{t("title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <p className="text-base text-muted-foreground">{tSimple("subtitle")}</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Card>
+      {/* Conditional Sync Conflicts banner — shown only when conflicts actually exist */}
+      {openConflictsCount > 0 && (
+        <Link
+          href="/work/conflicts"
+          role="alert"
+          className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-rose-400 bg-rose-50 px-4 py-3 text-rose-950 hover:border-rose-500 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100"
+        >
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />
+            <span className="text-base font-bold">
+              {tSimple("conflictsAlert", { count: openConflictsCount })}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-sm font-bold">
+            {t("openConflicts")}
+            <ChevronRight className="h-4 w-4" />
+          </span>
+        </Link>
+      )}
+
+      {/* 3 Clear Solo-Organizer Areas (role-scoped per US5 AS3) */}
+      {showAreasGrid && (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* 1. Events (Admins & Organizers) */}
+        {canManageEvents && (
+        <Card className="flex flex-col">
           <CardHeader>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
-              <CalendarRange className="h-5 w-5" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
+              <CalendarRange className="h-6 w-6" />
             </div>
-            <CardTitle className="pt-2">{t("eventsCardTitle")}</CardTitle>
-            <CardDescription>{t("eventsCardDesc")}</CardDescription>
+            <CardTitle className="pt-2 text-lg">{tSimple("eventsTitle")}</CardTitle>
+            <CardDescription className="text-sm">{tSimple("eventsDesc")}</CardDescription>
           </CardHeader>
-          <CardContent>
-            {/* Spec 011 Part D: events open their dashboard; New event starts the helper. */}
-            <Button asChild>
-              <Link href="/work/events">{t("openEvents")}</Link>
+          <CardContent className="mt-auto flex flex-col gap-2">
+            <Button asChild className="min-h-12 w-full justify-between text-base">
+              <Link href="/work/events">
+                {t("openEvents")}
+                <ChevronRight className="h-5 w-5" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="min-h-12 w-full justify-start gap-2 text-base">
+              <Link href="/work/events/new">
+                <CalendarPlus className="h-5 w-5" />
+                {tSimple("newEvent")}
+              </Link>
             </Button>
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <Users className="h-5 w-5" />
-            </div>
-            <CardTitle className="pt-2">{t("membersCardTitle")}</CardTitle>
-            <CardDescription>{t("membersCardDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/work/members">{t("openMembers")}</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        {isMemberStaff(session.profile?.roles) && (
-          <Card>
-            <CardHeader>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <CardTitle className="pt-2">{tp("title")}</CardTitle>
-              <CardDescription>{tp("cardDesc")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline">
-                <Link href="/work/people">{tp("open")}</Link>
-              </Button>
-            </CardContent>
-          </Card>
         )}
 
-        <Card>
+        {/* 2. People & Teams (Admins, Organizers, Member Managers) */}
+        {canManagePeople && (
+        <Card className="flex flex-col">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              {openConflictsCount > 0 && (
-                <Badge className="bg-rose-600 text-white tabular-nums">
-                  {openConflictsCount}
-                </Badge>
-              )}
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+              <Users className="h-6 w-6" />
             </div>
-            <CardTitle className="pt-2">{t("conflictsCardTitle")}</CardTitle>
-            <CardDescription>{t("conflictsCardDesc")}</CardDescription>
+            <CardTitle className="pt-2 text-lg">{tSimple("peopleTitle")}</CardTitle>
+            <CardDescription className="text-sm">{tSimple("peopleDesc")}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/work/conflicts">{t("openConflicts")}</Link>
-            </Button>
+          <CardContent className="mt-auto flex flex-col gap-2">
+            <WorkRow href="/work/members" icon={<Users className="h-4 w-4" />} label={t("membersCardTitle")} />
+            <WorkRow href="/work/members/import" icon={<Upload className="h-4 w-4" />} label={tSimple("importExcel")} />
+            <WorkRow href="/work/teams" icon={<Shield className="h-4 w-4" />} label={t("teamsCardTitle")} />
+            <WorkRow href="/work/people" icon={<ShieldCheck className="h-4 w-4" />} label={tp("title")} />
           </CardContent>
         </Card>
-
-        {session.is_global_admin && (
-          <Card>
-            <CardHeader>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Settings className="h-5 w-5" />
-              </div>
-              <CardTitle className="pt-2">{t("siteCardTitle")}</CardTitle>
-              <CardDescription>{t("siteCardDesc")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline">
-                <Link href="/work/settings/site">{t("openSite")}</Link>
-              </Button>
-            </CardContent>
-          </Card>
         )}
 
-        <Card>
-          <CardHeader>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <Shield className="h-5 w-5" />
-            </div>
-            <CardTitle className="pt-2">{t("teamsCardTitle")}</CardTitle>
-            <CardDescription>{t("teamsCardDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/work/teams">{t("openTeams")}</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
+        {/* 3. Setup & Library (Global Admin) */}
         {session.is_global_admin && (
-          <Card>
+          <Card className="flex flex-col">
             <CardHeader>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Library className="h-5 w-5" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                <Settings className="h-6 w-6" />
               </div>
-              <CardTitle className="pt-2">{t("libraryCardTitle")}</CardTitle>
-              <CardDescription>{t("libraryCardDesc")}</CardDescription>
+              <CardTitle className="pt-2 text-lg">{tSimple("setupTitle")}</CardTitle>
+              <CardDescription className="text-sm">{tSimple("setupDesc")}</CardDescription>
             </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline">
-                <Link href="/work/library">{t("openLibrary")}</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-
-        {session.is_global_admin && (
-          <Card>
-            <CardHeader>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <GitBranch className="h-5 w-5" />
-              </div>
-              <CardTitle className="pt-2">{t("bracketsCardTitle")}</CardTitle>
-              <CardDescription>{t("bracketsCardDesc")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild variant="outline">
-                <Link href="/work/brackets">{t("openBrackets")}</Link>
-              </Button>
+            <CardContent className="mt-auto flex flex-col gap-2">
+              <WorkRow href="/work/library" icon={<Library className="h-4 w-4" />} label={tSimple("libraryLink")} />
+              <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
+              <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
             </CardContent>
           </Card>
         )}
       </div>
+      )}
 
       {/* Assigned Cultural Judging List */}
       {culturalCats.length > 0 && (
@@ -236,9 +209,9 @@ export default function WorkspacePage() {
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                    {pickField(locale, cc, "festival_title")} • {pickField(locale, cc, "module_name")}
+                    {pickField(locale, cc, "festival_title")} · {pickField(locale, cc, "module_name")}
                   </div>
-                  <div className="mt-1 truncate text-sm font-bold text-foreground">
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
                     {pickField(locale, cc, "category_name")}
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
@@ -255,7 +228,7 @@ export default function WorkspacePage() {
                     )}
                   </div>
                 </div>
-                <Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700">
+                <Button asChild size="sm" className="min-h-11 bg-indigo-600 hover:bg-indigo-700">
                   <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
                 </Button>
               </div>
@@ -264,18 +237,14 @@ export default function WorkspacePage() {
         </div>
       )}
 
-      {/* Assigned Matches Quick-Score List */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Trophy className="h-5 w-5 text-primary" />
-          <h2 className="font-heading text-lg font-bold">{t("assignedMatchesTitle")}</h2>
-        </div>
-
-        {matches.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            {t("noAssignedMatches")}
+      {/* Assigned Matches Quick-Result / Scoreboard List */}
+      {matches.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Trophy className="h-5 w-5 text-primary" />
+            <h2 className="font-heading text-lg font-bold">{t("assignedMatchesTitle")}</h2>
           </div>
-        ) : (
+
           <div className="grid gap-3 md:grid-cols-2">
             {matches.map((m) => (
               <div
@@ -284,24 +253,65 @@ export default function WorkspacePage() {
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-muted-foreground">
-                    {pickField(locale, m, "module_name")} • {pickField(locale, m, "category_name")} •{" "}
+                    {pickField(locale, m, "module_name")} · {pickField(locale, m, "category_name")} ·{" "}
                     {m.round_label}
                   </div>
-                  <div className="mt-1 truncate text-sm font-bold text-foreground">
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
                     {sideName(m.side_a_name, locale)} vs {sideName(m.side_b_name, locale)}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                     {String(m.score_payload?.summary ?? m.status)}
                   </div>
                 </div>
-                <Button asChild size="sm">
-                  <Link href={`/work/score/${m.id}`}>{t("scoreAction")}</Link>
-                </Button>
+                {m.module_template_type === "CRICKET_INNINGS" ? (
+                  <Button asChild size="sm" className="min-h-11">
+                    <Link href={`/work/scorecard/${m.id}`}>{tSimple("scoreboard")}</Link>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => setQuickMatch(m)}
+                  >
+                    {tSimple("enterResult")}
+                  </Button>
+                )}
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      <QuickResultSheet
+        match={quickMatch}
+        allowDraw={quickMatch?.stage === "GROUP" || quickMatch?.stage === ""}
+        onOpenChange={(open) => !open && setQuickMatch(null)}
+        onSaved={() => loadAssignments()}
+      />
     </div>
+  );
+}
+
+function WorkRow({
+  href,
+  icon,
+  label,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+    >
+      <span className="flex items-center gap-2.5">
+        <span className="text-muted-foreground">{icon}</span>
+        {label}
+      </span>
+      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+    </Link>
   );
 }

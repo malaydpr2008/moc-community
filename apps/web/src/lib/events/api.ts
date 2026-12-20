@@ -31,6 +31,7 @@ import {
   type JudgeSheetResponse,
   type LiveFeed,
   type MatchPublic,
+  type ScoringHold,
   type OfflineBundle,
   type PerformanceEntry,
   type PopulateLineupResponse,
@@ -349,6 +350,18 @@ export async function createManualMatch(
 
 export async function fetchMatchDetail(matchId: string) {
   return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`);
+}
+
+/** Spec 018: hold the scorecard while entering it; 409 names who already holds it. */
+export async function takeMatchScoring(matchId: string, takeOver = false) {
+  return apiFetch<ScoringHold>(`/api/v1/matches/${matchId}/scoring/`, {
+    method: "POST",
+    body: JSON.stringify({ take_over: takeOver }),
+  });
+}
+
+export async function releaseMatchScoring(matchId: string) {
+  return apiFetch<null>(`/api/v1/matches/${matchId}/scoring/`, { method: "DELETE" });
 }
 
 export async function updateMatchScore(

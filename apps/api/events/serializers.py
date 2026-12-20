@@ -1403,3 +1403,15 @@ class EventDashboardSerializer(serializers.Serializer):
     activities = serializers.IntegerField()
     jobs = DashboardJobSerializer(many=True)
     groups = DashboardGroupSerializer(many=True)
+
+
+class ScoringHoldSerializer(serializers.Serializer):
+    """Spec 018: who is entering this match's scorecard."""
+
+    ok = serializers.BooleanField()
+    holder_name = serializers.CharField()
+    since = serializers.DateTimeField()
+
+
+class ScoringTakeSerializer(serializers.Serializer):
+    take_over = serializers.BooleanField(required=False, default=False)

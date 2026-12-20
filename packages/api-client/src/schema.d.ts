@@ -1157,6 +1157,30 @@ export interface paths {
         patch: operations["updateMatchScore"];
         trace?: never;
     };
+    "/api/v1/matches/{match_id}/scoring/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the scorecard (or take it over)
+         * @description Spec 018 FR-006: take (or take over) the scorecard; let it go.
+         */
+        post: operations["takeMatchScoring"];
+        /**
+         * Let the scorecard go
+         * @description Spec 018 FR-006: take (or take over) the scorecard; let it go.
+         */
+        delete: operations["releaseMatchScoring"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/": {
         parameters: {
             query?: never;
@@ -3600,6 +3624,17 @@ export interface components {
             readonly claim_code: string | null;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        /** @description Spec 018: who is entering this match's scorecard. */
+        ScoringHold: {
+            ok: boolean;
+            holder_name: string;
+            /** Format: date-time */
+            since: string;
+        };
+        ScoringTake: {
+            /** @default false */
+            take_over: boolean;
         };
         SelfMemberProfile: {
             /** Format: uuid */
@@ -6215,6 +6250,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MatchPublic"];
                 };
+            };
+        };
+    };
+    takeMatchScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScoringTake"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScoringTake"];
+                "multipart/form-data": components["schemas"]["ScoringTake"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringHold"];
+                };
+            };
+        };
+    };
+    releaseMatchScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

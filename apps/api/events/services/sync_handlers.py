@@ -29,6 +29,7 @@ from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
     recompute_performance_score,
 )
+from events.services.innings import lineups_of
 from events.services.templates import (
     validate_and_normalize_score_payload,
     validate_criterion_scores,
@@ -247,6 +248,7 @@ class MatchSyncHandler:
                 is_knockout=needs_winner(instance),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
+                lineups=lineups_of(instance),
             )
         except DjangoValidationError as exc:
             raise InvalidSyncPayloadError(exc.messages[0]) from exc

@@ -95,6 +95,8 @@ from events.serializers import (
     PushSubscribeSerializer,
     PushUnsubscribeSerializer,
     RankingsSerializer,
+    ScoringHoldSerializer,
+    ScoringTakeSerializer,
     SetActivitiesSerializer,
     SetGroupsSerializer,
     SetupResultSerializer,
@@ -104,6 +106,7 @@ from events.serializers import (
     WorkAssignmentsResponseSerializer,
 )
 from events.services import eligibility, push, setup
+from events.services import innings as innings_svc
 from events.services.brackets import (
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
@@ -1000,6 +1003,13 @@ class MatchDetailUpdateView(APIView):
                 is_knockout=needs_winner(match),
                 status=new_status,
                 explicit_winner_side=explicit_winner,
+                lineups=innings_svc.lineups_of(match),
+            )
+        except innings_svc.ScorecardError as exc:
+            # Spec 018: the scorecard does not add up; the phone shows each problem in plain words.
+            return Response(
+                {"detail": "scorecard_problems", "problems": exc.problems},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
@@ -2575,3 +2585,49 @@ class FestivalDashboardView(APIView):
         if refusal is not None:
             return refusal
         return Response(EventDashboardSerializer(setup.dashboard(festival)).data)
+
+
+class MatchScoringView(APIView):
+    """Spec 018 FR-006: take (or take over) the scorecard; let it go."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    def _match(self, request: Request, match_id: str) -> tuple[Match | None, Response | None]:
+        match = get_object_or_404(
+            Match.objects.select_related("category__module", "scoring_by"), pk=match_id
+        )
+        if not can_edit_match(_request_profile(request), match):
+            return None, Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        return match, None
+
+    @extend_schema(
+        operation_id="takeMatchScoring",
+        summary="Take the scorecard (or take it over)",
+        tags=["Events"],
+        request=ScoringTakeSerializer,
+        responses={200: ScoringHoldSerializer},
+    )
+    def post(self, request: Request, match_id: str) -> Response:
+        match, refusal = self._match(request, match_id)
+        if refusal is not None:
+            return refusal
+        serializer = ScoringTakeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = innings_svc.take_scoring(
+            match, _request_profile(request), serializer.validated_data["take_over"]
+        )
+        # ok is false (still 200) when someone else holds it: the phone asks before taking over.
+        return Response(ScoringHoldSerializer(result).data)
+
+    @extend_schema(
+        operation_id="releaseMatchScoring",
+        summary="Let the scorecard go",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, match_id: str) -> Response:
+        match, refusal = self._match(request, match_id)
+        if refusal is not None:
+            return refusal
+        innings_svc.let_go(match, _request_profile(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)

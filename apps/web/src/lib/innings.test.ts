@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  balls,
+  batRow,
+  bowlRow,
+  checkInnings,
+  deriveResult,
+  emptyExtras,
+  inningsFrom,
+  inningsPayload,
+  oversText,
+  totals,
+  type Innings,
+} from "./innings.ts";
+
+function card(): Innings {
+  const a = { ...batRow("a1"), runs: 30, balls: 20, how_out: "bowled" as const, bowler_id: "b1" };
+  const b = { ...batRow("a2"), runs: 12, balls: 10, how_out: "not_out" as const };
+  const bowler = { ...bowlRow("b1"), overs: "5.0", runs: 45, wickets: 1 };
+  return {
+    side: "A",
+    runs: "",
+    wickets: "",
+    overs: "",
+    batting: [a, b, batRow("a3")],
+    bowling: [bowler],
+    extras: { ...emptyExtras(), wides: 3 },
+    fall_of_wickets: [],
+  };
+}
+const lineups = { battingSide: ["a1", "a2", "a3"], fieldingSide: ["b1", "b2"] };
+
+test("balls and overs text go both ways", () => {
+  assert.equal(balls("3.4"), 22);
+  assert.equal(oversText(22), "3.4");
+  assert.equal(balls("3.7"), 0);
+});
+
+test("empty totals come from the card, and a good card has no problems", () => {
+  const inn = card();
+  assert.deepEqual(totals(inn), { runs: 45, wickets: 1, overs: "5.0" });
+  assert.deepEqual(checkInnings(inn, { overLimit: 10, ...lineups }), []);
+});
+
+test("a typed total that does not match the card is flagged with the numbers", () => {
+  const inn = { ...card(), runs: "48", overs: "11.0" };
+  const codes = checkInnings(inn, { overLimit: 10, ...lineups });
+  assert.deepEqual(codes[0], { code: "total_mismatch", side: "A", card: 45, total: 48 });
+  assert.ok(codes.some((p) => p.code === "overs_limit"));
+  assert.ok(codes.some((p) => p.code === "bowling_overs"));
+});
+
+test("players outside the lineup and missing lineups are flagged", () => {
+  const inn = card();
+  inn.bowling[0].member_id = "x9";
+  const codes = checkInnings(inn, { overLimit: 10, ...lineups }).map((p) => p.code);
+  assert.ok(codes.includes("not_in_lineup"));
+  assert.deepEqual(
+    checkInnings(card(), { overLimit: 10 }).map((p) => p.code),
+    ["no_lineup"],
+  );
+});
+
+test("deriveResult matches the server lines", () => {
+  const allOut = { A: 10, B: 10 };
+  const first = { side: "A" as const, runs: 120, wickets: 5 };
+  assert.deepEqual(deriveResult([first, { side: "B", runs: 121, wickets: 3 }], { allOut, completed: false }), {
+    kind: "wickets",
+    winner: "B",
+    by: 7,
+  });
+  assert.deepEqual(deriveResult([first, { side: "B", runs: 106, wickets: 9 }], { allOut, completed: true }), {
+    kind: "runs",
+    winner: "A",
+    by: 14,
+  });
+  assert.deepEqual(deriveResult([first, { side: "B", runs: 120, wickets: 9 }], { allOut, completed: true }).kind, "tie");
+  assert.deepEqual(deriveResult([first, { side: "B", runs: 50, wickets: 2 }], { allOut, completed: false }).kind, "none");
+  assert.deepEqual(
+    deriveResult([first, { side: "B", runs: 66, wickets: 4 }], { allOut, target: 70, completed: true }),
+    { kind: "runs", winner: "A", by: 3 },
+  );
+});
+
+test("payload leaves out batters who did not bat, and a saved card loads back in lineup order", () => {
+  const out = inningsPayload(card());
+  assert.equal((out.batting as unknown[]).length, 2);
+  const back = inningsFrom(out, "A", ["a3", "a1", "a2"]);
+  assert.deepEqual(back.batting.map((b) => b.member_id), ["a3", "a1", "a2"]);
+  assert.equal(back.batting[1].runs, 30);
+  assert.equal(back.runs, "45");
+});

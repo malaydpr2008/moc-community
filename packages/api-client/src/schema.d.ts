@@ -3167,6 +3167,8 @@ export interface components {
         };
         EntrySquadInput: {
             players: components["schemas"]["EntrySquadRow"][];
+            /** @default false */
+            override_cap: boolean;
         };
         EntrySquadRow: {
             /** Format: uuid */
@@ -5536,6 +5538,8 @@ export interface components {
             /** Format: uuid */
             team_id: string;
             member_ids?: string[];
+            /** @default false */
+            override_cap: boolean;
         };
         TeamEntryState: {
             /** Format: uuid */
@@ -7362,6 +7366,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9431,6 +9443,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

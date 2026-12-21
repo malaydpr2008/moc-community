@@ -275,15 +275,31 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     const newMutationId = generateUuidV4();
     try {
       const nowIso = new Date().toISOString();
+      const prevMeta = await localDb.sync_meta
+        .get(`outbox_prev:${item.mutation_id}`)
+        .catch(() => undefined);
+      const snapshot = pendingInfo
+        ? pendingInfo.prevScore
+          ? { existed: true, record: pendingInfo.prevScore }
+          : { existed: false }
+        : prevMeta?.value;
       await dismissRejectedMutation(item.mutation_id).catch(() => {});
-      await localDb.sync_outbox.put({
-        ...item,
-        mutation_id: newMutationId,
-        payload: { ...item.payload, override_not_live: true },
-        status: "QUEUED",
-        retry_count: 0,
-        error_message: undefined,
-        created_at: nowIso,
+      await localDb.transaction("rw", localDb.sync_outbox, localDb.sync_meta, async () => {
+        if (snapshot !== undefined) {
+          await localDb.sync_meta.put({
+            key: `outbox_prev:${newMutationId}`,
+            value: snapshot,
+          });
+        }
+        await localDb.sync_outbox.put({
+          ...item,
+          mutation_id: newMutationId,
+          payload: { ...item.payload, override_not_live: true },
+          status: "QUEUED",
+          retry_count: 0,
+          error_message: undefined,
+          created_at: nowIso,
+        });
       });
       await refreshLocalState();
       await syncNow();

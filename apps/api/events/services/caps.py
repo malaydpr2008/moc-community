@@ -138,16 +138,49 @@ def _existing_modules_for_member(
         modules_by_id[mod.id] = mod
 
     if include_waiting_requests:
+        from accounts.services.member_import import (
+            _key as normalize_text_key,
+        )
+        from accounts.services.member_import import (
+            _same_identity_with_namesake_isolation,
+        )
+        from accounts.services.phones import normalize_phone
+
         waiting_qs = RegistrationRequest.objects.filter(
             festival=festival,
-            matched_member=member,
             status=RegistrationRequest.Status.WAITING,
-        )
+        ).filter(Q(matched_member=member) | Q(matched_member__isnull=True))
         if exclude_request_id is not None:
             waiting_qs = waiting_qs.exclude(pk=exclude_request_id)
+
+        m_name = normalize_text_key(member.full_name)
+        m_father = normalize_text_key(member.father_or_spouse_name)
+        m_village = normalize_text_key(member.village_unit)
+        m_phone = (normalize_phone(member.phone) or member.phone or "") if member.phone else ""
+
         cat_ids: set[str] = set()
-        for items in waiting_qs.values_list("items", flat=True):
-            for item in items or []:
+        for req in waiting_qs.only(
+            "matched_member_id",
+            "full_name",
+            "father_or_spouse_name",
+            "village_unit",
+            "phone",
+            "items",
+        ):
+            if req.matched_member_id is None:
+                r_phone = (normalize_phone(req.phone) or req.phone or "") if req.phone else ""
+                if not _same_identity_with_namesake_isolation(
+                    m_name,
+                    m_father,
+                    m_village,
+                    m_phone,
+                    normalize_text_key(req.full_name),
+                    normalize_text_key(req.father_or_spouse_name),
+                    normalize_text_key(req.village_unit),
+                    r_phone,
+                ):
+                    continue
+            for item in req.items or []:
                 cid = item.get("category_id") if isinstance(item, dict) else None
                 if cid:
                     cat_ids.add(str(cid))

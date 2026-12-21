@@ -430,9 +430,20 @@ def _lock_groups(draw: Draw, regs: dict[str, EventRegistration]) -> None:
     crossover = s.get("crossover") or []
     by_round = _make_tree(draw, len(crossover) * 2)
     for match, (code_a, code_b) in zip(by_round[1], crossover, strict=False):
+        if code_a == BYE and code_b == BYE:
+            raise DrawError("two_byes", value=match.bracket_position)
+        is_bye_pair = (code_a == BYE) != (code_b == BYE)
+        if code_a == BYE and code_b != BYE:
+            code_a, code_b = code_b, code_a
         match.side_a_label = code_a
         match.side_b_label = code_b
-        match.save(update_fields=["side_a_label", "side_b_label", "updated_at"])
+        update_fields = ["side_a_label", "side_b_label", "updated_at"]
+        if is_bye_pair:
+            match.status = Match.Status.COMPLETED
+            match.score_payload = {"bye": True, "summary": "BYE"}
+            match.winner_side = Match.Side.A
+            update_fields.extend(["status", "score_payload", "winner_side"])
+        match.save(update_fields=update_fields)
     draw.category.format = EventCategory.Format.GROUPS_KNOCKOUT
 
 
@@ -607,27 +618,49 @@ def advance_groups(draw: Draw, actor: Any) -> Draw:
         .filter(draw=draw, stage="KNOCKOUT", round_number=1)
         .order_by("bracket_position")
     )
-    if any(m.status != Match.Status.SCHEDULED for m in first):
+    if any(
+        m.status != Match.Status.SCHEDULED and not (m.score_payload or {}).get("bye") for m in first
+    ):
         raise DrawError("started")
     tables = group_tables(draw)
 
     def pick(code: str) -> str | None:
-        letter, rank = code[:1], int(code[1:] or 1)
+        if not code or code == BYE:
+            return None
+        letter, rank_str = code[:1], code[1:]
+        if rank_str and not rank_str.isdigit():
+            return None
+        rank = int(rank_str or 1)
         rows = tables.get(letter) or []
         return rows[rank - 1]["registration_id"] if len(rows) >= rank else None
+
+    from events.services.brackets import advance_knockout_winner
 
     crossover = (draw.structure or {}).get("crossover") or []
     wanted = [pick(code) for pair in crossover for code in pair]
     regs = {str(r.pk): r for r in EventRegistration.objects.filter(pk__in=[w for w in wanted if w])}
     now = _now_iso()
     for match, (code_a, code_b) in zip(first, crossover, strict=False):
-        match.side_a_registration = regs.get(pick(code_a) or "")
-        match.side_b_registration = regs.get(pick(code_b) or "")
+        reg_a = regs.get(pick(code_a) or "")
+        reg_b = regs.get(pick(code_b) or "")
+        is_bye_pair = (code_a == BYE) != (code_b == BYE)
+        if is_bye_pair and reg_a is None and reg_b is not None:
+            reg_a, reg_b = reg_b, None
+        match.side_a_registration = reg_a
+        match.side_b_registration = reg_b
         stamps = dict(match.field_updated_at or {})
         stamps.update(side_a_registration=now, side_b_registration=now)
+        if is_bye_pair and reg_a is not None and reg_b is None:
+            match.status = Match.Status.COMPLETED
+            match.score_payload = {"bye": True, "summary": "BYE"}
+            match.winner_registration = reg_a
+            match.winner_side = Match.Side.A
+            stamps.update(status=now, winner_registration=now, winner_side=now)
         match.field_updated_at = stamps
         match.version += 1
         match.save()
+        if is_bye_pair and reg_a is not None and reg_b is None:
+            advance_knockout_winner(match)
     draw.version += 1
     draw.save(update_fields=["version", "updated_at"])
     through = {

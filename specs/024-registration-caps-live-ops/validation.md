@@ -57,7 +57,7 @@
 - **Touch targets & typography (Constitution V):** New/revived Wave 1 & Wave 2 interactive controls use `min-h-12` (≥ 48 px; accordion headers `min-h-14`) and `text-base` (16 px) body text. Zero `min-h-9`/`10`/`11` found in `bracket-excel-dialog.tsx`, `schedule-live-tab.tsx`, `schedule/page.tsx`, or `tv/page.tsx`.
 - **Minor non-blocking notes:**
   - Pre-existing `apps/web/src/components/domain/CulturalLineupManager.tsx` is unmounted dead code in `apps/web/src` (backend cultural lineup endpoints are guarded by `assert_activity_editable()`).
-  - Pre-existing `copyRegisterLink` button inside `entry-settings.tsx` (around line 228) inside the collapsed Advanced disclosure already uses `min-h-12` (≥ 48 px).
+  - Pre-existing `copyRegisterLink` button inside [`apps/web/src/components/domain/events/entry-settings.tsx`](../../apps/web/src/components/domain/events/entry-settings.tsx) (lines 210–216) inside the collapsed Advanced disclosure already uses `min-h-12` (≥ 48 px).
 
 ## Live Dev Walkthrough Verification (`T047` — Local Dev Stack)
 
@@ -105,4 +105,47 @@
 - **Diff & privacy scan**: Zero PII field matches (`phone`, `email`, `address`, `date_of_birth`, `approx_age`, `father_or_spouse`, `district`, `claim_code`) added to `schedule/page.tsx` or `tv/page.tsx`; zero debug statements or leaked secrets in diff.
 - **T052 nuance**: On manual `POST /categories/{id}/registrations/`, `MEMBER_MANAGER` is not a `SCORER` (`is_staff_scorer=False`), so they are treated as a regular self-joining member and receive `400` (cannot pass `override_cap` or `member_id`); on `pairs/` and `registrations/bulk/`, both `SCORER` and `MEMBER_MANAGER` receive `403 override_cap_forbidden`.
 - **T061 / T070 / T048 caveats**: `T061` is verified at the service layer (`views_teams.py` does not expose an HTTP `override_cap` field); `T070` prunes deleted schedule rows via active `schedule_*_ids` snapshots rather than a dedicated tombstone table; `T048` passed against SQLite with `transaction=True` (`connection.in_atomic_block is True`) and should still be smoke-tested on PostgreSQL during `T047`.
-- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`), and checking off `T048`–`T089` in `tasks.md` after final review.
+- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`). (`T048`–`T089` are checked `[X]` in `tasks.md`.)
+
+## Phase 11 Convergence Verification (`T090`–`T111`)
+
+**Status**: Automated verification **GREEN** across backend, schema, OpenAPI client, i18n, frontend, and production build.
+
+| Gate | Command / Scope | Result |
+| ---- | --------------- | ------ |
+| Fixed names (Constitution III) | `& "C:\Program Files\Git\bin\bash.exe" scripts/check-fixed-names.sh` (Git Bash) | **PASS** (exit 0 — `No fixed samaj names in the code.`) |
+| Backend lint | `apps/api`: `uv run ruff check .` | **PASS** (exit 0 — `All checks passed!`) |
+| Backend format | `apps/api`: `uv run ruff format --check .` | **PASS** (exit 0 — `141 files already formatted`) |
+| Migrations check | `DJANGO_SETTINGS_MODULE=config.settings.test uv run python manage.py makemigrations --check --dry-run` | **PASS** (exit 0 — `No changes detected`) |
+| Backend tests | `apps/api`: `uv run pytest -q` | **PASS** (**248 / 248 passed**, exit 0) |
+| API client typecheck | `pnpm --filter @moc-community/api-client typecheck` | **PASS** (exit 0; `schema.yaml` + `schema.d.ts` updated for `T099`) |
+| Bilingual parity | `pnpm --filter web check:i18n` | **PASS** (**2337** keys match identically between `en.json` and `hi.json`) |
+| Web lint | `pnpm --filter web lint` | **PASS** (exit 0) |
+| Web typecheck | `pnpm --filter web typecheck` | **PASS** (exit 0) |
+| Web unit tests | `pnpm --filter web test` | **PASS** (**87 / 87 passed**, 0 fail, 0 skipped) |
+| Web production build | `pnpm --filter web build` | **PASS** (exit 0; `/schedule` 7.85 kB, `/tv` 8.94 kB, `/work/events/[slug]` 44.1 kB) |
+
+### Phase 11 Regression Tests Added (`T107`)
+
+- [`apps/api/events/tests/test_bracket_excel.py`](../../apps/api/events/tests/test_bracket_excel.py) (**11 total**, +3 new):
+  - `T090`: `test_t090_three_group_crossover_no_same_group_clash_and_bye_advance` — non-power-of-2 `_aligned_crossover` `(3,2)/(5,2)/(6,2)` clash-free, 3-group import + `lock_draw=true`, single-BYE auto-completion, `advance_groups()` advances BYEs cleanly without `ValueError`, double-BYE rejected.
+  - `T098`: `test_t098_knockout_padding_with_preexisting_byes_blocks_two_byes` — all-BYE 6→8 pad emits blocking `two_byes` (no `[None, None]` or `padded_to_power_of_two`); mixed 1 full pair + 2 BYE pairs splits and locks cleanly.
+  - `T105`: `test_t105_formula_prefixed_names_round_trip_and_newline_neutralized` — `\n` in `_FORMULA_PREFIXES`, `_safe_excel_cell` & `_strip_excel_quote` (preserving `'O'Brien`), exported formula-prefixed names round-trip through preview & commit without `unknown_entry`.
+- [`apps/api/events/tests/test_caps_and_lifecycle.py`](../../apps/api/events/tests/test_caps_and_lifecycle.py) (**20 total**, +6 new):
+  - `T091`: `test_t091_member_manager_override_cap_forbidden_http_sync_and_service` — `MEMBER_MANAGER` rejected (`403` / `REJECTED_FORBIDDEN` `override_cap_forbidden`) on `approve`, `merge`, and `apply-correction` HTTP, sync, and service calls; Organizer override still succeeds with audit.
+  - `T095`: `test_t095_non_staff_doubles_team_self_join_caps_directory_teammates` — non-staff `DOUBLES`/`TEAM` self-join caps directory teammates (`409 entry_limit_exceeded`, even with `override_cap=True`).
+  - `T096`: `test_t096_registration_update_patch_teammates_caps_newly_added_members` — `RegistrationUpdateView.patch` caps newly added `teammates=[...]` (`409`, Scorer `403 override_cap_forbidden`, Organizer `200` + audit, keeping already-entered members passes).
+  - `T097`: `test_t097_matched_member_unlinked_waiting_requests_checked_in_member_import_and_caps` — `caps.py` and `member_import.py` match unlinked `WAITING` rows (`matched_member=None`) for matched members while isolating distinct namesakes (using `"Father Name"` alias).
+  - `T099`: `test_t099_team_entry_and_squad_http_409_and_organizer_only_override_cap` — `POST /categories/{id}/team-entry/` and `PUT /registrations/{id}/squad/` return `409 entry_limit_exceeded`, `403 override_cap_forbidden` for non-organizers, and `201`/`200` + audit for Organizer override.
+  - `T100`: `test_t100_completed_archived_blocks_public_intake_open_regardless_of_next_status` — `COMPLETED`/`ARCHIVED` blocks `public_intake_open=True` across `next_status` in `LIVE`/`REGISTRATION_CLOSED`/`DRAFT` on both HTTP `PATCH` (`400`) and `FestivalSyncHandler` (`REJECTED_INVALID`).
+- [`apps/api/events/tests/test_schedule_and_live.py`](../../apps/api/events/tests/test_schedule_and_live.py) (**14 total**, +3 new):
+  - `T092`: `test_t092_live_status_http_and_sync_invalidate_live_feed_cache` — HTTP `live-status/`, `set_module_live_status()`, and `ActivityModuleSyncHandler` all invalidate `moc_community:live:{festival_id}` immediately; `?v=<old>` returns fresh data and `?v=<new>` returns `unchanged: True`.
+  - `T093`: `test_t093_multiday_bootstrap_and_action_return_all_days` — Day 2 bootstrap and Day 1 `start_event` / `start_break` return all days' tracks and breaks while leaving Day 2 `NOT_STARTED`.
+  - `T106`: `test_t106_http_break_post_and_patch_sync_tracks` — HTTP break `POST` (`ACTIVE`) and `PATCH` (`RESUMED`/`ACTIVE`) sync same-day tracks only; unrelated field patch does not re-trigger transitions.
+
+### Notes & Caveats
+
+- **Diff & privacy scan**: Clean across all 28 modified files; zero debug logs (`console.log`/`breakpoint`/`debugger`), zero PII fields added to `apps/web` or public API payloads (added `father_or_spouse_name`/`phone` lines are strictly server-side namesake-isolation lookups inside `member_import.py` and `caps.py`).
+- **Minor pre-existing note**: Older test `test_t051_member_import_multirow_accumulation_and_waiting_check` uses header `"Father"` instead of `"Father Name"` (`HEADERS["father_or_spouse_name"]`), whereas `test_t097` uses `"Father Name"` so father/village isolation is strictly verified.
+- **Outside Spec 024 scope**: Pre-existing adjacent finding `B-12` (`apps/api/sync_engine/services.py` `is_admin_or_org` for non-schedule entities & `open_conflicts_count`) remains tracked separately.
+- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`), and checking off `T090`–`T111` in `tasks.md`.

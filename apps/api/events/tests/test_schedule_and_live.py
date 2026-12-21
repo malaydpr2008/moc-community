@@ -1369,3 +1369,255 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
 
     # 4. Unused override_not_live field removed from PublishWinnerRankItemSerializer
     assert "override_not_live" not in PublishWinnerRankItemSerializer().fields
+
+
+def test_t092_live_status_http_and_sync_invalidate_live_feed_cache():
+    from django.core.cache import cache
+
+    from events.services.live_guard import set_module_live_status
+
+    cache.clear()
+    env = _setup_live_event()
+    fest = env["festival"]
+    org_client, org_profile = _user_client(
+        "t092-org@samaj.test",
+        "Cache Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    innings_mod = ActivityModule.objects.create(
+        festival=fest,
+        name="Innings Cache Test",
+        kind=ActivityModule.Kind.GAME,
+        template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
+        live_status=ActivityModule.LiveStatus.UPCOMING,
+    )
+    innings_cat = EventCategory.objects.create(module=innings_mod, name="Open")
+    p2 = MemberProfile.objects.create(full_name="Innings Cache Two")
+    ra = EventRegistration.objects.create(category=innings_cat, member=env["p1"])
+    rb = EventRegistration.objects.create(category=innings_cat, member=p2)
+    live_match = Match.objects.create(
+        category=innings_cat,
+        side_a_registration=ra,
+        side_b_registration=rb,
+        status=Match.Status.IN_PROGRESS,
+    )
+    cache_key = f"moc_community:live:{fest.id}"
+
+    # Warm cache with UPCOMING module -> live == [].
+    f0 = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/")
+    assert f0.status_code == 200
+    v0 = f0.json()["version"]
+    assert f0.json()["live"] == []
+    assert cache.get(cache_key) is not None
+
+    # Mark LIVE via HTTP (set_module_live_status) -> cache cleared immediately.
+    r_live = org_client.post(
+        f"/api/v1/modules/{innings_mod.id}/live-status/",
+        {"live_status": "LIVE"},
+        format="json",
+    )
+    assert r_live.status_code == 200
+    assert cache.get(cache_key) is None
+
+    f1 = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/?v={v0}")
+    assert f1.status_code == 200
+    assert f1.json()["unchanged"] is False
+    v1 = f1.json()["version"]
+    assert v1 != v0
+    assert [m["id"] for m in f1.json()["live"]] == [str(live_match.id)]
+
+    # Calling with fresh v1 returns unchanged=True.
+    f1_same = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/?v={v1}")
+    assert f1_same.status_code == 200
+    assert f1_same.json() == {"version": v1, "unchanged": True}
+
+    # Direct service call to COMPLETED invalidates warm cache immediately.
+    set_module_live_status(innings_mod, ActivityModule.LiveStatus.COMPLETED, actor=org_profile)
+    assert cache.get(cache_key) is None
+    f2 = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/?v={v1}")
+    assert f2.status_code == 200
+    assert f2.json()["unchanged"] is False
+    v2 = f2.json()["version"]
+    assert v2 != v1
+    assert f2.json()["live"] == []
+
+    # ActivityModuleSyncHandler invalidates warm cache immediately.
+    innings_mod.refresh_from_db()
+    push = org_client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "ActivityModule",
+                    "entity_id": str(innings_mod.id),
+                    "operation": "UPSERT",
+                    "base_version": innings_mod.version,
+                    "payload": {"live_status": "LIVE"},
+                    "field_timestamps": {"live_status": "2027-03-15T12:00:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert push.data["results"][0]["status"] == "APPLIED"
+    assert cache.get(cache_key) is None
+
+    f3 = APIClient().get(f"/api/v1/festivals/{fest.slug}/live/?v={v2}")
+    assert f3.status_code == 200
+    assert f3.json()["unchanged"] is False
+    assert [m["id"] for m in f3.json()["live"]] == [str(live_match.id)]
+
+
+def test_t093_multiday_bootstrap_and_action_return_all_days():
+    env = _setup_live_event()
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "t093-org@samaj.test",
+        "Multiday Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+
+    b1 = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/bootstrap/",
+        {"day_number": 1, "default_minutes": 15, "include_lunch": True},
+        format="json",
+    )
+    assert b1.status_code == 200, b1.content
+    assert {t["day_number"] for t in b1.json()["tracks"]} == {1}
+
+    # Add a Day 2 track + Day 2 break via bootstrap/create and confirm Day 1 stays present.
+    d2_track = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/tracks/",
+        {
+            "activity_module_id": str(env["sport_b"].id),
+            "title": "Day 2 Arena",
+            "day_number": 2,
+            "default_item_minutes": 20,
+        },
+        format="json",
+    )
+    assert d2_track.status_code == 201
+    d2_break = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/breaks/",
+        {"day_number": 2, "title": "Day 2 Lunch", "planned_duration_minutes": 45},
+        format="json",
+    )
+    assert d2_break.status_code == 201
+
+    b2 = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/bootstrap/",
+        {"day_number": 2, "default_minutes": 15, "include_lunch": False},
+        format="json",
+    )
+    assert b2.status_code == 200, b2.content
+    assert {t["day_number"] for t in b2.json()["tracks"]} == {1, 2}
+    assert {b["day_number"] for b in b2.json()["breaks"]} == {1, 2}
+
+    # Action on Day 1 returns BOTH Day 1 (RUNNING) and Day 2 (NOT_STARTED) rows.
+    act = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/action/",
+        {"action": "start_event", "day_number": 1, "at": "2027-03-15T09:00:00Z"},
+        format="json",
+    )
+    assert act.status_code == 200, act.content
+    tracks = act.json()["tracks"]
+    assert {t["day_number"] for t in tracks} == {1, 2}
+    assert {b["day_number"] for b in act.json()["breaks"]} == {1, 2}
+    assert all(t["state"] == ScheduleTrack.State.RUNNING for t in tracks if t["day_number"] == 1)
+    assert all(
+        t["state"] == ScheduleTrack.State.NOT_STARTED for t in tracks if t["day_number"] == 2
+    )
+
+    # Start Day 1 break -> Day 2 track stays present & NOT_STARTED.
+    d1_break_id = next(b["id"] for b in act.json()["breaks"] if b["day_number"] == 1)
+    brk_act = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/action/",
+        {"action": "start_break", "break_id": d1_break_id, "at": "2027-03-15T10:00:00Z"},
+        format="json",
+    )
+    assert brk_act.status_code == 200, brk_act.content
+    assert {t["day_number"] for t in brk_act.json()["tracks"]} == {1, 2}
+    assert all(
+        t["state"] == ScheduleTrack.State.NOT_STARTED
+        for t in brk_act.json()["tracks"]
+        if t["day_number"] == 2
+    )
+
+
+def test_t106_http_break_post_and_patch_sync_tracks():
+    env = _setup_live_event()
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "t106-org@samaj.test",
+        "Break HTTP Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    track_d1 = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_a"],
+        title="Day 1 Main",
+        day_number=1,
+        state=ScheduleTrack.State.RUNNING,
+    )
+    track_d2 = ScheduleTrack.objects.create(
+        festival=fest,
+        activity_module=env["sport_b"],
+        title="Day 2 Main",
+        day_number=2,
+        state=ScheduleTrack.State.RUNNING,
+    )
+
+    # POST break directly as ACTIVE pauses Day 1 RUNNING track only.
+    create_active = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/breaks/",
+        {
+            "day_number": 1,
+            "title": "Rain Delay",
+            "planned_duration_minutes": 30,
+            "state": ScheduleBreak.State.ACTIVE,
+        },
+        format="json",
+    )
+    assert create_active.status_code == 201, create_active.content
+    brk_id = create_active.json()["id"]
+    track_d1.refresh_from_db()
+    track_d2.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
+    assert track_d2.state == ScheduleTrack.State.RUNNING
+
+    # PATCH break to RESUMED returns Day 1 PAUSED_BREAK track to RUNNING.
+    res_patch = org_client.patch(
+        f"/api/v1/schedule/breaks/{brk_id}/",
+        {"state": ScheduleBreak.State.RESUMED},
+        format="json",
+    )
+    assert res_patch.status_code == 200, res_patch.content
+    track_d1.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.RUNNING
+
+    # PATCH break back to ACTIVE pauses Day 1 track again.
+    act_patch = org_client.patch(
+        f"/api/v1/schedule/breaks/{brk_id}/",
+        {"state": ScheduleBreak.State.ACTIVE},
+        format="json",
+    )
+    assert act_patch.status_code == 200, act_patch.content
+    track_d1.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
+    assert track_d2.state == ScheduleTrack.State.RUNNING
+
+    # PATCHing an unrelated field (same state) does not re-trigger track transition.
+    track_d1.state = ScheduleTrack.State.RUNNING
+    track_d1.save(update_fields=["state"])
+    noop_patch = org_client.patch(
+        f"/api/v1/schedule/breaks/{brk_id}/",
+        {"title": "Rain Delay Updated"},
+        format="json",
+    )
+    assert noop_patch.status_code == 200
+    track_d1.refresh_from_db()
+    assert track_d1.state == ScheduleTrack.State.RUNNING

@@ -477,7 +477,45 @@ def bootstrap_schedule(
                 },
             )
 
-    return project_festival_schedule(festival, day_number=day_number)
+    return project_festival_schedule(festival)
+
+
+def sync_tracks_for_break_transition(
+    break_obj: ScheduleBreak,
+    *,
+    prev_state: str | None = None,
+    now_iso: str | None = None,
+    actor: MemberProfile | None = None,  # noqa: ARG001
+) -> int:
+    """Pause RUNNING tracks on break ACTIVE; resume PAUSED_BREAK tracks on RESUMED."""
+    if prev_state == break_obj.state:
+        return 0
+    if break_obj.state == ScheduleBreak.State.ACTIVE:
+        from_state = ScheduleTrack.State.RUNNING
+        to_state = ScheduleTrack.State.PAUSED_BREAK
+    elif break_obj.state == ScheduleBreak.State.RESUMED:
+        from_state = ScheduleTrack.State.PAUSED_BREAK
+        to_state = ScheduleTrack.State.RUNNING
+    else:
+        return 0
+
+    stamp = now_iso or _now_iso()
+    with transaction.atomic():
+        tracks = list(
+            ScheduleTrack.objects.select_for_update().filter(
+                festival_id=break_obj.festival_id,
+                day_number=break_obj.day_number,
+                state=from_state,
+            )
+        )
+        for track in tracks:
+            t_stamps = dict(track.field_updated_at or {})
+            track.state = to_state
+            t_stamps["state"] = stamp
+            track.field_updated_at = t_stamps
+            track.version += 1
+            track.save(update_fields=["state", "field_updated_at", "version", "updated_at"])
+        return len(tracks)
 
 
 def apply_schedule_action(
@@ -497,7 +535,6 @@ def apply_schedule_action(
 
     now = (at or timezone.now()).astimezone(UTC)
     now_iso = _now_iso(now)
-    response_day: int | None = day_number
 
     with transaction.atomic():
         if action == "start_event":
@@ -557,7 +594,6 @@ def apply_schedule_action(
                     "updated_at",
                 ]
             )
-            response_day = track.day_number
             details = {"action": action, "track_id": str(track.id)}
 
         elif action == "start_break":
@@ -586,25 +622,13 @@ def apply_schedule_action(
                     "updated_at",
                 ]
             )
-            running_tracks = list(
-                ScheduleTrack.objects.select_for_update().filter(
-                    festival=festival,
-                    day_number=brk.day_number,
-                    state=ScheduleTrack.State.RUNNING,
-                )
+            paused_count = sync_tracks_for_break_transition(
+                brk, prev_state=None, now_iso=now_iso, actor=actor
             )
-            for track in running_tracks:
-                t_stamps = dict(track.field_updated_at or {})
-                track.state = ScheduleTrack.State.PAUSED_BREAK
-                t_stamps["state"] = now_iso
-                track.field_updated_at = t_stamps
-                track.version += 1
-                track.save(update_fields=["state", "field_updated_at", "version", "updated_at"])
-            response_day = brk.day_number
             details = {
                 "action": action,
                 "break_id": str(brk.id),
-                "paused_tracks": len(running_tracks),
+                "paused_tracks": paused_count,
             }
 
         elif action == "resume_break":
@@ -633,25 +657,13 @@ def apply_schedule_action(
                     "updated_at",
                 ]
             )
-            paused_tracks = list(
-                ScheduleTrack.objects.select_for_update().filter(
-                    festival=festival,
-                    day_number=brk.day_number,
-                    state=ScheduleTrack.State.PAUSED_BREAK,
-                )
+            resumed_count = sync_tracks_for_break_transition(
+                brk, prev_state=None, now_iso=now_iso, actor=actor
             )
-            for track in paused_tracks:
-                t_stamps = dict(track.field_updated_at or {})
-                track.state = ScheduleTrack.State.RUNNING
-                t_stamps["state"] = now_iso
-                track.field_updated_at = t_stamps
-                track.version += 1
-                track.save(update_fields=["state", "field_updated_at", "version", "updated_at"])
-            response_day = brk.day_number
             details = {
                 "action": action,
                 "break_id": str(brk.id),
-                "resumed_tracks": len(paused_tracks),
+                "resumed_tracks": resumed_count,
             }
 
         else:  # shift_track
@@ -678,7 +690,6 @@ def apply_schedule_action(
                     "updated_at",
                 ]
             )
-            response_day = track.day_number
             details = {
                 "action": action,
                 "track_id": str(track.id),
@@ -688,7 +699,7 @@ def apply_schedule_action(
 
         record(actor, "schedule.action", "festival", festival.pk, festival.display_title, details)
 
-    return project_festival_schedule(festival, day_number=response_day, now=now)
+    return project_festival_schedule(festival, now=now)
 
 
 def mark_linked_blocks_completed(

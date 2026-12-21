@@ -1860,6 +1860,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/categories/{category_id}/unpublish-winners/:
     post:
       operationId: unpublishCategoryWinners
@@ -4228,6 +4234,12 @@ paths:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -6887,6 +6899,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EntrySquadRow'
+        override_cap:
+          type: boolean
+          default: false
       required:
       - players
     EntrySquadRow:
@@ -12774,6 +12789,9 @@ components:
           items:
             type: string
             format: uuid
+        override_cap:
+          type: boolean
+          default: false
       required:
       - team_id
     TeamEntryState:

@@ -29,6 +29,7 @@ from events.models import (
     Team,
     TeamMember,
 )
+from events.permissions import can_manage_festival
 from events.services import draws, eligibility
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
 
@@ -808,6 +809,20 @@ def submit_intake(
         raise
 
 
+def _assert_can_override_cap(
+    actor: MemberProfile, request_id: uuid.UUID | str, override_cap: bool
+) -> None:
+    if not override_cap:
+        return
+    festival_id = (
+        RegistrationRequest.objects.filter(pk=request_id)
+        .values_list("festival_id", flat=True)
+        .first()
+    )
+    if festival_id is not None and not can_manage_festival(actor, festival_id):
+        raise IntakeError("override_cap_forbidden", http_status=403)
+
+
 def _lock_and_check_version(
     request_id: uuid.UUID | str,
     *,
@@ -890,6 +905,7 @@ def approve_request(
     review_note: str = "",
     override_cap: bool = False,
 ) -> RegistrationRequest:
+    _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={RegistrationRequest.Status.WAITING},
@@ -1045,6 +1061,7 @@ def merge_request(
     review_note: str = "",
     override_cap: bool = False,
 ) -> RegistrationRequest:
+    _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={
@@ -1233,6 +1250,7 @@ def apply_correction(
     review_note: str = "",
     override_cap: bool = False,
 ) -> RegistrationRequest:
+    _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={RegistrationRequest.Status.WAITING},

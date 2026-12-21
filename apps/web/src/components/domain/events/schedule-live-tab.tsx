@@ -195,6 +195,36 @@ function toScheduleTrackFromProjected(
   };
 }
 
+function mergeScheduleForDays(
+  prev: FestivalScheduleResponse | null,
+  incoming: FestivalScheduleResponse,
+  scopedDays: readonly number[],
+): FestivalScheduleResponse {
+  if (!prev || prev.festival.id !== incoming.festival.id) {
+    return incoming;
+  }
+  const daySet = new Set<number>(scopedDays);
+  for (const tr of incoming.tracks) daySet.add(tr.day_number);
+  for (const br of incoming.breaks) daySet.add(br.day_number);
+
+  const tracks = [
+    ...prev.tracks.filter((tr) => !daySet.has(tr.day_number)),
+    ...incoming.tracks,
+  ];
+  const breaks = [
+    ...prev.breaks.filter((br) => !daySet.has(br.day_number)),
+    ...incoming.breaks,
+  ];
+  const active_break =
+    incoming.active_break ?? breaks.find((br) => br.state === "ACTIVE") ?? null;
+  return {
+    ...incoming,
+    tracks,
+    breaks,
+    active_break,
+  };
+}
+
 function toLocalModule(mod: ModuleWithLive): LocalModuleRecord {
   return {
     id: mod.id,
@@ -329,7 +359,7 @@ export function ScheduleLiveTab({
     });
   }, [festivalId, slug, festivalStartDate]);
 
-  const persistSchedule = useCallback(async (data: FestivalScheduleResponse) => {
+  const persistSchedule = useCallback(async (data: FestivalScheduleResponse, scopedDays?: readonly number[]) => {
     try {
       const [pendingOutbox, existingTracks, existingBreaks] = await Promise.all([
         localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray(),
@@ -345,16 +375,26 @@ export function ScheduleLiveTab({
         else if (item.entity_type === "ScheduleBreak") pendingBreakIds.add(item.entity_id);
       }
 
+      const scopedDaySet = scopedDays?.length ? new Set<number>(scopedDays) : null;
+      if (scopedDaySet) {
+        for (const tr of data.tracks) scopedDaySet.add(tr.day_number);
+        for (const br of data.breaks) scopedDaySet.add(br.day_number);
+      }
+      const inScope = (day: number) => !scopedDaySet || scopedDaySet.has(day);
+
       const keepTrackIds = new Set(data.tracks.map((tr) => tr.id));
       const keepBreakIds = new Set(data.breaks.map((br) => br.id));
       const incomingBlocks = data.tracks.flatMap((tr) => tr.blocks.map(toLocalBlock));
       const keepBlockIds = new Set(incomingBlocks.map((b) => b.id));
 
-      const allTrackIds = Array.from(
-        new Set([...existingTracks.map((tr) => tr.id), ...data.tracks.map((tr) => tr.id)]),
+      const scopedTrackIds = Array.from(
+        new Set([
+          ...existingTracks.filter((tr) => inScope(tr.day_number)).map((tr) => tr.id),
+          ...data.tracks.map((tr) => tr.id),
+        ]),
       );
-      const existingBlocks = allTrackIds.length
-        ? await localDb.schedule_blocks.where("track_id").anyOf(allTrackIds).toArray()
+      const existingBlocks = scopedTrackIds.length
+        ? await localDb.schedule_blocks.where("track_id").anyOf(scopedTrackIds).toArray()
         : [];
 
       const tracksToPut = data.tracks
@@ -366,10 +406,10 @@ export function ScheduleLiveTab({
       const blocksToPut = incomingBlocks.filter((b) => !pendingBlockIds.has(b.id));
 
       const tracksToDelete = existingTracks
-        .filter((tr) => !keepTrackIds.has(tr.id) && !pendingTrackIds.has(tr.id))
+        .filter((tr) => inScope(tr.day_number) && !keepTrackIds.has(tr.id) && !pendingTrackIds.has(tr.id))
         .map((tr) => tr.id);
       const breaksToDelete = existingBreaks
-        .filter((br) => !keepBreakIds.has(br.id) && !pendingBreakIds.has(br.id))
+        .filter((br) => inScope(br.day_number) && !keepBreakIds.has(br.id) && !pendingBreakIds.has(br.id))
         .map((br) => br.id);
       const blocksToDelete = existingBlocks
         .filter((b) => !keepBlockIds.has(b.id) && !pendingBlockIds.has(b.id))
@@ -524,8 +564,10 @@ export function ScheduleLiveTab({
       setError(t("actionFailed"));
       return;
     }
-    setSchedule(res.data);
-    void persistSchedule(res.data);
+    const scopedDays = [selectedDay];
+    const nextData = res.data;
+    setSchedule((prev) => mergeScheduleForDays(prev, nextData, scopedDays));
+    void persistSchedule(nextData, scopedDays);
     setNotice(t("bootstrappedNotice"));
   };
 
@@ -650,8 +692,10 @@ export function ScheduleLiveTab({
       setError(t("actionFailed"));
       return;
     }
-    setSchedule(res.data);
-    void persistSchedule(res.data);
+    const scopedDays = [selectedDay];
+    const nextData = res.data;
+    setSchedule((prev) => mergeScheduleForDays(prev, nextData, scopedDays));
+    void persistSchedule(nextData, scopedDays);
     setNotice(t("actionDone"));
   };
 

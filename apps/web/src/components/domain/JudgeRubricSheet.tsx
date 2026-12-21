@@ -416,7 +416,7 @@ export function JudgeRubricSheet({
                               setCriterionValue(crit.key, crit.max_score, (hasVal ? currentVal : 0) - 0.5)
                             }
                             aria-label={`Decrease ${crit.label}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-lg font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+                            className="flex h-12 w-12 items-center justify-center rounded-xl border border-stone-300 bg-white text-lg font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
                           >
                             −
                           </button>
@@ -433,7 +433,7 @@ export function JudgeRubricSheet({
                                 setCriterionValue(crit.key, crit.max_score, parsed);
                               }
                             }}
-                            className="h-11 w-16 rounded-xl border border-indigo-300 bg-white text-center text-base font-extrabold text-indigo-900 tabular-nums dark:border-indigo-700 dark:bg-stone-900 dark:text-indigo-100"
+                            className="h-12 w-16 rounded-xl border border-indigo-300 bg-white text-center text-base font-extrabold text-indigo-900 tabular-nums dark:border-indigo-700 dark:bg-stone-900 dark:text-indigo-100"
                           />
                           <button
                             type="button"
@@ -442,7 +442,7 @@ export function JudgeRubricSheet({
                               setCriterionValue(crit.key, crit.max_score, (hasVal ? currentVal : 0) + 0.5)
                             }
                             aria-label={`Increase ${crit.label}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-lg font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+                            className="flex h-12 w-12 items-center justify-center rounded-xl border border-stone-300 bg-white text-lg font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
                           >
                             +
                           </button>
@@ -459,7 +459,7 @@ export function JudgeRubricSheet({
                                 type="button"
                                 disabled={isLocked}
                                 onClick={() => setCriterionValue(crit.key, crit.max_score, num)}
-                                className={`h-9 min-w-[2.25rem] rounded-lg text-xs font-bold tabular-nums transition ${
+                                className={`h-12 min-w-12 rounded-lg text-sm font-bold tabular-nums transition ${
                                   selected
                                     ? "bg-indigo-600 text-white shadow-sm"
                                     : "border border-stone-300 bg-white text-stone-700 hover:border-indigo-400 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200"
@@ -492,12 +492,12 @@ export function JudgeRubricSheet({
               </div>
 
               {errorMsg && (
-                <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-200">
+                <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-base font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-200">
                   {errorMsg}
                 </div>
               )}
               {toast && (
-                <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-base font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
                   {toast}
                 </div>
               )}
@@ -520,7 +520,7 @@ export function JudgeRubricSheet({
               type="button"
               disabled={saving || isLocked}
               onClick={() => handleSave(false)}
-              className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+              className="min-h-12 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
             >
               {t("saveDraftBtn")}
             </button>
@@ -528,7 +528,7 @@ export function JudgeRubricSheet({
               type="button"
               disabled={saving || isLocked}
               onClick={() => handleSave(true)}
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
+              className="min-h-12 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
             >
               {t("submitScoreBtn")}
             </button>

@@ -233,6 +233,7 @@ function SideEditor({
     record: LocalLineupRecord;
     changed: Array<"players" | "captain" | "keeper">;
     rejectedMutationId: string;
+    prevSaved: LocalLineupRecord | undefined;
   } | null>(null);
 
   useEffect(() => {
@@ -244,11 +245,19 @@ function SideEditor({
   const bench = squad.filter((m) => !lineup.players.includes(String(m.member_id)));
   const dirty = !saved || changedFields(saved, lineup).length > 0;
 
-  const save = async (overrideNotLive = false, retryData?: { record: LocalLineupRecord; changed: Array<"players" | "captain" | "keeper"> }) => {
-    const base: Lineup = saved ?? { players: [], captain: "", keeper: "" };
+  const save = async (
+    overrideNotLive = false,
+    retryData?: {
+      record: LocalLineupRecord;
+      changed: Array<"players" | "captain" | "keeper">;
+      prevSaved: LocalLineupRecord | undefined;
+    },
+  ) => {
+    const prevSaved = retryData ? retryData.prevSaved : saved;
+    const base: Lineup = prevSaved ?? { players: [], captain: "", keeper: "" };
     const changed = retryData
       ? retryData.changed
-      : saved
+      : prevSaved
         ? changedFields(base, lineup)
         : (["players", "captain", "keeper"] as const).slice();
     if (changed.length === 0) return;
@@ -256,11 +265,11 @@ function SideEditor({
       ? retryData.record
       : {
           key: `${match.id}:${side}`,
-          id: saved?.id ?? generateUuidV4(),
+          id: prevSaved?.id ?? generateUuidV4(),
           match_id: match.id,
           side,
           ...lineup,
-          version: saved?.version ?? 0,
+          version: prevSaved?.version ?? 0,
         };
     setNotice(null);
     setLockNotice(null);
@@ -279,22 +288,32 @@ function SideEditor({
         fieldTimestamps[key] = nowIso;
       }
       mutationId = generateUuidV4();
-      await localDb.transaction("rw", localDb.lineups, localDb.sync_outbox, async () => {
-        await localDb.lineups.put({ ...record, updated_at: nowIso });
-        await localDb.sync_outbox.put({
-          mutation_id: mutationId,
-          entity_type: "MatchLineup",
-          entity_id: record.id,
-          operation: "UPSERT",
-          base_version: record.version ?? 0,
-          payload,
-          field_timestamps: fieldTimestamps,
-          summary: t("summary", { team: reg.display_name, count: record.players.length }),
-          created_at: nowIso,
-          retry_count: 0,
-          status: "QUEUED",
-        });
-      });
+      await localDb.transaction(
+        "rw",
+        localDb.lineups,
+        localDb.sync_outbox,
+        localDb.sync_meta,
+        async () => {
+          await localDb.sync_meta.put({
+            key: `outbox_prev:${mutationId}`,
+            value: prevSaved ? { existed: true, record: prevSaved } : { existed: false },
+          });
+          await localDb.lineups.put({ ...record, updated_at: nowIso });
+          await localDb.sync_outbox.put({
+            mutation_id: mutationId,
+            entity_type: "MatchLineup",
+            entity_id: record.id,
+            operation: "UPSERT",
+            base_version: record.version ?? 0,
+            payload,
+            field_timestamps: fieldTimestamps,
+            summary: t("summary", { team: reg.display_name, count: record.players.length }),
+            created_at: nowIso,
+            retry_count: 0,
+            status: "QUEUED",
+          });
+        },
+      );
     } else {
       const outboxItem = await enqueueLineupMutation({
         record,
@@ -312,13 +331,18 @@ function SideEditor({
       if (afterOutbox?.status === "REJECTED") {
         const code = (afterOutbox.error_message ?? "").trim();
         if (code === "activity_not_live_confirm_override") {
-          setPendingOverride({ record, changed: [...changed], rejectedMutationId: mutationId });
+          setPendingOverride({
+            record,
+            changed: [...changed],
+            rejectedMutationId: mutationId,
+            prevSaved,
+          });
           return;
         }
         await dismissRejectedMutation(mutationId).catch(() => {});
-        if (saved) {
-          await localDb.lineups.put(saved).catch(() => {});
-          onSaved(saved);
+        if (prevSaved) {
+          await localDb.lineups.put(prevSaved).catch(() => {});
+          onSaved(prevSaved);
         } else {
           await localDb.lineups.delete(record.key).catch(() => {});
           onSaved(undefined);
@@ -349,7 +373,7 @@ function SideEditor({
     setPendingOverride(null);
     await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
     await refreshLocalState();
-    await save(true, { record: p.record, changed: p.changed });
+    await save(true, { record: p.record, changed: p.changed, prevSaved: p.prevSaved });
   };
 
   const cancelOverride = async () => {
@@ -357,9 +381,9 @@ function SideEditor({
     if (!p) return;
     setPendingOverride(null);
     await dismissRejectedMutation(p.rejectedMutationId).catch(() => {});
-    if (saved) {
-      await localDb.lineups.put(saved).catch(() => {});
-      onSaved(saved);
+    if (p.prevSaved) {
+      await localDb.lineups.put(p.prevSaved).catch(() => {});
+      onSaved(p.prevSaved);
     } else {
       await localDb.lineups.delete(p.record.key).catch(() => {});
       onSaved(undefined);

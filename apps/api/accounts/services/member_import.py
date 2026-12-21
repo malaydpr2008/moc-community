@@ -185,8 +185,18 @@ class ImportFileError(Exception):
         self.params = params
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _strip_excel_quote(text: str) -> str:
+    """Strip a single leading apostrophe inserted to neutralize Excel formula prefixes."""
+    if len(text) >= 2 and text[0] == "'" and text[1] in _FORMULA_PREFIXES:
+        return text[1:]
+    return text
+
+
 def _key(text: Any) -> str:
-    value = unicodedata.normalize("NFC", str(text or "")).strip().lower()
+    value = _strip_excel_quote(unicodedata.normalize("NFC", str(text or "")).strip()).lower()
     value = re.sub(r"[*:()\[\]]", " ", value)
     return re.sub(r"\s+", " ", value).strip()
 
@@ -606,13 +616,20 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
         )
     )
 
-    waiting_entries: list[tuple[str, str, str, str, list[Any]]] = []
-    if not festival.is_casual_bucket and any(r.existing is None for r in texts):
+    waiting_entries: list[tuple[Any, str, str, str, str, list[Any]]] = []
+    if not festival.is_casual_bucket:
         raw_waiting = list(
             RegistrationRequest.objects.filter(
                 festival=festival,
                 status=RegistrationRequest.Status.WAITING,
-            ).only("full_name", "father_or_spouse_name", "village_unit", "phone", "items")
+            ).only(
+                "matched_member_id",
+                "full_name",
+                "father_or_spouse_name",
+                "village_unit",
+                "phone",
+                "items",
+            )
         )
         cat_ids: set[str] = set()
         for req in raw_waiting:
@@ -642,6 +659,7 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
             if req_mods:
                 waiting_entries.append(
                     (
+                        req.matched_member_id,
                         _key(req.full_name),
                         _key(req.father_or_spouse_name),
                         _key(req.village_unit),
@@ -698,7 +716,33 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
             ]
             if incoming_modules:
                 if row.existing is not None:
-                    extra_existing = accum_by_member.get(row.existing.pk, [])
+                    name_k = _key(row.values.get("full_name") or row.existing.full_name)
+                    father_k = _key(
+                        row.values.get("father_or_spouse_name")
+                        or row.existing.father_or_spouse_name
+                    )
+                    village_k = _key(row.values.get("village_unit") or row.existing.village_unit)
+                    phone_norm = row.values.get("phone") or row.existing.phone or ""
+                    extra_existing = list(accum_by_member.get(row.existing.pk, []))
+                    for (
+                        w_matched_id,
+                        w_name,
+                        w_father,
+                        w_village,
+                        w_phone,
+                        w_mods,
+                    ) in waiting_entries:
+                        if w_matched_id is None and _same_identity_with_namesake_isolation(
+                            name_k,
+                            father_k,
+                            village_k,
+                            phone_norm,
+                            w_name,
+                            w_father,
+                            w_village,
+                            w_phone,
+                        ):
+                            extra_existing.extend(w_mods)
                     cap = evaluate_member_combined_caps(
                         festival,
                         row.existing,
@@ -722,7 +766,14 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
                     village_k = _key(row.values.get("village_unit"))
                     phone_norm = row.values.get("phone") or ""
                     extra_existing = []
-                    for w_name, w_father, w_village, w_phone, w_mods in waiting_entries:
+                    for (
+                        _w_matched_id,
+                        w_name,
+                        w_father,
+                        w_village,
+                        w_phone,
+                        w_mods,
+                    ) in waiting_entries:
                         if _same_identity_with_namesake_isolation(
                             name_k,
                             father_k,

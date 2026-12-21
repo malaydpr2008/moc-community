@@ -298,20 +298,13 @@ class FestivalDetailView(APIView):
             (has_intake and next_intake)
             or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
         ):
-            if not has_status or next_status in (
-                Festival.Status.COMPLETED,
-                Festival.Status.ARCHIVED,
-                Festival.Status.OPEN_FOR_REGISTRATION,
-            ):
-                return Response(
-                    {
-                        "code": "invalid_registration_transition",
-                        "detail": (
-                            "Cannot reopen registration for a completed or archived festival."
-                        ),
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            return Response(
+                {
+                    "code": "invalid_registration_transition",
+                    "detail": "Cannot reopen registration for a completed or archived festival.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         extra_save: dict[str, Any] = {}
         if has_pub and not next_pub:
@@ -851,8 +844,7 @@ class CategoryRegistrationListCreateView(APIView):
                         if tm_member is None and not tm_guest_name:
                             continue
                         if (
-                            is_staff_scorer
-                            and tm_member is not None
+                            tm_member is not None
                             and tm_member.id not in seen_checked_ids
                             and reg_status
                             in (
@@ -1009,22 +1001,41 @@ class RegistrationUpdateView(APIView):
             ]
 
         overridden_entries: list[dict[str, Any]] = []
-        if is_reactivating and not registration.category.module.festival.is_casual_bucket:
-            members_to_check: list[MemberProfile] = []
-            if registration.member is not None:
-                members_to_check.append(registration.member)
-            elif registration.team is not None:
-                if resolved_teammates is not None:
-                    members_to_check.extend(
-                        tm_member for tm_member, _, _ in resolved_teammates if tm_member is not None
-                    )
-                else:
-                    members_to_check.extend(
-                        tm.member
-                        for tm in registration.team.members.select_related("member").filter(
-                            member__isnull=False
+        members_to_check: list[MemberProfile] = []
+        if not registration.category.module.festival.is_casual_bucket:
+            if is_reactivating:
+                if registration.member is not None:
+                    members_to_check.append(registration.member)
+                elif registration.team is not None:
+                    if resolved_teammates is not None:
+                        members_to_check.extend(
+                            tm_member
+                            for tm_member, _, _ in resolved_teammates
+                            if tm_member is not None
                         )
+                    else:
+                        members_to_check.extend(
+                            tm.member
+                            for tm in registration.team.members.select_related("member").filter(
+                                member__isnull=False
+                            )
+                        )
+            elif (
+                new_status in ACTIVE_STATUSES
+                and registration.team is not None
+                and resolved_teammates is not None
+            ):
+                existing_member_ids = set(
+                    registration.team.members.filter(member__isnull=False).values_list(
+                        "member_id", flat=True
                     )
+                )
+                members_to_check.extend(
+                    tm_member
+                    for tm_member, _, _ in resolved_teammates
+                    if tm_member is not None and tm_member.id not in existing_member_ids
+                )
+        if members_to_check:
             seen_ids: set[uuid.UUID] = set()
             for member in members_to_check:
                 if member.id in seen_ids:

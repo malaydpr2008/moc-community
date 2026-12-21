@@ -361,6 +361,15 @@ class RequestApproveView(APIView):
         d = serializer.validated_data
         profile = _request_profile(request)
         assert profile is not None
+        override_cap = bool(d.get("override_cap", False))
+        if override_cap and not can_manage_festival(profile, req_obj.festival_id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             updated = svc.approve_request(
                 req_obj.id,
@@ -372,7 +381,7 @@ class RequestApproveView(APIView):
                 partner_links={str(k): str(v) for k, v in (d.get("partner_links") or {}).items()},
                 allow_non_new=bool(d.get("allow_non_new", False)),
                 review_note=d.get("review_note", ""),
-                override_cap=bool(d.get("override_cap", False)),
+                override_cap=override_cap,
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
@@ -398,6 +407,15 @@ class RequestMergeView(APIView):
         d = serializer.validated_data
         profile = _request_profile(request)
         assert profile is not None
+        override_cap = bool(d.get("override_cap", False))
+        if override_cap and not can_manage_festival(profile, req_obj.festival_id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             updated = svc.merge_request(
                 req_obj.id,
@@ -407,7 +425,7 @@ class RequestMergeView(APIView):
                 add_items=d.get("add_items", True),
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
-                override_cap=bool(d.get("override_cap", False)),
+                override_cap=override_cap,
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -435,6 +453,15 @@ class RequestApplyCorrectionView(APIView):
         d = serializer.validated_data
         profile = _request_profile(request)
         assert profile is not None
+        override_cap = bool(d.get("override_cap", False))
+        if override_cap and not can_manage_festival(profile, req_obj.festival_id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             updated = svc.apply_correction(
                 req_obj.id,
@@ -447,7 +474,7 @@ class RequestApplyCorrectionView(APIView):
                 remove_registration_ids=[str(x) for x in d.get("remove_registration_ids", [])],
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
-                override_cap=bool(d.get("override_cap", False)),
+                override_cap=override_cap,
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)

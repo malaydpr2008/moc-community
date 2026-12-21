@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -64,6 +65,7 @@ from events.services.schedule import (
     apply_schedule_action,
     bootstrap_schedule,
     project_festival_schedule,
+    sync_tracks_for_break_transition,
 )
 from events.views_draws import DrawSerializer, _draw_data
 
@@ -866,19 +868,24 @@ class ScheduleBreakListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         now_iso = _now_iso()
-        brk = ScheduleBreak.objects.create(
-            festival=festival,
-            day_number=data.get("day_number", 1),
-            title=(data.get("title") or "Lunch Break").strip(),
-            title_hi=(data["title_hi"].strip() if "title_hi" in data else "भोजन अवकाश"),
-            planned_duration_minutes=data.get("planned_duration_minutes", 60),
-            state=data.get("state", ScheduleBreak.State.PLANNED),
-            actual_started_at=data.get("actual_started_at"),
-            actual_resumed_at=data.get("actual_resumed_at"),
-            display_order=data.get("display_order", 0),
-            version=1,
-            field_updated_at={"state": now_iso},
-        )
+        with transaction.atomic():
+            brk = ScheduleBreak.objects.create(
+                festival=festival,
+                day_number=data.get("day_number", 1),
+                title=(data.get("title") or "Lunch Break").strip(),
+                title_hi=(data["title_hi"].strip() if "title_hi" in data else "भोजन अवकाश"),
+                planned_duration_minutes=data.get("planned_duration_minutes", 60),
+                state=data.get("state", ScheduleBreak.State.PLANNED),
+                actual_started_at=data.get("actual_started_at"),
+                actual_resumed_at=data.get("actual_resumed_at"),
+                display_order=data.get("display_order", 0),
+                version=1,
+                field_updated_at={"state": now_iso},
+            )
+            if brk.state in (ScheduleBreak.State.ACTIVE, ScheduleBreak.State.RESUMED):
+                sync_tracks_for_break_transition(
+                    brk, prev_state=None, now_iso=now_iso, actor=profile
+                )
         return Response(
             ScheduleBreakSerializer(_single_break_payload(festival, brk.id)).data,
             status=status.HTTP_201_CREATED,
@@ -898,36 +905,50 @@ class ScheduleBreakDetailView(APIView):
         responses={200: ScheduleBreakSerializer},
     )
     def patch(self, request: Request, break_id: UUID) -> Response:
-        brk = get_object_or_404(ScheduleBreak.objects.select_related("festival"), pk=break_id)
-        profile = _request_profile(request)
-        if not can_manage_festival(profile, brk.festival_id):
-            raise PermissionDenied("You do not have permission to manage this schedule.")
+        with transaction.atomic():
+            brk = get_object_or_404(
+                ScheduleBreak.objects.select_for_update().select_related("festival"), pk=break_id
+            )
+            profile = _request_profile(request)
+            if not can_manage_festival(profile, brk.festival_id):
+                raise PermissionDenied("You do not have permission to manage this schedule.")
 
-        serializer = ScheduleBreakWriteSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        stamps = dict(brk.field_updated_at or {})
-        now_iso = _now_iso()
-        changed: list[str] = []
-        for field_name in (
-            "day_number",
-            "title",
-            "title_hi",
-            "planned_duration_minutes",
-            "state",
-            "actual_started_at",
-            "actual_resumed_at",
-            "display_order",
-        ):
-            if field_name in data:
-                setattr(brk, field_name, data[field_name])
-                stamps[field_name] = now_iso
-                changed.append(field_name)
+            serializer = ScheduleBreakWriteSerializer(data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            prev_state = brk.state
+            stamps = dict(brk.field_updated_at or {})
+            now_iso = _now_iso()
+            changed: list[str] = []
+            for field_name in (
+                "day_number",
+                "title",
+                "title_hi",
+                "planned_duration_minutes",
+                "state",
+                "actual_started_at",
+                "actual_resumed_at",
+                "display_order",
+            ):
+                if field_name in data:
+                    setattr(brk, field_name, data[field_name])
+                    stamps[field_name] = now_iso
+                    changed.append(field_name)
 
-        if changed:
-            brk.field_updated_at = stamps
-            brk.version += 1
-            brk.save(update_fields=[*changed, "field_updated_at", "version", "updated_at"])
+            if changed:
+                brk.field_updated_at = stamps
+                brk.version += 1
+                brk.save(update_fields=[*changed, "field_updated_at", "version", "updated_at"])
+                if "state" in changed and brk.state in (
+                    ScheduleBreak.State.ACTIVE,
+                    ScheduleBreak.State.RESUMED,
+                ):
+                    sync_tracks_for_break_transition(
+                        brk,
+                        prev_state=prev_state,
+                        now_iso=now_iso,
+                        actor=profile,
+                    )
 
         return Response(ScheduleBreakSerializer(_single_break_payload(brk.festival, brk.id)).data)
 

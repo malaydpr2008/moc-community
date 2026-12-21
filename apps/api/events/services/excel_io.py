@@ -14,7 +14,12 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from accounts.models import MemberProfile
-from accounts.services.member_import import _key as normalize_text_key
+from accounts.services.member_import import (
+    _FORMULA_PREFIXES,
+)
+from accounts.services.member_import import (
+    _key as normalize_text_key,
+)
 from core.history import record
 from events.models import (
     BracketTemplate,
@@ -84,7 +89,6 @@ HEADER_ALIASES: dict[str, set[str]] = {
     },
     "side_b": {"side b", "entry b", "player b", "team b"},
 }
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _safe_excel_cell(value: Any) -> Any:
@@ -115,7 +119,64 @@ def _aligned_crossover(groups: int, advance: int) -> list[list[str]]:
         return make_crossover(groups, advance)
     padded = [*codes, *([draws.BYE] * (ko_places - len(codes)))]
     order = draws.standard_seed_order(ko_places)
-    return [[padded[order[i] - 1], padded[order[i + 1] - 1]] for i in range(0, ko_places, 2)]
+    pairs = [[padded[order[i] - 1], padded[order[i + 1] - 1]] for i in range(0, ko_places, 2)]
+
+    def _same_group(pair: list[str]) -> bool:
+        return pair[0] != draws.BYE and pair[1] != draws.BYE and pair[0][:1] == pair[1][:1]
+
+    def _sibling_conflicts(idx_a: int, pair_a: list[str], idx_b: int, pair_b: list[str]) -> int:
+        conflicts = 0
+        for idx, pair in ((idx_a, pair_a), (idx_b, pair_b)):
+            sib_idx = idx ^ 1
+            if sib_idx >= len(pairs):
+                continue
+            sib = (
+                pairs[sib_idx]
+                if sib_idx not in (idx_a, idx_b)
+                else (pair_b if sib_idx == idx_b else pair_a)
+            )
+            sib_groups = {c[:1] for c in sib if c != draws.BYE}
+            conflicts += sum(1 for c in pair if c != draws.BYE and c[:1] in sib_groups)
+        return conflicts
+
+    # Repair any same-group R1 clash (e.g. 3 groups, advance 2 -> C1 vs C2) without BYE vs BYE.
+    for i in range(len(pairs)):
+        if not _same_group(pairs[i]):
+            continue
+        best: tuple[int, int, int, list[str], list[str]] | None = None
+        for prefer_real in (True, False):
+            for j in range(len(pairs)):
+                if j == i:
+                    continue
+                has_bye = draws.BYE in pairs[j]
+                if prefer_real and has_bye:
+                    continue
+                if not prefer_real and not has_bye:
+                    continue
+                for slot_j in (0, 1):
+                    if pairs[j][slot_j] == draws.BYE:
+                        continue
+                    cand_i = [pairs[i][0], pairs[j][slot_j]]
+                    cand_j = (
+                        [pairs[i][1], pairs[j][1]] if slot_j == 0 else [pairs[j][0], pairs[i][1]]
+                    )
+                    if _same_group(cand_i) or _same_group(cand_j):
+                        continue
+                    if cand_i[0] == draws.BYE and cand_i[1] == draws.BYE:
+                        continue
+                    if cand_j[0] == draws.BYE and cand_j[1] == draws.BYE:
+                        continue
+                    score = _sibling_conflicts(i, cand_i, j, cand_j)
+                    candidate = (score, j, slot_j, cand_i, cand_j)
+                    if best is None or candidate[:3] < best[:3]:
+                        best = candidate
+            if best is not None:
+                _, j, _, cand_i, cand_j = best
+                pairs[i] = cand_i
+                pairs[j] = cand_j
+                break
+
+    return pairs
 
 
 class ExcelImportError(Exception):
@@ -596,9 +657,13 @@ def _parse_draw_sheet(
                 else:
                     padded.extend([a, b])
             if len(padded) < places:
-                padded.extend([None] * (places - len(padded)))
+                # Fewer splittable full pairs than needed: avoid [None, None] and report two_byes.
+                while len(padded) < places:
+                    padded.extend([draws.BYE, draws.BYE])
+                    errors.append({"row": 0, "code": "two_byes", "value": str(len(padded) // 2)})
+            else:
+                warnings.append({"row": 0, "code": "padded_to_power_of_two", "places": places})
             slots = padded
-            warnings.append({"row": 0, "code": "padded_to_power_of_two", "places": places})
 
     elif kind == BracketTemplate.Kind.GROUPS_KNOCKOUT:
         group_entries: dict[str, list[str]] = {}

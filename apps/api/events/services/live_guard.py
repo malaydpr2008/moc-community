@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
@@ -123,6 +124,7 @@ def set_module_live_status(
             )
 
         festival_status = locked.festival.status
+        state_changed = bool(changed_fields)
         if (
             live_status == ActivityModule.LiveStatus.LIVE
             and not locked.festival.is_casual_bucket
@@ -136,6 +138,7 @@ def set_module_live_status(
                 fest.field_updated_at = fest_stamps
                 fest.version += 1
                 fest.save(update_fields=["status", "field_updated_at", "version", "updated_at"])
+                state_changed = True
                 record(
                     actor,
                     "festival.auto_live",
@@ -146,15 +149,21 @@ def set_module_live_status(
                 )
             festival_status = fest.status
 
-        return {
+        festival_id = locked.festival_id
+        result = {
             "id": locked.id,
-            "festival_id": locked.festival_id,
+            "festival_id": festival_id,
             "festival_status": festival_status,
             "live_status": locked.live_status,
             "live_started_at": locked.live_started_at,
             "live_ended_at": locked.live_ended_at,
             "version": locked.version,
         }
+
+    if state_changed:
+        cache.delete(f"moc_community:live:{festival_id}")
+
+    return result
 
 
 def assert_activity_editable(

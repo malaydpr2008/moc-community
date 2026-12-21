@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.utils import timezone
@@ -45,7 +46,10 @@ from events.services.cultural import (
 )
 from events.services.innings import lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
-from events.services.schedule import mark_linked_blocks_completed
+from events.services.schedule import (
+    mark_linked_blocks_completed,
+    sync_tracks_for_break_transition,
+)
 from events.services.templates import (
     validate_and_normalize_score_payload,
     validate_criterion_scores,
@@ -1025,6 +1029,21 @@ class RegistrationRequestSyncHandler:
 
         action = cleaned["action"]
         note = str(cleaned.get("review_note") or "")[:300]
+        override_cap = bool(cleaned.get("override_cap", False))
+        if (
+            action in {"approve", "merge", "apply_correction"}
+            and override_cap
+            and not can_manage_festival(actor, instance.festival_id)
+        ):
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_FORBIDDEN",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": "override_cap_forbidden",
+                "error_code": "override_cap_forbidden",
+            }
         try:
             if action == "approve":
                 partner_links = cleaned.get("partner_links")
@@ -1041,7 +1060,7 @@ class RegistrationRequestSyncHandler:
                     else None,
                     allow_non_new=bool(cleaned.get("allow_non_new", False)),
                     review_note=note,
-                    override_cap=bool(cleaned.get("override_cap", False)),
+                    override_cap=override_cap,
                 )
             elif action == "merge":
                 updated = intake_svc.merge_request(
@@ -1052,7 +1071,7 @@ class RegistrationRequestSyncHandler:
                     add_items=bool(cleaned.get("add_items", True)),
                     base_version=base_version,
                     review_note=note,
-                    override_cap=bool(cleaned.get("override_cap", False)),
+                    override_cap=override_cap,
                 )
             elif action == "apply_correction":
                 updated = intake_svc.apply_correction(
@@ -1064,7 +1083,7 @@ class RegistrationRequestSyncHandler:
                     remove_registration_ids=cleaned.get("remove_registration_ids") or [],
                     base_version=base_version,
                     review_note=note,
-                    override_cap=bool(cleaned.get("override_cap", False)),
+                    override_cap=override_cap,
                 )
             elif action == "reject":
                 updated = intake_svc.reject_request(
@@ -1104,6 +1123,16 @@ class RegistrationRequestSyncHandler:
                     "entity_id": str(instance.pk),
                     "server_version": instance.version,
                     "conflict_id": str(conflict.pk),
+                    "detail": exc.code,
+                    "error_code": exc.code,
+                }
+            if exc.code == "override_cap_forbidden":
+                return {
+                    "mutation_id": str(mutation_id),
+                    "status": "REJECTED_FORBIDDEN",
+                    "entity_id": str(instance.pk),
+                    "server_version": instance.version,
+                    "conflict_id": None,
                     "detail": exc.code,
                     "error_code": exc.code,
                 }
@@ -1266,21 +1295,9 @@ class FestivalSyncHandler:
         ):
             raise InvalidSyncPayloadError("casual_bucket_forbidden")
 
-        if (
-            prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED)
-            and (
-                (has_intake and next_intake)
-                or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
-            )
-            and (
-                not has_status
-                or next_status
-                in (
-                    Festival.Status.COMPLETED,
-                    Festival.Status.ARCHIVED,
-                    Festival.Status.OPEN_FOR_REGISTRATION,
-                )
-            )
+        if prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED) and (
+            (has_intake and next_intake)
+            or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
         ):
             raise InvalidSyncPayloadError("invalid_registration_transition")
 
@@ -1501,6 +1518,7 @@ class ActivityModuleSyncHandler:
                         fest.display_title,
                         {"status": [Festival.Status.REGISTRATION_CLOSED, Festival.Status.LIVE]},
                     )
+        cache.delete(f"moc_community:live:{instance.festival_id}")
 
 
 SCHEDULE_TRACK_SYNC_FIELDS = {
@@ -1682,42 +1700,6 @@ def _validate_block_fks(festival: Festival, cleaned: dict[str, Any]) -> None:
     if (break_id := cleaned.get("after_break_id")) is not None:
         if not ScheduleBreak.objects.filter(pk=break_id, festival=festival).exists():
             raise InvalidSyncPayloadError("after_break_id does not belong to this festival.")
-
-
-def _sync_tracks_for_break_transition(
-    brk: ScheduleBreak, prev_state: str | None, now_iso: str
-) -> None:
-    """Pause RUNNING tracks on break ACTIVE; resume PAUSED_BREAK tracks on RESUMED (T056)."""
-    if prev_state == brk.state:
-        return
-    if brk.state == ScheduleBreak.State.ACTIVE:
-        tracks = list(
-            ScheduleTrack.objects.select_for_update().filter(
-                festival_id=brk.festival_id,
-                day_number=brk.day_number,
-                state=ScheduleTrack.State.RUNNING,
-            )
-        )
-        new_track_state = ScheduleTrack.State.PAUSED_BREAK
-    elif brk.state == ScheduleBreak.State.RESUMED:
-        tracks = list(
-            ScheduleTrack.objects.select_for_update().filter(
-                festival_id=brk.festival_id,
-                day_number=brk.day_number,
-                state=ScheduleTrack.State.PAUSED_BREAK,
-            )
-        )
-        new_track_state = ScheduleTrack.State.RUNNING
-    else:
-        return
-
-    for track in tracks:
-        t_stamps = dict(track.field_updated_at or {})
-        track.state = new_track_state
-        t_stamps["state"] = now_iso
-        track.field_updated_at = t_stamps
-        track.version += 1
-        track.save(update_fields=["state", "field_updated_at", "version", "updated_at"])
 
 
 SCHEDULE_BLOCK_SYNC_FIELDS = {
@@ -1999,7 +1981,7 @@ class ScheduleBreakSyncHandler:
             version=1,
             field_updated_at=dict(field_timestamps),
         )
-        _sync_tracks_for_break_transition(brk, None, now_iso)
+        sync_tracks_for_break_transition(brk, prev_state=None, now_iso=now_iso)
         return brk
 
     def apply_fields(
@@ -2033,5 +2015,5 @@ class ScheduleBreakSyncHandler:
         instance.version += 1
         instance.field_updated_at = updated_timestamps
         instance.save()
-        _sync_tracks_for_break_transition(instance, prev_state, now_iso)
+        sync_tracks_for_break_transition(instance, prev_state=prev_state, now_iso=now_iso)
         return instance

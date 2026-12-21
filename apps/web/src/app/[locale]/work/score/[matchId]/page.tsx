@@ -174,18 +174,22 @@ export default function MatchScorerPage() {
   const nonLiveMessage =
     moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
 
-  const persistScore = async (result: SavePayload, overrideNotLive = false) => {
+  const persistScore = async (
+    result: SavePayload,
+    overrideNotLive = false,
+    explicitPrevMatch?: LocalMatchRecord,
+  ) => {
     if (lockedForUser) {
       setLockNotice(nonLiveMessage);
       return;
     }
-    const prevMatch = match;
+    const prevMatch = explicitPrevMatch ?? match;
     setSaving(true);
     setToast(null);
     setLockNotice(null);
     try {
       const updatedLocal: LocalMatchRecord = {
-        ...match,
+        ...prevMatch,
         score_payload: result.score_payload,
         status: result.status,
         winner_side: result.winner_side,
@@ -201,11 +205,11 @@ export default function MatchScorerPage() {
         ...(overrideNotLive ? { override_not_live: true } : {}),
       };
       const outboxItem = await enqueueMatchMutation({
-        entityId: match.id,
-        baseVersion: match.version ?? 1,
+        entityId: prevMatch.id,
+        baseVersion: prevMatch.version ?? 1,
         payload,
         localRecord: updatedLocal,
-        summary: `${match.module_name || "Match"}: ${match.side_a_name} vs ${match.side_b_name} (${result.status})`,
+        summary: `${prevMatch.module_name || "Match"}: ${prevMatch.side_a_name} vs ${prevMatch.side_b_name} (${result.status})`,
       });
       setMatch(updatedLocal);
       await refreshLocalState();
@@ -234,7 +238,7 @@ export default function MatchScorerPage() {
           setToast(t("savedLocallyPending"));
           return;
         }
-        const refreshed = await localDb.matches.get(match.id);
+        const refreshed = await localDb.matches.get(prevMatch.id);
         if (refreshed) setMatch(refreshed);
         setToast(t("savedAndSynced"));
       } else {
@@ -250,8 +254,9 @@ export default function MatchScorerPage() {
     if (!pending) return;
     setPendingOverride(null);
     await dismissRejectedMutation(pending.rejectedMutationId).catch(() => {});
+    await localDb.matches.put(pending.prevMatch).catch(() => {});
     await refreshLocalState();
-    await persistScore(pending.result, true);
+    await persistScore(pending.result, true, pending.prevMatch);
   };
 
   const cancelOverrideSave = async () => {

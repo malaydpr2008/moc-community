@@ -803,5 +803,269 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
     t2 = _sanitize_sheet_title("'" + "A" * 30 + "'Extra", used)
     assert len(t2) <= 31 and not t2.startswith("'") and not t2.endswith("'")
     t3 = _sanitize_sheet_title("'" + "A" * 30 + "'Extra", used)
+    assert t3 != t2
     assert len(t3) <= 31 and not t3.startswith("'") and not t3.endswith("'")
     assert mod.festival_id == fest.id
+
+
+def test_t090_three_group_crossover_no_same_group_clash_and_bye_advance():
+    from events.services.excel_io import _aligned_crossover
+
+    # Verify crossover repair directly for non-power-of-2 group counts.
+    for groups, advance in ((3, 2), (5, 2), (6, 2)):
+        crossover = _aligned_crossover(groups, advance)
+        assert crossover
+        for code_a, code_b in crossover:
+            assert not (code_a == draws.BYE and code_b == draws.BYE)
+            if code_a != draws.BYE and code_b != draws.BYE:
+                assert code_a[:1] != code_b[:1], (groups, advance, crossover)
+
+    fest, _, _, _, _, cat_groups = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t090-org@samaj.test",
+        "T090 Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    for i in range(1, 7):
+        m = MemberProfile.objects.create(full_name=f"Cross Player {i}")
+        EventRegistration.objects.create(category=cat_groups, member=m, registered_by=org_profile)
+
+    three_groups = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Group A", 1, 1, "GROUP", "Group A", "Cross Player 1", ""],
+            ["Group A", 1, 2, "GROUP", "Group A", "Cross Player 2", ""],
+            ["Group B", 1, 1, "GROUP", "Group B", "Cross Player 3", ""],
+            ["Group B", 1, 2, "GROUP", "Group B", "Cross Player 4", ""],
+            ["Group C", 1, 1, "GROUP", "Group C", "Cross Player 5", ""],
+            ["Group C", 1, 2, "GROUP", "Group C", "Cross Player 6", ""],
+        ]
+    )
+    com = org_client.post(
+        f"/api/v1/categories/{cat_groups.id}/draw/import/commit/",
+        {"file": three_groups, "lock_draw": "true"},
+        format="multipart",
+    )
+    assert com.status_code == 200, com.content
+    draw = Draw.objects.get(category=cat_groups)
+    assert draw.state == Draw.State.LOCKED
+
+    crossover = draw.structure["crossover"]
+    assert len(crossover) == 4
+    for code_a, code_b in crossover:
+        assert not (code_a == draws.BYE and code_b == draws.BYE)
+        if code_a != draws.BYE and code_b != draws.BYE:
+            assert code_a[:1] != code_b[:1], crossover
+
+    ko_r1 = list(
+        Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=1).order_by(
+            "bracket_position"
+        )
+    )
+    assert len(ko_r1) == 4
+    bye_r1 = [m for m in ko_r1 if m.side_b_label == draws.BYE]
+    assert len(bye_r1) == 2
+    for m in bye_r1:
+        assert m.side_a_label != draws.BYE
+        assert m.status == Match.Status.COMPLETED
+        assert m.winner_side == Match.Side.A
+        assert m.score_payload == {"bye": True, "summary": "BYE"}
+
+    # Complete all group matches and advance without ValueError on BYE codes.
+    group_matches = Match.objects.filter(draw=draw, stage="GROUP")
+    assert group_matches.count() == 3
+    for gm in group_matches:
+        gm.status = Match.Status.COMPLETED
+        gm.winner_side = Match.Side.A
+        gm.winner_registration = gm.side_a_registration
+        gm.score_payload = {"sets": [{"a": 11, "b": 4}, {"a": 11, "b": 6}]}
+        gm.save()
+
+    draws.advance_groups(draw, org_profile)
+
+    ko_r1_after = list(
+        Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=1).order_by(
+            "bracket_position"
+        )
+    )
+    for m in ko_r1_after:
+        assert m.side_a_registration is not None
+        if m.side_b_label == draws.BYE:
+            assert m.side_b_registration is None
+            assert m.status == Match.Status.COMPLETED
+            assert m.winner_registration_id == m.side_a_registration_id
+        else:
+            assert m.side_b_registration is not None
+            assert m.status == Match.Status.SCHEDULED
+
+    ko_r2 = list(
+        Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=2).order_by(
+            "bracket_position"
+        )
+    )
+    assert len(ko_r2) == 2
+    assert any(
+        m.side_a_registration is not None or m.side_b_registration is not None for m in ko_r2
+    )
+
+    # _lock_groups explicitly rejects a double-BYE crossover pair.
+    bad_cat = EventCategory.objects.create(
+        module=cat_groups.module,
+        name="Double Bye Groups",
+        entry_type=EventCategory.EntryType.SOLO,
+        format=EventCategory.Format.GROUPS_KNOCKOUT,
+    )
+    bad_regs = []
+    for i in range(1, 7):
+        m = MemberProfile.objects.create(full_name=f"Bad Bye {i}")
+        bad_regs.append(
+            EventRegistration.objects.create(category=bad_cat, member=m, registered_by=org_profile)
+        )
+    gk_tpl = BracketTemplate.objects.filter(kind=BracketTemplate.Kind.GROUPS_KNOCKOUT).first()
+    assert gk_tpl is not None
+    bad_draw = draws.start_draw(bad_cat, gk_tpl, org_profile)
+    bad_draw.structure = {
+        "groups": 2,
+        "advance": 2,
+        "sizes": [3, 3],
+        "crossover": [["A1", "B2"], [draws.BYE, draws.BYE]],
+    }
+    bad_draw.slots = [str(r.pk) for r in bad_regs]
+    bad_draw.save()
+    with pytest.raises(draws.DrawError) as exc_info:
+        draws.lock_draw(bad_draw, org_profile)
+    assert exc_info.value.code == "two_byes"
+
+
+def test_t098_knockout_padding_with_preexisting_byes_blocks_two_byes():
+    fest, _, cat_ko, _, _, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t098-org@samaj.test",
+        "T098 Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    for i in range(1, 5):
+        m = MemberProfile.objects.create(full_name=f"Bye Pad {i}")
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+
+    # 3 matches with pre-existing BYEs -> 6 slots, places=8, 0 splittable full pairs.
+    all_byes = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Round 1", 1, 1, "KNOCKOUT", "", "Bye Pad 1", "BYE"],
+            ["Round 1", 1, 2, "KNOCKOUT", "", "Bye Pad 2", "BYE"],
+            ["Round 1", 1, 3, "KNOCKOUT", "", "Bye Pad 3", "BYE"],
+        ]
+    )
+    prev = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/preview/",
+        {"file": all_byes},
+        format="multipart",
+    )
+    assert prev.status_code == 200, prev.content
+    pdata = prev.json()
+    assert pdata["can_commit"] is False
+    assert pdata["places"] == 8
+    assert any(e["code"] == "two_byes" for e in pdata["errors"])
+    assert not any(w["code"] == "padded_to_power_of_two" for w in pdata["warnings"])
+
+    all_byes.seek(0)
+    com = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/commit/",
+        {"file": all_byes, "lock_draw": "true"},
+        format="multipart",
+    )
+    assert com.status_code == 400
+    assert com.json()["code"] == "invalid_bracket_sheet"
+    assert any(e["code"] == "two_byes" for e in com.json()["errors"])
+    assert not Draw.objects.filter(category=cat_ko).exists()
+
+    # Mixed case with 1 full pair + 2 BYE pairs splits the full pair cleanly and locks.
+    mixed = _xlsx_upload(
+        [
+            ["Round", "Round #", "Match #", "Stage", "Group", "Side A", "Side B"],
+            ["Round 1", 1, 1, "KNOCKOUT", "", "Bye Pad 1", "Bye Pad 2"],
+            ["Round 1", 1, 2, "KNOCKOUT", "", "Bye Pad 3", "BYE"],
+            ["Round 1", 1, 3, "KNOCKOUT", "", "Bye Pad 4", "BYE"],
+        ]
+    )
+    m_prev = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/preview/",
+        {"file": mixed},
+        format="multipart",
+    )
+    assert m_prev.status_code == 200, m_prev.content
+    assert m_prev.json()["can_commit"] is True
+    assert any(w["code"] == "padded_to_power_of_two" for w in m_prev.json()["warnings"])
+
+    mixed.seek(0)
+    m_com = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/commit/",
+        {"file": mixed, "lock_draw": "true"},
+        format="multipart",
+    )
+    assert m_com.status_code == 200, m_com.content
+    draw = Draw.objects.get(category=cat_ko)
+    assert draw.state == Draw.State.LOCKED
+    assert draw.places == 8
+    assert None not in draw.slots
+    assert draw.slots.count(draws.BYE) == 4
+
+
+def test_t105_formula_prefixed_names_round_trip_and_newline_neutralized():
+    from accounts.services.member_import import _FORMULA_PREFIXES, _key, _strip_excel_quote
+    from events.services.excel_io import _safe_excel_cell
+
+    assert "\n" in _FORMULA_PREFIXES
+    assert _safe_excel_cell("\n=SUM(1,1)") == "'\n=SUM(1,1)"
+    assert _strip_excel_quote("'\n=SUM(1,1)") == "\n=SUM(1,1)"
+    assert _strip_excel_quote("'O'Brien") == "'O'Brien"
+    assert _key("'=FormulaOne") == _key("=FormulaOne")
+    assert _key("'\nNewlineFour") == _key("\nNewlineFour")
+
+    fest, _, cat_ko, _, _, _ = _setup_bracket_event()
+    org_client, org_profile = _user_client(
+        "t105-org@samaj.test",
+        "T105 Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    tricky_names = ["=FormulaOne", "+PlusTwo", "-MinusThree", "\nNewlineFour"]
+    for name in tricky_names:
+        m = MemberProfile.objects.create(full_name=name, village_unit="\n=2+2")
+        EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
+
+    ko_tpl = BracketTemplate.objects.filter(kind=BracketTemplate.Kind.KNOCKOUT).first()
+    assert ko_tpl is not None
+    ko_draw = draws.start_draw(cat_ko, ko_tpl, org_profile)
+    draws.fill_draw(ko_draw, "lots", org_profile)
+
+    exp = org_client.get(f"/api/v1/categories/{cat_ko.id}/draw/export.xlsx")
+    assert exp.status_code == 200
+    book = load_workbook(io.BytesIO(exp.content), data_only=False)
+    for row in book.active.iter_rows():
+        for cell in row:
+            assert cell.data_type != "f", (cell.coordinate, cell.value)
+            if isinstance(cell.value, str) and cell.value in tricky_names:
+                pytest.fail(f"Formula-prefixed name left unescaped at {cell.coordinate}")
+
+    # Re-importing the exported workbook succeeds without unknown_entry errors.
+    rt_file = SimpleUploadedFile("formula-rt.xlsx", exp.content, content_type=XLSX_MIME)
+    rt_prev = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/preview/",
+        {"file": rt_file},
+        format="multipart",
+    )
+    assert rt_prev.status_code == 200, rt_prev.content
+    assert rt_prev.json()["can_commit"] is True, rt_prev.json()["errors"]
+    assert not any(e["code"] == "unknown_entry" for e in rt_prev.json()["errors"])
+
+    rt_file.seek(0)
+    rt_com = org_client.post(
+        f"/api/v1/categories/{cat_ko.id}/draw/import/commit/",
+        {"file": rt_file},
+        format="multipart",
+    )
+    assert rt_com.status_code == 200, rt_com.content

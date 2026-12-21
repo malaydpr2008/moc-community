@@ -1648,3 +1648,576 @@ def test_t061_enter_team_and_change_entry_squad_per_member_caps():
     )
     cas_reg = enter_team(global_org, casual_cat, lasting, [p3.id])
     assert cas_reg.team.members.filter(member=p3).exists()
+
+
+def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
+    from events.services import intake as intake_svc
+
+    env = _setup_multi_activity_event(slug="t091-meet", max_sports=2, max_cultural=1)
+    fest = env["festival"]
+    org_client, org_profile = _user_client(
+        "t091-org@samaj.test",
+        "Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    mm_client, mm_profile = _user_client(
+        "t091-mm@samaj.test", "Member Mgr", RoleAssignment.Role.MEMBER_MANAGER
+    )
+
+    capped = MemberProfile.objects.create(full_name="Capped Target")
+    EventRegistration.objects.create(category=env["sport_a_singles"], member=capped)
+    EventRegistration.objects.create(category=env["sport_b_singles"], member=capped)
+
+    req_approve = RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T091-APP",
+        request_type=RegistrationRequest.RequestType.NEW,
+        status=RegistrationRequest.Status.WAITING,
+        full_name="Approve Three",
+        items=[
+            {"category_id": str(env["sport_a_singles"].id)},
+            {"category_id": str(env["sport_b_singles"].id)},
+            {"category_id": str(env["sport_c_singles"].id)},
+        ],
+    )
+    req_merge = RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T091-MRG",
+        request_type=RegistrationRequest.RequestType.ADD_EVENTS,
+        status=RegistrationRequest.Status.WAITING,
+        full_name="Capped Target",
+        items=[{"category_id": str(env["sport_c_singles"].id)}],
+    )
+    req_corr = RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T091-COR",
+        request_type=RegistrationRequest.RequestType.CORRECTION,
+        status=RegistrationRequest.Status.WAITING,
+        full_name="Capped Target",
+        items=[{"category_id": str(env["sport_c_singles"].id)}],
+    )
+
+    # HTTP endpoints reject MEMBER_MANAGER override_cap=True with 403 override_cap_forbidden.
+    r_app = mm_client.post(
+        f"/api/v1/requests/{req_approve.id}/approve/", {"override_cap": True}, format="json"
+    )
+    assert r_app.status_code == 403
+    assert r_app.json()["code"] == "override_cap_forbidden"
+
+    r_mrg = mm_client.post(
+        f"/api/v1/requests/{req_merge.id}/merge/",
+        {"target_member_id": str(capped.id), "add_items": True, "override_cap": True},
+        format="json",
+    )
+    assert r_mrg.status_code == 403
+    assert r_mrg.json()["code"] == "override_cap_forbidden"
+
+    r_cor = mm_client.post(
+        f"/api/v1/requests/{req_corr.id}/apply-correction/",
+        {
+            "target_member_id": str(capped.id),
+            "add_category_ids": [str(env["sport_c_singles"].id)],
+            "override_cap": True,
+        },
+        format="json",
+    )
+    assert r_cor.status_code == 403
+    assert r_cor.json()["code"] == "override_cap_forbidden"
+
+    # Sync push rejects MEMBER_MANAGER override_cap=True with REJECTED_FORBIDDEN.
+    for req_obj, payload in (
+        (req_approve, {"action": "approve", "override_cap": True}),
+        (
+            req_merge,
+            {
+                "action": "merge",
+                "target_member_id": str(capped.id),
+                "add_items": True,
+                "override_cap": True,
+            },
+        ),
+        (
+            req_corr,
+            {
+                "action": "apply_correction",
+                "target_member_id": str(capped.id),
+                "add_category_ids": [str(env["sport_c_singles"].id)],
+                "override_cap": True,
+            },
+        ),
+    ):
+        sync_res = mm_client.post(
+            "/api/v1/sync/push/",
+            {
+                "mutations": [
+                    {
+                        "mutation_id": str(uuid.uuid4()),
+                        "entity_type": "RegistrationRequest",
+                        "entity_id": str(req_obj.id),
+                        "operation": "UPSERT",
+                        "base_version": req_obj.version,
+                        "payload": payload,
+                        "field_timestamps": {"status": "2026-12-21T10:00:00Z"},
+                    }
+                ]
+            },
+            format="json",
+        )
+        res_item = sync_res.data["results"][0]
+        assert res_item["status"] == "REJECTED_FORBIDDEN", payload["action"]
+        assert res_item["error_code"] == "override_cap_forbidden", payload["action"]
+
+    # Service-layer calls enforce the same rule.
+    with pytest.raises(intake_svc.IntakeError) as exc_app:
+        intake_svc.approve_request(req_approve.id, actor=mm_profile, override_cap=True)
+    assert exc_app.value.code == "override_cap_forbidden"
+    assert exc_app.value.http_status == 403
+
+    with pytest.raises(intake_svc.IntakeError) as exc_mrg:
+        intake_svc.merge_request(
+            req_merge.id, actor=mm_profile, target_member_id=capped.id, override_cap=True
+        )
+    assert exc_mrg.value.code == "override_cap_forbidden"
+    assert exc_mrg.value.http_status == 403
+
+    with pytest.raises(intake_svc.IntakeError) as exc_cor:
+        intake_svc.apply_correction(
+            req_corr.id,
+            actor=mm_profile,
+            target_member_id=capped.id,
+            add_category_ids=[str(env["sport_c_singles"].id)],
+            override_cap=True,
+        )
+    assert exc_cor.value.code == "override_cap_forbidden"
+    assert exc_cor.value.http_status == 403
+
+    # Organizer can still override.
+    ok_res = org_client.post(
+        f"/api/v1/requests/{req_approve.id}/approve/", {"override_cap": True}, format="json"
+    )
+    assert ok_res.status_code == 200, ok_res.content
+    assert HistoryEntry.objects.filter(
+        actor=org_profile, action="intake.approved", changes__override_cap=True
+    ).exists()
+
+
+def test_t095_non_staff_doubles_team_self_join_caps_directory_teammates():
+    env = _setup_multi_activity_event(slug="t095-meet", max_sports=2, max_cultural=1)
+    fest = env["festival"]
+    fest.who_can_join = Festival.WhoCanJoin.MEMBERS
+    fest.save(update_fields=["who_can_join"])
+
+    mem_client, _ = _user_client("t095-mem@samaj.test", "Self Joiner", RoleAssignment.Role.MEMBER)
+    capped_mate = MemberProfile.objects.create(full_name="Capped Mate", directory_opt_in=True)
+    uncapped_mate = MemberProfile.objects.create(full_name="Uncapped Mate", directory_opt_in=True)
+    EventRegistration.objects.create(category=env["sport_a_singles"], member=capped_mate)
+    EventRegistration.objects.create(category=env["sport_b_singles"], member=capped_mate)
+
+    sport_c_dbl = EventCategory.objects.create(
+        module=env["sport_c"], name="Open Doubles", entry_type=EventCategory.EntryType.DOUBLES
+    )
+    sport_d_team = EventCategory.objects.create(
+        module=env["sport_d"], name="Open Team", entry_type=EventCategory.EntryType.TEAM
+    )
+
+    # Non-staff DOUBLES self-join with capped directory teammate -> 409 even with override_cap=True.
+    dbl_res = mem_client.post(
+        f"/api/v1/categories/{sport_c_dbl.id}/registrations/",
+        {
+            "team_name": "Self Pair",
+            "teammates": [{"member_id": str(capped_mate.id)}],
+            "override_cap": True,
+        },
+        format="json",
+    )
+    assert dbl_res.status_code == 409, dbl_res.content
+    assert dbl_res.json()["code"] == "entry_limit_exceeded"
+    assert dbl_res.json()["member_id"] == str(capped_mate.id)
+    assert not EventRegistration.objects.filter(category=sport_c_dbl).exists()
+
+    # Non-staff TEAM self-join with capped directory teammate -> 409 entry_limit_exceeded.
+    team_res = mem_client.post(
+        f"/api/v1/categories/{sport_d_team.id}/registrations/",
+        {
+            "team_name": "Self Squad",
+            "teammates": [
+                {"member_id": str(uncapped_mate.id)},
+                {"member_id": str(capped_mate.id)},
+            ],
+            "override_cap": True,
+        },
+        format="json",
+    )
+    assert team_res.status_code == 409, team_res.content
+    assert team_res.json()["code"] == "entry_limit_exceeded"
+    assert team_res.json()["member_id"] == str(capped_mate.id)
+    assert not EventRegistration.objects.filter(category=sport_d_team).exists()
+
+    # Uncapped directory teammate succeeds.
+    ok_res = mem_client.post(
+        f"/api/v1/categories/{sport_c_dbl.id}/registrations/",
+        {
+            "team_name": "Valid Pair",
+            "teammates": [{"member_id": str(uncapped_mate.id)}],
+        },
+        format="json",
+    )
+    assert ok_res.status_code == 201, ok_res.content
+
+
+def test_t096_registration_update_patch_teammates_caps_newly_added_members():
+    env = _setup_multi_activity_event(slug="t096-meet", max_sports=2, max_cultural=1)
+    fest = env["festival"]
+    org_client, org_profile = _user_client(
+        "t096-org@samaj.test",
+        "Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    scorer_client, _ = _user_client(
+        "t096-sc@samaj.test",
+        "Scorer",
+        RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+    )
+    p1 = MemberProfile.objects.create(full_name="Mate One")
+    p2 = MemberProfile.objects.create(full_name="Mate Two")
+    capped_p3 = MemberProfile.objects.create(full_name="Mate Capped")
+    EventRegistration.objects.create(category=env["sport_a_singles"], member=capped_p3)
+    EventRegistration.objects.create(category=env["sport_b_singles"], member=capped_p3)
+
+    sport_c_dbl = EventCategory.objects.create(
+        module=env["sport_c"], name="Open Doubles", entry_type=EventCategory.EntryType.DOUBLES
+    )
+    team = Team.objects.create(category=sport_c_dbl, name="Patch Pair")
+    TeamMember.objects.create(team=team, member=p1)
+    TeamMember.objects.create(team=team, member=p2)
+    reg = EventRegistration.objects.create(category=sport_c_dbl, team=team)
+
+    # Adding capped member without override -> 409 entry_limit_exceeded.
+    blocked = org_client.patch(
+        f"/api/v1/registrations/{reg.id}/",
+        {"teammates": [{"member_id": str(p1.id)}, {"member_id": str(capped_p3.id)}]},
+        format="json",
+    )
+    assert blocked.status_code == 409, blocked.content
+    assert blocked.json()["code"] == "entry_limit_exceeded"
+    assert blocked.json()["member_id"] == str(capped_p3.id)
+
+    # Scorer cannot override.
+    sc_denied = scorer_client.patch(
+        f"/api/v1/registrations/{reg.id}/",
+        {
+            "teammates": [{"member_id": str(p1.id)}, {"member_id": str(capped_p3.id)}],
+            "override_cap": True,
+        },
+        format="json",
+    )
+    assert sc_denied.status_code == 403
+    assert sc_denied.json()["code"] == "override_cap_forbidden"
+
+    # Organizer override succeeds and writes HistoryEntry.
+    ok_res = org_client.patch(
+        f"/api/v1/registrations/{reg.id}/",
+        {
+            "teammates": [{"member_id": str(p1.id)}, {"member_id": str(capped_p3.id)}],
+            "override_cap": True,
+        },
+        format="json",
+    )
+    assert ok_res.status_code == 200, ok_res.content
+    assert HistoryEntry.objects.filter(
+        actor=org_profile, action="registration.cap_overridden"
+    ).exists()
+
+    # Re-patching keeping already-entered capped_p3 does NOT re-trigger cap check.
+    noop_res = org_client.patch(
+        f"/api/v1/registrations/{reg.id}/",
+        {
+            "status": EventRegistration.Status.CHECKED_IN,
+            "teammates": [
+                {"member_id": str(p1.id), "role_label": "Captain"},
+                {"member_id": str(capped_p3.id), "role_label": "Player"},
+            ],
+        },
+        format="json",
+    )
+    assert noop_res.status_code == 200, noop_res.content
+
+
+def test_t097_matched_member_unlinked_waiting_requests_checked_in_member_import_and_caps():
+    from events.services.caps import evaluate_member_combined_caps
+
+    env = _setup_multi_activity_event(slug="t097-meet", max_sports=2, max_cultural=1)
+    fest = env["festival"]
+    mm_client, _ = _user_client(
+        "t097-mm@samaj.test", "Member Manager", RoleAssignment.Role.MEMBER_MANAGER
+    )
+
+    existing = MemberProfile.objects.create(
+        full_name="Matched Waiter",
+        father_or_spouse_name="Mohan Father",
+        village_unit="North Unit",
+        phone="+919876577701",
+        is_guest_profile=True,
+    )
+    EventRegistration.objects.create(category=env["sport_a_singles"], member=existing)
+
+    # Unlinked WAITING request matching existing member adds 2nd sport.
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T097-MATCH",
+        request_type=RegistrationRequest.RequestType.ADD_EVENTS,
+        status=RegistrationRequest.Status.WAITING,
+        matched_member=None,
+        full_name="Matched Waiter",
+        father_or_spouse_name="Mohan Father",
+        village_unit="North Unit",
+        phone="+919876577701",
+        items=[{"category_id": str(env["sport_b_singles"].id)}],
+    )
+    # Unlinked WAITING request for a namesake (different father+village+phone) fills cultural.
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T097-NAME",
+        request_type=RegistrationRequest.RequestType.NEW,
+        status=RegistrationRequest.Status.WAITING,
+        matched_member=None,
+        full_name="Matched Waiter",
+        father_or_spouse_name="Other Father",
+        village_unit="South Unit",
+        phone="+919876577799",
+        items=[{"category_id": str(env["cult_1_cat"].id)}],
+    )
+
+    # caps.py sees unlinked WAITING row for existing member, ignores namesake.
+    sport_cap = evaluate_member_combined_caps(fest, existing, [env["sport_c"]])
+    assert sport_cap["ok"] is False
+    assert sport_cap["violations"][0] == {
+        "code": "entry_limit_exceeded",
+        "bucket": "sports",
+        "current": 2,
+        "combined": 3,
+        "limit": 2,
+    }
+    cult_cap = evaluate_member_combined_caps(fest, existing, [env["cult_2"]])
+    assert cult_cap["ok"] is True
+
+    # member_import.py also checks unlinked WAITING rows for matched rows while isolating namesakes.
+    content = _xlsx_bytes(
+        [
+            ["Name", "Father Name", "Village", "Phone", "Entries"],
+            [
+                "Matched Waiter",
+                "Mohan Father",
+                "North Unit",
+                "9876577701",
+                "Activity Gamma - Open Solo, Stage Two - Open Item",
+            ],
+            [
+                "Matched Waiter",
+                "Third Father",
+                "West Unit",
+                "9876577755",
+                "Activity Gamma - Open Solo, Stage Two - Open Item",
+            ],
+        ]
+    )
+    res = mm_client.post(
+        "/api/v1/admin/members/import/",
+        {
+            "file": SimpleUploadedFile("t097.xlsx", content),
+            "mode": "preview",
+            "on_match": "update",
+            "festival": fest.slug,
+        },
+        format="multipart",
+    )
+    assert res.status_code == 200, res.content
+    rows = {r["row"]: r for r in res.json()["rows"]}
+    assert any(
+        w.get("code") == "entry_limit_exceeded"
+        and w.get("bucket") == "sports"
+        and w.get("combined") == 3
+        and w.get("limit") == 2
+        for w in rows[2]["warnings"]
+    )
+    assert not any(
+        w.get("code") == "entry_limit_exceeded" and w.get("bucket") == "cultural"
+        for w in rows[2]["warnings"]
+    )
+    assert not any(w.get("code") == "entry_limit_exceeded" for w in rows[3]["warnings"])
+
+
+def test_t099_team_entry_and_squad_http_409_and_organizer_only_override_cap():
+    from events.models import LastingTeam, LastingTeamPlayer, TeamGame
+
+    env = _setup_multi_activity_event(slug="t099-meet", max_sports=2, max_cultural=1)
+    fest = env["festival"]
+    org_client, org_profile = _user_client(
+        "t099-org@samaj.test",
+        "Team Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    scorer_client, _ = _user_client(
+        "t099-sc@samaj.test",
+        "Scorer",
+        RoleAssignment.Role.SCORER,
+        scope_festival_id=fest.id,
+    )
+    mgr_client, manager = _user_client(
+        "t099-mgr@samaj.test", "Team Mgr", RoleAssignment.Role.MEMBER
+    )
+
+    p1 = MemberProfile.objects.create(full_name="HTTP Squad One")
+    p2 = MemberProfile.objects.create(full_name="HTTP Squad Two")
+    p3 = MemberProfile.objects.create(full_name="HTTP Squad Capped")
+    EventRegistration.objects.create(category=env["sport_a_singles"], member=p3)
+    EventRegistration.objects.create(category=env["sport_b_singles"], member=p3)
+
+    game = TeamGame.objects.create(name="HTTP Squad Game", playing=2, squad_max=3)
+    lasting = LastingTeam.objects.create(name="Blue Squad", slug="t099-blue-squad", game=game)
+    RoleAssignment.objects.create(
+        member=manager, role=RoleAssignment.Role.TEAM_MANAGER, scope_team_id=lasting.id
+    )
+    LastingTeamPlayer.objects.create(team=lasting, member=p1)
+    LastingTeamPlayer.objects.create(team=lasting, member=p2)
+    LastingTeamPlayer.objects.create(team=lasting, member=p3)
+
+    team_cat = EventCategory.objects.create(
+        module=env["sport_c"],
+        name="HTTP Team Open",
+        entry_type=EventCategory.EntryType.TEAM,
+        squad_min=1,
+        squad_max=3,
+    )
+    entry_url = f"/api/v1/categories/{team_cat.id}/team-entry/"
+
+    # TEAM_MANAGER blocked with HTTP 409 (not 400); override_cap -> 403 override_cap_forbidden.
+    mgr_409 = mgr_client.post(
+        entry_url,
+        {"team_id": str(lasting.id), "member_ids": [str(p1.id), str(p3.id)]},
+        format="json",
+    )
+    assert mgr_409.status_code == 409
+    assert mgr_409.json()["code"] == "entry_limit_exceeded"
+
+    for denied_client in (mgr_client, scorer_client):
+        r_forbid = denied_client.post(
+            entry_url,
+            {
+                "team_id": str(lasting.id),
+                "member_ids": [str(p1.id), str(p3.id)],
+                "override_cap": True,
+            },
+            format="json",
+        )
+        assert r_forbid.status_code == 403
+        assert r_forbid.json()["code"] == "override_cap_forbidden"
+
+    # Organizer blocked with 409 without override_cap; allowed with override_cap=True.
+    org_409 = org_client.post(
+        entry_url,
+        {"team_id": str(lasting.id), "member_ids": [str(p1.id), str(p3.id)]},
+        format="json",
+    )
+    assert org_409.status_code == 409
+    assert org_409.json()["code"] == "entry_limit_exceeded"
+
+    # Enter uncapped squad first, then verify squad PUT 409 / 403 / 200 override.
+    enter_ok = mgr_client.post(
+        entry_url,
+        {"team_id": str(lasting.id), "member_ids": [str(p1.id), str(p2.id)]},
+        format="json",
+    )
+    assert enter_ok.status_code == 201, enter_ok.content
+    reg = EventRegistration.objects.get(category=team_cat, team__lasting_team=lasting)
+    squad_url = f"/api/v1/registrations/{reg.id}/squad/"
+
+    sq_409 = mgr_client.put(
+        squad_url,
+        {"players": [{"member_id": str(p1.id)}, {"member_id": str(p3.id)}]},
+        format="json",
+    )
+    assert sq_409.status_code == 409
+    assert sq_409.json()["code"] == "entry_limit_exceeded"
+
+    sq_403 = mgr_client.put(
+        squad_url,
+        {"players": [{"member_id": str(p1.id)}, {"member_id": str(p3.id)}], "override_cap": True},
+        format="json",
+    )
+    assert sq_403.status_code == 403
+    assert sq_403.json()["code"] == "override_cap_forbidden"
+
+    sq_200 = org_client.put(
+        squad_url,
+        {"players": [{"member_id": str(p1.id)}, {"member_id": str(p3.id)}], "override_cap": True},
+        format="json",
+    )
+    assert sq_200.status_code == 200, sq_200.content
+    assert HistoryEntry.objects.filter(
+        actor=org_profile, action="registration.cap_overridden"
+    ).exists()
+
+
+def test_t100_completed_archived_blocks_public_intake_open_regardless_of_next_status():
+    env = _setup_multi_activity_event(slug="t100-meet", is_published=True, intake_open=False)
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "t100-org@samaj.test",
+        "Org",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+
+    for prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED):
+        for next_status in (
+            Festival.Status.LIVE,
+            Festival.Status.REGISTRATION_CLOSED,
+            Festival.Status.DRAFT,
+        ):
+            fest.status = prev_status
+            fest.public_intake_open = False
+            fest.save(update_fields=["status", "public_intake_open"])
+            fest.refresh_from_db()
+
+            pt = org_client.patch(
+                f"/api/v1/festivals/{fest.slug}/",
+                {"status": next_status, "public_intake_open": True},
+                format="json",
+            )
+            assert pt.status_code == 400, (prev_status, next_status, pt.content)
+            assert pt.json()["code"] == "invalid_registration_transition"
+            fest.refresh_from_db()
+            assert fest.status == prev_status
+            assert fest.public_intake_open is False
+
+            sy = org_client.post(
+                "/api/v1/sync/push/",
+                {
+                    "mutations": [
+                        {
+                            "mutation_id": str(uuid.uuid4()),
+                            "entity_type": "Festival",
+                            "entity_id": str(fest.id),
+                            "operation": "UPSERT",
+                            "base_version": fest.version,
+                            "payload": {"status": next_status, "public_intake_open": True},
+                            "field_timestamps": {
+                                "status": "2026-12-21T10:00:00Z",
+                                "public_intake_open": "2026-12-21T10:00:00Z",
+                            },
+                        }
+                    ]
+                },
+                format="json",
+            )
+            item = sy.data["results"][0]
+            assert item["status"] == "REJECTED_INVALID", (prev_status, next_status, item)
+            assert item["error_code"] == "invalid_registration_transition"
+            fest.refresh_from_db()
+            assert fest.status == prev_status
+            assert fest.public_intake_open is False

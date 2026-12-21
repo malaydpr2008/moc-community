@@ -280,7 +280,9 @@ export interface LocalRegistrationRequestRecord {
   items: Array<{
     category_id?: string;
     module_label?: string;
+    module_label_hi?: string;
     category_label?: string;
+    category_label_hi?: string;
     partner_mode?: "NONE" | "NAMED" | "LOOKING";
     partner_name?: string;
     partner_phone?: string;

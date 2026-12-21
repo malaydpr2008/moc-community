@@ -1269,8 +1269,15 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
       }
     }
 
-    // Second pass: roll back rejected rows once batch outbox statuses are finalized.
-    for (const { sent, errorMessage } of rejectedInBatch) {
+    // Second pass: roll back rejected rows in reverse batch order so the earliest
+    // rejected mutation's pre-batch snapshot wins while all outbox_prev:* keys are deleted.
+    const batchIndex = new Map(batch.map((item, idx) => [item.mutation_id, idx]));
+    const orderedRejected = [...rejectedInBatch].sort(
+      (a, b) =>
+        (b.sent ? (batchIndex.get(b.sent.mutation_id) ?? -1) : -1) -
+        (a.sent ? (batchIndex.get(a.sent.mutation_id) ?? -1) : -1),
+    );
+    for (const { sent, errorMessage } of orderedRejected) {
       if (!sent) {
         needsFullPull = true;
         continue;

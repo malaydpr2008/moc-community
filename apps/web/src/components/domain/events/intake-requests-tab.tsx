@@ -249,9 +249,9 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
     items: r.items.map((item) => ({
       category_id: item.category_id ?? "",
       module_label: item.module_label ?? "",
-      module_label_hi: "",
+      module_label_hi: item.module_label_hi ?? "",
       category_label: item.category_label ?? "",
-      category_label_hi: "",
+      category_label_hi: item.category_label_hi ?? "",
       partner_mode: item.partner_mode ?? "NONE",
       partner_name: item.partner_name ?? "",
       partner_phone: item.partner_phone ?? "",

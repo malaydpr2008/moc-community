@@ -199,6 +199,12 @@ export function BracketExcelDialog({
     if (reason === "empty" || reason === "too_big" || reason === "unreadable") {
       return t(`error.${reason}`);
     }
+    if (Array.isArray(errorBody?.errors) && errorBody.errors.length > 0) {
+      const first = errorBody.errors[0];
+      if (first && typeof first === "object") {
+        return renderIssueErrorText(first as Record<string, unknown>);
+      }
+    }
     const candidate =
       metaCode ?? (errorBody?.code ? String(errorBody.code) : errorCode ? String(errorCode) : "");
     if (
@@ -223,12 +229,6 @@ export function BracketExcelDialog({
     }
     if (candidate === "empty_slots" || candidate === "too_few" || candidate === "group_too_small") {
       return t(`error.${candidate}`, { value: String(errorBody?.value ?? errorBody?.count ?? "") });
-    }
-    if (Array.isArray(errorBody?.errors) && errorBody.errors.length > 0) {
-      const first = errorBody.errors[0];
-      if (first && typeof first === "object") {
-        return renderIssueErrorText(first as Record<string, unknown>);
-      }
     }
     return t("uploadFailed");
   };

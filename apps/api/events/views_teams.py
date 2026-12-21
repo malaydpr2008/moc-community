@@ -172,8 +172,10 @@ def _problem(exc: TeamError) -> Response:
     code = exc.code
     http = {
         "forbidden": status.HTTP_403_FORBIDDEN,
+        "override_cap_forbidden": status.HTTP_403_FORBIDDEN,
         "signed_out": status.HTTP_403_FORBIDDEN,
         "already_in": status.HTTP_409_CONFLICT,
+        "entry_limit_exceeded": status.HTTP_409_CONFLICT,
     }.get(code, status.HTTP_400_BAD_REQUEST)
     value = exc.params.get("value")
     return Response(
@@ -729,6 +731,7 @@ class TeamEntryStateSerializer(serializers.Serializer):
 class TeamEntryInputSerializer(serializers.Serializer):
     team_id = serializers.UUIDField()
     member_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class EntrySquadRowSerializer(serializers.Serializer):
@@ -738,6 +741,7 @@ class EntrySquadRowSerializer(serializers.Serializer):
 
 class EntrySquadInputSerializer(serializers.Serializer):
     players = EntrySquadRowSerializer(many=True)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 def _entry_team(category: EventCategory, team: LastingTeam) -> dict[str, Any]:
@@ -868,6 +872,7 @@ class CategoryTeamEntryView(APIView):
             201: EntryTeamSerializer,
             400: TeamProblemSerializer,
             403: TeamProblemSerializer,
+            409: TeamProblemSerializer,
         },
     )
     def post(self, request: Request, category_id: str) -> Response:
@@ -876,11 +881,20 @@ class CategoryTeamEntryView(APIView):
             return denied
         s = TeamEntryInputSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        override_cap = bool(s.validated_data.get("override_cap", False))
+        if override_cap and not te.runs_event(member, category):
+            return _problem(TeamError("override_cap_forbidden"))
         team = get_object_or_404(
             LastingTeam.objects.select_related("game"), pk=s.validated_data["team_id"]
         )
         try:
-            te.enter_team(member, category, team, s.validated_data.get("member_ids"))
+            te.enter_team(
+                member,
+                category,
+                team,
+                s.validated_data.get("member_ids"),
+                override_cap=override_cap,
+            )
         except TeamError as exc:
             return _problem(exc)
         return Response(_entry_team(category, team), status=status.HTTP_201_CREATED)
@@ -898,6 +912,7 @@ class RegistrationSquadView(APIView):
             200: EntryTeamSerializer,
             400: TeamProblemSerializer,
             403: TeamProblemSerializer,
+            409: TeamProblemSerializer,
         },
     )
     def put(self, request: Request, registration_id: str) -> Response:
@@ -912,8 +927,16 @@ class RegistrationSquadView(APIView):
         )
         s = EntrySquadInputSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        override_cap = bool(s.validated_data.get("override_cap", False))
+        if override_cap and not te.runs_event(member, registration.category):
+            return _problem(TeamError("override_cap_forbidden"))
         try:
-            te.change_entry_squad(member, registration, s.validated_data["players"])
+            te.change_entry_squad(
+                member,
+                registration,
+                s.validated_data["players"],
+                override_cap=override_cap,
+            )
         except TeamError as exc:
             return _problem(exc)
         lasting = registration.team.lasting_team

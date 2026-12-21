@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
 import { BracketExcelDialog } from "@/components/domain/events/bracket-excel-dialog";
@@ -111,6 +111,7 @@ export function EventManager({ slug }: { slug: string }) {
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [catDetail, setCatDetail] = useState<CategoryDetail | null>(null);
   const [drawLocked, setDrawLocked] = useState(false);
+  const loadCategorySeqRef = useRef(0);
   const [addingGameOpen, setAddingGameOpen] = useState(false);
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
@@ -422,23 +423,30 @@ export function EventManager({ slug }: { slug: string }) {
     [categories, selectedCatId],
   );
 
+  useEffect(() => {
+    setDrawLocked(false);
+  }, [activeCategory?.id]);
+
   const loadCategory = useCallback(async () => {
+    const seq = ++loadCategorySeqRef.current;
     if (!activeCategory) {
       setCatDetail(null);
       setDrawLocked(false);
       return;
     }
+    setDrawLocked(false);
     const stageOnly = isStageTemplate(activeModule?.template_type);
     const [res, drawRes] = await Promise.all([
       fetchCategoryDetail(activeCategory.id),
       stageOnly ? Promise.resolve(null) : fetchDraw(activeCategory.id).catch(() => null),
     ]);
+    if (seq !== loadCategorySeqRef.current) return;
     if (res.ok && res.data) setCatDetail(res.data);
     if (drawRes && drawRes.ok && drawRes.data) {
       setDrawLocked(
         Boolean(drawRes.data.draw?.state === "LOCKED" || drawRes.data.started),
       );
-    } else if (stageOnly) {
+    } else {
       setDrawLocked(false);
     }
   }, [activeCategory, activeModule?.template_type]);

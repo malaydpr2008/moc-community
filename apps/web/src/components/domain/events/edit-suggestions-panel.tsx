@@ -15,6 +15,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import {
   type EditSuggestionStaffItem,
   type EditSuggestionStatus,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +94,7 @@ export function EditSuggestionsPanel({
   }) => void;
 }) {
   const t = useTranslations("editSuggestionsInbox");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const onCountsChangeRef = React.useRef(onCountsChange);
@@ -119,11 +122,11 @@ export function EditSuggestionsPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchFestivalEditSuggestions(festivalSlug, {
-        status: statusFilter,
-      });
+      const res = await orOffline(
+        fetchFestivalEditSuggestions(festivalSlug, { status: statusFilter }),
+      );
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
       setItems(res.data.results);
@@ -134,7 +137,7 @@ export function EditSuggestionsPanel({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, statusFilter, t]);
+  }, [festivalSlug, statusFilter, t, replyError]);
 
   React.useEffect(() => {
     void loadSuggestions();
@@ -187,15 +190,16 @@ export function EditSuggestionsPanel({
 
     try {
       const note = (reviewNotes[item.id] ?? "").trim();
-      const res =
+      const res = await orOffline(
         action === "approve"
-          ? await approveRegistrationEditSuggestion(item.id, {
+          ? approveRegistrationEditSuggestion(item.id, {
               review_note: note,
               override_cap: canOverrideCap ? Boolean(overrideCaps[item.id]) : false,
             })
-          : await rejectRegistrationEditSuggestion(item.id, {
+          : rejectRegistrationEditSuggestion(item.id, {
               review_note: note,
-            });
+            }),
+      );
 
       if (!res.ok) {
         const code = String(res.errorBody?.code ?? "");
@@ -220,7 +224,7 @@ export function EditSuggestionsPanel({
                       ? t("overrideCapForbiddenError")
                       : code === "partner_no_longer_available"
                         ? t("partnerNoLongerAvailableError")
-                        : res.error || t("actionError");
+                        : replyError(res, t("actionError"));
         setCardErrors((prev) => ({ ...prev, [item.id]: message }));
         return;
       }

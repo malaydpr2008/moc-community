@@ -4,6 +4,7 @@ import { CheckCircle2, LogIn, UserCheck, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Label } from "@/components/ui/label";
@@ -21,6 +22,7 @@ import {
   type IdentityClaimReceipt,
   type ParticipantSheetRow,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pickField } from "@/lib/pick";
 
 export function IdentityClaimSheet({
@@ -39,6 +41,7 @@ export function IdentityClaimSheet({
   onSubmitted?: (receipt: IdentityClaimReceipt, targetMemberId: string) => void;
 }) {
   const t = useTranslations("identityClaim");
+  const replyError = useReplyError();
   const locale = useLocale();
   const pathname = usePathname();
 
@@ -109,10 +112,12 @@ export function IdentityClaimSheet({
 
     setSubmitting(true);
     try {
-      const res = await submitIdentityClaim(festivalSlug, {
-        target_member_id: selectedMemberId,
-        verification_note: verificationNote.trim(),
-      });
+      const res = await orOffline(
+        submitIdentityClaim(festivalSlug, {
+          target_member_id: selectedMemberId,
+          verification_note: verificationNote.trim(),
+        }),
+      );
       if (!res.ok || !res.data) {
         const code = String(res.errorBody?.code ?? "");
         if (code === "already_claimed") {
@@ -120,7 +125,7 @@ export function IdentityClaimSheet({
         } else if (code === "duplicate_pending_claim") {
           setError(t("duplicatePendingError"));
         } else {
-          setError(res.error || t("submitError"));
+          setError(replyError(res, t("submitError")));
         }
         return;
       }

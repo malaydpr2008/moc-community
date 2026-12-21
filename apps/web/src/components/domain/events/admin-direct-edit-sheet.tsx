@@ -4,6 +4,7 @@ import { AlertTriangle, ShieldAlert, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +31,7 @@ import {
   type ParticipantSheetRow,
   type PatchedAdminDirectEdit,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pickField } from "@/lib/pick";
 
 function distinctHi(enVal: string, hiVal: string | undefined): string {
@@ -151,6 +153,7 @@ export function AdminDirectEditSheet({
   onSaved: () => void;
 }) {
   const t = useTranslations("adminDirectEdit");
+  const replyError = useReplyError();
   const tFees = useTranslations("eventManager.fees");
   const locale = useLocale();
 
@@ -357,10 +360,8 @@ export function AdminDirectEditSheet({
 
     setSaving(true);
     try {
-      const res = await directEditParticipantRow(
-        festivalSlug,
-        row.registration_id,
-        payload,
+      const res = await orOffline(
+        directEditParticipantRow(festivalSlug, row.registration_id, payload),
       );
       if (!res.ok) {
         const code = String(res.errorBody?.code ?? "");
@@ -379,7 +380,7 @@ export function AdminDirectEditSheet({
         } else if (code === "locked_structural_confirmation_required") {
           setError(t("lockedStructuralBody"));
         } else {
-          setError(res.error || t("saveError"));
+          setError(replyError(res, t("saveError")));
         }
         return;
       }

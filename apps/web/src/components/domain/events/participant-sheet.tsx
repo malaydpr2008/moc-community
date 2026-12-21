@@ -27,6 +27,7 @@ import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sh
 import { MySheetStatusStrip } from "@/components/domain/events/my-sheet-status-strip";
 import { PaymentReceiptSheet } from "@/components/domain/events/payment-receipt-sheet";
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -357,6 +358,7 @@ export function ParticipantSheet({
   onRowsLoaded?: (data: ParticipantSheetResponse) => void;
 }) {
   const t = useTranslations("participantSheet");
+  const replyError = useReplyError();
   const tClaim = useTranslations("identityClaim");
   const tReceipt = useTranslations("paymentReceipt");
   const tAdmin = useTranslations("adminDirectEdit");
@@ -445,16 +447,16 @@ export function ParticipantSheet({
         res.status === 0 ||
         res.status >= 500
       ) {
-        await tryOfflineFallback(res.error || t("offlineEmpty"));
+        await tryOfflineFallback(res.status >= 500 ? t("loadError") : t("offlineEmpty"));
         return;
       }
-      setError(res.error || t("loadError"));
+      setError(replyError(res, t("loadError")));
     } catch {
       await tryOfflineFallback(t("offlineEmpty"));
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, moduleSlug, categoryId, includeWithdrawn, t]);
+  }, [festivalSlug, moduleSlug, categoryId, includeWithdrawn, t, replyError]);
 
   /** Only the signed-in member's own entries, so the receipt form can skip what they have paid. */
   const ownPaymentStatuses = React.useMemo(

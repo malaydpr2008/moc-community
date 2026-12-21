@@ -14,6 +14,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -31,6 +32,7 @@ import {
   type FeedbackNote,
   type FeedbackTopic,
 } from "@/lib/events/sheet-api";
+import { replyCode } from "@/lib/events/reply-code";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +65,7 @@ export function EventFeedbackSection({
   moduleName?: string;
 }) {
   const t = useTranslations("eventFeedback");
+  const errorText = useReplyError();
   const locale = useLocale();
   const pathname = usePathname();
   const { session } = useAuth();
@@ -132,7 +135,7 @@ export function EventFeedbackSection({
         include_hidden: includeHidden || undefined,
       });
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(errorText(res, t("loadError")));
         return;
       }
       setData(res.data);
@@ -141,7 +144,7 @@ export function EventFeedbackSection({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, moduleId, topicFilter, includeHidden, t]);
+  }, [festivalSlug, moduleId, topicFilter, includeHidden, t, errorText]);
 
   React.useEffect(() => {
     void loadFeedback();
@@ -203,7 +206,7 @@ export function EventFeedbackSection({
       });
       if (!res.ok) {
         setComposerError(
-          res.status === 429 ? t("rateLimitError") : res.error || t("postError"),
+          res.status === 429 ? t("rateLimitError") : errorText(res, t("postError")),
         );
         return;
       }
@@ -251,7 +254,7 @@ export function EventFeedbackSection({
         body: trimmed,
       });
       if (!res.ok) {
-        setEditError(res.error || t("updateError"));
+        setEditError(errorText(res, t("updateError")));
         return;
       }
       setEditingNoteId(null);
@@ -280,7 +283,7 @@ export function EventFeedbackSection({
     try {
       const res = await deleteFestivalFeedback(deleteTarget.id);
       if (!res.ok) {
-        setDeleteError(res.error || t("deleteError"));
+        setDeleteError(errorText(res, t("deleteError")));
         return;
       }
       setDeleteTarget(null);
@@ -315,7 +318,7 @@ export function EventFeedbackSection({
     try {
       const res = await replyFestivalFeedback(noteId, text.trim());
       if (!res.ok) {
-        setReplyError(res.error || t("replyError"));
+        setReplyError(errorText(res, t("replyError")));
         return;
       }
       setReplyingNoteId(null);
@@ -349,7 +352,11 @@ export function EventFeedbackSection({
         moderationReason.trim(),
       );
       if (!res.ok) {
-        setModerationError(res.error || t("moderateError"));
+        setModerationError(
+          replyCode(res) === "invalid_status"
+            ? t("invalidStatusError")
+            : errorText(res, t("moderateError")),
+        );
         return;
       }
       setModeratingNoteId(null);

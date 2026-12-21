@@ -132,6 +132,7 @@ function toPublicOfflineSnapshot(
         : [],
       members: row.members.map((m) => ({
         member_id: m.member_id,
+        team_member_id: m.team_member_id ?? null,
         display_name: m.display_name,
         display_name_hi: m.display_name_hi ?? "",
         village_unit: m.village_unit ?? "",
@@ -235,6 +236,7 @@ async function loadPublicOfflineSheet(
         teamMembers.length > 0
           ? teamMembers.map((tm) => ({
               member_id: tm.member_id ?? null,
+              team_member_id: null,
               display_name: tm.display_name,
               display_name_hi: "",
               village_unit: tm.village_unit ?? "",
@@ -246,6 +248,7 @@ async function loadPublicOfflineSheet(
           : [
               {
                 member_id: reg.member_id ?? null,
+                team_member_id: null,
                 display_name: reg.display_name,
                 display_name_hi: "",
                 village_unit: reg.village_unit ?? "",
@@ -1226,7 +1229,7 @@ export function ParticipantSheet({
                   <div className="space-y-4 border-t border-border bg-secondary/20 p-4">
                     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-base min-[420px]:grid-cols-2">
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colActivity")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1234,7 +1237,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colPlayFormat")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1242,7 +1245,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colGroup")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1250,7 +1253,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colAgeTier")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1258,7 +1261,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colCategory")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1266,7 +1269,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colPlayerName")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1274,7 +1277,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colPartnerTeam")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1284,7 +1287,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colVillage")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1292,7 +1295,7 @@ export function ParticipantSheet({
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-sm font-semibold text-muted-foreground">
+                        <dt className="text-base font-semibold text-muted-foreground">
                           {t("colStatus")}
                         </dt>
                         <dd className="break-words text-foreground">
@@ -1334,12 +1337,12 @@ export function ParticipantSheet({
 
                     {isStaffView && row.staff_fields ? (
                       <div className="space-y-3 rounded-xl border border-primary/25 bg-card p-3">
-                        <p className="text-sm font-bold text-primary">
+                        <p className="text-base font-bold text-primary">
                           {t("staffFieldsHeading")}
                         </p>
                         <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-base min-[420px]:grid-cols-2">
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colGender")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1347,7 +1350,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colAge")}
                             </dt>
                             <dd className="text-foreground">
@@ -1355,7 +1358,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colDob")}
                             </dt>
                             <dd className="text-foreground">
@@ -1363,7 +1366,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colFatherSpouse")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1371,7 +1374,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colPhone")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1379,7 +1382,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colDistrict")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1387,7 +1390,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colEmail")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1395,7 +1398,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colPaymentStatus")}
                             </dt>
                             <dd className="break-words text-foreground">
@@ -1415,7 +1418,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div className="min-[420px]:col-span-2">
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colPaymentNote")}
                             </dt>
                             <dd className="whitespace-pre-wrap break-words text-foreground">
@@ -1423,7 +1426,7 @@ export function ParticipantSheet({
                             </dd>
                           </div>
                           <div className="min-[420px]:col-span-2">
-                            <dt className="text-sm font-semibold text-muted-foreground">
+                            <dt className="text-base font-semibold text-muted-foreground">
                               {t("colNotes")}
                             </dt>
                             <dd className="whitespace-pre-wrap break-words text-foreground">
@@ -1465,7 +1468,7 @@ export function ParticipantSheet({
 
                         {row.staff_members && row.staff_members.length > 1 ? (
                           <div className="space-y-2 border-t border-border pt-3">
-                            <p className="text-sm font-bold text-foreground">
+                            <p className="text-base font-bold text-foreground">
                               {t("staffMembersHeading")}
                             </p>
                             {row.staff_members.map((member, memberIdx) => {
@@ -1923,7 +1926,7 @@ export function ParticipantSheet({
                         <tr className="border-b border-border bg-secondary/30">
                           <td colSpan={totalCols} className="p-4">
                             <div className="space-y-2">
-                              <p className="text-sm font-bold text-primary">
+                              <p className="text-base font-bold text-primary">
                                 {t("staffMembersHeading")}
                               </p>
                               <div className="grid gap-3 md:grid-cols-2">
@@ -2007,6 +2010,7 @@ export function ParticipantSheet({
         onClose={() => setEditingRow(null)}
         festivalSlug={festivalSlug}
         row={editingRow}
+        activities={data.filters.activities}
         categories={data.filters.categories}
         availablePartnerPeers={availablePartnerPeers}
         isSignedIn={isSignedIn}
@@ -2045,6 +2049,7 @@ export function ParticipantSheet({
           onClose={() => setDirectEditingRow(null)}
           festivalSlug={festivalSlug}
           row={directEditingRow}
+          activities={data.filters.activities}
           categories={data.filters.categories}
           availablePartnerPeers={availablePartnerPeers}
           onSaved={() => {

@@ -3287,6 +3287,8 @@ paths:
                   type: string
                 member_ids:
                   type: string
+                entry_people:
+                  type: string
                 amount_text:
                   type: string
                 transaction_note:
@@ -12609,6 +12611,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        team_member_id:
+          type: string
+          format: uuid
+          nullable: true
         display_name:
           type: string
         display_name_hi:
@@ -12630,6 +12636,7 @@ components:
       - is_current_user
       - is_unclaimed_guest
       - member_id
+      - team_member_id
       - village_unit
       - village_unit_hi
     ParticipantSheetResponse:
@@ -13073,6 +13080,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        target_team_member_id:
+          type: string
+          format: uuid
+          nullable: true
         full_name:
           type: string
           maxLength: 150
@@ -13140,6 +13151,8 @@ components:
         payment_note:
           type: string
           maxLength: 300
+        payment_status_seen:
+          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
         confirm_locked_structural:
           type: boolean
           default: false

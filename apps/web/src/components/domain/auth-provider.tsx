@@ -11,6 +11,7 @@ import {
   resetCursorAndStripRegistrationNotes,
   setMeta,
 } from "@/lib/offline/sync-client";
+import { forgetAnswers } from "@/lib/offline-copies";
 
 interface AuthContextValue {
   session: AuthSession;
@@ -40,6 +41,11 @@ function didSessionDowngradeOrSwitch(prev: AuthSession, next: AuthSession): bool
   return hasAuthRoleDowngradeOrUserChange(prevSig, nextSig);
 }
 
+/** Who is signed in, for noticing that another person now uses this phone. */
+function personOf(session: AuthSession): string {
+  return session.authenticated ? (session.profile?.id ?? "unknown") : "";
+}
+
 const AuthContext = React.createContext<AuthContextValue>({
   session: EMPTY_SESSION,
   isLoading: true,
@@ -65,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await resetCursorAndStripRegistrationNotes();
           }
         }
+        if (personOf(prev) !== personOf(res.data)) await forgetAnswers();
         prevSessionRef.current = res.data;
         setSession(res.data);
         // The offline copy is written in the background; the page need not wait for it.
@@ -97,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local session even if offline
     }
     await clearOfflineCacheOnLogout();
+    await forgetAnswers();
     await setMeta(SESSION_META_KEY, null);
     prevSessionRef.current = EMPTY_SESSION;
     setSession(EMPTY_SESSION);

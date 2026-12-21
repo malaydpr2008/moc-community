@@ -15,6 +15,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { groupCategoriesByActivity } from "@/lib/events/category-options";
+import {
+  changedValues,
+  editTarget,
+  initialApproxAge,
+  type DirectEditValues,
+} from "@/lib/events/direct-edit";
 import { validateDobInput } from "@/lib/events/intake";
 import {
   directEditParticipantRow,
@@ -44,11 +51,92 @@ function normalizeGenderEnum(raw: string | undefined): string {
   }
 }
 
+/** What the form shows for one person when it is opened. */
+function memberFields(row: ParticipantSheetRow, idx: number) {
+  const hasMulti = row.members.length > 1;
+  const member = hasMulti ? row.members[idx] : undefined;
+  const staff = hasMulti ? row.staff_members?.[idx] : row.staff_fields;
+  const name = hasMulti ? (member?.display_name ?? "") : row.player_name;
+  const nameHi = hasMulti ? member?.display_name_hi : row.player_name_hi;
+  const village = member?.village_unit ?? row.village_unit;
+  const villageHi = member?.village_unit_hi ?? row.village_unit_hi;
+  const payment = staff?.payment_status ?? row.staff_fields?.payment_status ?? "UNVERIFIED";
+  return {
+    fullName: name,
+    fullNameHi: distinctHi(name, nameHi),
+    villageUnit: village,
+    villageUnitHi: distinctHi(village, villageHi),
+    phone: staff?.phone ?? "",
+    dateOfBirth: staff?.date_of_birth ?? "",
+    approxAge: initialApproxAge(staff),
+    gender: normalizeGenderEnum(staff?.gender),
+    fatherOrSpouseName: staff?.father_or_spouse_name ?? "",
+    district: staff?.district ?? "",
+    email: staff?.email ?? "",
+    isFreeEntry: payment === "FREE",
+    paymentStatus: (payment === "FREE"
+      ? "UNVERIFIED"
+      : payment) as ParticipantPaymentStatusEnum,
+    paymentNote: staff?.payment_note ?? row.staff_fields?.payment_note ?? "",
+  };
+}
+
+/** What the form shows for the entry itself when it is opened. */
+function entryFields(row: ParticipantSheetRow) {
+  const isTeam = row.members.length > 1;
+  return {
+    teamName: isTeam ? row.player_name : "",
+    teamNameHi: isTeam ? distinctHi(row.player_name, row.player_name_hi) : "",
+    categoryId: row.category_id,
+    status: row.status,
+    seedNumber: row.seed_number != null ? String(row.seed_number) : "",
+    needsPartner: Boolean(row.needs_partner),
+    requestedPartnerName:
+      row.needs_partner && row.partner_team !== "Looking for a partner" ? row.partner_team : "",
+    notes: row.staff_fields?.notes ?? "",
+  };
+}
+
+type FormFields = ReturnType<typeof memberFields> & ReturnType<typeof entryFields>;
+
+/** The form's fields as the server names them, leaving out what does not apply to this entry. */
+function toEditValues(f: FormFields, row: ParticipantSheetRow): DirectEditValues {
+  const isTeam = row.members.length > 1;
+  return {
+    full_name: f.fullName.trim(),
+    full_name_hi: f.fullNameHi.trim(),
+    village_unit: f.villageUnit.trim(),
+    village_unit_hi: f.villageUnitHi.trim(),
+    phone: f.phone.trim(),
+    date_of_birth: f.dateOfBirth.trim() || null,
+    approx_age: f.approxAge.trim() ? Number(f.approxAge.trim()) : null,
+    gender: f.gender,
+    father_or_spouse_name: f.fatherOrSpouseName.trim(),
+    district: f.district.trim(),
+    email: f.email.trim(),
+    ...(f.isFreeEntry
+      ? {}
+      : { payment_status: f.paymentStatus, payment_note: f.paymentNote.trim() }),
+    category_id: f.categoryId,
+    status: f.status as DirectEditValues["status"],
+    seed_number: f.seedNumber.trim() ? Number(f.seedNumber.trim()) : null,
+    notes: f.notes,
+    ...(isTeam ? { team_name: f.teamName.trim(), team_name_hi: f.teamNameHi.trim() } : {}),
+    ...(row.entry_type === "DOUBLES" && !isTeam
+      ? {
+          needs_partner: f.needsPartner,
+          requested_partner_name: f.requestedPartnerName.trim(),
+        }
+      : {}),
+  };
+}
+
 export function AdminDirectEditSheet({
   open,
   onClose,
   festivalSlug,
   row,
+  activities = [],
   categories,
   availablePartnerPeers,
   onSaved,
@@ -57,6 +145,7 @@ export function AdminDirectEditSheet({
   onClose: () => void;
   festivalSlug: string;
   row: ParticipantSheetRow | null;
+  activities?: ParticipantSheetFilters["activities"];
   categories: ParticipantSheetFilters["categories"];
   availablePartnerPeers: ParticipantSheetRow[];
   onSaved: () => void;
@@ -113,51 +202,21 @@ export function AdminDirectEditSheet({
 
   const populateMemberFields = React.useCallback(
     (targetRow: ParticipantSheetRow, idx: number) => {
-      const hasMulti = targetRow.members.length > 1;
-      const member = hasMulti ? targetRow.members[idx] : targetRow.members[0];
-      const staffMember = hasMulti
-        ? targetRow.staff_members?.[idx]
-        : targetRow.staff_fields;
-
-      const baseName = hasMulti
-        ? (member?.display_name ?? "")
-        : targetRow.player_name;
-      const baseNameHi = hasMulti
-        ? member?.display_name_hi
-        : targetRow.player_name_hi;
-      const baseVillage = hasMulti
-        ? (member?.village_unit ?? targetRow.village_unit)
-        : targetRow.village_unit;
-      const baseVillageHi = hasMulti
-        ? (member?.village_unit_hi ?? targetRow.village_unit_hi)
-        : targetRow.village_unit_hi;
-
-      setFullName(baseName);
-      setFullNameHi(distinctHi(baseName, baseNameHi));
-      setVillageUnit(baseVillage);
-      setVillageUnitHi(distinctHi(baseVillage, baseVillageHi));
-
-      setPhone(staffMember?.phone ?? "");
-      setDateOfBirth(staffMember?.date_of_birth ?? "");
-      setApproxAge(staffMember?.age != null ? String(staffMember.age) : "");
-      setGender(normalizeGenderEnum(staffMember?.gender));
-      setFatherOrSpouseName(staffMember?.father_or_spouse_name ?? "");
-      setDistrict(staffMember?.district ?? "");
-      setEmail(staffMember?.email ?? "");
-      const rawPaymentStatus =
-        staffMember?.payment_status ??
-        targetRow.staff_fields?.payment_status ??
-        "UNVERIFIED";
-      if (rawPaymentStatus === "FREE") {
-        setIsFreeEntry(true);
-        setPaymentStatus("UNVERIFIED");
-      } else {
-        setIsFreeEntry(false);
-        setPaymentStatus(rawPaymentStatus);
-      }
-      setPaymentNote(
-        staffMember?.payment_note ?? targetRow.staff_fields?.payment_note ?? "",
-      );
+      const shown = memberFields(targetRow, idx);
+      setFullName(shown.fullName);
+      setFullNameHi(shown.fullNameHi);
+      setVillageUnit(shown.villageUnit);
+      setVillageUnitHi(shown.villageUnitHi);
+      setPhone(shown.phone);
+      setDateOfBirth(shown.dateOfBirth);
+      setApproxAge(shown.approxAge);
+      setGender(shown.gender);
+      setFatherOrSpouseName(shown.fatherOrSpouseName);
+      setDistrict(shown.district);
+      setEmail(shown.email);
+      setIsFreeEntry(shown.isFreeEntry);
+      setPaymentStatus(shown.paymentStatus);
+      setPaymentNote(shown.paymentNote);
     },
     [],
   );
@@ -166,23 +225,16 @@ export function AdminDirectEditSheet({
     if (!open || !row) return;
     setSelectedMemberIdx(0);
     populateMemberFields(row, 0);
-    setTeamName(row.members.length > 1 ? row.player_name : "");
-    setTeamNameHi(
-      row.members.length > 1
-        ? distinctHi(row.player_name, row.player_name_hi)
-        : "",
-    );
-    setCategoryId(row.category_id);
-    setStatus(row.status);
-    setSeedNumber(row.seed_number != null ? String(row.seed_number) : "");
-    setNeedsPartner(Boolean(row.needs_partner));
-    setRequestedPartnerName(
-      row.needs_partner && row.partner_team !== "Looking for a partner"
-        ? row.partner_team
-        : "",
-    );
+    const entry = entryFields(row);
+    setTeamName(entry.teamName);
+    setTeamNameHi(entry.teamNameHi);
+    setCategoryId(entry.categoryId);
+    setStatus(entry.status);
+    setSeedNumber(entry.seedNumber);
+    setNeedsPartner(entry.needsPartner);
+    setRequestedPartnerName(entry.requestedPartnerName);
+    setNotes(entry.notes);
     setPartnerRegId("");
-    setNotes(row.staff_fields?.notes ?? "");
     setConfirmLockedStructural(false);
     setError(null);
     setSaving(false);
@@ -201,6 +253,11 @@ export function AdminDirectEditSheet({
         status !== row.status ||
         Boolean(partnerRegId)),
   );
+  const groupedCompatibleCategories = React.useMemo(
+    () => groupCategoriesByActivity(locale, compatibleCategories, activities),
+    [locale, compatibleCategories, activities],
+  );
+
   const moduleOf = (id: string) => categories.find((cat) => cat.id === id)?.module_id;
   const isOtherActivity = Boolean(
     row && categoryId !== row.category_id && moduleOf(categoryId) !== moduleOf(row.category_id),
@@ -235,7 +292,7 @@ export function AdminDirectEditSheet({
       }
     }
 
-    if (approxAge.trim()) {
+    if (!dateOfBirth.trim() && approxAge.trim()) {
       const parsedAge = Number(approxAge.trim());
       if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
         setError(t("ageInvalidError"));
@@ -261,46 +318,42 @@ export function AdminDirectEditSheet({
       ? row.members[selectedMemberIdx]
       : row.members[0];
 
+    const memberIdx = isTeamRow ? selectedMemberIdx : 0;
+    const opened = toEditValues({ ...memberFields(row, memberIdx), ...entryFields(row) }, row);
+    const current = toEditValues(
+      {
+        fullName,
+        fullNameHi,
+        villageUnit,
+        villageUnitHi,
+        phone,
+        dateOfBirth,
+        approxAge,
+        gender,
+        fatherOrSpouseName,
+        district,
+        email,
+        isFreeEntry,
+        paymentStatus,
+        paymentNote,
+        teamName,
+        teamNameHi,
+        categoryId,
+        status,
+        seedNumber,
+        needsPartner,
+        requestedPartnerName,
+        notes,
+      },
+      row,
+    );
     const payload: PatchedAdminDirectEdit = {
-      target_member_id: selectedMember?.member_id ?? null,
-      category_id: categoryId,
-      status: status as PatchedAdminDirectEdit["status"],
-      seed_number: cleanSeed ? Number(cleanSeed) : null,
-      notes,
+      ...editTarget(selectedMember),
+      ...changedValues(opened, current),
       confirm_locked_structural: confirmLockedStructural,
       override_cap: true,
     };
-
-    if (selectedMember?.member_id) {
-      payload.full_name = fullName.trim();
-      payload.full_name_hi = fullNameHi.trim();
-      payload.village_unit = villageUnit.trim();
-      payload.village_unit_hi = villageUnitHi.trim();
-      payload.phone = phone.trim();
-      payload.date_of_birth = dateOfBirth.trim() || null;
-      payload.approx_age = approxAge.trim() ? Number(approxAge.trim()) : null;
-      payload.gender = gender;
-      payload.father_or_spouse_name = fatherOrSpouseName.trim();
-      payload.district = district.trim();
-      payload.email = email.trim();
-      if (!isFreeEntry) {
-        payload.payment_status = paymentStatus;
-        payload.payment_note = paymentNote.trim();
-      }
-    }
-
-    if (isTeamRow) {
-      payload.team_name = teamName.trim();
-      payload.team_name_hi = teamNameHi.trim();
-    }
-
-    if (row.entry_type === "DOUBLES" && !isTeamRow) {
-      payload.needs_partner = needsPartner;
-      payload.requested_partner_name = requestedPartnerName.trim();
-      if (partnerRegId) {
-        payload.partner_registration_id = partnerRegId;
-      }
-    }
+    if (partnerRegId && !isTeamRow) payload.partner_registration_id = partnerRegId;
 
     setSaving(true);
     try {
@@ -313,6 +366,10 @@ export function AdminDirectEditSheet({
         const code = String(res.errorBody?.code ?? "");
         if (res.status === 403 || code === "forbidden") {
           setError(t("forbiddenError"));
+        } else if (code === "payment_changed") {
+          setError(t("paymentChangedError"));
+        } else if (code === "restore_conflict_active_entry") {
+          setError(t("restoreConflictError"));
         } else if (code === "invalid_phone") {
           setError(t("invalidPhoneError"));
         } else if (code === "invalid_date_of_birth") {
@@ -497,11 +554,31 @@ export function AdminDirectEditSheet({
                   onChange={(e) => setCategoryId(e.target.value)}
                   className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {compatibleCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {pickField(locale, cat, "name")}
-                    </option>
-                  ))}
+                  {groupedCompatibleCategories.length > 1
+                    ? groupedCompatibleCategories.map((group) =>
+                        group.activityLabel ? (
+                          <optgroup key={group.activityId} label={group.activityLabel}>
+                            {group.options.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.fullLabel}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ) : (
+                          group.options.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.fullLabel}
+                            </option>
+                          ))
+                        ),
+                      )
+                    : groupedCompatibleCategories.flatMap((group) =>
+                        group.options.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.fullLabel}
+                          </option>
+                        )),
+                      )}
                 </select>
                 {isOtherActivity ? (
                   <p role="status" className="text-base text-foreground">
@@ -647,10 +724,16 @@ export function AdminDirectEditSheet({
                     type="number"
                     min={1}
                     max={120}
-                    value={approxAge}
+                    value={dateOfBirth.trim() ? "" : approxAge}
+                    disabled={Boolean(dateOfBirth.trim())}
                     onChange={(e) => setApproxAge(e.target.value)}
                     className="min-h-12 bg-card text-base"
                   />
+                  {dateOfBirth.trim() ? (
+                    <p className="text-base text-muted-foreground">
+                      {t("approxAgeFromDobHint")}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="admin-edit-gender" className="text-base">

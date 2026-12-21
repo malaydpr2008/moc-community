@@ -53,6 +53,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "accounts.middleware.AccountCheckMiddleware",
+    "core.offline_copies.OfflineCopyMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 

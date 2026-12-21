@@ -1010,14 +1010,14 @@ export function ScheduleLiveTab({
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/events/${slug}/schedule`}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               {t("openPublic")}
             </Link>
             <Link
               href={`/events/${slug}/tv`}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
             >
               <Monitor className="h-4 w-4" aria-hidden="true" />
               {t("openTv")}
@@ -1059,7 +1059,7 @@ export function ScheduleLiveTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSetModuleLive(mod, "LIVE")}
-                        className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
                       >
                         <Radio className="h-4 w-4" aria-hidden="true" />
                         {ls === "COMPLETED" ? tLive("reopenLive") : tLive("markLive")}
@@ -1070,7 +1070,7 @@ export function ScheduleLiveTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSetModuleLive(mod, "COMPLETED")}
-                        className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-stone-700 px-3 text-sm font-bold text-white hover:bg-stone-800 disabled:opacity-60"
+                        className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-stone-700 px-3 text-base font-bold text-white hover:bg-stone-800 disabled:opacity-60"
                       >
                         <Check className="h-4 w-4" aria-hidden="true" />
                         {tLive("endLive")}
@@ -1081,7 +1081,7 @@ export function ScheduleLiveTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSetModuleLive(mod, "UPCOMING")}
-                        className="inline-flex min-h-12 items-center rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:border-primary disabled:opacity-60"
+                        className="inline-flex min-h-12 items-center rounded-lg border border-border bg-card px-3 text-base font-semibold hover:border-primary disabled:opacity-60"
                       >
                         {tLive("resetUpcoming")}
                       </button>
@@ -1205,7 +1205,7 @@ export function ScheduleLiveTab({
           <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("trackTitleLabel")}</span>
+                <span className="text-base font-semibold">{t("trackTitleLabel")}</span>
                 <input
                   type="text"
                   value={newTrackTitle}
@@ -1215,7 +1215,7 @@ export function ScheduleLiveTab({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("trackActivityLabel")}</span>
+                <span className="text-base font-semibold">{t("trackActivityLabel")}</span>
                 <select
                   value={newTrackModId}
                   onChange={(e) => setNewTrackModId(e.target.value)}
@@ -1230,7 +1230,7 @@ export function ScheduleLiveTab({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("defaultMinutesLabel")}</span>
+                <span className="text-base font-semibold">{t("defaultMinutesLabel")}</span>
                 <input
                   type="number"
                   min={1}
@@ -1273,7 +1273,7 @@ export function ScheduleLiveTab({
             type="button"
             disabled={!isOnline}
             onClick={() => setAddingBreakOpen((v) => !v)}
-            className="min-h-12 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
+            className="min-h-12 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary disabled:opacity-60"
           >
             {t("addBreakBtn")}
           </button>
@@ -1282,7 +1282,7 @@ export function ScheduleLiveTab({
         {addingBreakOpen && (
           <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-muted/20 p-3">
             <label className="min-w-[180px] flex-1 space-y-1">
-              <span className="text-sm font-semibold">{t("breakTitleLabel")}</span>
+              <span className="text-base font-semibold">{t("breakTitleLabel")}</span>
               <input
                 type="text"
                 placeholder={t("breakTitleDefault")}
@@ -1292,7 +1292,7 @@ export function ScheduleLiveTab({
               />
             </label>
             <label className="w-32 space-y-1">
-              <span className="text-sm font-semibold">{t("breakMinutesLabel")}</span>
+              <span className="text-base font-semibold">{t("breakMinutesLabel")}</span>
               <input
                 type="number"
                 min={5}
@@ -1323,11 +1323,11 @@ export function ScheduleLiveTab({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-1">
                     <p className="text-base font-bold">{pickField(locale, br, "title")}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold">
                         {t(`breakState.${br.state}`)}
                       </span>
-                      <span className="text-muted-foreground">
+                      <span className="text-base text-muted-foreground">
                         {t("minutesShort", { minutes: br.planned_duration_minutes })}
                       </span>
                     </div>
@@ -1338,7 +1338,7 @@ export function ScheduleLiveTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleAction("start_break", { break_id: br.id })}
-                        className="min-h-12 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white"
+                        className="min-h-12 rounded-lg bg-amber-600 px-3 text-base font-bold text-white"
                       >
                         {t("startBreak")}
                       </button>
@@ -1348,7 +1348,7 @@ export function ScheduleLiveTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleAction("resume_break", { break_id: br.id })}
-                        className="min-h-12 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white"
+                        className="min-h-12 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white"
                       >
                         {t("resumeBreak")}
                       </button>
@@ -1483,7 +1483,7 @@ export function ScheduleLiveTab({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleAction("start_track", { track_id: track.id })}
-                      className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white"
+                      className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white"
                     >
                       <Play className="h-4 w-4" aria-hidden="true" />
                       {t("startTrack")}
@@ -1495,7 +1495,7 @@ export function ScheduleLiveTab({
                     onClick={() =>
                       void handleAction("shift_track", { track_id: track.id, delta_minutes: -5 })
                     }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
                   >
                     {t("shiftMinus5")}
                   </button>
@@ -1505,7 +1505,7 @@ export function ScheduleLiveTab({
                     onClick={() =>
                       void handleAction("shift_track", { track_id: track.id, delta_minutes: 5 })
                     }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
                   >
                     {t("shiftPlus5")}
                   </button>
@@ -1515,7 +1515,7 @@ export function ScheduleLiveTab({
                     onClick={() =>
                       void handleAction("shift_track", { track_id: track.id, delta_minutes: 10 })
                     }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
                   >
                     {t("shiftPlus10")}
                   </button>
@@ -1550,17 +1550,17 @@ export function ScheduleLiveTab({
                               <p className="text-base font-bold">
                                 {pickField(locale, block, "title") || "—"}
                               </p>
-                              <div className="flex flex-wrap items-center gap-2 text-sm">
-                                <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold">
                                   {t(`blockState.${block.state}`)}
                                 </span>
                                 {block.after_break_id && (
-                                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                                     {t("afterBreakBadge")}
                                   </span>
                                 )}
-                                <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
-                                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span className="inline-flex items-center gap-1 text-base text-muted-foreground tabular-nums">
+                                  <Clock className="h-4 w-4" aria-hidden="true" />
                                   {startClock
                                     ? `${startClock}${endClock ? ` – ${endClock}` : ""}`
                                     : t("timeTba")}
@@ -1586,7 +1586,7 @@ export function ScheduleLiveTab({
                                 onBlur={() => void handleUpdateBlockDuration(block)}
                                 className="min-h-12 w-20 rounded-lg border border-border bg-background px-2 text-center text-base tabular-nums"
                               />
-                              <span className="text-sm text-muted-foreground">
+                              <span className="text-base text-muted-foreground">
                                 {t("minutesUnit")}
                               </span>
                             </div>
@@ -1613,7 +1613,7 @@ export function ScheduleLiveTab({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void handleMarkBlockDone(block)}
-                                className="inline-flex min-h-12 items-center gap-1 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white"
+                                className="inline-flex min-h-12 items-center gap-1 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white"
                               >
                                 <Check className="h-4 w-4" aria-hidden="true" />
                                 {t("markDone")}
@@ -1712,7 +1712,7 @@ export function ScheduleLiveTab({
                       setNewBlockTitle("");
                       setNewBlockMinutes(String(track.default_item_minutes));
                     }}
-                    className="mt-auto min-h-12 w-full rounded-lg border border-dashed border-border text-sm font-semibold hover:border-primary disabled:opacity-50"
+                    className="mt-auto min-h-12 w-full rounded-lg border border-dashed border-border text-base font-semibold hover:border-primary disabled:opacity-50"
                   >
                     {t("addBlockBtn")}
                   </button>

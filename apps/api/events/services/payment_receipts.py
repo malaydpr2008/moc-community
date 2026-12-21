@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,9 +28,11 @@ from events.models import (
     ParticipantPaymentStatus,
     PaymentReceipt,
     PaymentReceiptTarget,
+    TeamMember,
 )
 from events.permissions import can_manage_festival
 from events.services.caps import ACTIVE_STATUSES
+from events.services.member_payments import profile_for_team_member
 
 MAX_RECEIPT_BYTES = 5 * 1024 * 1024
 MAX_RECEIPT_DIM = 2000
@@ -590,6 +593,57 @@ def _upsert_pending_entry_status(
         )
 
 
+@dataclass
+class _Share:
+    """One person's part of one entry that a receipt pays for."""
+
+    registration: EventRegistration
+    member: MemberProfile | None
+    team_member: TeamMember | None = None
+
+    @property
+    def names(self) -> tuple[str, str]:
+        if self.member is not None:
+            return self.member.full_name or "", self.member.full_name_hi or ""
+        if self.team_member is not None:
+            return self.team_member.guest_name, ""
+        team = self.registration.team
+        return self.registration.display_name or "", (team.name_hi if team else "") or ""
+
+    def is_for(self, person_id: uuid.UUID) -> bool:
+        """``person_id`` is the member's id, or the team place's id for someone known by name."""
+        return (self.member is not None and self.member.id == person_id) or (
+            self.team_member is not None and self.team_member.id == person_id
+        )
+
+
+def _shares_of_entry(reg: EventRegistration) -> list[_Share]:
+    if reg.member is not None:
+        return [_Share(reg, reg.member)]
+    places = list(reg.team.members.all()) if reg.team is not None else []
+    if places:
+        return [_Share(reg, place.member, place) for place in places]
+    return [_Share(reg, None)] if reg.team is not None else []
+
+
+def _parse_entry_people(raw: Any, reg_ids: list[uuid.UUID]) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Read ``{entry id: [person ids]}``; an entry that is not listed covers everybody on it."""
+    if not raw:
+        return {}
+    if not isinstance(raw, dict):
+        raise PaymentReceiptError("invalid_members", http_status=400)
+    chosen: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for raw_reg, raw_people in raw.items():
+        reg_id = _try_parse_uuid(raw_reg)
+        if reg_id not in reg_ids or not isinstance(raw_people, list) or not raw_people:
+            raise PaymentReceiptError("invalid_members", http_status=400)
+        people = {_try_parse_uuid(p) for p in raw_people}
+        if None in people:
+            raise PaymentReceiptError("invalid_members", http_status=400)
+        chosen[reg_id] = people
+    return chosen
+
+
 def submit_payment_receipt(
     festival: Festival,
     *,
@@ -597,6 +651,7 @@ def submit_payment_receipt(
     image_file: Any,
     registration_ids: list[Any],
     member_ids: list[Any] | None = None,
+    entry_people: dict[str, list[Any]] | None = None,
     amount_text: str = "",
     transaction_note: str = "",
     submitter_name: str = "",
@@ -630,78 +685,43 @@ def submit_payment_receipt(
     reg_by_id = {r.id: r for r in regs}
     ordered_regs = [reg_by_id[rid] for rid in parsed_reg_ids]
 
-    # Build eligible member IDs across the supplied registrations.
-    eligible_member_ids: set[uuid.UUID] = set()
+    chosen_people = _parse_entry_people(entry_people, parsed_reg_ids)
+    shares: list[_Share] = []
     for reg in ordered_regs:
-        if reg.member is not None:
-            eligible_member_ids.add(reg.member.id)
-        elif reg.team is not None:
-            for tm in reg.team.members.all():
-                if tm.member is not None:
-                    eligible_member_ids.add(tm.member.id)
-
-    targets_spec: list[tuple[MemberProfile | None, EventRegistration, str, str]] = []
-    seen_target_keys: set[tuple[uuid.UUID | None, uuid.UUID]] = set()
-
-    def _add_target(mem: MemberProfile | None, reg: EventRegistration, en: str, hi: str) -> None:
-        key = (mem.id if mem is not None else None, reg.id)
-        if key in seen_target_keys:
-            return
-        seen_target_keys.add(key)
-        targets_spec.append((mem, reg, en[:150], hi[:150]))
+        entry_shares = _shares_of_entry(reg)
+        wanted = chosen_people.get(reg.id)
+        if wanted is not None:
+            entry_shares = [s for s in entry_shares if any(s.is_for(p) for p in wanted)]
+            if len(entry_shares) != len(wanted):
+                raise PaymentReceiptError("invalid_members", http_status=400)
+        shares.extend(entry_shares)
 
     if member_ids:
-        requested_member_ids: set[uuid.UUID] = set()
-        for raw_mid in member_ids:
-            uid = _try_parse_uuid(raw_mid)
-            if uid is None:
-                raise PaymentReceiptError("invalid_members", http_status=400)
-            if uid not in eligible_member_ids:
-                raise PaymentReceiptError("invalid_members", http_status=400)
-            requested_member_ids.add(uid)
-        for reg in ordered_regs:
-            if reg.member is not None:
-                if reg.member.id in requested_member_ids:
-                    _add_target(
-                        reg.member, reg, reg.member.full_name or "", reg.member.full_name_hi or ""
-                    )
-            elif reg.team is not None:
-                for tm in reg.team.members.all():
-                    if tm.member is not None and tm.member.id in requested_member_ids:
-                        _add_target(
-                            tm.member,
-                            reg,
-                            tm.member.full_name or "",
-                            tm.member.full_name_hi or "",
-                        )
-    else:
-        for reg in ordered_regs:
-            if reg.member is not None:
-                _add_target(
-                    reg.member,
-                    reg,
-                    reg.member.full_name or "",
-                    reg.member.full_name_hi or "",
-                )
-            elif reg.team is not None:
-                linked = [tm.member for tm in reg.team.members.all() if tm.member is not None]
-                if linked:
-                    for mem in linked:
-                        _add_target(mem, reg, mem.full_name or "", mem.full_name_hi or "")
-                else:
-                    _add_target(
-                        None,
-                        reg,
-                        reg.display_name or "",
-                        reg.team.name_hi or "",
-                    )
+        requested = {_try_parse_uuid(raw) for raw in member_ids}
+        known = {s.member.id for s in shares if s.member is not None}
+        if not requested <= known:
+            raise PaymentReceiptError("invalid_members", http_status=400)
+        shares = [s for s in shares if s.member is not None and s.member.id in requested]
 
-    if not targets_spec:
+    # The same person listed twice on one entry is still one share.
+    seen: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    unique: list[_Share] = []
+    for share in shares:
+        if share.member is not None:
+            key = (share.registration.id, share.member.id)
+            if key in seen:
+                continue
+            seen.add(key)
+        unique.append(share)
+    shares = unique
+
+    if not shares:
         raise PaymentReceiptError("invalid_registrations", http_status=400)
 
     has_fees = festival_has_configured_fees(festival)
     if has_fees and not any(
-        int(reg.category.module.entry_fee_amount or 0) > 0 for _, reg, _, _ in targets_spec
+        int(reg.category.module.entry_fee_amount or 0) > 0
+        for reg in {s.registration for s in shares}
     ):
         raise PaymentReceiptError("no_payable_entries_selected", http_status=400)
 
@@ -740,8 +760,17 @@ def submit_payment_receipt(
         )
         seen_entry_units: set[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None]] = set()
         seen_legacy_members: set[uuid.UUID] = set()
-        for mem, reg, snap_en, snap_hi in targets_spec:
+        for share in shares:
+            reg, mem = share.registration, share.member
+            snap_en, snap_hi = (name[:150] for name in share.names)
             mod = reg.category.module
+            # Someone known only by name needs a profile before their payment can be recorded.
+            if (
+                mem is None
+                and share.team_member is not None
+                and (int(mod.entry_fee_amount or 0) > 0 or not has_fees)
+            ):
+                mem = profile_for_team_member(share.team_member)
             PaymentReceiptTarget.objects.create(
                 receipt=receipt,
                 member=mem,
@@ -768,7 +797,7 @@ def submit_payment_receipt(
                 seen_legacy_members.add(mem.id)
                 _upsert_pending_status(festival, mem, now_iso=now_iso)
 
-    return receipt, len(targets_spec)
+    return receipt, len(shares)
 
 
 def _member_activities_map(
@@ -979,11 +1008,9 @@ def _collect_payable_units_from_targets(
         if mod is None or int(mod.entry_fee_amount or 0) <= 0:
             continue
         basis = effective_fee_billing_basis(festival, mod)
-        if basis == Festival.FeeBillingBasis.PER_ENTRY and _entry_changed_game(t):
-            continue  # Paid for the old game; staff check the new game's fee by hand.
-        unit_reg_id = (
-            reg.id if (basis == Festival.FeeBillingBasis.PER_ENTRY and reg is not None) else None
-        )
+        if basis == Festival.FeeBillingBasis.PER_ENTRY and (reg is None or _entry_changed_game(t)):
+            continue  # Removed or moved to another game; never create an entry-less status.
+        unit_reg_id = reg.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
         key = (t.member_id, mod.id, unit_reg_id)
         units.setdefault(key, mod)
     return [

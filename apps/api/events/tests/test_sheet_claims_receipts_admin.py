@@ -387,7 +387,8 @@ def test_payment_receipts_exif_strip_privacy_and_verification(seed_env: dict[str
                 {"image": g_upload, "registration_ids": [str(r_guest_team.id)]},
                 format="multipart",
             )
-            assert g_res.status_code == 201 and g_res.data["covered_count"] == 1
+            # Two people known only by name: each has a share to pay (spec 028 FR-003).
+            assert g_res.status_code == 201 and g_res.data["covered_count"] == 2
 
             # Zero payment_status / payment_note leaked publicly on Participant Sheet
             pub_sheet = anon.get(sheet_url)

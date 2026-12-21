@@ -102,6 +102,7 @@ function stripOfflineSheet(
         : [],
       members: row.members.map((m) => ({
         member_id: m.member_id,
+        team_member_id: m.team_member_id ?? null,
         display_name: m.display_name,
         display_name_hi: m.display_name_hi ?? "",
         village_unit: m.village_unit ?? "",

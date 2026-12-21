@@ -49,6 +49,7 @@ from events.services.excel_io import (
     contains_devanagari,
 )
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
+from events.services.member_payments import profile_for_team_member
 from events.services.pairing import carry_into_pair
 from events.services.payment_receipts import (
     DISPLAY_STATUS_FREE,
@@ -145,12 +146,12 @@ def _try_parse_uuid(raw: Any) -> uuid.UUID | None:
 def _compute_age(member: MemberProfile | None) -> int | None:
     if member is None:
         return None
-    if member.approx_age is not None:
-        return int(member.approx_age)
     if member.date_of_birth is not None:
         today = community_today()
         dob = member.date_of_birth
         return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    if member.approx_age is not None:
+        return int(member.approx_age)
     return None
 
 
@@ -338,7 +339,9 @@ def _team_staff_summary(
 ) -> dict[str, Any]:
     responses = custom_intake_responses if custom_intake_responses is not None else []
     linked = [tm.member for tm in team_members if tm.member is not None]
-    if not linked:
+    # People known only by name owe their share too, so the pair is not "Verified" without them.
+    owing: list[MemberProfile | None] = [tm.member for tm in team_members]
+    if not team_members:
         st, due, note = resolve_entry_payment_display(
             festival,
             module,
@@ -358,7 +361,7 @@ def _team_staff_summary(
             custom_intake_responses=responses,
             rules_declaration_accepted_at=rules_declaration_accepted_at,
         )
-    if len(linked) == 1:
+    if len(owing) == 1 and linked:
         st, due, note = resolve_entry_payment_display(
             festival,
             module,
@@ -382,14 +385,14 @@ def _team_staff_summary(
         resolve_entry_payment_display(
             festival,
             module,
-            m.id,
+            m.id if m is not None else None,
             registration_id,
             by_member_module=by_member_module,
             by_member_reg=by_member_reg,
             legacy_fallback=legacy_fallback,
             legacy_by_member_id=legacy_by_member_id,
         )
-        for m in linked
+        for m in owing
     ]
     statuses = [s for s, _, _ in member_pay]
     if all(s == DISPLAY_STATUS_FREE for s in statuses):
@@ -661,6 +664,7 @@ def build_festival_participant_sheet(
             members_public = [
                 {
                     "member_id": str(member.id),
+                    "team_member_id": None,
                     "display_name": member.full_name,
                     "display_name_hi": member.full_name_hi or member.full_name,
                     "village_unit": member.village_unit,
@@ -704,6 +708,7 @@ def build_festival_participant_sheet(
             members_public = [
                 {
                     "member_id": str(tm.member_id) if tm.member_id is not None else None,
+                    "team_member_id": str(tm.id),
                     "display_name": tm.display_name,
                     "display_name_hi": (
                         (tm.member.full_name_hi or tm.member.full_name)
@@ -2253,6 +2258,59 @@ DIRECT_EDIT_MEMBER_STRING_FIELDS = (
 )
 
 
+def _payment_shown_for(
+    festival: Festival, reg: EventRegistration, member: MemberProfile
+) -> dict[str, str]:
+    """The payment status and note the staff sheet shows for one person on one entry."""
+    shown: EntryPaymentStatus | ParticipantPaymentStatus | None
+    if (
+        festival_has_configured_fees(festival)
+        or EntryPaymentStatus.objects.filter(festival=festival).exists()
+    ):
+        module = reg.category.module
+        basis = effective_fee_billing_basis(festival, module)
+        shown = EntryPaymentStatus.objects.filter(
+            festival=festival,
+            member=member,
+            module=module,
+            registration=reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+        ).first()
+    else:
+        shown = ParticipantPaymentStatus.objects.filter(festival=festival, member=member).first()
+    return {
+        "payment_status": shown.status if shown else EntryPaymentStatus.Status.UNVERIFIED,
+        "payment_note": shown.note if shown else "",
+    }
+
+
+def has_active_registration_conflict(
+    reg: EventRegistration,
+    category_id: uuid.UUID,
+    *,
+    team_member_ids: list[uuid.UUID] | None = None,
+) -> bool:
+    """True if another active entry in category already has this solo member or any team member."""
+    dup_qs = EventRegistration.objects.filter(
+        category_id=category_id, status__in=ACTIVE_STATUSES
+    ).exclude(pk=reg.pk)
+    if reg.member_id is not None:
+        return dup_qs.filter(
+            Q(member_id=reg.member_id) | Q(team__members__member_id=reg.member_id)
+        ).exists()
+    if reg.team_id is not None:
+        if team_member_ids is None:
+            member_ids = list(
+                reg.team.members.filter(member__isnull=False).values_list("member_id", flat=True)
+            )
+        else:
+            member_ids = list(team_member_ids)
+        dup_filter = Q(team_id=reg.team_id)
+        if member_ids:
+            dup_filter |= Q(member_id__in=member_ids) | Q(team__members__member_id__in=member_ids)
+        return dup_qs.filter(dup_filter).exists()
+    return False
+
+
 def _without_repeated_payment(
     festival: Festival,
     reg: EventRegistration,
@@ -2269,18 +2327,7 @@ def _without_repeated_payment(
         or EntryPaymentStatus.objects.filter(festival=festival).exists()
     ):
         return payload
-    module = reg.category.module
-    basis = effective_fee_billing_basis(festival, module)
-    shown = EntryPaymentStatus.objects.filter(
-        festival=festival,
-        member=member,
-        module=module,
-        registration=reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
-    ).first()
-    repeated = {
-        "payment_status": shown.status if shown else EntryPaymentStatus.Status.UNVERIFIED,
-        "payment_note": shown.note if shown else "",
-    }
+    repeated = _payment_shown_for(festival, reg, member)
     return {
         key: value
         for key, value in payload.items()
@@ -2431,6 +2478,15 @@ def direct_edit_participant_sheet_row(
         ):
             raise ParticipantSheetError("partner_no_longer_available", http_status=409)
 
+    is_restoring = reg.status not in ACTIVE_STATUSES and new_status_str in ACTIVE_STATUSES
+    if is_restoring and not category_is_changing:
+        if has_active_registration_conflict(reg, reg.category_id):
+            raise ParticipantSheetError(
+                "restore_conflict_active_entry",
+                http_status=409,
+                category_id=str(reg.category_id),
+            )
+
     # Resolve target member if any member/payment fields are present.
     member_field_keys = set(DIRECT_EDIT_MEMBER_STRING_FIELDS) | {
         "phone",
@@ -2449,6 +2505,7 @@ def direct_edit_participant_sheet_row(
     if target_member_raw not in (None, "") and target_member_uuid is None:
         raise ParticipantSheetError("invalid_target_member", http_status=400)
 
+    target_place_uuid = _try_parse_uuid(payload.get("target_team_member_id") or None)
     member_to_update: MemberProfile | None = None
     if reg.member_id is not None:
         if target_member_uuid is not None and target_member_uuid != reg.member_id:
@@ -2466,6 +2523,12 @@ def direct_edit_participant_sheet_row(
             member_to_update = (
                 MemberProfile.objects.select_for_update().filter(pk=target_member_uuid).first()
             )
+        elif target_place_uuid is not None:
+            place = reg.team.members.filter(pk=target_place_uuid).first()
+            if place is None:
+                raise ParticipantSheetError("invalid_target_member", http_status=400)
+            if wants_member_update or wants_payment_update:
+                member_to_update = profile_for_team_member(place)
         elif len(linked_ids) == 1 and (wants_member_update or wants_payment_update):
             member_to_update = (
                 MemberProfile.objects.select_for_update().filter(pk=linked_ids[0]).first()
@@ -2474,6 +2537,12 @@ def direct_edit_participant_sheet_row(
             raise ParticipantSheetError("member_not_editable", http_status=400)
         elif (wants_member_update or wants_payment_update) and len(linked_ids) > 1:
             raise ParticipantSheetError("target_member_required", http_status=400)
+
+    seen_status = payload.get("payment_status_seen")
+    if seen_status and wants_payment_update and member_to_update is not None:
+        current = _payment_shown_for(festival, reg, member_to_update)
+        if current["payment_status"] != seen_status:
+            raise ParticipantSheetError("payment_changed", http_status=409)
 
     now_iso = _now_iso()
     audit_changes: dict[str, Any] = {"registration_id": str(reg.id)}

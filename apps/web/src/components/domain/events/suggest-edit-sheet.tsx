@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { usePathname } from "@/i18n/routing";
+import { groupCategoriesByActivity } from "@/lib/events/category-options";
 import { validateDobInput } from "@/lib/events/intake";
 import {
   submitRegistrationEditSuggestion,
@@ -41,6 +42,7 @@ export function SuggestEditSheet({
   onClose,
   festivalSlug,
   row,
+  activities = [],
   categories,
   availablePartnerPeers = [],
   isSignedIn,
@@ -50,6 +52,7 @@ export function SuggestEditSheet({
   onClose: () => void;
   festivalSlug: string;
   row: ParticipantSheetRow | null;
+  activities?: ParticipantSheetFilters["activities"];
   categories: ParticipantSheetFilters["categories"];
   availablePartnerPeers?: ParticipantSheetRow[];
   isSignedIn: boolean;
@@ -181,6 +184,11 @@ export function SuggestEditSheet({
           },
         ];
   }, [categories, row]);
+
+  const groupedCompatibleCategories = React.useMemo(
+    () => groupCategoriesByActivity(locale, compatibleCategories, activities),
+    [locale, compatibleCategories, activities],
+  );
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -658,11 +666,31 @@ export function SuggestEditSheet({
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {compatibleCategories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {pickField(locale, cat, "name")}
-                  </option>
-                ))}
+                {groupedCompatibleCategories.length > 1
+                  ? groupedCompatibleCategories.map((group) =>
+                      group.activityLabel ? (
+                        <optgroup key={group.activityId} label={group.activityLabel}>
+                          {group.options.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.fullLabel}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : (
+                        group.options.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.fullLabel}
+                          </option>
+                        ))
+                      ),
+                    )
+                  : groupedCompatibleCategories.flatMap((group) =>
+                      group.options.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.fullLabel}
+                        </option>
+                      )),
+                    )}
               </select>
             </div>
 

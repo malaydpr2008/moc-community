@@ -137,7 +137,9 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             role_row.delete()
 
     # Transfer Slice 03 & 04 EventRegistrations, Teams, TeamMembers, Matches, Performances & Scores
+    from core.history import record
     from events.models import (
+        Draw,
         EntryPaymentStatus,
         EventAward,
         EventFeedbackNote,
@@ -146,7 +148,6 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         JudgeScore,
         LastingTeamPlayer,
         Match,
-        ParticipantPaymentStatus,
         PaymentReceipt,
         PaymentReceiptTarget,
         PerformanceEntry,
@@ -156,115 +157,248 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         Team,
         TeamMember,
     )
+    from events.services.member_payments import merge_entry_payment_row, move_member_payments
+    from events.services.pairing import answer_text
 
-    payment_status_rank = {
-        ParticipantPaymentStatus.Status.VERIFIED: 4,
-        ParticipantPaymentStatus.Status.PENDING: 3,
-        ParticipantPaymentStatus.Status.REJECTED: 2,
-        ParticipantPaymentStatus.Status.UNVERIFIED: 1,
-    }
+    active_statuses = (
+        EventRegistration.Status.REGISTERED,
+        EventRegistration.Status.CHECKED_IN,
+    )
 
-    def _merge_entry_payment_row(source: EntryPaymentStatus, dest: EntryPaymentStatus) -> None:
-        update_fields: list[str] = []
-        if payment_status_rank.get(source.status, 0) > payment_status_rank.get(dest.status, 0):
-            dest.status = source.status
-            dest.verified_receipt = source.verified_receipt or dest.verified_receipt
-            dest.note = source.note or dest.note
-            dest.fee_amount_snapshot = source.fee_amount_snapshot or dest.fee_amount_snapshot
-            dest.updated_by = source.updated_by or dest.updated_by
-            dest.version += 1
-            dest.field_updated_at = {**(dest.field_updated_at or {}), "status": now_iso}
-            update_fields = [
-                "status",
-                "verified_receipt",
-                "note",
-                "fee_amount_snapshot",
-                "updated_by",
-                "version",
-                "field_updated_at",
-                "updated_at",
-            ]
-        elif (
-            dest.status == EntryPaymentStatus.Status.VERIFIED
-            and not dest.verified_receipt_id
-            and source.verified_receipt_id
-        ):
-            dest.verified_receipt_id = source.verified_receipt_id
-            update_fields = ["verified_receipt", "updated_at"]
-        if update_fields:
-            dest.save(update_fields=update_fields)
-        source.delete()
+    def _replace_in_draw_slots(removed: EventRegistration, kept: EventRegistration) -> None:
+        draw = Draw.objects.select_for_update().filter(category_id=removed.category_id).first()
+        if draw is None or not isinstance(draw.slots, list):
+            return
+        old_id = str(removed.pk)
+        new_id = str(kept.pk)
+        if old_id not in draw.slots:
+            return
+        already_placed = new_id in draw.slots
+        updated_slots = [
+            (None if already_placed else new_id) if slot == old_id else slot for slot in draw.slots
+        ]
+        if updated_slots != draw.slots:
+            draw.slots = updated_slots
+            draw.version += 1
+            draw.save(update_fields=["slots", "version", "updated_at"])
 
-    for reg in EventRegistration.objects.filter(member=guest_locked):
+    def _fold_registration_into(
+        removed: EventRegistration,
+        kept: EventRegistration,
+    ) -> None:
+        Match.objects.filter(side_a_registration=removed).update(side_a_registration=kept)
+        Match.objects.filter(side_b_registration=removed).update(side_b_registration=kept)
+        Match.objects.filter(winner_registration=removed).update(winner_registration=kept)
+        _replace_in_draw_slots(removed, kept)
+        for perf in PerformanceEntry.objects.filter(registration=removed):
+            if not PerformanceEntry.objects.filter(
+                category_id=perf.category_id, registration=kept
+            ).exists():
+                perf.registration = kept
+                perf.save(update_fields=["registration"])
+        for fol in Follow.objects.filter(registration=removed):
+            if not Follow.objects.filter(member_id=fol.member_id, registration=kept).exists():
+                fol.registration = kept
+                fol.save(update_fields=["registration"])
+            else:
+                fol.delete()
+        RegistrationEditSuggestion.objects.filter(registration=removed).update(registration=kept)
+        # Deduplicate receipt targets so merging onto the same receipt/member never violates
+        # unique_receipt_target_member_reg.
+        for prt in PaymentReceiptTarget.objects.filter(registration=removed):
+            dest_member_id = target_locked.id if prt.member_id == guest_locked.id else prt.member_id
+            if (
+                dest_member_id is not None
+                and PaymentReceiptTarget.objects.filter(
+                    receipt_id=prt.receipt_id,
+                    member_id=dest_member_id,
+                    registration=kept,
+                ).exists()
+            ):
+                prt.delete()
+            else:
+                prt.member_id = dest_member_id
+                prt.registration = kept
+                prt.save(update_fields=["member", "registration"])
+        # Transfer PER_ENTRY payment statuses before deleting duplicate registration.
+        for g_eps in EntryPaymentStatus.objects.filter(registration=removed):
+            dest_member_id = (
+                target_locked.id if g_eps.member_id == guest_locked.id else g_eps.member_id
+            )
+            t_eps = EntryPaymentStatus.objects.filter(
+                festival_id=g_eps.festival_id,
+                member_id=dest_member_id,
+                registration=kept,
+            ).first()
+            if t_eps is None:
+                g_eps.member_id = dest_member_id
+                g_eps.registration = kept
+                g_eps.save(update_fields=["member", "registration"])
+            else:
+                merge_entry_payment_row(g_eps, t_eps)
+        # The kept entry's own answers win; the removed entry only fills what is empty.
+        is_team_kept = kept.team_id is not None
+        kept_answers = dict(kept.custom_intake_responses or {})
+        note_lines: list[str] = []
+        removed_name = (
+            removed.member.full_name if removed.member_id is not None else removed.display_name
+        )
+        for key, value in (removed.custom_intake_responses or {}).items():
+            if value in (None, ""):
+                continue
+            if kept_answers.get(key) in (None, ""):
+                kept_answers[key] = value
+            elif is_team_kept and kept_answers.get(key) != value:
+                note_lines.append(
+                    f"{removed_name} – {answer_text(removed.category.module, key, str(value))}"
+                )
+        kept.custom_intake_responses = kept_answers
+        update_fields = ["custom_intake_responses", "updated_at"]
+        if kept.rules_declaration_accepted_at is None and removed.rules_declaration_accepted_at:
+            if is_team_kept:
+                note_lines.append(f"Rules accepted by {removed_name}")
+            else:
+                kept.rules_declaration_accepted_at = removed.rules_declaration_accepted_at
+                update_fields.append("rules_declaration_accepted_at")
+        if is_team_kept and removed.notes:
+            note_lines.append(removed.notes)
+        if note_lines:
+            new_lines = [line for line in note_lines if line and line not in (kept.notes or "")]
+            if new_lines:
+                kept.notes = "\n".join([part for part in (kept.notes, *new_lines) if part])
+                update_fields.append("notes")
+        if not kept.performance_title and removed.performance_title:
+            kept.performance_title = removed.performance_title
+            update_fields.append("performance_title")
+        if kept.seed_number is None and removed.seed_number is not None:
+            kept.seed_number = removed.seed_number
+            update_fields.append("seed_number")
+        kept.save(update_fields=update_fields)
+        record(
+            None,
+            "member.guest_merge.duplicate_entry",
+            "event_registration",
+            kept.id,
+            kept.display_name,
+            {
+                "removed_registration_id": str(removed.id),
+                "kept_registration_id": str(kept.id),
+                "category_id": str(removed.category_id),
+                "merged_into_team": is_team_kept,
+            },
+        )
+        removed.delete()
+
+    # Transfer TeamMember rows first, deduplicating when guest and target share a Team.
+    moved_team_ids: set = set()
+    for tm in TeamMember.objects.filter(member=guest_locked).select_related("team"):
+        existing_tm = TeamMember.objects.filter(team_id=tm.team_id, member=target_locked).first()
+        if existing_tm is not None:
+            tm_update_fields: list[str] = []
+            if not existing_tm.role_label and tm.role_label:
+                existing_tm.role_label = tm.role_label
+                tm_update_fields.append("role_label")
+            merged_roles = list(existing_tm.roles or [])
+            for role_code in tm.roles or []:
+                if role_code not in merged_roles:
+                    merged_roles.append(role_code)
+            if merged_roles != list(existing_tm.roles or []):
+                existing_tm.roles = merged_roles
+                tm_update_fields.append("roles")
+            if tm_update_fields:
+                existing_tm.save(update_fields=tm_update_fields)
+            record(
+                None,
+                "member.guest_merge.duplicate_team_member",
+                "team_member",
+                existing_tm.id,
+                tm.team.name,
+                {
+                    "team_id": str(tm.team_id),
+                    "category_id": str(tm.team.category_id),
+                    "removed_team_member_id": str(tm.id),
+                    "kept_team_member_id": str(existing_tm.id),
+                },
+            )
+            tm.delete()
+        else:
+            tm.member = target_locked
+            tm.save(update_fields=["member"])
+            moved_team_ids.add(tm.team_id)
+
+    for reg in EventRegistration.objects.filter(member=guest_locked).select_related(
+        "category__module", "member"
+    ):
         duplicate = EventRegistration.objects.filter(
             category_id=reg.category_id,
             member=target_locked,
-            status__in=[
-                EventRegistration.Status.REGISTERED,
-                EventRegistration.Status.CHECKED_IN,
-            ],
+            status__in=active_statuses,
         ).first()
-        if duplicate is not None:
-            Match.objects.filter(side_a_registration=reg).update(side_a_registration=duplicate)
-            Match.objects.filter(side_b_registration=reg).update(side_b_registration=duplicate)
-            Match.objects.filter(winner_registration=reg).update(winner_registration=duplicate)
-            for perf in PerformanceEntry.objects.filter(registration=reg):
-                if not PerformanceEntry.objects.filter(
-                    category_id=perf.category_id, registration=duplicate
-                ).exists():
-                    perf.registration = duplicate
-                    perf.save(update_fields=["registration"])
-            for fol in Follow.objects.filter(registration=reg):
-                if not Follow.objects.filter(
-                    member_id=fol.member_id, registration=duplicate
-                ).exists():
-                    fol.registration = duplicate
-                    fol.save(update_fields=["registration"])
-                else:
-                    fol.delete()
-            RegistrationEditSuggestion.objects.filter(registration=reg).update(
-                registration=duplicate
-            )
-            PaymentReceiptTarget.objects.filter(registration=reg).update(registration=duplicate)
-            # Transfer PER_ENTRY payment statuses before deleting duplicate registration.
-            for g_eps in EntryPaymentStatus.objects.filter(registration=reg):
-                dest_member_id = (
-                    target_locked.id if g_eps.member_id == guest_locked.id else g_eps.member_id
+        if duplicate is None and reg.status in active_statuses:
+            duplicate = (
+                EventRegistration.objects.filter(
+                    category_id=reg.category_id,
+                    team__members__member=target_locked,
+                    status__in=active_statuses,
                 )
-                t_eps = EntryPaymentStatus.objects.filter(
-                    festival_id=g_eps.festival_id,
-                    member_id=dest_member_id,
-                    registration=duplicate,
-                ).first()
-                if t_eps is None:
-                    g_eps.member_id = dest_member_id
-                    g_eps.registration = duplicate
-                    g_eps.save(update_fields=["member", "registration"])
-                else:
-                    _merge_entry_payment_row(g_eps, t_eps)
-            # The kept entry's own answers win; the removed entry only fills what is empty.
-            kept_answers = dict(duplicate.custom_intake_responses or {})
-            for key, value in (reg.custom_intake_responses or {}).items():
-                if kept_answers.get(key) in (None, ""):
-                    kept_answers[key] = value
-            duplicate.custom_intake_responses = kept_answers
-            if duplicate.rules_declaration_accepted_at is None:
-                duplicate.rules_declaration_accepted_at = reg.rules_declaration_accepted_at
-            duplicate.save(
-                update_fields=[
-                    "custom_intake_responses",
-                    "rules_declaration_accepted_at",
-                    "updated_at",
-                ]
+                .distinct()
+                .first()
             )
-            reg.delete()
+        if duplicate is not None:
+            _fold_registration_into(reg, duplicate)
         else:
             reg.member = target_locked
             reg.save(update_fields=["member"])
 
+    # Reverse case: guest moved into a team/pair where target already had an active solo entry
+    # (fold target's solo entry into the team) or belongs to another team (record overlap for staff
+    # without destroying a partner's team entry).
+    if moved_team_ids:
+        for team_reg in (
+            EventRegistration.objects.filter(
+                team_id__in=moved_team_ids,
+                status__in=active_statuses,
+            )
+            .select_related("category__module", "team")
+            .distinct()
+        ):
+            target_solo = (
+                EventRegistration.objects.filter(
+                    category_id=team_reg.category_id,
+                    member=target_locked,
+                    status__in=active_statuses,
+                )
+                .select_related("category__module", "member")
+                .first()
+            )
+            if target_solo is not None:
+                _fold_registration_into(target_solo, team_reg)
+            other_team_reg_ids = list(
+                EventRegistration.objects.filter(
+                    category_id=team_reg.category_id,
+                    team__members__member=target_locked,
+                    status__in=active_statuses,
+                )
+                .exclude(team_id=team_reg.team_id)
+                .values_list("id", flat=True)
+                .distinct()
+            )
+            if other_team_reg_ids:
+                record(
+                    None,
+                    "member.guest_merge.team_overlap",
+                    "event_registration",
+                    team_reg.id,
+                    team_reg.display_name,
+                    {
+                        "category_id": str(team_reg.category_id),
+                        "team_id": str(team_reg.team_id),
+                        "other_registration_ids": [str(rid) for rid in other_team_reg_ids],
+                    },
+                )
+
     EventRegistration.objects.filter(registered_by=guest_locked).update(registered_by=target_locked)
     Team.objects.filter(captain_member=guest_locked).update(captain_member=target_locked)
-    TeamMember.objects.filter(member=guest_locked).update(member=target_locked)
     Match.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
 
     # Transfer member-keyed community/workflow records without duplicates
@@ -308,77 +442,7 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             ltp.member = target_locked
             ltp.save(update_fields=["member"])
 
-    for prt in PaymentReceiptTarget.objects.filter(member=guest_locked):
-        if prt.registration_id is not None:
-            exists = PaymentReceiptTarget.objects.filter(
-                receipt_id=prt.receipt_id,
-                member=target_locked,
-                registration_id=prt.registration_id,
-            ).exists()
-        else:
-            exists = PaymentReceiptTarget.objects.filter(
-                receipt_id=prt.receipt_id,
-                member=target_locked,
-                registration__isnull=True,
-            ).exists()
-        if not exists:
-            prt.member = target_locked
-            prt.save(update_fields=["member"])
-        else:
-            prt.delete()
-
-    for g_eps in EntryPaymentStatus.objects.filter(member=guest_locked):
-        if g_eps.registration_id is None:
-            t_eps = EntryPaymentStatus.objects.filter(
-                festival_id=g_eps.festival_id,
-                member=target_locked,
-                module_id=g_eps.module_id,
-                registration__isnull=True,
-            ).first()
-        else:
-            t_eps = EntryPaymentStatus.objects.filter(
-                festival_id=g_eps.festival_id,
-                member=target_locked,
-                registration_id=g_eps.registration_id,
-            ).first()
-        if t_eps is None:
-            g_eps.member = target_locked
-            g_eps.save(update_fields=["member"])
-        else:
-            _merge_entry_payment_row(g_eps, t_eps)
-
-    for g_ps in ParticipantPaymentStatus.objects.filter(member=guest_locked):
-        t_ps = ParticipantPaymentStatus.objects.filter(
-            festival_id=g_ps.festival_id, member=target_locked
-        ).first()
-        if t_ps is None:
-            g_ps.member = target_locked
-            g_ps.save(update_fields=["member"])
-        else:
-            if payment_status_rank.get(g_ps.status, 0) > payment_status_rank.get(t_ps.status, 0):
-                t_ps.status = g_ps.status
-                t_ps.verified_receipt = g_ps.verified_receipt or t_ps.verified_receipt
-                t_ps.note = g_ps.note or t_ps.note
-                t_ps.version += 1
-                t_ps.field_updated_at = {**(t_ps.field_updated_at or {}), "status": now_iso}
-                t_ps.save(
-                    update_fields=[
-                        "status",
-                        "verified_receipt",
-                        "note",
-                        "version",
-                        "field_updated_at",
-                        "updated_at",
-                    ]
-                )
-            elif (
-                t_ps.status == ParticipantPaymentStatus.Status.VERIFIED
-                and not t_ps.verified_receipt_id
-                and g_ps.verified_receipt_id
-            ):
-                t_ps.verified_receipt_id = g_ps.verified_receipt_id
-                t_ps.save(update_fields=["verified_receipt", "updated_at"])
-            g_ps.delete()
+    move_member_payments(guest_locked, target_locked)
 
     for score in JudgeScore.objects.filter(judge_member=guest_locked):
         if not JudgeScore.objects.filter(

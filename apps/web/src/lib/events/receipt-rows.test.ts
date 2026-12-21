@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { computeExpectedFeeForRows, ownPaymentMark, receiptMemberIds } from "./receipt-rows.ts";
+import { computeExpectedFeeForRows, ownPaymentMark, receiptEntryPeople } from "./receipt-rows.ts";
 import type { ParticipantSheetRow } from "./sheet-api.ts";
 
-function member(id: string | null, mine = false) {
-  return { member_id: id, display_name: id ?? "Guest", is_current_user: mine };
+function member(id: string | null, mine = false, place: string | null = null) {
+  return { member_id: id, team_member_id: place, display_name: id ?? "Guest", is_current_user: mine };
 }
 
 function row(id: string, moduleId: string, members: ReturnType<typeof member>[], fee = 100) {
@@ -50,11 +50,26 @@ test("one activity counts once per person, or once per entry when set so", () =>
 });
 
 test("a receipt names only the partner when the member's own share is paid", () => {
-  assert.deepEqual(receiptMemberIds([pair], { r2: "VERIFIED" }), ["partner"]);
-  assert.equal(receiptMemberIds([pair], {}), null);
-  // The member still owes for the single, so the receipt is for everybody.
-  assert.equal(receiptMemberIds([pair, single], { r2: "VERIFIED" }), null);
-  // A guest without a profile cannot be named, so nobody is left out by mistake.
-  const withGuest = row("r5", "game-c", [member("me", true), member(null)]);
-  assert.equal(receiptMemberIds([withGuest], { r5: "VERIFIED" }), null);
+  assert.deepEqual(receiptEntryPeople([pair], { r2: "VERIFIED" }, {}), { r2: ["partner"] });
+  assert.equal(receiptEntryPeople([pair], {}, {}), null);
+  // The choice is per entry: the member still pays for the single.
+  assert.deepEqual(receiptEntryPeople([pair, single], { r2: "VERIFIED" }, {}), {
+    r2: ["partner"],
+  });
+});
+
+test("the total and the receipt follow who is ticked in a pair or team", () => {
+  const leftOut = { r2: ["partner"] };
+  assert.deepEqual(receiptEntryPeople([pair], {}, leftOut), { r2: ["me"] });
+  assert.deepEqual(computeExpectedFeeForRows([pair], "PER_ACTIVITY", {}, leftOut), {
+    expectedTotal: 100,
+    unitCount: 1,
+  });
+});
+
+test("a partner known only by name can be chosen or left out", () => {
+  const named = row("r5", "game-c", [member("me", true), member(null, false, "place-2")]);
+  assert.equal(computeExpectedFeeForRows([named]).expectedTotal, 200);
+  assert.deepEqual(receiptEntryPeople([named], { r5: "VERIFIED" }, {}), { r5: ["place-2"] });
+  assert.deepEqual(receiptEntryPeople([named], {}, { r5: ["place-2"] }), { r5: ["me"] });
 });

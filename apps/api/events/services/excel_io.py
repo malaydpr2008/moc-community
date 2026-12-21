@@ -23,6 +23,7 @@ from accounts.services.member_import import (
 from core.history import record
 from events.models import (
     BracketTemplate,
+    CategoryModule,
     Draw,
     EventCategory,
     EventRegistration,
@@ -32,27 +33,39 @@ from events.models import (
 from events.services import draws
 
 PUBLIC_REGISTRATION_HEADERS = [
-    "Activity",
+    "Game / Activity",
+    "Play Format",
     "Group",
-    "Display Name",
-    "Village / Unit",
-    "Entry Type",
+    "Age Tier",
+    "Category",
+    "Player Name",
     "Partner / Team",
+    "Village / Unit",
     "Status",
 ]
-PUBLIC_COLUMN_WIDTHS = [22, 24, 26, 22, 14, 28, 16]
+PUBLIC_COLUMN_WIDTHS = [22, 16, 14, 16, 26, 26, 28, 22, 16]
 
 STAFF_EXTRA_HEADERS = [
-    "Father's / Husband's Name",
-    "District",
     "Gender",
+    "Age",
     "Date of Birth",
-    "Approx Age",
-    "Phone",
+    "Father's / Husband's Name",
+    "Mobile No.",
+    "District",
     "Email",
-    "Requested Partner",
+    "Notes",
 ]
-STAFF_EXTRA_WIDTHS = [26, 20, 12, 14, 12, 18, 28, 24]
+STAFF_EXTRA_WIDTHS = [12, 10, 14, 26, 18, 20, 28, 30]
+
+CANONICAL_PUBLIC_REGISTRATION_HEADERS = list(PUBLIC_REGISTRATION_HEADERS)
+CANONICAL_PUBLIC_COLUMN_WIDTHS = list(PUBLIC_COLUMN_WIDTHS)
+CANONICAL_STAFF_EXTRA_HEADERS = list(STAFF_EXTRA_HEADERS)
+CANONICAL_STAFF_EXTRA_WIDTHS = list(STAFF_EXTRA_WIDTHS)
+
+CANONICAL_REGISTRATION_HEADERS = [
+    *CANONICAL_PUBLIC_REGISTRATION_HEADERS,
+    *CANONICAL_STAFF_EXTRA_HEADERS,
+]
 
 VALID_EXPORT_MODES = ("public", "staff")
 
@@ -964,25 +977,138 @@ def _format_dob(value: date | None) -> str:
     return value.isoformat() if value is not None else ""
 
 
+def _build_module_fallbacks(
+    active_modules: list[CategoryModule],
+) -> tuple[
+    dict[str, CategoryModule],
+    dict[str, CategoryModule],
+    dict[tuple[int | None, int | None], CategoryModule],
+    CategoryModule | None,
+]:
+    format_by_entry: dict[str, CategoryModule] = {}
+    group_by_gender: dict[str, CategoryModule] = {}
+    age_by_bounds: dict[tuple[int | None, int | None], CategoryModule] = {}
+    neutral_age: CategoryModule | None = None
+    for mod in active_modules:
+        if mod.dimension == CategoryModule.Dimension.FORMAT and mod.entry_type:
+            format_by_entry.setdefault(mod.entry_type, mod)
+        elif mod.dimension == CategoryModule.Dimension.GROUP:
+            group_by_gender.setdefault(mod.gender or "", mod)
+        elif mod.dimension == CategoryModule.Dimension.AGE_TIER:
+            age_by_bounds.setdefault((mod.age_min, mod.age_max), mod)
+            if mod.is_default_neutral and neutral_age is None:
+                neutral_age = mod
+    return format_by_entry, group_by_gender, age_by_bounds, neutral_age
+
+
+def _block_label(mod: CategoryModule) -> str:
+    return mod.name or mod.name_hi
+
+
+def _category_dimension_labels(
+    category: EventCategory,
+    fallbacks: tuple[
+        dict[str, CategoryModule],
+        dict[str, CategoryModule],
+        dict[tuple[int | None, int | None], CategoryModule],
+        CategoryModule | None,
+    ],
+) -> tuple[str, str, str]:
+    """Derive (Play Format, Group, Age Tier) from source_modules with clean legacy fallbacks."""
+    format_by_entry, group_by_gender, age_by_bounds, neutral_age = fallbacks
+    play_format = ""
+    group_label = ""
+    age_tier = ""
+
+    for mod in category.source_modules.all():
+        if mod.dimension == CategoryModule.Dimension.FORMAT and not play_format:
+            play_format = _block_label(mod)
+        elif mod.dimension == CategoryModule.Dimension.GROUP and not group_label:
+            group_label = _block_label(mod)
+        elif mod.dimension == CategoryModule.Dimension.AGE_TIER and not age_tier:
+            age_tier = _block_label(mod)
+
+    if not play_format:
+        fmt_mod = format_by_entry.get(category.entry_type)
+        play_format = (
+            _block_label(fmt_mod) if fmt_mod is not None else category.get_entry_type_display()
+        )
+
+    division = category.division if category.division_id is not None else None
+    if not group_label:
+        gender = category.gender_filter or (division.gender if division is not None else "")
+        grp_mod = group_by_gender.get(gender or "")
+        if grp_mod is not None:
+            group_label = _block_label(grp_mod)
+        elif gender:
+            try:
+                group_label = MemberProfile.Gender(gender).label
+            except ValueError:
+                group_label = gender
+
+    if not age_tier:
+        age_min = (
+            category.age_min
+            if category.age_min is not None
+            else (division.age_min if division is not None else None)
+        )
+        age_max = (
+            category.age_max
+            if category.age_max is not None
+            else (division.age_max if division is not None else None)
+        )
+        if age_min is None and age_max is None:
+            age_tier = _block_label(neutral_age) if neutral_age is not None else ""
+        else:
+            age_mod = age_by_bounds.get((age_min, age_max))
+            if age_mod is not None:
+                age_tier = _block_label(age_mod)
+            elif age_min is not None and age_max is not None:
+                age_tier = f"{age_min}-{age_max}"
+            elif age_min is not None:
+                age_tier = f"{age_min}+"
+            else:
+                age_tier = f"Under {age_max + 1}"
+
+    return play_format, group_label, age_tier
+
+
+def _staff_extra_values(member: MemberProfile | None, notes: str) -> list[Any]:
+    if member is None:
+        return ["", "", "", "", "", "", "", notes]
+    return [
+        member.get_gender_display() if member.gender else "",
+        member.approx_age if member.approx_age is not None else "",
+        _format_dob(member.date_of_birth),
+        member.father_or_spouse_name,
+        member.phone,
+        member.district,
+        member.email,
+        notes,
+    ]
+
+
 def export_registrations_xlsx(
     festival: Festival,
     *,
     mode: str = "public",
     category_id: Any = None,
+    module_id: Any = None,
 ) -> bytes:
-    """Export festival (or single-category) registrations to an ``.xlsx`` workbook.
+    """Export festival (or single-module/category) registrations to an ``.xlsx`` workbook.
 
-    ``mode="public"`` strictly omits phone, email, address, date_of_birth, approx_age,
-    father_or_spouse_name, district, claim_code, and requested_partner_name.
-    ``mode="staff"`` appends staff-only identity and contact columns.
+    ``mode="public"`` strictly exports the 9 canonical public columns with ZERO PII and NO
+    ``notes`` (omits gender, age, DOB, father's/husband's name, phone, district, email,
+    claim_code, requested_partner_name, and notes).
+    ``mode="staff"`` appends the 8 canonical staff columns (17 total) in a round-trip format.
     """
     if mode not in VALID_EXPORT_MODES:
         raise ValueError(f"Unsupported export mode: {mode!r}")
 
     qs = (
         EventRegistration.objects.filter(category__module__festival=festival)
-        .select_related("category", "category__module", "member", "team")
-        .prefetch_related("team__members__member")
+        .select_related("category", "category__module", "category__division", "member", "team")
+        .prefetch_related("category__source_modules", "team__members__member")
         .order_by(
             "category__module__display_order",
             "category__module__name",
@@ -992,53 +1118,69 @@ def export_registrations_xlsx(
             "created_at",
         )
     )
+    if module_id is not None:
+        qs = qs.filter(category__module_id=module_id)
     if category_id is not None:
         qs = qs.filter(category_id=category_id)
+
+    active_modules = list(
+        CategoryModule.objects.filter(active=True).order_by("display_order", "name")
+    )
+    fallbacks = _build_module_fallbacks(active_modules)
 
     book = Workbook()
     sheet = book.active
     sheet.title = "Registrations"
 
-    headers = list(PUBLIC_REGISTRATION_HEADERS)
-    widths = list(PUBLIC_COLUMN_WIDTHS)
+    headers = list(CANONICAL_PUBLIC_REGISTRATION_HEADERS)
+    widths = list(CANONICAL_PUBLIC_COLUMN_WIDTHS)
     if mode == "staff":
-        headers.extend(STAFF_EXTRA_HEADERS)
-        widths.extend(STAFF_EXTRA_WIDTHS)
+        headers.extend(CANONICAL_STAFF_EXTRA_HEADERS)
+        widths.extend(CANONICAL_STAFF_EXTRA_WIDTHS)
     sheet.append(headers)
     _style_header(sheet, widths)
 
     for reg in qs:
         cat = reg.category
         activity = cat.module.display_name
-        group = cat.display_name
-        entry_type = cat.get_entry_type_display()
+        play_format, group_label, age_tier = _category_dimension_labels(cat, fallbacks)
+        category_name = cat.display_name
         reg_status = reg.get_status_display()
+        notes = reg.notes or ""
 
         if reg.member is not None:
             member = reg.member
-            partner_or_team = "Looking for a partner" if reg.needs_partner else ""
-            row = [
-                activity,
-                group,
-                member.full_name,
-                member.village_unit,
-                entry_type,
-                partner_or_team,
-                reg_status,
-            ]
-            if mode == "staff":
-                row.extend(
-                    [
-                        member.father_or_spouse_name,
-                        member.district,
-                        member.gender,
-                        _format_dob(member.date_of_birth),
-                        member.approx_age if member.approx_age is not None else "",
-                        member.phone,
-                        member.email,
-                        reg.requested_partner_name,
-                    ]
+            if mode == "public":
+                partner_or_team = "Looking for a partner" if reg.needs_partner else ""
+                row: list[Any] = [
+                    activity,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    member.full_name,
+                    partner_or_team,
+                    member.village_unit,
+                    reg_status,
+                ]
+            else:
+                partner_or_team = (
+                    (reg.requested_partner_name or "Looking for a partner")
+                    if reg.needs_partner
+                    else ""
                 )
+                row = [
+                    activity,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    member.full_name,
+                    partner_or_team,
+                    member.village_unit,
+                    reg_status,
+                    *_staff_extra_values(member, notes),
+                ]
             _append_safe_row(sheet, row)
             continue
 
@@ -1052,63 +1194,60 @@ def export_registrations_xlsx(
                 sheet,
                 [
                     activity,
-                    group,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
                     team.name if team is not None else "",
-                    _team_village_summary(team_members),
-                    entry_type,
                     partner_or_team,
+                    _team_village_summary(team_members),
                     reg_status,
                 ],
             )
             continue
 
         if not team_members:
+            team_name = team.name if team is not None else ""
             _append_safe_row(
                 sheet,
                 [
                     activity,
-                    group,
-                    team.name if team is not None else "",
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    team_name,
+                    team_name,
                     "",
-                    entry_type,
-                    team.name if team is not None else "",
                     reg_status,
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    reg.requested_partner_name,
+                    *_staff_extra_values(None, notes),
                 ],
             )
             continue
 
-        for tm in team_members:
+        is_doubles_pair = (
+            cat.entry_type == EventCategory.EntryType.DOUBLES and len(team_members) == 2
+        )
+        for idx, tm in enumerate(team_members):
             member = tm.member
+            if is_doubles_pair:
+                other = team_members[1 - idx]
+                partner_or_team = other.display_name
+            else:
+                partner_or_team = team.name if team is not None else ""
             _append_safe_row(
                 sheet,
                 [
                     activity,
-                    group,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
                     tm.display_name,
+                    partner_or_team,
                     member.village_unit if member is not None else "",
-                    entry_type,
-                    team.name if team is not None else "",
                     reg_status,
-                    member.father_or_spouse_name if member is not None else "",
-                    member.district if member is not None else "",
-                    member.gender if member is not None else "",
-                    _format_dob(member.date_of_birth) if member is not None else "",
-                    (
-                        member.approx_age
-                        if member is not None and member.approx_age is not None
-                        else ""
-                    ),
-                    member.phone if member is not None else "",
-                    member.email if member is not None else "",
-                    reg.requested_partner_name,
+                    *_staff_extra_values(member, notes),
                 ],
             )
 

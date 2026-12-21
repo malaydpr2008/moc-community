@@ -62,6 +62,96 @@ class BracketImportUploadSerializer(serializers.Serializer):
     lock_draw = serializers.BooleanField(default=False, required=False)
 
 
+# --- Registration Excel Import (Spec 025) ----------------------------------------------------
+
+
+class RegistrationImportUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    module_id = serializers.UUIDField(required=False, allow_null=True)
+    on_match = serializers.ChoiceField(
+        choices=[("update", "Update existing"), ("skip", "Skip existing")],
+        default="update",
+        required=False,
+    )
+    skip_row_keys = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Optional JSON array of row_key strings to skip.",
+    )
+
+
+class RegistrationImportCommitSerializer(RegistrationImportUploadSerializer):
+    create_missing_categories = serializers.BooleanField(default=False, required=False)
+    override_cap = serializers.BooleanField(default=False, required=False)
+
+
+class RegistrationImportColumnsSerializer(serializers.Serializer):
+    matched = serializers.ListField(child=serializers.CharField())
+    tick_formats = serializers.ListField(child=serializers.CharField())
+    unknown = serializers.ListField(child=serializers.CharField())
+    ignored_sensitive = serializers.ListField(child=serializers.CharField())
+
+
+class RegistrationImportCountsSerializer(serializers.Serializer):
+    source_rows = serializers.IntegerField()
+    expanded_entries = serializers.IntegerField()
+    members_new = serializers.IntegerField()
+    members_update = serializers.IntegerField()
+    registrations_new = serializers.IntegerField()
+    registrations_update = serializers.IntegerField()
+    registrations_same = serializers.IntegerField()
+    looking_for_partner = serializers.IntegerField()
+    pairs_linked = serializers.IntegerField()
+    warnings = serializers.IntegerField()
+    problems = serializers.IntegerField()
+
+
+class RegistrationImportMissingCategorySerializer(serializers.Serializer):
+    key = serializers.CharField()
+    module_id = serializers.UUIDField()
+    module_name = serializers.CharField()
+    format_id = serializers.UUIDField(allow_null=True)
+    group_id = serializers.UUIDField(allow_null=True)
+    age_tier_id = serializers.UUIDField(allow_null=True)
+    proposed_name = serializers.CharField()
+    proposed_name_hi = serializers.CharField(allow_blank=True)
+    row_count = serializers.IntegerField()
+
+
+class RegistrationImportRowSerializer(serializers.Serializer):
+    row_key = serializers.CharField()
+    source_row = serializers.IntegerField()
+    player_name = serializers.CharField(allow_blank=True)
+    partner_name = serializers.CharField(allow_blank=True)
+    split_from = serializers.CharField(allow_null=True, allow_blank=True)
+    activity_name = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    category_id = serializers.UUIDField(allow_null=True)
+    missing_category_key = serializers.CharField(allow_null=True, allow_blank=True)
+    member_action = serializers.CharField()
+    registration_action = serializers.CharField()
+    status_target = serializers.CharField()
+    parsed_age = serializers.IntegerField(allow_null=True)
+    parsed_dob = serializers.CharField(allow_null=True, allow_blank=True)
+    warnings = serializers.ListField(child=serializers.DictField())
+    problems = serializers.ListField(child=serializers.DictField())
+
+
+class RegistrationImportCreatedCategorySerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+
+
+class RegistrationImportResultSerializer(serializers.Serializer):
+    columns = RegistrationImportColumnsSerializer()
+    counts = RegistrationImportCountsSerializer()
+    missing_categories = RegistrationImportMissingCategorySerializer(many=True)
+    rows = RegistrationImportRowSerializer(many=True)
+    saved = serializers.BooleanField(required=False)
+    created_categories = RegistrationImportCreatedCategorySerializer(many=True, required=False)
+
+
 # --- Parallel Dynamic Schedule ---------------------------------------------------------------
 
 

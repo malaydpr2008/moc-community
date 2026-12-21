@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { apiFetch, type FestivalList, type MemberImportResult } from "@moc-community/api-client";
@@ -34,6 +34,7 @@ function ImportMembersContent() {
   const t = useTranslations("register.import");
   const tf = useTranslations("register.form");
   const tReq = useTranslations("requests");
+  const tRegExcel = useTranslations("registrationExcel");
   const searchParams = useSearchParams();
   const initialEvent = (searchParams.get("event") ?? "").trim();
   const [file, setFile] = React.useState<File | null>(null);
@@ -165,6 +166,25 @@ function ImportMembersContent() {
             </select>
             <span className="mt-1 block text-sm text-muted-foreground">{eventSlug ? t("eventHint") : t("noEventHint")}</span>
           </label>
+          {eventSlug && (
+            <div className="mb-3 flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <p className="font-heading text-base font-bold text-foreground">
+                  {tRegExcel("useEventExcelImporter")}
+                </p>
+                <p className="text-base text-muted-foreground">
+                  {tRegExcel("useEventExcelImporterHint")}
+                </p>
+              </div>
+              <Link
+                href={`/work/events/${encodeURIComponent(eventSlug)}?excel=1#registration-excel`}
+                className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95"
+              >
+                {tRegExcel("openEventExcelImporter")}
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
           <a
             href={`/api/v1/admin/members/import/sample/${eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""}`}
             download="members-sample.xlsx"

@@ -1,0 +1,3833 @@
+"""Spec 025: Forgiving bilingual registration Excel import/export & guided template."""
+
+from __future__ import annotations
+
+import csv
+import io
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
+
+from accounts.models import MemberProfile, community_today
+from accounts.services.guests import generate_claim_code
+from accounts.services.member_import import (
+    DATE_FORMATS,
+    GENDERS,
+    SENSITIVE_IGNORED_HEADERS,
+    _same_identity_with_namesake_isolation,
+    _strip_excel_quote,
+)
+from accounts.services.member_import import (
+    _key as normalize_text_key,
+)
+from accounts.services.phones import normalize_phone
+from core.history import record
+from events.models import (
+    ActivityModule,
+    CategoryModule,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    RegistrationRequest,
+    Team,
+    TeamMember,
+)
+from events.services.caps import is_cultural_module
+from events.services.category_modules import (
+    build_signature,
+    combine_names,
+    default_bracket_format,
+)
+from events.services.eligibility import (
+    age_on,
+    check_mixed_doubles_warning,
+    fits,
+    is_coed_doubles_category,
+)
+from events.services.excel_io import (
+    CANONICAL_PUBLIC_COLUMN_WIDTHS,
+    CANONICAL_PUBLIC_REGISTRATION_HEADERS,
+    CANONICAL_STAFF_EXTRA_HEADERS,
+    CANONICAL_STAFF_EXTRA_WIDTHS,
+    _safe_excel_cell,
+    _style_header,
+)
+
+MAX_BYTES = 2 * 1024 * 1024
+MAX_ROWS = 2000
+ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
+LIVE_LOCKED_STATUSES = (ActivityModule.LiveStatus.LIVE, ActivityModule.LiveStatus.COMPLETED)
+
+TRUTHY_TICK_TOKENS = {"✓", "✔", "☑", "yes", "y", "1", "true", "हाँ", "हां", "tick", "x"}
+TICK_COLUMN_TOKENS = TRUTHY_TICK_TOKENS | {
+    "no",
+    "n",
+    "0",
+    "false",
+    "नहीं",
+    "नही",
+    "-",
+    "—",
+    "–",
+    "na",
+    "n/a",
+}
+LOOKING_PARTNER_TOKENS = {
+    "",
+    "tbd",
+    "tba",
+    "looking for partner",
+    "looking for a partner",
+    "needs partner",
+    "partner needed",
+    "unpaired",
+    "none",
+    "na",
+    "n/a",
+    "-",
+    "जोड़ीदार चाहिए",
+    "पार्टनर चाहिए",
+}
+NEGATIVE_TICK_KEYS = {normalize_text_key(t) for t in (TICK_COLUMN_TOKENS - TRUTHY_TICK_TOKENS)}
+
+REGISTRATION_HEADERS: dict[str, list[str]] = {
+    "full_name": [
+        "player name",
+        "name",
+        "full name",
+        "display name",
+        "member name",
+        "member",
+        "participant",
+        "participant name",
+        "खिलाड़ी का नाम",
+        "खिलाडी का नाम",
+        "नाम",
+        "पूरा नाम",
+        "सदस्य का नाम",
+    ],
+    "activity": [
+        "game / activity",
+        "game/activity",
+        "game",
+        "activity",
+        "sport",
+        "event",
+        "खेल / कार्यक्रम",
+        "खेल/कार्यक्रम",
+        "खेल",
+        "कार्यक्रम",
+        "गतिविधि",
+    ],
+    "play_format": [
+        "play format",
+        "format",
+        "entry type",
+        "type",
+        "प्रारूप",
+        "खेल प्रारूप",
+    ],
+    "group": [
+        "group",
+        "gender group",
+        "section",
+        "division",
+        "वर्ग",
+    ],
+    "age_tier": [
+        "age tier",
+        "age group",
+        "age category",
+        "tier",
+        "आयु वर्ग",
+        "आयु श्रेणी",
+    ],
+    "category": [
+        "category",
+        "category name",
+        "sub category",
+        "subcategory",
+        "श्रेणी",
+        "उपश्रेणी",
+    ],
+    "partner": [
+        "partner / team",
+        "partner/team",
+        "partner",
+        "partner name",
+        "doubles partner",
+        "requested partner",
+        "team",
+        "team name",
+        "जोड़ीदार / टीम",
+        "जोड़ीदार/टीम",
+        "जोड़ीदार",
+        "पार्टनर",
+        "टीम",
+        "टीम का नाम",
+    ],
+    "village_unit": [
+        "village / unit",
+        "village/unit",
+        "village",
+        "unit",
+        "branch",
+        "गाँव / इकाई",
+        "गांव / इकाई",
+        "गाँव/इकाई",
+        "गांव/इकाई",
+        "गाँव",
+        "गांव",
+        "इकाई",
+    ],
+    "status": [
+        "status",
+        "entry status",
+        "registration status",
+        "स्थिति",
+        "दर्जा",
+    ],
+    "gender": ["gender", "sex", "लिंग"],
+    "age": [
+        "age",
+        "approx age",
+        "approx. age",
+        "approximate age",
+        "आयु",
+        "अनुमानित आयु",
+        "उम्र",
+    ],
+    "date_of_birth": [
+        "date of birth",
+        "dob",
+        "birth date",
+        "birthdate",
+        "birthday",
+        "जन्म दिनांक",
+        "जन्म तिथि",
+        "जन्मतिथि",
+    ],
+    "age_dob": [
+        "age / dob",
+        "age/dob",
+        "dob / age",
+        "dob/age",
+        "age & dob",
+        "age and dob",
+        "आयु / जन्मदिनांक",
+        "आयु / जन्म तिथि",
+        "आयु/जन्मदिनांक",
+        "आयु/जन्म तिथि",
+    ],
+    "father_or_spouse_name": [
+        "father's / husband's name",
+        "father's/husband's name",
+        "father / husband name",
+        "father/husband name",
+        "father name",
+        "father's name",
+        "husband name",
+        "guardian",
+        "guardian name",
+        "father / spouse",
+        "पिता / पति का नाम",
+        "पिता/पति का नाम",
+        "पिता का नाम",
+        "पति का नाम",
+    ],
+    "phone": [
+        "mobile no",
+        "mobile no.",
+        "mobile number",
+        "mobile",
+        "phone",
+        "phone no",
+        "phone no.",
+        "phone number",
+        "contact",
+        "contact no",
+        "contact number",
+        "मोबाइल नं",
+        "मोबाइल नं.",
+        "मोबाइल नंबर",
+        "मोबाइल नम्बर",
+        "मोबाइल",
+        "फ़ोन",
+        "फोन",
+        "फ़ोन नंबर",
+        "फोन नंबर",
+    ],
+    "district": ["district", "city / district", "जिला", "ज़िला"],
+    "email": ["email", "e-mail", "email address", "email id", "ईमेल", "ई-मेल"],
+    "notes": [
+        "notes",
+        "note",
+        "remark",
+        "remarks",
+        "comment",
+        "comments",
+        "टिप्पणी",
+        "नोट",
+        "नोट्स",
+    ],
+}
+
+COLUMN_ORDER = [
+    "full_name",
+    "activity",
+    "play_format",
+    "group",
+    "age_tier",
+    "category",
+    "partner",
+    "village_unit",
+    "status",
+    "gender",
+    "age",
+    "date_of_birth",
+    "age_dob",
+    "father_or_spouse_name",
+    "phone",
+    "district",
+    "email",
+    "notes",
+]
+
+REQUIRED_TEMPLATE_HEADERS = {
+    "Game / Activity",
+    "Play Format",
+    "Player Name",
+}
+
+STATUS_ALIASES: dict[str, str] = {
+    "registered": EventRegistration.Status.REGISTERED,
+    "register": EventRegistration.Status.REGISTERED,
+    "active": EventRegistration.Status.REGISTERED,
+    "पंजीकृत": EventRegistration.Status.REGISTERED,
+    "checked in": EventRegistration.Status.CHECKED_IN,
+    "checked-in": EventRegistration.Status.CHECKED_IN,
+    "checkedin": EventRegistration.Status.CHECKED_IN,
+    "check in": EventRegistration.Status.CHECKED_IN,
+    "present": EventRegistration.Status.CHECKED_IN,
+    "उपस्थित": EventRegistration.Status.CHECKED_IN,
+    "चेक इन": EventRegistration.Status.CHECKED_IN,
+    "withdrawn": EventRegistration.Status.WITHDRAWN,
+    "withdraw": EventRegistration.Status.WITHDRAWN,
+    "cancelled": EventRegistration.Status.WITHDRAWN,
+    "canceled": EventRegistration.Status.WITHDRAWN,
+    "नाम वापस": EventRegistration.Status.WITHDRAWN,
+    "वापस": EventRegistration.Status.WITHDRAWN,
+    "रद्द": EventRegistration.Status.WITHDRAWN,
+    "disqualified": EventRegistration.Status.DISQUALIFIED,
+    "dq": EventRegistration.Status.DISQUALIFIED,
+    "अयोग्य": EventRegistration.Status.DISQUALIFIED,
+}
+
+GENDER_ALIASES: dict[str, str] = {
+    **GENDERS,
+    "prefer not to say": MemberProfile.Gender.PREFER_NOT_TO_SAY,
+    "boy": MemberProfile.Gender.MALE,
+    "boys": MemberProfile.Gender.MALE,
+    "girl": MemberProfile.Gender.FEMALE,
+    "girls": MemberProfile.Gender.FEMALE,
+    "बालक": MemberProfile.Gender.MALE,
+    "बालिका": MemberProfile.Gender.FEMALE,
+    "बालिकाएँ": MemberProfile.Gender.FEMALE,
+    "लड़का": MemberProfile.Gender.MALE,
+    "लड़की": MemberProfile.Gender.FEMALE,
+}
+
+MEMBER_UPDATE_FIELDS = (
+    "full_name",
+    "phone",
+    "email",
+    "gender",
+    "date_of_birth",
+    "approx_age",
+    "father_or_spouse_name",
+    "village_unit",
+    "district",
+)
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_HEADER_ALIASES = {
+    normalize_text_key(alias).rstrip("."): field_name
+    for field_name, aliases in REGISTRATION_HEADERS.items()
+    for alias in aliases
+}
+_BARE_TEAM_HEADER_KEYS = {normalize_text_key("team"), normalize_text_key("टीम")}
+_DOB_PREFIX_RE = re.compile(
+    r"^(?:dob|d\.o\.b\.?|birth\s*date|birthdate|जन्म\s*(?:तिथि|दिनांक))\s*[:\-–=.]?\s*",
+    flags=re.IGNORECASE,
+)
+_AGE_UNIT_RE = re.compile(
+    r"^(\d{1,3})\s*(\+)?\s*(?:वर्ष|साल|yrs?|years?|y\.?o\.?)?$",
+    flags=re.IGNORECASE,
+)
+_BRACKET_PART_RE = re.compile(r"^(.*?)\s*[\(\[]([^)\]]+)[\)\]]\s*$")
+
+
+class RegistrationImportError(Exception):
+    """Domain error raised when a registration Excel/CSV import cannot be read or committed."""
+
+    def __init__(self, code: str, http_status: int = 400, **params: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = http_status
+        self.params = params
+
+    def to_payload(self) -> dict[str, Any]:
+        return {"code": self.code, "detail": self.code, **self.params}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _cell_str(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else ""
+    text = unicodedata.normalize("NFC", str(value)).strip()
+    return _strip_excel_quote(text).strip()
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or _cell_str(value) == ""
+
+
+def _norm_slash_key(text: Any) -> str:
+    cleaned = normalize_text_key(text).rstrip(".")
+    return re.sub(r"\s*/\s*", " / ", cleaned)
+
+
+def _is_sensitive_header(text: Any) -> bool:
+    raw = str(text or "")
+    for part in (raw, *raw.split("/")):
+        key = normalize_text_key(part).rstrip(".")
+        if key in SENSITIVE_IGNORED_HEADERS:
+            return True
+    return False
+
+
+def _match_header_exact_alias(text: Any) -> str | None:
+    raw = str(text or "")
+    full_key = _norm_slash_key(raw)
+    if full_key in _BARE_TEAM_HEADER_KEYS:
+        return None
+    if full_key in _HEADER_ALIASES:
+        return _HEADER_ALIASES[full_key]
+    compact = re.sub(r"\s*/\s*", "/", full_key)
+    if compact in _BARE_TEAM_HEADER_KEYS:
+        return None
+    if compact in _HEADER_ALIASES:
+        return _HEADER_ALIASES[compact]
+    return None
+
+
+def _match_header_alias(text: Any) -> str | None:
+    raw = str(text or "")
+    full_key = _norm_slash_key(raw)
+    if full_key in _HEADER_ALIASES:
+        return _HEADER_ALIASES[full_key]
+    compact = re.sub(r"\s*/\s*", "/", full_key)
+    if compact in _HEADER_ALIASES:
+        return _HEADER_ALIASES[compact]
+    for part in raw.split("/"):
+        key = normalize_text_key(part).rstrip(".")
+        if key in _HEADER_ALIASES:
+            return _HEADER_ALIASES[key]
+    return None
+
+
+def _is_truthy_tick(value: Any) -> bool:
+    if value is None or isinstance(value, bool):
+        return bool(value)
+    if isinstance(value, (int, float)):
+        return value == 1
+    cleaned = _cell_str(value).lower()
+    return cleaned in TRUTHY_TICK_TOKENS
+
+
+def _is_recognized_tick_token(value: Any) -> bool:
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)):
+        return value in (0, 1)
+    cleaned = _cell_str(value).lower()
+    return cleaned in TICK_COLUMN_TOKENS
+
+
+def _column_looks_like_ticks(body: list[list[Any]], col_idx: int) -> bool:
+    non_blank = [row[col_idx] for row in body if col_idx < len(row) and not _is_blank(row[col_idx])]
+    if not non_blank:
+        return False
+    return all(_is_recognized_tick_token(val) for val in non_blank)
+
+
+def _read_uploaded_rows(filename: str, content: bytes) -> list[list[Any]]:
+    if not content:
+        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+    if len(content) > MAX_BYTES:
+        raise RegistrationImportError("too_big", http_status=400, max_bytes=MAX_BYTES)
+    lower = (filename or "").lower()
+    if lower.endswith(".xlsx"):
+        try:
+            book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception as exc:  # noqa: BLE001
+            raise RegistrationImportError("bad_file", http_status=400, reason="unreadable") from exc
+        try:
+            sheet = (
+                book["Registrations"] if "Registrations" in book.sheetnames else book.worksheets[0]
+            )
+            return [list(r) for r in sheet.iter_rows(values_only=True)]
+        finally:
+            book.close()
+    if lower.endswith(".csv"):
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                text = content.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            raise RegistrationImportError("bad_file", http_status=400, reason="unreadable")
+        return [list(r) for r in csv.reader(io.StringIO(text))]
+    raise RegistrationImportError("bad_file", http_status=400, reason="file_type")
+
+
+def _extract_upload(file_obj: Any) -> tuple[str, bytes]:
+    if isinstance(file_obj, tuple) and len(file_obj) == 2:
+        return str(file_obj[0]), bytes(file_obj[1])
+    name = str(getattr(file_obj, "name", "") or "upload.xlsx")
+    if isinstance(file_obj, (bytes, bytearray)):
+        return name, bytes(file_obj)
+    if hasattr(file_obj, "seek"):
+        file_obj.seek(0)
+    raw = file_obj.read()
+    return name, bytes(raw)
+
+
+def _try_parse_date(raw: Any, eval_day: date) -> tuple[date | None, bool]:
+    """Return ``(date_or_none, has_error)`` supporting Excel dates & informal strings."""
+    if raw is None or (isinstance(raw, str) and not _cell_str(raw)):
+        return None, False
+    if isinstance(raw, datetime):
+        parsed = raw.date()
+        if parsed > eval_day or eval_day.year - parsed.year > 125:
+            return None, True
+        return parsed, False
+    if isinstance(raw, date):
+        if raw > eval_day or eval_day.year - raw.year > 125:
+            return None, True
+        return raw, False
+    if isinstance(raw, (int, float)) and 1 < raw < 80000:
+        parsed = date(1899, 12, 30) + timedelta(days=int(raw))
+        if parsed > eval_day or eval_day.year - parsed.year > 125:
+            return None, True
+        return parsed, False
+
+    text = _cell_str(raw).translate(_DEVANAGARI_DIGITS)
+    if not text:
+        return None, False
+    cleaned = _DOB_PREFIX_RE.sub("", text).strip().split(" ")[0].strip(".,;:")
+    if not cleaned:
+        return None, True
+    for fmt in DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            continue
+        if "%y" in fmt and parsed > eval_day:
+            try:
+                adjusted = parsed.replace(year=parsed.year - 100)
+                if eval_day.year - adjusted.year <= 120:
+                    parsed = adjusted
+            except ValueError:
+                pass
+        if parsed > eval_day or eval_day.year - parsed.year > 125:
+            return None, True
+        return parsed, False
+    return None, True
+
+
+def _try_parse_age(raw: Any) -> tuple[int | None, bool]:
+    """Return ``(age_or_none, is_uncertain)`` for numbers, bands (60+), and Hindi (12 वर्ष)."""
+    if raw is None:
+        return None, False
+    if isinstance(raw, bool):
+        return None, True
+    if isinstance(raw, (int, float)):
+        if float(raw).is_integer() and 1 <= int(raw) <= 120:
+            return int(raw), False
+        return None, True
+    text = _cell_str(raw).translate(_DEVANAGARI_DIGITS)
+    if not text:
+        return None, False
+    if "?" in text:
+        stripped = text.replace("?", "").strip()
+        match = _AGE_UNIT_RE.match(stripped)
+        if match:
+            val = int(match.group(1))
+            if 1 <= val <= 120:
+                return val, True
+        return None, True
+    if text.endswith(".0"):
+        text = text[:-2]
+    match = _AGE_UNIT_RE.match(text)
+    if not match:
+        return None, True
+    val = int(match.group(1))
+    if 1 <= val <= 120:
+        return val, False
+    return None, True
+
+
+def _parse_age_and_dob(
+    raw_age: Any,
+    raw_dob: Any,
+    raw_combined: Any,
+    eval_day: date,
+) -> tuple[int | None, date | None, list[dict[str, Any]]]:
+    """Parse separate Age/DOB columns and combined Age / DOB cells without failing rows."""
+    warnings: list[dict[str, Any]] = []
+    parsed_age: int | None = None
+    parsed_dob: date | None = None
+    uncertain_reasons: list[str] = []
+
+    if not _is_blank(raw_age):
+        age_val, age_bad = _try_parse_age(raw_age)
+        parsed_age = age_val
+        if age_bad:
+            uncertain_reasons.append(f"age:{_cell_str(raw_age)[:30]}")
+
+    if not _is_blank(raw_dob):
+        dob_text = _cell_str(raw_dob)
+        if "?" in dob_text:
+            uncertain_reasons.append(f"dob:{dob_text[:30]}")
+            cleaned_dob = dob_text.replace("?", "").strip()
+            dob_val, _ = _try_parse_date(cleaned_dob, eval_day)
+            parsed_dob = dob_val
+        else:
+            dob_val, dob_bad = _try_parse_date(raw_dob, eval_day)
+            if dob_val is not None:
+                parsed_dob = dob_val
+            elif dob_bad:
+                # Forgiving fallback: some handwritten sheets put "60+" or "12 वर्ष" inside DOB.
+                age_fallback, age_fb_bad = _try_parse_age(raw_dob)
+                if age_fallback is not None and parsed_age is None:
+                    parsed_age = age_fallback
+                    if age_fb_bad:
+                        uncertain_reasons.append(f"dob:{dob_text[:30]}")
+                else:
+                    uncertain_reasons.append(f"dob:{dob_text[:30]}")
+
+    if not _is_blank(raw_combined):
+        if isinstance(raw_combined, (date, datetime)):
+            dob_val, dob_bad = _try_parse_date(raw_combined, eval_day)
+            if dob_val is not None and parsed_dob is None:
+                parsed_dob = dob_val
+            elif dob_bad:
+                uncertain_reasons.append(f"age_dob:{_cell_str(raw_combined)[:30]}")
+        else:
+            combo = _cell_str(raw_combined).translate(_DEVANAGARI_DIGITS)
+            has_q = "?" in combo
+            combo_clean = combo.replace("?", "").strip()
+            bracket = _BRACKET_PART_RE.match(combo_clean)
+            if bracket:
+                left, right = bracket.group(1).strip(), bracket.group(2).strip()
+                left_age, left_age_bad = _try_parse_age(left)
+                right_dob, right_dob_bad = _try_parse_date(right, eval_day)
+                if left_age is not None and parsed_age is None:
+                    parsed_age = left_age
+                if right_dob is not None and parsed_dob is None:
+                    parsed_dob = right_dob
+                if has_q or left_age_bad or right_dob_bad:
+                    uncertain_reasons.append(f"age_dob:{combo[:40]}")
+            elif _DOB_PREFIX_RE.match(combo_clean):
+                dob_val, dob_bad = _try_parse_date(combo_clean, eval_day)
+                if dob_val is not None and parsed_dob is None:
+                    parsed_dob = dob_val
+                if has_q or dob_bad:
+                    uncertain_reasons.append(f"age_dob:{combo[:40]}")
+            else:
+                dob_val, dob_bad = _try_parse_date(combo_clean, eval_day)
+                if dob_val is not None and not dob_bad:
+                    if parsed_dob is None:
+                        parsed_dob = dob_val
+                    if has_q:
+                        uncertain_reasons.append(f"age_dob:{combo[:40]}")
+                else:
+                    age_val, age_bad = _try_parse_age(combo_clean)
+                    if age_val is not None:
+                        if parsed_age is None:
+                            parsed_age = age_val
+                        if has_q or age_bad:
+                            uncertain_reasons.append(f"age_dob:{combo[:40]}")
+                    else:
+                        uncertain_reasons.append(f"age_dob:{combo[:40]}")
+
+    if parsed_age is not None and parsed_dob is not None:
+        computed = age_on(parsed_dob, eval_day)
+        if computed is not None and abs(computed - parsed_age) > 1:
+            uncertain_reasons.append(f"conflict:{parsed_age}_vs_{computed}")
+
+    if uncertain_reasons:
+        warnings.append(
+            {
+                "code": "uncertain_age_dob",
+                "detail": (
+                    "Age or date of birth could not be confirmed unambiguously; please review."
+                ),
+                "meta": {"reasons": uncertain_reasons},
+            }
+        )
+    return parsed_age, parsed_dob, warnings
+
+
+def _build_tick_alias_map(
+    format_modules: list[CategoryModule],
+) -> dict[str, CategoryModule]:
+    mapping: dict[str, CategoryModule] = {}
+    for mod in format_modules:
+        for token in (mod.name, mod.name_hi, mod.slug, mod.slug.replace("-", " ")):
+            key = normalize_text_key(token).rstrip(".")
+            if key:
+                mapping.setdefault(key, mod)
+        if mod.entry_type == EventCategory.EntryType.SOLO:
+            for abbr in ("sgl", "sgls", "single"):
+                mapping.setdefault(abbr, mod)
+        elif mod.entry_type == EventCategory.EntryType.DOUBLES:
+            for abbr in ("dbl", "dbls", "double"):
+                mapping.setdefault(abbr, mod)
+        elif mod.entry_type == EventCategory.EntryType.TEAM:
+            mapping.setdefault("tm", mod)
+    return mapping
+
+
+def _build_group_alias_map(group_modules: list[CategoryModule]) -> dict[str, CategoryModule]:
+    mapping: dict[str, CategoryModule] = {}
+    for mod in group_modules:
+        for token in (
+            mod.name,
+            mod.name_hi,
+            mod.slug,
+            mod.slug.replace("-", " "),
+            mod.youth_name,
+            mod.youth_name_hi,
+            mod.doubles_name,
+            mod.doubles_name_hi,
+        ):
+            key = normalize_text_key(token).rstrip(".")
+            if key:
+                mapping.setdefault(key, mod)
+    return mapping
+
+
+def _build_age_alias_map(age_modules: list[CategoryModule]) -> dict[str, CategoryModule]:
+    mapping: dict[str, CategoryModule] = {}
+    for mod in age_modules:
+        for token in (mod.name, mod.name_hi, mod.slug, mod.slug.replace("-", " ")):
+            key = normalize_text_key(token).rstrip(".")
+            if key:
+                mapping.setdefault(key, mod)
+        if mod.age_min is None and mod.age_max is not None:
+            upper = mod.age_max + 1
+            for alias in (
+                f"u{upper}",
+                f"u {upper}",
+                f"u-{upper}",
+                f"under {upper}",
+                f"under{upper}",
+            ):
+                mapping.setdefault(normalize_text_key(alias), mod)
+        elif mod.age_min is not None and mod.age_max is None:
+            for alias in (f"{mod.age_min}+", f"{mod.age_min} plus", f"{mod.age_min} above"):
+                mapping.setdefault(normalize_text_key(alias), mod)
+    return mapping
+
+
+def _split_combined_doubles_name(raw_name: str) -> tuple[str, str] | None:
+    """Split ``Jay + Deepak Dixit`` into ``(Jay Dixit, Deepak Dixit)`` when both sides exist."""
+    if "+" not in raw_name:
+        return None
+    parts = [p.strip() for p in raw_name.split("+")]
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return None
+    name_a, name_b = parts
+    a_tokens = name_a.split()
+    b_tokens = name_b.split()
+    if len(a_tokens) == 1 and len(b_tokens) >= 2:
+        name_a = f"{name_a} {b_tokens[-1]}"
+    return name_a[:150], name_b[:150]
+
+
+@dataclass
+class _EntryDraft:
+    row_key: str
+    source_row: int
+    player_name: str
+    partner_raw: str
+    split_from: str | None
+    activity: ActivityModule | None
+    activity_name: str
+    category: EventCategory | None
+    missing_category_key: str | None
+    format_mod: CategoryModule | None
+    group_mod: CategoryModule | None
+    age_mod: CategoryModule | None
+    category_name: str
+    status_target: str
+    status_explicit: bool
+    needs_partner: bool
+    requested_partner_name: str
+    team_name: str
+    notes: str
+    village_unit: str
+    district: str
+    father_or_spouse_name: str
+    phone: str
+    email: str
+    gender: str
+    parsed_age: int | None
+    parsed_dob: date | None
+    member_action: str = "new"
+    registration_action: str = "new"
+    matched_member: MemberProfile | None = None
+    person_key: str = ""
+    member_changes: list[str] = field(default_factory=list)
+    pair_group_id: str | None = None
+    partner_name_display: str = ""
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+    problems: list[dict[str, Any]] = field(default_factory=list)
+    existing_registration: EventRegistration | None = None
+    is_team_entry: bool = False
+    is_duplicate_in_sheet: bool = False
+    pair_conflict: bool = False
+    preserve_existing_phone: bool = False
+    matched_via: str = ""
+
+    def as_row_dict(self) -> dict[str, Any]:
+        return {
+            "row_key": self.row_key,
+            "source_row": self.source_row,
+            "player_name": self.player_name,
+            "partner_name": self.partner_name_display,
+            "split_from": self.split_from,
+            "activity_name": self.activity_name,
+            "category_name": self.category_name,
+            "category_id": str(self.category.id) if self.category is not None else None,
+            "missing_category_key": self.missing_category_key,
+            "member_action": self.member_action,
+            "registration_action": self.registration_action,
+            "status_target": self.status_target,
+            "parsed_age": self.parsed_age,
+            "parsed_dob": self.parsed_dob.isoformat() if self.parsed_dob is not None else None,
+            "warnings": self.warnings,
+            "problems": self.problems,
+        }
+
+
+def _has_category_mismatch(
+    category: EventCategory,
+    *,
+    explicit_format: CategoryModule | None,
+    explicit_group: CategoryModule | None,
+    explicit_age: CategoryModule | None,
+) -> bool:
+    if explicit_format is not None and explicit_format.entry_type != category.entry_type:
+        return True
+    division = category.division if category.division_id is not None else None
+    cat_gender = category.gender_filter or (division.gender if division is not None else "")
+    if explicit_group is not None and (explicit_group.gender or "") != (cat_gender or ""):
+        return True
+    if explicit_age is not None:
+        cat_min = (
+            category.age_min
+            if category.age_min is not None
+            else (division.age_min if division is not None else None)
+        )
+        cat_max = (
+            category.age_max
+            if category.age_max is not None
+            else (division.age_max if division is not None else None)
+        )
+        if explicit_age.age_min != cat_min or explicit_age.age_max != cat_max:
+            return True
+    return False
+
+
+def _unique_row_key(base: str, used_keys: set[str]) -> str:
+    if base not in used_keys:
+        used_keys.add(base)
+        return base
+    suffix = 2
+    while f"{base}:{suffix}" in used_keys:
+        suffix += 1
+    key = f"{base}:{suffix}"
+    used_keys.add(key)
+    return key
+
+
+def _merge_member_values(draft: _EntryDraft) -> dict[str, Any]:
+    return {
+        "full_name": draft.player_name,
+        "phone": draft.phone,
+        "email": draft.email,
+        "gender": draft.gender,
+        "date_of_birth": draft.parsed_dob,
+        "approx_age": draft.parsed_age,
+        "father_or_spouse_name": draft.father_or_spouse_name,
+        "village_unit": draft.village_unit,
+        "district": draft.district,
+    }
+
+
+def _member_changes(existing: MemberProfile, values: dict[str, Any]) -> list[str]:
+    changed: list[str] = []
+    for fname in MEMBER_UPDATE_FIELDS:
+        new_val = values.get(fname)
+        if new_val in (None, ""):
+            continue
+        if fname == "email" and existing.user_id is not None:
+            continue
+        if getattr(existing, fname) != new_val:
+            changed.append(fname)
+    return changed
+
+
+def _join_distinct_notes_checked(notes_iter: list[str]) -> tuple[str, int]:
+    seen: list[str] = []
+    seen_norm: set[str] = set()
+    for note in notes_iter:
+        cleaned = (note or "").strip()
+        if not cleaned:
+            continue
+        key = normalize_text_key(cleaned)
+        if key in seen_norm:
+            continue
+        seen_norm.add(key)
+        seen.append(cleaned)
+    joined = "; ".join(seen)
+    return joined[:500], len(joined)
+
+
+def _join_distinct_notes(notes_iter: list[str]) -> str:
+    joined, _ = _join_distinct_notes_checked(notes_iter)
+    return joined
+
+
+def _maybe_add_notes_truncated_warning(drafts_list: list[_EntryDraft], full_len: int) -> None:
+    if full_len <= 500:
+        return
+    for md in drafts_list:
+        if any(w["code"] == "notes_truncated" for w in md.warnings):
+            continue
+        md.warnings.append(
+            {
+                "code": "notes_truncated",
+                "detail": (
+                    f"Combined notes exceeded 500 characters ({full_len}) "
+                    "and were shortened to fit."
+                ),
+                "meta": {"original_length": full_len, "limit": 500},
+            }
+        )
+
+
+def _resolve_pair_status_target(
+    d_a: _EntryDraft,
+    d_b: _EntryDraft,
+    existing_status: str | None = None,
+) -> tuple[str, bool]:
+    status_explicit = d_a.status_explicit or d_b.status_explicit
+    status_target = d_a.status_target if d_a.status_explicit else d_b.status_target
+    if (
+        existing_status is not None
+        and d_a.status_explicit
+        and d_b.status_explicit
+        and d_a.status_target != d_b.status_target
+    ):
+        if d_a.status_target != existing_status:
+            status_target = d_a.status_target
+        elif d_b.status_target != existing_status:
+            status_target = d_b.status_target
+    return status_target, status_explicit
+
+
+def _registration_has_changes(
+    reg: EventRegistration,
+    *,
+    status_target: str,
+    status_explicit: bool,
+    notes: str,
+    needs_partner: bool | None = None,
+    requested_partner_name: str | None = None,
+    added_members: bool = False,
+) -> bool:
+    if added_members:
+        return True
+    if status_explicit and reg.status != status_target:
+        return True
+    if notes and reg.notes != notes[:500]:
+        return True
+    if (
+        needs_partner is not None
+        and reg.member_id is not None
+        and reg.needs_partner != needs_partner
+    ):
+        return True
+    if (
+        requested_partner_name is not None
+        and reg.member_id is not None
+        and requested_partner_name != ""
+        and reg.requested_partner_name != requested_partner_name[:150]
+    ):
+        return True
+    return False
+
+
+def _synthetic_member(
+    draft: _EntryDraft,
+    sheet_demographics: dict[str, dict[str, Any]] | None = None,
+) -> MemberProfile:
+    base = draft.matched_member
+    extra = (sheet_demographics or {}).get(draft.person_key, {}) if draft.person_key else {}
+    gender = draft.gender or extra.get("gender") or (base.gender if base else "")
+    dob = draft.parsed_dob or extra.get("parsed_dob") or (base.date_of_birth if base else None)
+    approx_age = (
+        draft.parsed_age
+        if draft.parsed_age is not None
+        else (
+            extra.get("parsed_age")
+            if extra.get("parsed_age") is not None
+            else (base.approx_age if base else None)
+        )
+    )
+    return MemberProfile(
+        full_name=draft.player_name or (base.full_name if base else ""),
+        gender=gender,
+        date_of_birth=dob,
+        approx_age=approx_age,
+    )
+
+
+def _category_for_eligibility(draft: _EntryDraft) -> EventCategory | None:
+    if draft.category is not None:
+        return draft.category
+    if draft.activity is None or draft.format_mod is None:
+        return None
+    return EventCategory(
+        module=draft.activity,
+        name=draft.category_name,
+        entry_type=draft.format_mod.entry_type,
+        gender_filter=draft.group_mod.gender if draft.group_mod is not None else "",
+        age_min=draft.age_mod.age_min if draft.age_mod is not None else None,
+        age_max=draft.age_mod.age_max if draft.age_mod is not None else None,
+        module_signature="synthetic",
+    )
+
+
+def _is_coed_doubles_draft(draft: _EntryDraft) -> bool:
+    if draft.category is not None:
+        return is_coed_doubles_category(draft.category)
+    return (
+        draft.format_mod is not None
+        and draft.format_mod.entry_type == EventCategory.EntryType.DOUBLES
+        and draft.group_mod is not None
+        and not (draft.group_mod.gender or "")
+    )
+
+
+def _pair_category_key(draft: _EntryDraft) -> str:
+    if draft.category is not None:
+        return f"cat:{draft.category.id}"
+    if draft.missing_category_key:
+        return f"miss:{draft.missing_category_key}"
+    return ""
+
+
+def _analyze_registration_sheet(
+    festival: Festival,
+    file_obj: Any,
+    *,
+    module_id: UUID | str | None = None,
+    on_match: str = "update",
+    skip_row_keys: set[str] | None = None,
+) -> tuple[dict[str, Any], list[_EntryDraft], dict[str, dict[str, Any]], bool]:
+    """Parse, expand, match, and validate a registration spreadsheet without DB writes."""
+    if on_match not in ("update", "skip"):
+        on_match = "update"
+    skip_set = set(skip_row_keys or ())
+    filename, content = _extract_upload(file_obj)
+    raw_rows = _read_uploaded_rows(filename, content)
+    non_empty = [r for r in raw_rows if any(not _is_blank(c) for c in r)]
+    if not non_empty:
+        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+
+    eval_day = festival.start_date or community_today()
+    festival_modules = list(
+        ActivityModule.objects.filter(festival=festival).order_by("display_order", "name")
+    )
+    scoped_module: ActivityModule | None = None
+    if module_id is not None:
+        target_id = UUID(str(module_id))
+        scoped_module = next((m for m in festival_modules if m.id == target_id), None)
+
+    all_blocks = list(CategoryModule.objects.all().order_by("display_order", "name"))
+    active_blocks = [m for m in all_blocks if m.active]
+    inactive_blocks = [m for m in all_blocks if not m.active]
+    format_blocks = [m for m in active_blocks if m.dimension == CategoryModule.Dimension.FORMAT]
+    group_blocks = [m for m in active_blocks if m.dimension == CategoryModule.Dimension.GROUP]
+    age_blocks = [m for m in active_blocks if m.dimension == CategoryModule.Dimension.AGE_TIER]
+    inactive_group_alias_map = _build_group_alias_map(
+        [m for m in inactive_blocks if m.dimension == CategoryModule.Dimension.GROUP]
+    )
+    inactive_age_alias_map = _build_age_alias_map(
+        [m for m in inactive_blocks if m.dimension == CategoryModule.Dimension.AGE_TIER]
+    )
+    default_coed_group = next((m for m in group_blocks if not (m.gender or "")), None)
+    default_neutral_age = next((m for m in age_blocks if m.is_default_neutral), None)
+
+    tick_alias_map = _build_tick_alias_map(format_blocks)
+    format_alias_map = _build_tick_alias_map(format_blocks)
+    group_alias_map = _build_group_alias_map(group_blocks)
+    age_alias_map = _build_age_alias_map(age_blocks)
+    format_by_entry: dict[str, CategoryModule] = {}
+    for fm in format_blocks:
+        if fm.entry_type:
+            format_by_entry.setdefault(fm.entry_type, fm)
+
+    activity_lookup: dict[str, ActivityModule] = {}
+    for mod in festival_modules:
+        for tok in (mod.name, mod.name_hi, mod.slug, mod.slug.replace("-", " ")):
+            key = normalize_text_key(tok)
+            if key:
+                activity_lookup.setdefault(key, mod)
+
+    header, body = non_empty[0], non_empty[1:]
+    if len(body) > MAX_ROWS:
+        raise RegistrationImportError("too_many_rows", http_status=400, limit=MAX_ROWS)
+
+    col_map: dict[int, str] = {}
+    tick_cols: dict[int, CategoryModule] = {}
+    tick_formats: list[str] = []
+    unknown_cols: list[str] = []
+    ignored_sensitive: list[str] = []
+
+    for idx, cell in enumerate(header):
+        if _is_blank(cell):
+            continue
+        label = _cell_str(cell)[:60]
+        if _is_sensitive_header(label):
+            ignored_sensitive.append(label)
+            continue
+        # 1. Exact full-header canonical aliases (excluding bare "team"/"टीम" so active
+        #    FORMAT tick columns take precedence while "Partner / Team" & "Team Name" still match).
+        exact_alias = _match_header_exact_alias(label)
+        if exact_alias is not None:
+            if exact_alias not in col_map.values():
+                col_map[idx] = exact_alias
+            else:
+                unknown_cols.append(label)
+            continue
+        # 2. Dynamic active CategoryModule(dimension="FORMAT") tick-column aliases.
+        #    For bare "team"/"टीम" or partner-alias slash compounds (e.g. "Club / Team"),
+        #    only treat as a tick column when non-blank values are recognized tick tokens
+        #    with at least one truthy tick; otherwise route to partner to keep team names.
+        alias_field = _match_header_alias(label)
+        matched_tick: CategoryModule | None = None
+        for part in (label, *label.split("/")):
+            key = normalize_text_key(part).rstrip(".")
+            if key in tick_alias_map:
+                matched_tick = tick_alias_map[key]
+                break
+        if matched_tick is not None and (
+            alias_field != "partner" or _column_looks_like_ticks(body, idx)
+        ):
+            tick_cols[idx] = matched_tick
+            if matched_tick.slug not in tick_formats:
+                tick_formats.append(matched_tick.slug)
+            continue
+        # 3. Partial / slash-split & bare "team"/"टीम" fallback aliases.
+        if alias_field and alias_field not in col_map.values():
+            col_map[idx] = alias_field
+            continue
+        unknown_cols.append(label)
+
+    if "full_name" not in col_map.values():
+        raise RegistrationImportError("no_name_column", http_status=400)
+
+    has_notes_col = "notes" in col_map.values()
+    field_to_idx = {fname: idx for idx, fname in col_map.items()}
+
+    def _get(row_cells: list[Any], fname: str) -> Any:
+        cidx = field_to_idx.get(fname)
+        if cidx is None or cidx >= len(row_cells):
+            return None
+        return row_cells[cidx]
+
+    # Preload categories and active registrations once (zero N+1).
+    festival_cats = list(
+        EventCategory.objects.filter(module__festival=festival)
+        .select_related("module__festival", "division")
+        .prefetch_related("source_modules")
+    )
+    cats_by_mod: dict[UUID, list[EventCategory]] = {}
+    cats_by_mod_sig: dict[tuple[UUID, str], EventCategory] = {}
+    cats_by_mod_name: dict[tuple[UUID, str], EventCategory] = {}
+    for cat in festival_cats:
+        cats_by_mod.setdefault(cat.module_id, []).append(cat)
+        if cat.module_signature:
+            cats_by_mod_sig[(cat.module_id, cat.module_signature)] = cat
+        for name_val in (cat.name, cat.name_hi):
+            nk = normalize_text_key(name_val)
+            if nk:
+                cats_by_mod_name.setdefault((cat.module_id, nk), cat)
+
+    missing_categories: dict[str, dict[str, Any]] = {}
+    used_row_keys: set[str] = set()
+    drafts: list[_EntryDraft] = []
+
+    for offset, cells in enumerate(body, start=2):
+        raw_name = _cell_str(_get(cells, "full_name"))
+        raw_activity = _cell_str(_get(cells, "activity"))
+        raw_format = _cell_str(_get(cells, "play_format"))
+        raw_group = _cell_str(_get(cells, "group"))
+        raw_age_tier = _cell_str(_get(cells, "age_tier"))
+        raw_category = _cell_str(_get(cells, "category"))
+        raw_partner = _cell_str(_get(cells, "partner"))
+        raw_village = _cell_str(_get(cells, "village_unit"))[:120]
+        raw_status = _cell_str(_get(cells, "status"))
+        raw_gender = _cell_str(_get(cells, "gender"))
+        raw_father = _cell_str(_get(cells, "father_or_spouse_name"))[:150]
+        raw_phone = _get(cells, "phone")
+        raw_district = _cell_str(_get(cells, "district"))[:120]
+        raw_email = _cell_str(_get(cells, "email")).lower()
+        raw_notes_full = _cell_str(_get(cells, "notes"))
+        raw_notes = raw_notes_full[:500]
+
+        parsed_age, parsed_dob, age_warnings = _parse_age_and_dob(
+            _get(cells, "age"),
+            _get(cells, "date_of_birth"),
+            _get(cells, "age_dob"),
+            eval_day,
+        )
+        if len(raw_notes_full) > 500:
+            age_warnings.append(
+                {
+                    "code": "notes_truncated",
+                    "detail": (
+                        f"Notes exceeded 500 characters ({len(raw_notes_full)}) "
+                        "and were shortened to fit."
+                    ),
+                    "meta": {"original_length": len(raw_notes_full), "limit": 500},
+                }
+            )
+
+        # Normalize personal fields once per source row.
+        row_problems: list[dict[str, Any]] = []
+        phone = ""
+        if not _is_blank(raw_phone):
+            phone_val = normalize_phone(_cell_str(raw_phone))
+            if phone_val is None:
+                age_warnings.append(
+                    {
+                        "code": "invalid_phone",
+                        "detail": f"Unrecognized phone number ignored: {_cell_str(raw_phone)[:30]}",
+                        "meta": {"field": "phone", "value": _cell_str(raw_phone)[:30]},
+                    }
+                )
+            else:
+                phone = phone_val
+
+        email = raw_email
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                row_problems.append({"code": "invalid_email", "detail": f"Invalid email: {email}"})
+                email = ""
+
+        gender = ""
+        if raw_gender:
+            gender = GENDER_ALIASES.get(normalize_text_key(raw_gender), "")
+
+        status_target = EventRegistration.Status.REGISTERED
+        status_explicit = bool(raw_status)
+        if raw_status:
+            mapped_status = STATUS_ALIASES.get(normalize_text_key(raw_status))
+            if mapped_status is None:
+                row_problems.append(
+                    {"code": "invalid_status", "detail": f"Unknown status: {raw_status}"}
+                )
+            else:
+                status_target = mapped_status
+
+        # Resolve target activity.
+        activity_mod: ActivityModule | None = None
+        if raw_activity:
+            activity_mod = activity_lookup.get(normalize_text_key(raw_activity))
+        elif scoped_module is not None:
+            activity_mod = scoped_module
+        if activity_mod is None:
+            row_problems.append(
+                {
+                    "code": "unknown_activity",
+                    "detail": (
+                        f"Activity not found in this festival: {raw_activity}"
+                        if raw_activity
+                        else "Activity is required."
+                    ),
+                }
+            )
+
+        # Determine ticked formats on this row (deduplicated).
+        ticked_mods: list[CategoryModule] = []
+        seen_tick_ids: set[UUID] = set()
+        for cidx, fmod in tick_cols.items():
+            if cidx < len(cells) and _is_truthy_tick(cells[cidx]) and fmod.id not in seen_tick_ids:
+                seen_tick_ids.add(fmod.id)
+                ticked_mods.append(fmod)
+
+        # Resolve explicit group / age tier blocks and warn on unrecognized/inactive tokens.
+        norm_group = normalize_text_key(raw_group) if raw_group else ""
+        norm_age_tier = normalize_text_key(raw_age_tier) if raw_age_tier else ""
+        explicit_group = group_alias_map.get(norm_group) if raw_group else None
+        explicit_age = age_alias_map.get(norm_age_tier) if raw_age_tier else None
+        explicit_format_cell = (
+            format_alias_map.get(normalize_text_key(raw_format)) if raw_format else None
+        )
+        token_warnings: list[dict[str, Any]] = []
+        if raw_group and explicit_group is None:
+            is_deactivated = norm_group in inactive_group_alias_map
+            fallback_name = default_coed_group.name if default_coed_group is not None else "Mix"
+            token_warnings.append(
+                {
+                    "code": "unrecognized_category_token",
+                    "detail": (
+                        f"Group '{raw_group[:60]}' is inactive or unrecognized; "
+                        f"defaulted to '{fallback_name}'."
+                    ),
+                    "meta": {
+                        "field": "group",
+                        "value": raw_group[:80],
+                        "deactivated": is_deactivated,
+                        "defaulted_to": fallback_name,
+                    },
+                }
+            )
+        if raw_age_tier and explicit_age is None:
+            is_deactivated = norm_age_tier in inactive_age_alias_map
+            fallback_name = default_neutral_age.name if default_neutral_age is not None else "Open"
+            token_warnings.append(
+                {
+                    "code": "unrecognized_category_token",
+                    "detail": (
+                        f"Age tier '{raw_age_tier[:60]}' is inactive or unrecognized; "
+                        f"defaulted to '{fallback_name}'."
+                    ),
+                    "meta": {
+                        "field": "age_tier",
+                        "value": raw_age_tier[:80],
+                        "deactivated": is_deactivated,
+                        "defaulted_to": fallback_name,
+                    },
+                }
+            )
+
+        # Expand logical targets: one per ticked format, else structured/category cells.
+        format_targets: list[tuple[CategoryModule | None, CategoryModule | None]]
+        if ticked_mods:
+            format_targets = [(fm, fm) for fm in ticked_mods]
+        else:
+            format_targets = [(explicit_format_cell, explicit_format_cell)]
+
+        for fmt_target, explicit_fmt in format_targets:
+            resolved_cat: EventCategory | None = None
+            missing_key: str | None = None
+            resolved_fmt: CategoryModule | None = fmt_target
+            resolved_grp: CategoryModule | None = explicit_group
+            resolved_age: CategoryModule | None = explicit_age
+            cat_name = raw_category
+            entry_warnings = [dict(w) for w in age_warnings] + [dict(w) for w in token_warnings]
+            entry_problems = [dict(p) for p in row_problems]
+            raw_cat_matched = False
+
+            if not raw_name:
+                entry_problems.append(
+                    {"code": "missing_name", "detail": "Player name is required."}
+                )
+
+            if activity_mod is not None:
+                mod_cats = cats_by_mod.get(activity_mod.id, [])
+                # Prefer explicit Category column match when no tick-column expansion overrides it.
+                if raw_category and not ticked_mods:
+                    cat_match = cats_by_mod_name.get(
+                        (activity_mod.id, normalize_text_key(raw_category))
+                    )
+                    if cat_match is not None:
+                        raw_cat_matched = True
+                        resolved_cat = cat_match
+                        cat_name = cat_match.display_name
+                        for warn in entry_warnings:
+                            if warn.get("code") != "unrecognized_category_token":
+                                continue
+                            meta = dict(warn.get("meta") or {})
+                            wfield = meta.get("field")
+                            if wfield not in ("group", "age_tier"):
+                                continue
+                            label_kind = "Group" if wfield == "group" else "Age tier"
+                            raw_val = str(meta.get("value") or "")[:60]
+                            warn["detail"] = (
+                                f"{label_kind} '{raw_val}' is inactive or unrecognized; "
+                                f"matched explicit category '{cat_match.display_name}'."
+                            )
+                            meta["defaulted_to"] = cat_match.display_name
+                            meta["matched_category"] = cat_match.display_name
+                            warn["meta"] = meta
+                        if _has_category_mismatch(
+                            cat_match,
+                            explicit_format=explicit_fmt,
+                            explicit_group=explicit_group,
+                            explicit_age=explicit_age,
+                        ):
+                            entry_warnings.append(
+                                {
+                                    "code": "category_mismatch",
+                                    "detail": (
+                                        f"Category '{cat_match.display_name}' disagrees with "
+                                        "selected Play Format, Group, or Age Tier."
+                                    ),
+                                    "meta": {"category": cat_match.display_name},
+                                }
+                            )
+                        # Populate resolved_fmt/group/age for downstream doubles/team logic.
+                        for sm in cat_match.source_modules.all():
+                            if sm.dimension == CategoryModule.Dimension.FORMAT:
+                                resolved_fmt = sm
+                            elif sm.dimension == CategoryModule.Dimension.GROUP:
+                                resolved_grp = sm
+                            elif sm.dimension == CategoryModule.Dimension.AGE_TIER:
+                                resolved_age = sm
+                        if resolved_fmt is None:
+                            resolved_fmt = format_by_entry.get(cat_match.entry_type)
+
+                if resolved_cat is None:
+                    # If no format specified (and not unrecognized text), infer if unambiguous.
+                    if resolved_fmt is None and not raw_format:
+                        if (
+                            len(mod_cats) == 1
+                            and not raw_group
+                            and not raw_age_tier
+                            and not raw_category
+                        ):
+                            resolved_cat = mod_cats[0]
+                            cat_name = resolved_cat.display_name
+                            resolved_fmt = format_by_entry.get(resolved_cat.entry_type)
+                        else:
+                            distinct_types = {c.entry_type for c in mod_cats}
+                            if len(distinct_types) == 1:
+                                only_type = next(iter(distinct_types))
+                                resolved_fmt = format_by_entry.get(only_type)
+                    if resolved_cat is None:
+                        if resolved_fmt is None:
+                            entry_problems.append(
+                                {
+                                    "code": "missing_format",
+                                    "detail": (
+                                        f"Unrecognized play format: {raw_format}"
+                                        if raw_format
+                                        else (
+                                            "Play format or category is required for this activity."
+                                        )
+                                    ),
+                                }
+                            )
+                        else:
+                            eff_grp = resolved_grp or default_coed_group
+                            eff_age = resolved_age or default_neutral_age
+                            resolved_grp = eff_grp
+                            resolved_age = eff_age
+                            sig = build_signature(resolved_fmt, eff_grp, eff_age)
+                            prop_en, prop_hi = combine_names(resolved_fmt, eff_grp, eff_age)
+                            cat_name = prop_en or prop_hi
+                            if raw_category and not ticked_mods and not raw_cat_matched:
+                                norm_raw_cat = normalize_text_key(raw_category)
+                                if norm_raw_cat not in {
+                                    normalize_text_key(prop_en),
+                                    normalize_text_key(prop_hi),
+                                }:
+                                    entry_warnings.append(
+                                        {
+                                            "code": "unrecognized_category_token",
+                                            "detail": (
+                                                f"Category '{raw_category[:60]}' was not found on "
+                                                f"{activity_mod.display_name}; resolved using "
+                                                f"'{cat_name}'."
+                                            ),
+                                            "meta": {
+                                                "field": "category",
+                                                "value": raw_category[:80],
+                                                "deactivated": False,
+                                                "defaulted_to": cat_name,
+                                            },
+                                        }
+                                    )
+                            existing_match = (
+                                cats_by_mod_sig.get((activity_mod.id, sig)) if sig else None
+                            )
+                            if existing_match is None and prop_en:
+                                existing_match = cats_by_mod_name.get(
+                                    (activity_mod.id, normalize_text_key(prop_en))
+                                )
+                            if existing_match is None and prop_hi:
+                                existing_match = cats_by_mod_name.get(
+                                    (activity_mod.id, normalize_text_key(prop_hi))
+                                )
+                            if existing_match is None:
+                                # Legacy fallback for one unambiguous signatureless category.
+                                target_gender = eff_grp.gender if eff_grp is not None else ""
+                                target_min = eff_age.age_min if eff_age is not None else None
+                                target_max = eff_age.age_max if eff_age is not None else None
+                                legacy_cands = [
+                                    c
+                                    for c in mod_cats
+                                    if not c.module_signature
+                                    and c.entry_type == resolved_fmt.entry_type
+                                    and (
+                                        c.gender_filter
+                                        or (c.division.gender if c.division_id else "")
+                                    )
+                                    == (target_gender or "")
+                                    and (
+                                        c.age_min
+                                        if c.age_min is not None
+                                        else (c.division.age_min if c.division_id else None)
+                                    )
+                                    == target_min
+                                    and (
+                                        c.age_max
+                                        if c.age_max is not None
+                                        else (c.division.age_max if c.division_id else None)
+                                    )
+                                    == target_max
+                                ]
+                                if len(legacy_cands) == 1:
+                                    existing_match = legacy_cands[0]
+                            if existing_match is not None:
+                                resolved_cat = existing_match
+                                cat_name = existing_match.display_name
+                            else:
+                                missing_key = f"{activity_mod.id}|{sig}"
+                                if missing_key not in missing_categories:
+                                    missing_categories[missing_key] = {
+                                        "key": missing_key,
+                                        "module_id": str(activity_mod.id),
+                                        "module_name": activity_mod.display_name,
+                                        "format_id": str(resolved_fmt.id),
+                                        "group_id": str(eff_grp.id)
+                                        if eff_grp is not None
+                                        else None,
+                                        "age_tier_id": (
+                                            str(eff_age.id) if eff_age is not None else None
+                                        ),
+                                        "proposed_name": prop_en,
+                                        "proposed_name_hi": prop_hi,
+                                        "row_count": 0,
+                                    }
+                                entry_warnings.append(
+                                    {
+                                        "code": "missing_category",
+                                        "detail": (
+                                            f"Category '{cat_name}' does not exist yet on "
+                                            f"{activity_mod.display_name}."
+                                        ),
+                                        "meta": {
+                                            "missing_category_key": missing_key,
+                                            "proposed_name": prop_en,
+                                        },
+                                    }
+                                )
+
+            eff_entry_type = (
+                resolved_cat.entry_type
+                if resolved_cat is not None
+                else (resolved_fmt.entry_type if resolved_fmt is not None else "")
+            )
+            fmt_slug = (
+                resolved_fmt.slug
+                if resolved_fmt is not None
+                else (eff_entry_type.lower() if eff_entry_type else "row")
+            )
+            base_key = f"{offset}:{fmt_slug}"
+            is_team_entry = eff_entry_type in (
+                EventCategory.EntryType.TEAM,
+                EventCategory.EntryType.GROUP,
+            )
+            is_doubles = eff_entry_type == EventCategory.EntryType.DOUBLES
+
+            # Combined A + B split on DOUBLES.
+            combined_split = _split_combined_doubles_name(raw_name) if is_doubles else None
+            if combined_split is not None:
+                name_a, name_b = combined_split
+                pair_id = f"split:{offset}:{fmt_slug}"
+                for _side_idx, (this_name, other_name, suffix) in enumerate(
+                    ((name_a, name_b, "a"), (name_b, name_a, "b"))
+                ):
+                    rk = _unique_row_key(f"{base_key}:{suffix}", used_row_keys)
+                    # Do not copy individual fields (gender/age/dob/email) onto split partners.
+                    drafts.append(
+                        _EntryDraft(
+                            row_key=rk,
+                            source_row=offset,
+                            player_name=this_name,
+                            partner_raw=other_name,
+                            split_from=raw_name[:150],
+                            activity=activity_mod,
+                            activity_name=(
+                                activity_mod.display_name
+                                if activity_mod is not None
+                                else raw_activity
+                            ),
+                            category=resolved_cat,
+                            missing_category_key=missing_key,
+                            format_mod=resolved_fmt,
+                            group_mod=resolved_grp,
+                            age_mod=resolved_age,
+                            category_name=cat_name,
+                            status_target=status_target,
+                            status_explicit=status_explicit,
+                            needs_partner=False,
+                            requested_partner_name="",
+                            team_name="",
+                            notes=raw_notes,
+                            village_unit=raw_village,
+                            district=raw_district,
+                            father_or_spouse_name="",
+                            phone=phone,
+                            email="",
+                            gender="",
+                            parsed_age=None,
+                            parsed_dob=None,
+                            registration_action="pair_linked",
+                            pair_group_id=pair_id,
+                            partner_name_display=other_name,
+                            warnings=[
+                                dict(w) for w in entry_warnings if w["code"] != "uncertain_age_dob"
+                            ],
+                            problems=[dict(p) for p in entry_problems],
+                            is_team_entry=False,
+                        )
+                    )
+                continue
+
+            # Standard single-player / trailing-+ / team row.
+            cleaned_name = raw_name
+            has_trailing_plus = False
+            if (
+                is_doubles
+                and cleaned_name.endswith("+")
+                and len(cleaned_name.rstrip("+ ").strip()) > 0
+            ):
+                cleaned_name = cleaned_name.rstrip("+ ").strip()
+                has_trailing_plus = True
+
+            needs_partner = False
+            requested_partner = ""
+            partner_display = raw_partner
+            team_name = ""
+            if is_team_entry:
+                partner_norm = normalize_text_key(raw_partner)
+                effective_team = "" if partner_norm in NEGATIVE_TICK_KEYS else raw_partner
+                team_name = (effective_team or cleaned_name)[:120]
+                partner_display = team_name
+            elif is_doubles:
+                partner_norm = normalize_text_key(raw_partner)
+                if (
+                    has_trailing_plus
+                    or partner_norm in LOOKING_PARTNER_TOKENS
+                    or partner_norm in NEGATIVE_TICK_KEYS
+                ):
+                    needs_partner = True
+                    requested_partner = ""
+                    partner_display = "Looking for a partner"
+                else:
+                    needs_partner = True
+                    requested_partner = raw_partner[:150]
+                    partner_display = raw_partner
+
+            rk = _unique_row_key(base_key, used_row_keys)
+            drafts.append(
+                _EntryDraft(
+                    row_key=rk,
+                    source_row=offset,
+                    player_name=cleaned_name[:150],
+                    partner_raw=raw_partner,
+                    split_from=None,
+                    activity=activity_mod,
+                    activity_name=(
+                        activity_mod.display_name if activity_mod is not None else raw_activity
+                    ),
+                    category=resolved_cat,
+                    missing_category_key=missing_key,
+                    format_mod=resolved_fmt,
+                    group_mod=resolved_grp,
+                    age_mod=resolved_age,
+                    category_name=cat_name,
+                    status_target=status_target,
+                    status_explicit=status_explicit,
+                    needs_partner=needs_partner,
+                    requested_partner_name=requested_partner,
+                    team_name=team_name,
+                    notes=raw_notes,
+                    village_unit=raw_village,
+                    district=raw_district,
+                    father_or_spouse_name=raw_father,
+                    phone=phone,
+                    email=email,
+                    gender=gender,
+                    parsed_age=parsed_age,
+                    parsed_dob=parsed_dob,
+                    registration_action=(
+                        "looking_for_partner" if (is_doubles and needs_partner) else "new"
+                    ),
+                    partner_name_display=partner_display,
+                    warnings=entry_warnings,
+                    problems=entry_problems,
+                    is_team_entry=is_team_entry,
+                )
+            )
+
+    # Family-safe batched MemberProfile loading & matching (zero N+1).
+    existing_members = list(MemberProfile.objects.filter(deleted_at__isnull=True))
+    by_phone_name: dict[tuple[str, str], MemberProfile] = {}
+    by_email: dict[str, list[MemberProfile]] = {}
+    by_name: dict[str, list[MemberProfile]] = {}
+    for m in existing_members:
+        nk = normalize_text_key(m.full_name)
+        if m.phone and nk:
+            by_phone_name.setdefault((m.phone, nk), m)
+        if m.email:
+            by_email.setdefault(m.email.lower(), []).append(m)
+        if nk:
+            by_name.setdefault(nk, []).append(m)
+
+    # Track distinct identities in this sheet so repeat rows share one person_key.
+    sheet_identities: list[dict[str, Any]] = []
+    sheet_seen_names: dict[str, list[str]] = {}
+    person_counter = 0
+
+    for draft in drafts:
+        if draft.problems:
+            draft.member_action = "problem"
+            draft.registration_action = "problem"
+            continue
+
+        nk = normalize_text_key(draft.player_name)
+        fk = normalize_text_key(draft.father_or_spouse_name)
+        vk = normalize_text_key(draft.village_unit)
+
+        matched: MemberProfile | None = None
+        matched_via = ""
+        # 1. Exact (phone, norm_name)
+        if draft.phone and nk:
+            matched = by_phone_name.get((draft.phone, nk))
+            if matched is not None:
+                matched_via = "phone_name"
+        # 2. Exact email (same name, or unique email with corroborating match and no conflict)
+        if matched is None and draft.email:
+            cands = by_email.get(draft.email, [])
+            same_name_cands = [c for c in cands if normalize_text_key(c.full_name) == nk]
+            if len(same_name_cands) == 1:
+                matched = same_name_cands[0]
+                matched_via = "email"
+            elif len(cands) == 1:
+                cand = cands[0]
+                if not nk:
+                    matched = cand
+                    matched_via = "email"
+                else:
+                    dob_conflict = bool(
+                        draft.parsed_dob
+                        and cand.date_of_birth
+                        and draft.parsed_dob != cand.date_of_birth
+                    )
+                    gender_conflict = bool(
+                        draft.gender and cand.gender and draft.gender != cand.gender
+                    )
+                    phone_match = bool(draft.phone and cand.phone and draft.phone == cand.phone)
+                    dob_match = bool(
+                        draft.parsed_dob
+                        and cand.date_of_birth
+                        and draft.parsed_dob == cand.date_of_birth
+                    )
+                    father_match = bool(fk and normalize_text_key(cand.father_or_spouse_name) == fk)
+                    cand_tokens = normalize_text_key(cand.full_name).split()
+                    new_tokens = nk.split()
+                    same_first = bool(
+                        cand_tokens and new_tokens and cand_tokens[0] == new_tokens[0]
+                    )
+                    if (
+                        not dob_conflict
+                        and not gender_conflict
+                        and (phone_match or dob_match or father_match)
+                        and (same_first or dob_match)
+                    ):
+                        matched = cand
+                        matched_via = "email"
+        # 3. Exact (norm_name, norm_father, norm_village) when father or village is non-empty
+        if matched is None and nk and (fk or vk):
+            cands = by_name.get(nk, [])
+            strong: list[MemberProfile] = []
+            for cand in cands:
+                cf = normalize_text_key(cand.father_or_spouse_name)
+                cv = normalize_text_key(cand.village_unit)
+                if fk and vk:
+                    if cf == fk and cv == vk:
+                        strong.append(cand)
+                elif fk and cf == fk and (not vk or not cv or cv == vk):
+                    strong.append(cand)
+                elif vk and cv == vk and (not fk or not cf or cf == fk):
+                    strong.append(cand)
+            if len(strong) == 1:
+                matched = strong[0]
+                matched_via = "identity"
+
+        if matched is not None:
+            draft.matched_member = matched
+            draft.matched_via = matched_via
+            draft.person_key = f"db:{matched.id}"
+            draft.member_changes = _member_changes(matched, _merge_member_values(draft))
+            if (
+                matched_via in ("email", "identity")
+                and draft.phone
+                and matched.phone
+                and draft.phone != matched.phone
+            ):
+                draft.preserve_existing_phone = True
+                draft.member_changes = [c for c in draft.member_changes if c != "phone"]
+                draft.warnings.append(
+                    {
+                        "code": "phone_conflict",
+                        "detail": (
+                            f"Incoming phone ({draft.phone}) differs from saved phone on "
+                            f"'{matched.full_name}'; saved phone preserved."
+                        ),
+                        "meta": {
+                            "existing_name": matched.full_name,
+                            "existing_village": matched.village_unit,
+                            "existing_father": matched.father_or_spouse_name,
+                        },
+                    }
+                )
+            if on_match == "skip":
+                draft.member_action = "skip"
+            else:
+                draft.member_action = "update" if draft.member_changes else "same"
+            continue
+
+        # No DB match: match earlier distinct in-sheet identities (avoid self-dup warnings).
+        reused_ident: dict[str, Any] | None = None
+        for ident in sheet_identities:
+            if ident["nk"] != nk:
+                continue
+            if draft.phone and ident["phone"] and draft.phone == ident["phone"]:
+                reused_ident = ident
+                break
+            if draft.email and ident["email"] and draft.email == ident["email"]:
+                reused_ident = ident
+                break
+            if fk and ident["fk"] == fk and vk and ident["vk"] == vk:
+                reused_ident = ident
+                break
+            if (fk and ident["fk"] == fk and not (vk and ident["vk"])) or (
+                vk and ident["vk"] == vk and not (fk and ident["fk"])
+            ):
+                reused_ident = ident
+                break
+            if ident["source_row"] == draft.source_row:
+                reused_ident = ident
+                break
+
+        if reused_ident is not None:
+            draft.person_key = reused_ident["person_key"]
+            if not reused_ident["phone"] and draft.phone:
+                reused_ident["phone"] = draft.phone
+            if not reused_ident["fk"] and fk:
+                reused_ident["fk"] = fk
+            if not reused_ident["vk"] and vk:
+                reused_ident["vk"] = vk
+            if not reused_ident["email"] and draft.email:
+                reused_ident["email"] = draft.email
+            draft.member_action = "same"
+            continue
+
+        # Distinct new person; check namesake warnings without merging.
+        db_namesakes = by_name.get(nk, [])
+        if db_namesakes:
+            sample = db_namesakes[0]
+            draft.warnings.append(
+                {
+                    "code": "possible_duplicate",
+                    "detail": (
+                        f"Another member named '{sample.full_name}' already exists; "
+                        "kept separate — skip if this is the same person."
+                    ),
+                    "meta": {
+                        "existing_name": sample.full_name,
+                        "existing_village": sample.village_unit,
+                        "existing_father": sample.father_or_spouse_name,
+                    },
+                }
+            )
+        elif sheet_seen_names.get(nk):
+            prev_row = sheet_seen_names[nk][0]
+            draft.warnings.append(
+                {
+                    "code": "possible_duplicate",
+                    "detail": (
+                        f"Same player name appears earlier in row {prev_row}; "
+                        "kept separate — skip if duplicate."
+                    ),
+                    "meta": {"earlier_row": int(prev_row)},
+                }
+            )
+
+        person_counter += 1
+        pk = f"new:{person_counter}"
+        draft.person_key = pk
+        draft.member_action = "new"
+        sheet_identities.append(
+            {
+                "person_key": pk,
+                "source_row": draft.source_row,
+                "nk": nk,
+                "fk": fk,
+                "vk": vk,
+                "phone": draft.phone,
+                "email": draft.email,
+            }
+        )
+        sheet_seen_names.setdefault(nk, []).append(str(draft.source_row))
+
+    # T071: merge demographics across same-person rows in this sheet for eligibility/mixed checks.
+    sheet_demographics: dict[str, dict[str, Any]] = {}
+    for d in drafts:
+        if d.row_key in skip_set or d.problems or not d.person_key:
+            continue
+        info = sheet_demographics.setdefault(d.person_key, {})
+        if d.gender and not info.get("gender"):
+            info["gender"] = d.gender
+        if d.parsed_dob and not info.get("parsed_dob"):
+            info["parsed_dob"] = d.parsed_dob
+        if d.parsed_age is not None and info.get("parsed_age") is None:
+            info["parsed_age"] = d.parsed_age
+
+    # T045: reconcile incomplete split A + B pairs (skipped/blocked half) and self-pairs
+    # BEFORE mutual auto-pairing, existing-reg matching, and summary counts.
+    initial_pair_groups: dict[str, list[_EntryDraft]] = {}
+    for d in drafts:
+        if d.pair_group_id:
+            initial_pair_groups.setdefault(d.pair_group_id, []).append(d)
+
+    for _pid, members in initial_pair_groups.items():
+        active_members = [m for m in members if m.row_key not in skip_set and not m.problems]
+        if len(active_members) == 1:
+            survivor = active_members[0]
+            survivor.pair_group_id = None
+            survivor.needs_partner = True
+            survivor.requested_partner_name = ""
+            survivor.partner_name_display = "Looking for a partner"
+            survivor.registration_action = "looking_for_partner"
+            survivor.warnings.append(
+                {
+                    "code": "incomplete_pair",
+                    "detail": (
+                        "The other half of this split doubles entry was skipped or had a problem; "
+                        "kept as looking for a partner."
+                    ),
+                    "meta": {"reason": "partner_skipped"},
+                }
+            )
+        elif len(active_members) == 2:
+            m_a, m_b = active_members
+            same_person = bool(m_a.person_key and m_a.person_key == m_b.person_key) or (
+                m_a.matched_member is not None
+                and m_b.matched_member is not None
+                and m_a.matched_member.id == m_b.matched_member.id
+            )
+            if same_person:
+                m_a.pair_group_id = None
+                m_a.needs_partner = True
+                m_a.requested_partner_name = ""
+                m_a.partner_name_display = "Looking for a partner"
+                m_a.registration_action = "looking_for_partner"
+                m_a.warnings.append(
+                    {
+                        "code": "incomplete_pair",
+                        "detail": (
+                            "Cannot pair a player with themselves; kept as looking for a partner."
+                        ),
+                        "meta": {"reason": "self_pair"},
+                    }
+                )
+                m_b.pair_group_id = None
+                m_b.needs_partner = True
+                m_b.requested_partner_name = ""
+                m_b.partner_name_display = "Looking for a partner"
+                m_b.is_duplicate_in_sheet = True
+                m_b.registration_action = "same"
+                m_b.warnings.append(
+                    {
+                        "code": "incomplete_pair",
+                        "detail": (
+                            "Duplicate self-pair half ignored; player kept as "
+                            "looking for a partner."
+                        ),
+                        "meta": {"reason": "self_pair"},
+                    }
+                )
+        elif len(active_members) > 2:
+            for extra in active_members:
+                extra.pair_group_id = None
+                extra.needs_partner = True
+                extra.requested_partner_name = ""
+                extra.partner_name_display = "Looking for a partner"
+                extra.registration_action = "looking_for_partner"
+                extra.warnings.append(
+                    {
+                        "code": "incomplete_pair",
+                        "detail": "Pair entry was incomplete; kept as looking for a partner.",
+                        "meta": {"reason": "incomplete_group"},
+                    }
+                )
+
+    # Mutual / shared-label Doubles auto-pairing across unskipped rows in the same category.
+    unpaired_doubles = [
+        d
+        for d in drafts
+        if d.row_key not in skip_set
+        and not d.pair_group_id
+        and not d.is_team_entry
+        and not d.is_duplicate_in_sheet
+        and not d.problems
+        and d.format_mod is not None
+        and d.format_mod.entry_type == EventCategory.EntryType.DOUBLES
+        and d.requested_partner_name
+        and normalize_text_key(d.requested_partner_name) not in LOOKING_PARTNER_TOKENS
+    ]
+
+    by_cat_bucket: dict[str, list[_EntryDraft]] = {}
+    for d in unpaired_doubles:
+        ckey = _pair_category_key(d)
+        if ckey:
+            by_cat_bucket.setdefault(ckey, []).append(d)
+
+    pair_seq = 0
+    for _ckey, bucket in by_cat_bucket.items():
+        paired_keys: set[str] = set()
+        # Pass 1: mutual partner references (A names B and B names A).
+        for i, d_a in enumerate(bucket):
+            if d_a.row_key in paired_keys:
+                continue
+            name_a = normalize_text_key(d_a.player_name)
+            partner_a = normalize_text_key(d_a.requested_partner_name)
+            for d_b in bucket[i + 1 :]:
+                if d_b.row_key in paired_keys or d_b.person_key == d_a.person_key:
+                    continue
+                name_b = normalize_text_key(d_b.player_name)
+                partner_b = normalize_text_key(d_b.requested_partner_name)
+                if partner_a == name_b and partner_b == name_a:
+                    pair_seq += 1
+                    pid = f"pair:{pair_seq}"
+                    for this_d, other_d in ((d_a, d_b), (d_b, d_a)):
+                        this_d.pair_group_id = pid
+                        this_d.needs_partner = False
+                        this_d.requested_partner_name = ""
+                        this_d.partner_name_display = other_d.player_name
+                        this_d.registration_action = "pair_linked"
+                        paired_keys.add(this_d.row_key)
+                    break
+
+        # Pass 2: shared pair label (2 remaining entries share one non-empty partner label).
+        label_buckets: dict[str, list[_EntryDraft]] = {}
+        for d in bucket:
+            if d.row_key in paired_keys:
+                continue
+            lbl = normalize_text_key(d.requested_partner_name)
+            if (
+                lbl
+                and lbl != normalize_text_key(d.player_name)
+                and lbl not in LOOKING_PARTNER_TOKENS
+                and lbl not in NEGATIVE_TICK_KEYS
+            ):
+                label_buckets.setdefault(lbl, []).append(d)
+        for _lbl, group in label_buckets.items():
+            if len(group) == 2 and group[0].person_key != group[1].person_key:
+                pair_seq += 1
+                pid = f"pair:{pair_seq}"
+                d_a, d_b = group
+                for this_d, other_d in ((d_a, d_b), (d_b, d_a)):
+                    this_d.pair_group_id = pid
+                    this_d.needs_partner = False
+                    this_d.requested_partner_name = ""
+                    this_d.partner_name_display = other_d.player_name
+                    this_d.registration_action = "pair_linked"
+                    paired_keys.add(this_d.row_key)
+
+    # Preload existing festival registrations & teams once (zero N+1).
+    existing_regs = list(
+        EventRegistration.objects.filter(category__module__festival=festival)
+        .select_related("category__module", "member", "team")
+        .prefetch_related("team__members")
+        .order_by("-updated_at")
+    )
+    active_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
+    active_solo_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
+    active_team_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
+    any_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
+    any_team_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
+    team_reg_by_cat_members: dict[tuple[UUID, frozenset[UUID]], EventRegistration] = {}
+    team_reg_by_cat_name: dict[tuple[UUID, str], EventRegistration] = {}
+    team_member_ids_by_reg: dict[UUID, set[UUID]] = {}
+    existing_mods_by_member: dict[UUID, set[UUID]] = {}
+
+    for reg in existing_regs:
+        is_active = reg.status in ACTIVE_STATUSES
+        if reg.member_id is not None:
+            any_reg_by_member_cat.setdefault((reg.member_id, reg.category_id), reg)
+            if is_active:
+                active_reg_by_member_cat.setdefault((reg.member_id, reg.category_id), reg)
+                active_solo_reg_by_member_cat.setdefault((reg.member_id, reg.category_id), reg)
+                existing_mods_by_member.setdefault(reg.member_id, set()).add(reg.category.module_id)
+        elif reg.team is not None:
+            m_ids = frozenset(
+                tm.member_id for tm in reg.team.members.all() if tm.member_id is not None
+            )
+            team_member_ids_by_reg[reg.id] = set(m_ids)
+            if m_ids:
+                existing_tm = team_reg_by_cat_members.get((reg.category_id, m_ids))
+                if existing_tm is None or (is_active and existing_tm.status not in ACTIVE_STATUSES):
+                    team_reg_by_cat_members[(reg.category_id, m_ids)] = reg
+            tname_key = normalize_text_key(reg.team.name)
+            if tname_key:
+                existing_tn = team_reg_by_cat_name.get((reg.category_id, tname_key))
+                if existing_tn is None or (is_active and existing_tn.status not in ACTIVE_STATUSES):
+                    team_reg_by_cat_name[(reg.category_id, tname_key)] = reg
+            for mid in m_ids:
+                any_team_reg_by_member_cat.setdefault((mid, reg.category_id), reg)
+                if is_active:
+                    active_reg_by_member_cat.setdefault((mid, reg.category_id), reg)
+                    active_team_reg_by_member_cat.setdefault((mid, reg.category_id), reg)
+                    existing_mods_by_member.setdefault(mid, set()).add(reg.category.module_id)
+
+    # T053: preload pending WAITING RegistrationRequest activity modules (zero N+1).
+    waiting_mods_by_member: dict[UUID, set[UUID]] = {}
+    unmatched_waiting_by_name: dict[str, list[tuple[str, str, str, str, set[UUID]]]] = {}
+    if not festival.is_casual_bucket:
+        cat_mod_by_id = {str(c.id): c.module_id for c in festival_cats}
+        waiting_qs = RegistrationRequest.objects.filter(
+            festival=festival,
+            status=RegistrationRequest.Status.WAITING,
+        ).only(
+            "matched_member_id",
+            "full_name",
+            "father_or_spouse_name",
+            "village_unit",
+            "phone",
+            "items",
+        )
+        for req in waiting_qs:
+            req_mods: set[UUID] = set()
+            for item in req.items or []:
+                cid = item.get("category_id") if isinstance(item, dict) else None
+                mid = cat_mod_by_id.get(str(cid)) if cid else None
+                if mid is not None:
+                    req_mods.add(mid)
+            if not req_mods:
+                continue
+            if req.matched_member_id is not None:
+                waiting_mods_by_member.setdefault(req.matched_member_id, set()).update(req_mods)
+            else:
+                r_name = normalize_text_key(req.full_name)
+                if r_name:
+                    r_phone = (normalize_phone(req.phone) or req.phone or "") if req.phone else ""
+                    unmatched_waiting_by_name.setdefault(r_name, []).append(
+                        (
+                            r_name,
+                            normalize_text_key(req.father_or_spouse_name),
+                            normalize_text_key(req.village_unit),
+                            r_phone,
+                            req_mods,
+                        )
+                    )
+
+    # Resolve existing registrations, in-sheet duplicates, live-lock checks, and eligibility.
+    pair_members: dict[str, list[_EntryDraft]] = {}
+    for d in drafts:
+        if d.pair_group_id and d.row_key not in skip_set and not d.problems:
+            pair_members.setdefault(d.pair_group_id, []).append(d)
+
+    # Pre-index team drafts by (cat_key, norm(team_name)) for diffing & deduplication (T055).
+    team_draft_groups: dict[tuple[str, str], list[_EntryDraft]] = {}
+    for d in drafts:
+        if d.is_team_entry and d.row_key not in skip_set and not d.problems:
+            ckey = _pair_category_key(d)
+            tkey = normalize_text_key(d.team_name or d.player_name)
+            if ckey and tkey:
+                team_draft_groups.setdefault((ckey, tkey), []).append(d)
+
+    # Evaluate pair-level DB conflicts and in-sheet pair duplicates once per pair (T046, T056).
+    seen_pair_cat: set[tuple[str, frozenset[str]]] = set()
+    seen_pair_person_cat: set[tuple[str, str]] = set()
+    pair_handled_ids: set[str] = set()
+    inactive_existing_row_keys: set[str] = set()
+    for pid, members in pair_members.items():
+        if len(members) != 2:
+            continue
+        d_a, d_b = members
+        pair_handled_ids.add(pid)
+        ckey = _pair_category_key(d_a)
+        exact_pair_reg: EventRegistration | None = None
+        if (
+            d_a.category is not None
+            and d_a.matched_member is not None
+            and d_b.matched_member is not None
+        ):
+            exact_pair_reg = team_reg_by_cat_members.get(
+                (
+                    d_a.category.id,
+                    frozenset((d_a.matched_member.id, d_b.matched_member.id)),
+                )
+            )
+        if exact_pair_reg is not None:
+            combined_notes, combined_notes_len = _join_distinct_notes_checked(
+                [d_a.notes, d_b.notes]
+            )
+            status_target, status_explicit = _resolve_pair_status_target(
+                d_a, d_b, existing_status=exact_pair_reg.status
+            )
+            is_reactivating = (
+                status_explicit
+                and exact_pair_reg.status not in ACTIVE_STATUSES
+                and status_target in ACTIVE_STATUSES
+            )
+            if is_reactivating:
+                sheet_conflict_name = ""
+                if ckey:
+                    for md in (d_a, d_b):
+                        if (md.person_key, ckey) in seen_pair_person_cat:
+                            sheet_conflict_name = md.player_name
+                            break
+                if sheet_conflict_name:
+                    for md in (d_a, d_b):
+                        md.pair_conflict = True
+                        md.member_action = "skip"
+                        md.registration_action = "skip"
+                        md.warnings.append(
+                            {
+                                "code": "possible_duplicate",
+                                "detail": (
+                                    f"{sheet_conflict_name} is already paired on another row in "
+                                    f"'{d_a.category_name}'; this pair was skipped to avoid "
+                                    "duplicate active pairs."
+                                ),
+                                "meta": {
+                                    "reason": "already_paired_in_sheet",
+                                    "member_name": sheet_conflict_name,
+                                },
+                            }
+                        )
+                    continue
+                if d_a.category is not None:
+                    reactivate_conflict: tuple[str, EventRegistration] | None = None
+                    for md in (d_a, d_b):
+                        if md.matched_member is None:
+                            continue
+                        treg = active_team_reg_by_member_cat.get(
+                            (md.matched_member.id, d_a.category.id)
+                        )
+                        if treg is not None and treg.id != exact_pair_reg.id:
+                            reactivate_conflict = (md.player_name, treg)
+                            break
+                    if reactivate_conflict is not None:
+                        cname, creg = reactivate_conflict
+                        for md in (d_a, d_b):
+                            md.pair_conflict = True
+                            md.member_action = "skip"
+                            md.registration_action = "skip"
+                            md.warnings.append(
+                                {
+                                    "code": "possible_duplicate",
+                                    "detail": (
+                                        f"{cname} is already paired in '{d_a.category_name}' with "
+                                        "another partner; this pair was skipped to avoid duplicate "
+                                        "active pairs."
+                                    ),
+                                    "meta": {
+                                        "reason": "already_paired_in_category",
+                                        "member_name": cname,
+                                        "existing_team": creg.team.name if creg.team else "",
+                                    },
+                                }
+                            )
+                        continue
+                    for md in (d_a, d_b):
+                        if md.matched_member is None:
+                            continue
+                        sreg = active_solo_reg_by_member_cat.get(
+                            (md.matched_member.id, d_a.category.id)
+                        )
+                        if sreg is not None:
+                            for target_d in (d_a, d_b):
+                                target_d.warnings.append(
+                                    {
+                                        "code": "possible_duplicate",
+                                        "detail": (
+                                            f"{md.player_name} already has an active solo entry in "
+                                            f"'{d_a.category_name}'; it will be linked into this "
+                                            "pair."
+                                        ),
+                                        "meta": {
+                                            "reason": "already_registered_solo",
+                                            "member_name": md.player_name,
+                                        },
+                                    }
+                                )
+            _maybe_add_notes_truncated_warning([d_a, d_b], combined_notes_len)
+            has_changes = _registration_has_changes(
+                exact_pair_reg,
+                status_target=status_target,
+                status_explicit=status_explicit,
+                notes=combined_notes,
+            )
+            for md in (d_a, d_b):
+                md.existing_registration = exact_pair_reg
+                md.registration_action = "update" if has_changes else "same"
+            if not is_reactivating and exact_pair_reg.status not in ACTIVE_STATUSES:
+                inactive_existing_row_keys.add(d_a.row_key)
+                inactive_existing_row_keys.add(d_b.row_key)
+            if ckey and (exact_pair_reg.status in ACTIVE_STATUSES or is_reactivating):
+                seen_pair_cat.add((ckey, frozenset((d_a.person_key, d_b.person_key))))
+                seen_pair_person_cat.add((d_a.person_key, ckey))
+                seen_pair_person_cat.add((d_b.person_key, ckey))
+            continue
+
+        # In-sheet exact pair duplicate check (e.g., Row 2 A+B and Row 3 B+A).
+        pair_key = (ckey, frozenset((d_a.person_key, d_b.person_key)))
+        if ckey and pair_key in seen_pair_cat:
+            for md in (d_a, d_b):
+                md.is_duplicate_in_sheet = True
+                md.registration_action = "same"
+            continue
+
+        # In-sheet partner already assigned to a different pair in this category (e.g. A+B and A+C).
+        sheet_conflict_name = ""
+        if ckey:
+            for md in (d_a, d_b):
+                if (md.person_key, ckey) in seen_pair_person_cat:
+                    sheet_conflict_name = md.player_name
+                    break
+        if sheet_conflict_name:
+            for md in (d_a, d_b):
+                md.pair_conflict = True
+                md.member_action = "skip"
+                md.registration_action = "skip"
+                md.warnings.append(
+                    {
+                        "code": "possible_duplicate",
+                        "detail": (
+                            f"{sheet_conflict_name} is already paired on another row in "
+                            f"'{d_a.category_name}'; this pair was skipped to avoid duplicate "
+                            "active pairs."
+                        ),
+                        "meta": {
+                            "reason": "already_paired_in_sheet",
+                            "member_name": sheet_conflict_name,
+                        },
+                    }
+                )
+            continue
+
+        # DB check: either partner already in an active team/pair or solo reg in this category.
+        if d_a.category is not None:
+            team_conflict: tuple[str, EventRegistration] | None = None
+            solo_conflicts: list[str] = []
+            for md in (d_a, d_b):
+                if md.matched_member is None:
+                    continue
+                treg = active_team_reg_by_member_cat.get((md.matched_member.id, d_a.category.id))
+                if treg is not None and team_conflict is None:
+                    team_conflict = (md.player_name, treg)
+                    break
+                sreg = active_solo_reg_by_member_cat.get((md.matched_member.id, d_a.category.id))
+                if sreg is not None:
+                    solo_conflicts.append(md.player_name)
+            if team_conflict is not None:
+                cname, creg = team_conflict
+                for md in (d_a, d_b):
+                    md.pair_conflict = True
+                    md.member_action = "skip"
+                    md.registration_action = "skip"
+                    md.warnings.append(
+                        {
+                            "code": "possible_duplicate",
+                            "detail": (
+                                f"{cname} is already paired in '{d_a.category_name}' with "
+                                "another partner; this pair was skipped to avoid duplicate "
+                                "active pairs."
+                            ),
+                            "meta": {
+                                "reason": "already_paired_in_category",
+                                "member_name": cname,
+                                "existing_team": creg.team.name if creg.team else "",
+                            },
+                        }
+                    )
+                continue
+            for cname in solo_conflicts:
+                for md in (d_a, d_b):
+                    md.warnings.append(
+                        {
+                            "code": "possible_duplicate",
+                            "detail": (
+                                f"{cname} already has an active solo entry in "
+                                f"'{d_a.category_name}'; it will be linked into this pair."
+                            ),
+                            "meta": {
+                                "reason": "already_registered_solo",
+                                "member_name": cname,
+                            },
+                        }
+                    )
+
+        _, new_pair_notes_len = _join_distinct_notes_checked([d_a.notes, d_b.notes])
+        _maybe_add_notes_truncated_warning([d_a, d_b], new_pair_notes_len)
+        if ckey:
+            seen_pair_cat.add(pair_key)
+            seen_pair_person_cat.add((d_a.person_key, ckey))
+            seen_pair_person_cat.add((d_b.person_key, ckey))
+
+    seen_person_cat: set[tuple[str, str]] = set()
+    seen_new_team_keys: set[tuple[str, str]] = set()
+    checked_team_note_groups: set[tuple[str, str]] = set()
+    mods_by_id = {m.id: m for m in festival_modules}
+    incoming_mods_by_person: dict[str, set[UUID]] = {}
+    sports_limit = festival.max_sports_per_person
+    cultural_limit = festival.max_cultural_per_person
+
+    for draft in drafts:
+        if draft.row_key in skip_set:
+            draft.member_action = "skip"
+            draft.registration_action = "skip"
+            continue
+
+        if draft.problems:
+            draft.registration_action = "problem"
+            continue
+
+        cat_key = _pair_category_key(draft)
+        if draft.pair_group_id and draft.pair_group_id in pair_handled_ids:
+            # Pair conflicts / duplicates / matches already resolved above; record person+cat.
+            if cat_key and draft.person_key and not draft.pair_conflict:
+                dedup_pair = (draft.person_key, cat_key)
+                if dedup_pair in seen_person_cat and not draft.is_duplicate_in_sheet:
+                    draft.warnings.append(
+                        {
+                            "code": "possible_duplicate",
+                            "detail": (
+                                f"{draft.player_name} already appears on another row in "
+                                f"'{draft.category_name}'; please verify this pair."
+                            ),
+                            "meta": {"reason": "duplicate_in_sheet"},
+                        }
+                    )
+                else:
+                    seen_person_cat.add(dedup_pair)
+        elif draft.is_team_entry:
+            tkey = normalize_text_key(draft.team_name or draft.player_name)
+            team_group_key = (cat_key, tkey)
+            if cat_key and tkey and team_group_key not in checked_team_note_groups:
+                checked_team_note_groups.add(team_group_key)
+                t_drafts_all = team_draft_groups.get(team_group_key, [draft])
+                _, team_notes_len = _join_distinct_notes_checked([td.notes for td in t_drafts_all])
+                _maybe_add_notes_truncated_warning(t_drafts_all, team_notes_len)
+            existing_team_reg = (
+                team_reg_by_cat_name.get((draft.category.id, tkey))
+                if draft.category is not None and tkey
+                else None
+            )
+            if existing_team_reg is not None:
+                draft.existing_registration = existing_team_reg
+                t_drafts = team_draft_groups.get(team_group_key, [draft])
+                team_notes = _join_distinct_notes([td.notes for td in t_drafts])
+                status_draft = next((td for td in t_drafts if td.status_explicit), t_drafts[0])
+                existing_tm_ids = team_member_ids_by_reg.get(existing_team_reg.id, set())
+                adds_member = any(
+                    td.matched_member is None or td.matched_member.id not in existing_tm_ids
+                    for td in t_drafts
+                )
+                has_changes = _registration_has_changes(
+                    existing_team_reg,
+                    status_target=status_draft.status_target,
+                    status_explicit=status_draft.status_explicit,
+                    notes=team_notes,
+                    added_members=adds_member,
+                )
+                draft.registration_action = "update" if has_changes else "same"
+                is_team_reactivating = (
+                    status_draft.status_explicit
+                    and existing_team_reg.status not in ACTIVE_STATUSES
+                    and status_draft.status_target in ACTIVE_STATUSES
+                )
+                if not is_team_reactivating and existing_team_reg.status not in ACTIVE_STATUSES:
+                    inactive_existing_row_keys.add(draft.row_key)
+            elif cat_key and tkey:
+                if team_group_key in seen_new_team_keys:
+                    draft.registration_action = "same"
+                else:
+                    seen_new_team_keys.add(team_group_key)
+                    draft.registration_action = "new"
+            if cat_key and draft.person_key:
+                dedup_pair = (draft.person_key, cat_key)
+                if dedup_pair in seen_person_cat:
+                    draft.is_duplicate_in_sheet = True
+                    draft.registration_action = "same"
+                else:
+                    seen_person_cat.add(dedup_pair)
+        else:
+            if draft.category is not None and draft.matched_member is not None:
+                existing_reg = active_reg_by_member_cat.get(
+                    (draft.matched_member.id, draft.category.id)
+                ) or any_reg_by_member_cat.get((draft.matched_member.id, draft.category.id))
+                if (
+                    existing_reg is None
+                    and draft.status_target == EventRegistration.Status.WITHDRAWN
+                ):
+                    existing_reg = any_team_reg_by_member_cat.get(
+                        (draft.matched_member.id, draft.category.id)
+                    )
+                if existing_reg is not None:
+                    draft.existing_registration = existing_reg
+                    has_changes = _registration_has_changes(
+                        existing_reg,
+                        status_target=draft.status_target,
+                        status_explicit=draft.status_explicit,
+                        notes=draft.notes,
+                        needs_partner=draft.needs_partner if existing_reg.member_id else None,
+                        requested_partner_name=(
+                            draft.requested_partner_name if existing_reg.member_id else None
+                        ),
+                    )
+                    draft.registration_action = "update" if has_changes else "same"
+                    is_solo_reactivating = (
+                        draft.status_explicit
+                        and existing_reg.status not in ACTIVE_STATUSES
+                        and draft.status_target in ACTIVE_STATUSES
+                    )
+                    if not is_solo_reactivating and existing_reg.status not in ACTIVE_STATUSES:
+                        inactive_existing_row_keys.add(draft.row_key)
+
+            # Duplicate entry in the same upload for the same (person, category).
+            if cat_key and draft.person_key:
+                dedup_pair = (draft.person_key, cat_key)
+                if dedup_pair in seen_person_cat:
+                    draft.is_duplicate_in_sheet = True
+                    draft.registration_action = "same"
+                    draft.warnings.append(
+                        {
+                            "code": "possible_duplicate",
+                            "detail": (
+                                f"{draft.player_name} already appears on another row in "
+                                f"'{draft.category_name}'; duplicate ignored."
+                            ),
+                            "meta": {"reason": "duplicate_in_sheet"},
+                        }
+                    )
+                else:
+                    seen_person_cat.add(dedup_pair)
+
+        # Live-lock rule (U1): LIVE or COMPLETED activities reject new categories and new entries.
+        if (
+            draft.activity is not None
+            and draft.activity.live_status in LIVE_LOCKED_STATUSES
+            and not draft.pair_conflict
+        ):
+            is_new_entry = draft.existing_registration is None and not draft.is_duplicate_in_sheet
+            if draft.missing_category_key or is_new_entry:
+                draft.problems.append(
+                    {
+                        "code": "activity_live_locked",
+                        "detail": (
+                            f"'{draft.activity.display_name}' is already "
+                            f"{draft.activity.get_live_status_display()}; new categories or "
+                            "entries cannot be imported."
+                        ),
+                    }
+                )
+                draft.registration_action = "problem"
+                continue
+
+        # Eligibility warnings (non-blocking!).
+        elig_cat = _category_for_eligibility(draft)
+        if elig_cat is not None and not draft.pair_conflict:
+            synth = _synthetic_member(draft, sheet_demographics)
+            fit = fits(synth, elig_cat)
+            if "age" in fit.problems:
+                draft.warnings.append(
+                    {
+                        "code": "eligibility_age",
+                        "detail": (f"Age does not fit category '{draft.category_name}'."),
+                        "meta": {
+                            "age": draft.parsed_age
+                            if draft.parsed_age is not None
+                            else sheet_demographics.get(draft.person_key, {}).get("parsed_age"),
+                            "age_min": elig_cat.age_min,
+                            "age_max": elig_cat.age_max,
+                        },
+                    }
+                )
+            if "gender" in fit.problems:
+                draft.warnings.append(
+                    {
+                        "code": "eligibility_gender",
+                        "detail": (
+                            f"Gender '{synth.gender}' does not match category "
+                            f"'{draft.category_name}'."
+                        ),
+                        "meta": {
+                            "gender": synth.gender,
+                            "expected": elig_cat.gender_filter,
+                        },
+                    }
+                )
+
+        # Count missing category row usages (only unskipped, non-problem rows).
+        if (
+            draft.missing_category_key
+            and draft.missing_category_key in missing_categories
+            and not draft.pair_conflict
+        ):
+            missing_categories[draft.missing_category_key]["row_count"] += 1
+
+        # 2 Games + 1 Event cap evaluation (distinct modules, active statuses + WAITING requests).
+        if (
+            not festival.is_casual_bucket
+            and draft.activity is not None
+            and draft.status_target in ACTIVE_STATUSES
+            and not draft.is_duplicate_in_sheet
+            and not draft.pair_conflict
+            and draft.row_key not in inactive_existing_row_keys
+        ):
+            existing_set = set(
+                existing_mods_by_member.get(draft.matched_member.id, set())
+                if draft.matched_member is not None
+                else set()
+            )
+            if draft.matched_member is not None:
+                existing_set.update(waiting_mods_by_member.get(draft.matched_member.id, set()))
+            # Include unmatched WAITING RegistrationRequests with namesake isolation (T053).
+            m_name = normalize_text_key(
+                draft.player_name
+                or (draft.matched_member.full_name if draft.matched_member else "")
+            )
+            if m_name and m_name in unmatched_waiting_by_name:
+                m_father = normalize_text_key(
+                    draft.father_or_spouse_name
+                    or (draft.matched_member.father_or_spouse_name if draft.matched_member else "")
+                )
+                m_village = normalize_text_key(
+                    draft.village_unit
+                    or (draft.matched_member.village_unit if draft.matched_member else "")
+                )
+                m_phone = (
+                    draft.phone
+                    or (draft.matched_member.phone if draft.matched_member else "")
+                    or ""
+                )
+                for r_name, r_father, r_village, r_phone, r_mods in unmatched_waiting_by_name[
+                    m_name
+                ]:
+                    if _same_identity_with_namesake_isolation(
+                        m_name,
+                        m_father,
+                        m_village,
+                        m_phone,
+                        r_name,
+                        r_father,
+                        r_village,
+                        r_phone,
+                    ):
+                        existing_set.update(r_mods)
+
+            in_set = incoming_mods_by_person.setdefault(draft.person_key, set())
+            prior_combined = existing_set | in_set
+            new_mod_id = draft.activity.id
+            if new_mod_id not in prior_combined:
+                combined = prior_combined | {new_mod_id}
+                is_cult = is_cultural_module(draft.activity)
+                bucket_name = "cultural" if is_cult else "sports"
+                limit = cultural_limit if is_cult else sports_limit
+                bucket_count = sum(
+                    1
+                    for mid in combined
+                    if mid in mods_by_id and is_cultural_module(mods_by_id[mid]) == is_cult
+                )
+                if limit is not None and bucket_count > limit:
+                    draft.warnings.append(
+                        {
+                            "code": "cap_exceeded",
+                            "detail": (f"Exceeds {bucket_name} limit ({bucket_count} of {limit})."),
+                            "meta": {
+                                "bucket": bucket_name,
+                                "combined": bucket_count,
+                                "limit": limit,
+                            },
+                        }
+                    )
+            in_set.add(new_mod_id)
+
+    # Non-blocking mixed doubles same-gender warning for paired co-ed doubles.
+    for _pid, members in pair_members.items():
+        if len(members) != 2:
+            continue
+        d_a, d_b = members
+        if (
+            d_a.row_key in skip_set
+            or d_b.row_key in skip_set
+            or d_a.pair_conflict
+            or d_b.pair_conflict
+            or d_a.is_duplicate_in_sheet
+            or d_b.is_duplicate_in_sheet
+        ):
+            continue
+        if not _is_coed_doubles_draft(d_a):
+            continue
+        synth_a = _synthetic_member(d_a, sheet_demographics)
+        synth_b = _synthetic_member(d_b, sheet_demographics)
+        warn_dict: dict[str, Any] | None = None
+        if d_a.category is not None:
+            warn_dict = check_mixed_doubles_warning(d_a.category, synth_a, synth_b)
+        elif (
+            synth_a.gender in (MemberProfile.Gender.MALE, MemberProfile.Gender.FEMALE)
+            and synth_a.gender == synth_b.gender
+        ):
+            warn_dict = {
+                "code": "mixed_doubles_same_gender",
+                "genders": [synth_a.gender, synth_b.gender],
+            }
+        if warn_dict is not None:
+            for d in (d_a, d_b):
+                d.warnings.append(
+                    {
+                        "code": "mixed_doubles_same_gender",
+                        "detail": "Both partners in this mixed doubles pair have the same gender.",
+                        "meta": {"genders": warn_dict["genders"]},
+                    }
+                )
+
+    # T098 / T102: simulate commit's pair-first, team-first, then solo withdrawal ordering
+    # so preview emits notes_truncated whenever an unpaired row merges notes > 500 chars
+    # into a team/pair registration withdrawn earlier in the same commit.
+    withdrawn_team_notes_by_reg: dict[UUID, str] = {}
+
+    # Stage 1: pair withdrawals (commit processes pair_groups first).
+    for pid, members in pair_members.items():
+        if len(members) != 2 or pid not in pair_handled_ids:
+            continue
+        d_a, d_b = members
+        if (
+            d_a.pair_conflict
+            or d_b.pair_conflict
+            or d_a.is_duplicate_in_sheet
+            or d_b.is_duplicate_in_sheet
+            or d_a.existing_registration is None
+            or d_a.existing_registration.team_id is None
+        ):
+            continue
+        reg = d_a.existing_registration
+        if reg.status not in ACTIVE_STATUSES:
+            continue
+        status_target, status_explicit = _resolve_pair_status_target(
+            d_a, d_b, existing_status=reg.status
+        )
+        if status_explicit and status_target == EventRegistration.Status.WITHDRAWN:
+            combined_notes = _join_distinct_notes([d_a.notes, d_b.notes])
+            withdrawn_team_notes_by_reg[reg.id] = (combined_notes or reg.notes)[:500]
+
+    # Stage 2: team withdrawals (commit processes team_buckets second).
+    for t_drafts in team_draft_groups.values():
+        valid_t = [td for td in t_drafts if not td.problems]
+        if not valid_t:
+            continue
+        reg = valid_t[0].existing_registration
+        if reg is None or reg.team_id is None or reg.status not in ACTIVE_STATUSES:
+            continue
+        status_draft = next((td for td in valid_t if td.status_explicit), valid_t[0])
+        if (
+            status_draft.status_explicit
+            and status_draft.status_target == EventRegistration.Status.WITHDRAWN
+        ):
+            team_notes = _join_distinct_notes([td.notes for td in valid_t])
+            withdrawn_team_notes_by_reg[reg.id] = (team_notes or reg.notes)[:500]
+
+    # Stage 3: solo/unpaired drafts in sheet order (commit processes solo loop third).
+    active_team_notes_by_reg: dict[UUID, str] = {}
+    for draft in drafts:
+        if (
+            draft.row_key in skip_set
+            or draft.problems
+            or draft.is_duplicate_in_sheet
+            or draft.pair_conflict
+            or draft.pair_group_id
+            or draft.is_team_entry
+            or draft.existing_registration is None
+            or draft.existing_registration.team_id is None
+        ):
+            continue
+        if (
+            draft.matched_member is not None
+            and draft.category is not None
+            and (draft.matched_member.id, draft.category.id) in active_solo_reg_by_member_cat
+        ):
+            continue
+        reg = draft.existing_registration
+        if reg.id in withdrawn_team_notes_by_reg:
+            if draft.notes:
+                merged_note, merged_len = _join_distinct_notes_checked(
+                    [withdrawn_team_notes_by_reg[reg.id], draft.notes]
+                )
+                _maybe_add_notes_truncated_warning([draft], merged_len)
+                withdrawn_team_notes_by_reg[reg.id] = merged_note
+            continue
+        if reg.status not in ACTIVE_STATUSES:
+            continue
+        prior_note = active_team_notes_by_reg.get(reg.id, reg.notes)
+        next_note = (draft.notes or prior_note)[:500]
+        if draft.status_explicit and draft.status_target == EventRegistration.Status.WITHDRAWN:
+            withdrawn_team_notes_by_reg[reg.id] = next_note
+        else:
+            active_team_notes_by_reg[reg.id] = next_note
+
+    # Filter missing categories down to keys referenced by unskipped non-problem rows.
+    active_missing = [mc for mc in missing_categories.values() if mc["row_count"] > 0]
+
+    # Compute summary counts.
+    members_new = len({d.person_key for d in drafts if d.member_action == "new"})
+    members_update = len({d.person_key for d in drafts if d.member_action == "update"})
+    registrations_new = sum(
+        1
+        for d in drafts
+        if d.registration_action in ("new", "looking_for_partner", "pair_linked")
+        and d.existing_registration is None
+    )
+    updated_existing_reg_ids = {
+        d.existing_registration.id
+        for d in drafts
+        if d.registration_action == "update" and d.existing_registration is not None
+    }
+    registrations_update = len(updated_existing_reg_ids) + sum(
+        1 for d in drafts if d.registration_action == "update" and d.existing_registration is None
+    )
+    registrations_same = sum(1 for d in drafts if d.registration_action == "same")
+    looking_for_partner = sum(1 for d in drafts if d.registration_action == "looking_for_partner")
+    pairs_linked = len(
+        {
+            pid
+            for pid, members in pair_members.items()
+            if len(members) == 2
+            and all(
+                m.row_key not in skip_set
+                and not m.problems
+                and not m.pair_conflict
+                and not m.is_duplicate_in_sheet
+                and m.registration_action == "pair_linked"
+                for m in members
+            )
+        }
+    )
+    warnings_count = sum(len(d.warnings) for d in drafts if d.row_key not in skip_set)
+    problems_count = sum(1 for d in drafts if d.problems and d.row_key not in skip_set)
+
+    payload: dict[str, Any] = {
+        "columns": {
+            "matched": sorted(set(col_map.values()), key=COLUMN_ORDER.index),
+            "tick_formats": tick_formats,
+            "unknown": unknown_cols,
+            "ignored_sensitive": ignored_sensitive,
+        },
+        "counts": {
+            "source_rows": len(body),
+            "expanded_entries": len(drafts),
+            "members_new": members_new,
+            "members_update": members_update,
+            "registrations_new": registrations_new,
+            "registrations_update": registrations_update,
+            "registrations_same": registrations_same,
+            "looking_for_partner": looking_for_partner,
+            "pairs_linked": pairs_linked,
+            "warnings": warnings_count,
+            "problems": problems_count,
+        },
+        "missing_categories": active_missing,
+        "rows": [d.as_row_dict() for d in drafts],
+    }
+    return payload, drafts, missing_categories, has_notes_col
+
+
+def preview_festival_registration_import(
+    festival: Festival,
+    file_obj: Any,
+    *,
+    module_id: UUID | str | None = None,
+    on_match: str = "update",
+    skip_row_keys: set[str] | None = None,
+) -> dict[str, Any]:
+    """Validate and summarize an uploaded registration Excel/CSV sheet without DB changes."""
+    payload, _, _, _ = _analyze_registration_sheet(
+        festival,
+        file_obj,
+        module_id=module_id,
+        on_match=on_match,
+        skip_row_keys=skip_row_keys,
+    )
+    return payload
+
+
+def _save_registration_updates(
+    reg: EventRegistration,
+    *,
+    status_target: str,
+    status_explicit: bool,
+    notes: str,
+    needs_partner: bool | None = None,
+    requested_partner_name: str | None = None,
+    added_members: bool = False,
+    now_iso: str,
+) -> bool:
+    stamps = dict(reg.field_updated_at or {})
+    changed: list[str] = []
+    if status_explicit and reg.status != status_target:
+        reg.status = status_target
+        stamps["status"] = now_iso
+        changed.append("status")
+    if notes and reg.notes != notes[:500]:
+        reg.notes = notes[:500]
+        stamps["notes"] = now_iso
+        changed.append("notes")
+    if (
+        needs_partner is not None
+        and reg.member_id is not None
+        and reg.needs_partner != needs_partner
+    ):
+        reg.needs_partner = needs_partner
+        stamps["needs_partner"] = now_iso
+        changed.append("needs_partner")
+    if (
+        requested_partner_name is not None
+        and reg.member_id is not None
+        and requested_partner_name != ""
+        and reg.requested_partner_name != requested_partner_name[:150]
+    ):
+        reg.requested_partner_name = requested_partner_name[:150]
+        stamps["requested_partner_name"] = now_iso
+        changed.append("requested_partner_name")
+    if changed or added_members:
+        update_fields = [*changed, "version", "updated_at"]
+        if changed:
+            reg.field_updated_at = stamps
+            update_fields.append("field_updated_at")
+        reg.version += 1
+        reg.save(update_fields=update_fields)
+        return True
+    return False
+
+
+def commit_festival_registration_import(
+    festival: Festival,
+    file_obj: Any,
+    *,
+    actor: MemberProfile | None,
+    module_id: UUID | str | None = None,
+    on_match: str = "update",
+    create_missing_categories: bool = False,
+    override_cap: bool = False,
+    skip_row_keys: set[str] | None = None,
+) -> dict[str, Any]:
+    """Atomically import a registration Excel/CSV upload (strictly additive/update-only)."""
+    skip_set = set(skip_row_keys or ())
+    with transaction.atomic():
+        payload, drafts, missing_categories, _ = _analyze_registration_sheet(
+            festival,
+            file_obj,
+            module_id=module_id,
+            on_match=on_match,
+            skip_row_keys=skip_set,
+        )
+        active_drafts = [d for d in drafts if d.row_key not in skip_set]
+
+        locked_rows = [
+            d.row_key
+            for d in active_drafts
+            if any(p["code"] == "activity_live_locked" for p in d.problems)
+        ]
+        if locked_rows:
+            raise RegistrationImportError(
+                "activity_live_locked",
+                http_status=409,
+                row_keys=locked_rows,
+            )
+
+        needed_missing_keys = {
+            d.missing_category_key
+            for d in active_drafts
+            if d.missing_category_key and not d.problems
+        }
+        if needed_missing_keys and not create_missing_categories:
+            raise RegistrationImportError(
+                "missing_categories_not_confirmed",
+                http_status=400,
+                count=len(needed_missing_keys),
+            )
+
+        cap_rows = [
+            d.row_key
+            for d in active_drafts
+            if not d.problems and any(w["code"] == "cap_exceeded" for w in d.warnings)
+        ]
+        if cap_rows and not override_cap:
+            raise RegistrationImportError(
+                "cap_exceeded_not_overridden",
+                http_status=400,
+                count=len(cap_rows),
+            )
+
+        now_iso = _now_iso()
+        # 1. Create missing categories idempotently.
+        created_categories: list[dict[str, str]] = []
+        created_cat_by_key: dict[str, EventCategory] = {}
+        if needed_missing_keys:
+            blocks_needed: set[str] = set()
+            for mkey in needed_missing_keys:
+                mc = missing_categories[mkey]
+                for field_id in ("format_id", "group_id", "age_tier_id"):
+                    if mc.get(field_id):
+                        blocks_needed.add(mc[field_id])
+            blocks_by_id = {
+                str(k): v for k, v in CategoryModule.objects.in_bulk(blocks_needed).items()
+            }
+            modules_by_id = {str(m.id): m for m in ActivityModule.objects.filter(festival=festival)}
+            for mkey in sorted(needed_missing_keys):
+                mc = missing_categories[mkey]
+                activity_mod = modules_by_id[mc["module_id"]]
+                fmt_mod = blocks_by_id.get(mc["format_id"] or "")
+                grp_mod = blocks_by_id.get(mc["group_id"] or "")
+                age_mod = blocks_by_id.get(mc["age_tier_id"] or "")
+                sig = build_signature(fmt_mod, grp_mod, age_mod)
+                existing_cat = EventCategory.objects.filter(
+                    module=activity_mod, module_signature=sig
+                ).first()
+                if existing_cat is not None:
+                    created_cat_by_key[mkey] = existing_cat
+                    continue
+                cat = EventCategory.objects.create(
+                    module=activity_mod,
+                    name=mc["proposed_name"][:120],
+                    name_hi=mc["proposed_name_hi"][:120],
+                    entry_type=(
+                        fmt_mod.entry_type
+                        if fmt_mod is not None and fmt_mod.entry_type
+                        else EventCategory.EntryType.SOLO
+                    ),
+                    format=default_bracket_format(activity_mod),
+                    gender_filter=grp_mod.gender if grp_mod is not None else "",
+                    age_min=age_mod.age_min if age_mod is not None else None,
+                    age_max=age_mod.age_max if age_mod is not None else None,
+                    module_signature=sig,
+                    registration_open=True,
+                )
+                source_mods = [m for m in (fmt_mod, grp_mod, age_mod) if m is not None]
+                if source_mods:
+                    cat.source_modules.set(source_mods)
+                created_cat_by_key[mkey] = cat
+                created_categories.append(
+                    {"id": str(cat.id), "name": cat.name, "name_hi": cat.name_hi}
+                )
+
+        # Attach newly created categories onto drafts.
+        valid_drafts = [d for d in active_drafts if not d.problems]
+        for d in valid_drafts:
+            if d.category is None and d.missing_category_key in created_cat_by_key:
+                d.category = created_cat_by_key[d.missing_category_key]
+
+        # 2. Upsert MemberProfiles once per distinct person_key.
+        member_by_person: dict[str, MemberProfile] = {}
+        drafts_by_person: dict[str, list[_EntryDraft]] = {}
+        for d in valid_drafts:
+            if d.person_key and not d.pair_conflict:
+                drafts_by_person.setdefault(d.person_key, []).append(d)
+
+        for pkey, person_drafts in drafts_by_person.items():
+            merged: dict[str, Any] = {}
+            preserve_phone = any(d.preserve_existing_phone for d in person_drafts)
+            for d in person_drafts:
+                for fname, val in _merge_member_values(d).items():
+                    if val not in (None, "") and fname not in merged:
+                        merged[fname] = val
+            existing = next((d.matched_member for d in person_drafts if d.matched_member), None)
+            if existing is not None:
+                if preserve_phone and existing.phone:
+                    merged.pop("phone", None)
+                if on_match == "update":
+                    changes = _member_changes(existing, merged)
+                    if changes:
+                        stamps = dict(existing.field_updated_at or {})
+                        needs_age_group_save = "date_of_birth" in changes and not existing.age_group
+                        for fname in changes:
+                            setattr(existing, fname, merged[fname])
+                            stamps[fname] = now_iso
+                        existing.field_updated_at = stamps
+                        existing.version += 1
+                        update_fields = [*changes, "field_updated_at", "version", "updated_at"]
+                        if needs_age_group_save and "age_group" not in update_fields:
+                            update_fields.append("age_group")
+                        existing.save(update_fields=update_fields)
+                member_by_person[pkey] = existing
+            else:
+                create_vals = {k: v for k, v in merged.items() if v not in (None, "")}
+                card = MemberProfile.objects.create(
+                    **create_vals,
+                    is_guest_profile=True,
+                    directory_opt_in=False,
+                    claim_code=generate_claim_code(),
+                    added_by=actor,
+                    version=1,
+                    field_updated_at=dict.fromkeys(create_vals, now_iso),
+                )
+                member_by_person[pkey] = card
+
+        # 3. Upsert Teams, TeamMembers, and EventRegistrations (additive / update-only!).
+        # T054: batch/prefetch teams, members, and registrations once (zero per-row SELECTs).
+        festival_teams = list(
+            Team.objects.filter(category__module__festival=festival).prefetch_related("members")
+        )
+        team_by_cat_name: dict[tuple[UUID, str], Team] = {}
+        team_member_ids_by_team: dict[UUID, set[UUID]] = {}
+        for team_obj in festival_teams:
+            team_member_ids_by_team[team_obj.id] = {
+                tm.member_id for tm in team_obj.members.all() if tm.member_id is not None
+            }
+
+        festival_regs = list(
+            EventRegistration.objects.filter(category__module__festival=festival)
+            .select_related("category", "member", "team")
+            .prefetch_related("team__members")
+            .order_by("-updated_at")
+        )
+        pair_reg_by_cat_members: dict[tuple[UUID, frozenset[UUID]], EventRegistration] = {}
+        active_solo_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
+        active_team_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
+        any_solo_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+        any_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+        team_reg_by_cat_team: dict[tuple[UUID, UUID], EventRegistration] = {}
+        team_by_cat_name_reg: dict[tuple[UUID, str], EventRegistration] = {}
+
+        for reg in festival_regs:
+            is_active = reg.status in ACTIVE_STATUSES
+            if reg.member_id is not None:
+                any_solo_reg_by_cat_member.setdefault((reg.category_id, reg.member_id), reg)
+                if is_active:
+                    active_solo_regs_by_cat_member.setdefault(
+                        (reg.category_id, reg.member_id), []
+                    ).append(reg)
+            elif reg.team is not None:
+                existing_tr = team_reg_by_cat_team.get((reg.category_id, reg.team_id))
+                if existing_tr is None or (is_active and existing_tr.status not in ACTIVE_STATUSES):
+                    team_reg_by_cat_team[(reg.category_id, reg.team_id)] = reg
+                tname_k = normalize_text_key(reg.team.name)
+                if tname_k:
+                    existing_tn = team_by_cat_name_reg.get((reg.category_id, tname_k))
+                    if existing_tn is None or (
+                        is_active and existing_tn.status not in ACTIVE_STATUSES
+                    ):
+                        team_by_cat_name_reg[(reg.category_id, tname_k)] = reg
+                        team_by_cat_name[(reg.category_id, tname_k)] = reg.team
+                m_ids = team_member_ids_by_team.get(reg.team_id)
+                if m_ids is None:
+                    m_ids = {
+                        tm.member_id for tm in reg.team.members.all() if tm.member_id is not None
+                    }
+                    team_member_ids_by_team[reg.team_id] = m_ids
+                if m_ids:
+                    pair_key_idx = (reg.category_id, frozenset(m_ids))
+                    existing_pr = pair_reg_by_cat_members.get(pair_key_idx)
+                    if existing_pr is None or (
+                        is_active and existing_pr.status not in ACTIVE_STATUSES
+                    ):
+                        pair_reg_by_cat_members[pair_key_idx] = reg
+                for mid in m_ids:
+                    any_team_reg_by_cat_member.setdefault((reg.category_id, mid), reg)
+                    if is_active:
+                        active_team_regs_by_cat_member.setdefault(
+                            (reg.category_id, mid), []
+                        ).append(reg)
+
+        for team_obj in festival_teams:
+            tname_k = normalize_text_key(team_obj.name)
+            if tname_k:
+                team_by_cat_name.setdefault((team_obj.category_id, tname_k), team_obj)
+
+        withdrawn_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+        paired_member_ids_by_cat: dict[UUID, set[UUID]] = {}
+        commit_warnings_updated = False
+
+        def _withdraw_reg(reg: EventRegistration) -> None:
+            if reg.status == EventRegistration.Status.WITHDRAWN:
+                return
+            stamps_w = dict(reg.field_updated_at or {})
+            reg.status = EventRegistration.Status.WITHDRAWN
+            stamps_w["status"] = now_iso
+            reg.field_updated_at = stamps_w
+            reg.version += 1
+            reg.save(update_fields=["status", "field_updated_at", "version", "updated_at"])
+
+        def _record_team_withdrawal(reg: EventRegistration) -> None:
+            if reg.team_id is None:
+                return
+            for mid in team_member_ids_by_team.get(reg.team_id, set()):
+                withdrawn_team_reg_by_cat_member[(reg.category_id, mid)] = reg
+                active_list = active_team_regs_by_cat_member.get((reg.category_id, mid))
+                if active_list:
+                    active_team_regs_by_cat_member[(reg.category_id, mid)] = [
+                        r for r in active_list if r.id != reg.id
+                    ]
+
+        def _withdraw_active_solos_for_pair(cat_id: UUID, member_ids: frozenset[UUID]) -> None:
+            for mid in member_ids:
+                for solo_reg in list(active_solo_regs_by_cat_member.get((cat_id, mid), [])):
+                    _withdraw_reg(solo_reg)
+                active_solo_regs_by_cat_member[(cat_id, mid)] = []
+
+        def _ensure_unpaired_doubles_member(
+            cat: EventCategory, draft_ref: _EntryDraft, mem: MemberProfile
+        ) -> None:
+            if active_solo_regs_by_cat_member.get(
+                (cat.id, mem.id)
+            ) or active_team_regs_by_cat_member.get((cat.id, mem.id)):
+                return
+            prev = any_solo_reg_by_cat_member.get((cat.id, mem.id))
+            if prev is not None:
+                _save_registration_updates(
+                    prev,
+                    status_target=draft_ref.status_target,
+                    status_explicit=draft_ref.status_explicit,
+                    notes=draft_ref.notes,
+                    needs_partner=True,
+                    requested_partner_name="",
+                    now_iso=now_iso,
+                )
+                if prev.status in ACTIVE_STATUSES:
+                    active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(prev)
+                return
+            stamps_s = {"status": now_iso}
+            if draft_ref.notes:
+                stamps_s["notes"] = now_iso
+            created = EventRegistration.objects.create(
+                category=cat,
+                member=mem,
+                status=draft_ref.status_target,
+                notes=draft_ref.notes[:500],
+                needs_partner=True,
+                requested_partner_name="",
+                registered_by=actor,
+                version=1,
+                field_updated_at=stamps_s,
+            )
+            any_solo_reg_by_cat_member[(cat.id, mem.id)] = created
+            if created.status in ACTIVE_STATUSES:
+                active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(created)
+
+        # Track paired doubles groups first.
+        handled_keys: set[str] = set()
+        pair_groups: dict[str, list[_EntryDraft]] = {}
+        for d in valid_drafts:
+            if d.pair_group_id and d.category is not None:
+                pair_groups.setdefault(d.pair_group_id, []).append(d)
+
+        for _pid, p_drafts in pair_groups.items():
+            # Always mark all pair draft keys handled so none fall through as needs_partner=False.
+            for pd in p_drafts:
+                handled_keys.add(pd.row_key)
+            if any(pd.pair_conflict or pd.is_duplicate_in_sheet for pd in p_drafts):
+                continue
+            if len(p_drafts) != 2:
+                seen_survivors: set[UUID] = set()
+                for pd in p_drafts:
+                    mem = member_by_person.get(pd.person_key)
+                    if pd.category is not None and mem is not None and mem.id not in seen_survivors:
+                        seen_survivors.add(mem.id)
+                        _ensure_unpaired_doubles_member(pd.category, pd, mem)
+                continue
+            d_a, d_b = p_drafts
+            cat = d_a.category
+            m_a = member_by_person.get(d_a.person_key)
+            m_b = member_by_person.get(d_b.person_key)
+            if cat is None or m_a is None or m_b is None:
+                continue
+            if m_a.id == m_b.id:
+                _ensure_unpaired_doubles_member(cat, d_a, m_a)
+                continue
+
+            pair_ids = frozenset((m_a.id, m_b.id))
+            existing_pair_reg = pair_reg_by_cat_members.get((cat.id, pair_ids))
+            combined_notes = _join_distinct_notes([d_a.notes, d_b.notes])
+            status_target, status_explicit = _resolve_pair_status_target(
+                d_a,
+                d_b,
+                existing_status=existing_pair_reg.status if existing_pair_reg is not None else None,
+            )
+            if existing_pair_reg is not None:
+                prev_status = existing_pair_reg.status
+                is_reactivating = (
+                    status_explicit
+                    and prev_status not in ACTIVE_STATUSES
+                    and status_target in ACTIVE_STATUSES
+                )
+                if is_reactivating and any(
+                    r.id != existing_pair_reg.id
+                    for mid in pair_ids
+                    for r in active_team_regs_by_cat_member.get((cat.id, mid), [])
+                ):
+                    continue
+                _save_registration_updates(
+                    existing_pair_reg,
+                    status_target=status_target,
+                    status_explicit=status_explicit,
+                    notes=combined_notes,
+                    now_iso=now_iso,
+                )
+                if (
+                    prev_status in ACTIVE_STATUSES
+                    and existing_pair_reg.status == EventRegistration.Status.WITHDRAWN
+                ):
+                    _record_team_withdrawal(existing_pair_reg)
+                elif existing_pair_reg.status in ACTIVE_STATUSES:
+                    if is_reactivating:
+                        _withdraw_active_solos_for_pair(cat.id, pair_ids)
+                    paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
+                    for mid in pair_ids:
+                        active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
+                        if all(r.id != existing_pair_reg.id for r in active_list):
+                            active_list.append(existing_pair_reg)
+                continue
+
+            # T046: never create a second active Doubles pair when either player is already paired.
+            if active_team_regs_by_cat_member.get(
+                (cat.id, m_a.id)
+            ) or active_team_regs_by_cat_member.get((cat.id, m_b.id)):
+                continue
+
+            # Withdraw any active solo unpaired reg for either partner in this category.
+            _withdraw_active_solos_for_pair(cat.id, pair_ids)
+
+            team = Team.objects.create(
+                category=cat,
+                name=f"{m_a.full_name} & {m_b.full_name}"[:120],
+                captain_member=m_a,
+            )
+            TeamMember.objects.create(team=team, member=m_a)
+            TeamMember.objects.create(team=team, member=m_b)
+            team_member_ids_by_team[team.id] = set(pair_ids)
+            tname_k = normalize_text_key(team.name)
+            if tname_k:
+                team_by_cat_name.setdefault((cat.id, tname_k), team)
+
+            stamps = {"status": now_iso}
+            if combined_notes:
+                stamps["notes"] = now_iso
+            new_pair_reg = EventRegistration.objects.create(
+                category=cat,
+                team=team,
+                status=status_target,
+                notes=combined_notes,
+                needs_partner=False,
+                requested_partner_name="",
+                registered_by=actor,
+                version=1,
+                field_updated_at=stamps,
+            )
+            pair_reg_by_cat_members[(cat.id, pair_ids)] = new_pair_reg
+            team_reg_by_cat_team[(cat.id, team.id)] = new_pair_reg
+            for mid in pair_ids:
+                any_team_reg_by_cat_member[(cat.id, mid)] = new_pair_reg
+            if new_pair_reg.status in ACTIVE_STATUSES:
+                paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
+                for mid in pair_ids:
+                    active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(
+                        new_pair_reg
+                    )
+
+        # Group team entries by (category.id, norm(team_name)).
+        team_buckets: dict[tuple[UUID, str], list[_EntryDraft]] = {}
+        for d in valid_drafts:
+            if d.row_key in handled_keys or d.category is None or not d.is_team_entry:
+                continue
+            handled_keys.add(d.row_key)
+            tkey = normalize_text_key(d.team_name or d.player_name)
+            team_buckets.setdefault((d.category.id, tkey), []).append(d)
+
+        for (cat_id, tkey), t_drafts in team_buckets.items():
+            cat = t_drafts[0].category
+            assert cat is not None
+            display_team_name = (t_drafts[0].team_name or t_drafts[0].player_name)[:120]
+            team = team_by_cat_name.get((cat_id, tkey))
+            if team is None:
+                first_member = member_by_person.get(t_drafts[0].person_key)
+                team = Team.objects.create(
+                    category=cat,
+                    name=display_team_name,
+                    captain_member=first_member,
+                )
+                team_by_cat_name[(cat_id, tkey)] = team
+                team_member_ids_by_team[team.id] = set()
+            existing_tm_ids = team_member_ids_by_team.setdefault(team.id, set())
+            added_member = False
+            for td in t_drafts:
+                mem = member_by_person.get(td.person_key)
+                if mem is not None and mem.id not in existing_tm_ids:
+                    TeamMember.objects.create(team=team, member=mem)
+                    existing_tm_ids.add(mem.id)
+                    added_member = True
+            team_reg = team_reg_by_cat_team.get((cat.id, team.id))
+            team_notes = _join_distinct_notes([td.notes for td in t_drafts])
+            status_draft = next((td for td in t_drafts if td.status_explicit), t_drafts[0])
+            if team_reg is not None:
+                prev_status = team_reg.status
+                _save_registration_updates(
+                    team_reg,
+                    status_target=status_draft.status_target,
+                    status_explicit=status_draft.status_explicit,
+                    notes=team_notes,
+                    added_members=added_member,
+                    now_iso=now_iso,
+                )
+                if (
+                    prev_status in ACTIVE_STATUSES
+                    and team_reg.status == EventRegistration.Status.WITHDRAWN
+                ):
+                    _record_team_withdrawal(team_reg)
+                elif team_reg.status in ACTIVE_STATUSES:
+                    for mid in existing_tm_ids:
+                        active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
+                        if all(r.id != team_reg.id for r in active_list):
+                            active_list.append(team_reg)
+                for mid in existing_tm_ids:
+                    any_team_reg_by_cat_member.setdefault((cat.id, mid), team_reg)
+            else:
+                stamps = {"status": now_iso}
+                if team_notes:
+                    stamps["notes"] = now_iso
+                team_reg = EventRegistration.objects.create(
+                    category=cat,
+                    team=team,
+                    status=status_draft.status_target,
+                    notes=team_notes,
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at=stamps,
+                )
+                team_reg_by_cat_team[(cat.id, team.id)] = team_reg
+                for mid in existing_tm_ids:
+                    any_team_reg_by_cat_member[(cat.id, mid)] = team_reg
+                    if team_reg.status in ACTIVE_STATUSES:
+                        active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(
+                            team_reg
+                        )
+
+        # Solo and unpaired Doubles entries.
+        for d in valid_drafts:
+            if d.row_key in handled_keys or d.category is None or d.is_duplicate_in_sheet:
+                continue
+            member = member_by_person.get(d.person_key)
+            if member is None:
+                continue
+            cat = d.category
+            if member.id in paired_member_ids_by_cat.get(cat.id, set()):
+                continue
+            # Check active solo reg, active team reg, withdrawn team reg from this commit (T056),
+            # then any solo reg, or already-withdrawn team reg when incoming status is WITHDRAWN.
+            active_solos = active_solo_regs_by_cat_member.get((cat.id, member.id), [])
+            active_teams = active_team_regs_by_cat_member.get((cat.id, member.id), [])
+            withdrawn_in_commit = withdrawn_team_reg_by_cat_member.get((cat.id, member.id))
+            if active_solos:
+                existing_reg = active_solos[0]
+            elif active_teams:
+                existing_reg = active_teams[0]
+            elif withdrawn_in_commit is not None:
+                # Row 1 withdrew this shared team reg in this same commit; never spawn a solo reg.
+                if d.notes:
+                    merged_note, merged_len = _join_distinct_notes_checked(
+                        [withdrawn_in_commit.notes, d.notes]
+                    )
+                    if merged_len > 500:
+                        had_trunc = any(w["code"] == "notes_truncated" for w in d.warnings)
+                        _maybe_add_notes_truncated_warning([d], merged_len)
+                        if not had_trunc:
+                            commit_warnings_updated = True
+                    _save_registration_updates(
+                        withdrawn_in_commit,
+                        status_target=withdrawn_in_commit.status,
+                        status_explicit=False,
+                        notes=merged_note,
+                        now_iso=now_iso,
+                    )
+                continue
+            else:
+                existing_reg = any_solo_reg_by_cat_member.get((cat.id, member.id))
+                if existing_reg is None and d.status_target == EventRegistration.Status.WITHDRAWN:
+                    existing_reg = any_team_reg_by_cat_member.get((cat.id, member.id))
+
+            if existing_reg is not None:
+                prev_status = existing_reg.status
+                _save_registration_updates(
+                    existing_reg,
+                    status_target=d.status_target,
+                    status_explicit=d.status_explicit,
+                    notes=d.notes,
+                    needs_partner=d.needs_partner if existing_reg.member_id else None,
+                    requested_partner_name=(
+                        d.requested_partner_name if existing_reg.member_id else None
+                    ),
+                    now_iso=now_iso,
+                )
+                if existing_reg.team_id is not None:
+                    if (
+                        prev_status in ACTIVE_STATUSES
+                        and existing_reg.status == EventRegistration.Status.WITHDRAWN
+                    ):
+                        _record_team_withdrawal(existing_reg)
+                elif (
+                    prev_status in ACTIVE_STATUSES
+                    and existing_reg.status == EventRegistration.Status.WITHDRAWN
+                ):
+                    active_solo_regs_by_cat_member[(cat.id, member.id)] = [
+                        r for r in active_solos if r.id != existing_reg.id
+                    ]
+                elif existing_reg.status in ACTIVE_STATUSES and not active_solos:
+                    active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
+                        existing_reg
+                    )
+            else:
+                stamps = {"status": now_iso}
+                if d.notes:
+                    stamps["notes"] = now_iso
+                created_reg = EventRegistration.objects.create(
+                    category=cat,
+                    member=member,
+                    status=d.status_target,
+                    notes=d.notes[:500],
+                    needs_partner=d.needs_partner,
+                    requested_partner_name=d.requested_partner_name[:150],
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at=stamps,
+                )
+                any_solo_reg_by_cat_member[(cat.id, member.id)] = created_reg
+                if created_reg.status in ACTIVE_STATUSES:
+                    active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
+                        created_reg
+                    )
+
+        if commit_warnings_updated:
+            payload["rows"] = [d.as_row_dict() for d in drafts]
+            payload["counts"]["warnings"] = sum(
+                len(d.warnings) for d in drafts if d.row_key not in skip_set
+            )
+
+        summary_meta = {
+            **payload["counts"],
+            "created_categories": len(created_categories),
+            "override_cap": bool(override_cap),
+            "skipped_rows": len(skip_set),
+        }
+        record(
+            actor,
+            "festival.registrations_imported",
+            "festival",
+            festival.pk,
+            festival.display_title,
+            summary_meta,
+        )
+
+        return {
+            **payload,
+            "saved": True,
+            "created_categories": created_categories,
+        }
+
+
+def _append_safe(sheet: Any, row: list[Any]) -> None:
+    sheet.append([_safe_excel_cell(v) for v in row])
+
+
+def _block_label(mod: CategoryModule) -> str:
+    return mod.name or mod.name_hi
+
+
+def export_registration_template_xlsx(
+    festival: Festival,
+    *,
+    module_id: UUID | str | None = None,
+) -> bytes:
+    """Generate a guided 2-sheet .xlsx registration template with live dropdown validations."""
+    modules = list(
+        ActivityModule.objects.filter(festival=festival).order_by("display_order", "name")
+    )
+    scoped_mod: ActivityModule | None = None
+    if module_id is not None:
+        tid = UUID(str(module_id))
+        scoped_mod = next((m for m in modules if m.id == tid), None)
+
+    active_blocks = list(
+        CategoryModule.objects.filter(active=True).order_by("display_order", "name")
+    )
+    format_names = [
+        _block_label(m) for m in active_blocks if m.dimension == CategoryModule.Dimension.FORMAT
+    ]
+    group_names = [
+        _block_label(m) for m in active_blocks if m.dimension == CategoryModule.Dimension.GROUP
+    ]
+    age_names = [
+        _block_label(m) for m in active_blocks if m.dimension == CategoryModule.Dimension.AGE_TIER
+    ]
+    activity_names = [m.display_name for m in modules]
+
+    cat_qs = EventCategory.objects.filter(module__festival=festival).order_by(
+        "module__display_order", "name"
+    )
+    if scoped_mod is not None:
+        cat_qs = cat_qs.filter(module=scoped_mod)
+    category_names = list(dict.fromkeys(c.display_name for c in cat_qs if c.display_name))
+
+    genders = ["Male", "Female", "Other"]
+    statuses = ["Registered", "Checked In", "Withdrawn"]
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Registrations"
+
+    all_headers = [*CANONICAL_PUBLIC_REGISTRATION_HEADERS, *CANONICAL_STAFF_EXTRA_HEADERS]
+    all_widths = [*CANONICAL_PUBLIC_COLUMN_WIDTHS, *CANONICAL_STAFF_EXTRA_WIDTHS]
+    display_headers = [f"{h} *" if h in REQUIRED_TEMPLATE_HEADERS else h for h in all_headers]
+    sheet.append(display_headers)
+
+    required_fill = PatternFill("solid", fgColor="FDE68A")
+    optional_fill = PatternFill("solid", fgColor="E2E8F0")
+    for idx, cell in enumerate(sheet[1]):
+        cell.font = Font(bold=True)
+        cell.fill = (
+            required_fill if all_headers[idx] in REQUIRED_TEMPLATE_HEADERS else optional_fill
+        )
+    for idx, width in enumerate(all_widths, start=1):
+        sheet.column_dimensions[get_column_letter(idx)].width = width
+    sheet.freeze_panes = "A2"
+
+    # Example rows using live festival/library labels (zero hardcoded sport/group names).
+    sample_activity = (
+        scoped_mod.display_name
+        if scoped_mod is not None
+        else (activity_names[0] if activity_names else "Sample Activity")
+    )
+    solo_fmt = next(
+        (
+            _block_label(m)
+            for m in active_blocks
+            if m.dimension == CategoryModule.Dimension.FORMAT
+            and m.entry_type == EventCategory.EntryType.SOLO
+        ),
+        format_names[0] if format_names else "Solo",
+    )
+    doubles_fmt = next(
+        (
+            _block_label(m)
+            for m in active_blocks
+            if m.dimension == CategoryModule.Dimension.FORMAT
+            and m.entry_type == EventCategory.EntryType.DOUBLES
+        ),
+        format_names[-1] if format_names else "Doubles",
+    )
+    group_male = next(
+        (
+            _block_label(m)
+            for m in active_blocks
+            if m.dimension == CategoryModule.Dimension.GROUP
+            and m.gender == MemberProfile.Gender.MALE
+        ),
+        group_names[0] if group_names else "",
+    )
+    group_coed = next(
+        (
+            _block_label(m)
+            for m in active_blocks
+            if m.dimension == CategoryModule.Dimension.GROUP and not (m.gender or "")
+        ),
+        group_names[0] if group_names else "",
+    )
+    age_default = next(
+        (
+            _block_label(m)
+            for m in active_blocks
+            if m.dimension == CategoryModule.Dimension.AGE_TIER and m.is_default_neutral
+        ),
+        age_names[0] if age_names else "",
+    )
+    examples = [
+        # 1. Singles row
+        [
+            sample_activity,
+            solo_fmt,
+            group_male,
+            age_default,
+            "",
+            "Example Player 1",
+            "",
+            "Example Unit",
+            "Registered",
+            "Male",
+            28,
+            "1998-05-12",
+            "Example Father",
+            "9876543210",
+            "Example District",
+            "",
+            "Optional staff note",
+        ],
+        # 2. Paired Doubles row
+        [
+            sample_activity,
+            doubles_fmt,
+            group_coed,
+            age_default,
+            "",
+            "Example Player 2",
+            "Example Player 3",
+            "Example Unit",
+            "Registered",
+            "Female",
+            "",
+            "",
+            "",
+            "9876543210",
+            "",
+            "",
+            "Shared family phone example",
+        ],
+        # 3. Unpaired Doubles row
+        [
+            sample_activity,
+            doubles_fmt,
+            group_male,
+            age_default,
+            "",
+            "Example Player 4",
+            "Looking for a partner",
+            "Example Unit",
+            "Registered",
+            "",
+            "60+",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+        # 4. Minimal-info row (all personal fields blank)
+        [
+            sample_activity,
+            solo_fmt,
+            group_coed,
+            "",
+            "",
+            "Example Player 5",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+    ]
+    for row in examples:
+        _append_safe(sheet, row)
+
+    # Sheet 2: Reference lists for Excel dropdown validation.
+    ref = book.create_sheet("Reference")
+    ref_headers = [
+        "Activities",
+        "Play Formats",
+        "Groups",
+        "Age Tiers",
+        "Existing Categories",
+        "Genders",
+        "Statuses",
+    ]
+    ref.append(ref_headers)
+    _style_header(ref, [26, 18, 18, 18, 30, 14, 16])
+
+    columns_data = [
+        activity_names,
+        format_names,
+        group_names,
+        age_names,
+        category_names,
+        genders,
+        statuses,
+    ]
+    max_len = max((len(col) for col in columns_data), default=0)
+    for row_idx in range(max_len):
+        _append_safe(
+            ref,
+            [col[row_idx] if row_idx < len(col) else "" for col in columns_data],
+        )
+
+    validation_map = [
+        ("A", "A", len(activity_names)),  # Game / Activity *
+        ("B", "B", len(format_names)),  # Play Format *
+        ("C", "C", len(group_names)),  # Group
+        ("D", "D", len(age_names)),  # Age Tier
+        ("I", "G", len(statuses)),  # Status
+        ("J", "F", len(genders)),  # Gender
+    ]
+    for target_col, ref_col, count in validation_map:
+        if count <= 0:
+            continue
+        dv = DataValidation(
+            type="list",
+            formula1=f"=Reference!${ref_col}$2:${ref_col}${count + 1}",
+            allow_blank=True,
+        )
+        sheet.add_data_validation(dv)
+        dv.add(f"{target_col}2:{target_col}500")
+
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

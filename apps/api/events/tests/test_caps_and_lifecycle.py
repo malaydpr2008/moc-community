@@ -46,6 +46,7 @@ PRIVATE_PUBLIC_FORBIDDEN_KEYS = {
     "partner_phone_raw",
     "requested_partner_name",
     "claim_code",
+    "notes",
 }
 
 
@@ -1103,6 +1104,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         category=env["sport_a_singles"],
         member=secret_guest,
         requested_partner_name="Hidden Partner Req",
+        notes="Hidden Staff Note",
     )
     unpaired_guest = create_guest_profile(
         full_name="Looking Solo",
@@ -1141,12 +1143,14 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     pub_sheet = load_workbook(io.BytesIO(pub_res.content)).active
     pub_rows = list(pub_sheet.iter_rows(values_only=True))
     assert list(pub_rows[0]) == [
-        "Activity",
+        "Game / Activity",
+        "Play Format",
         "Group",
-        "Display Name",
-        "Village / Unit",
-        "Entry Type",
+        "Age Tier",
+        "Category",
+        "Player Name",
         "Partner / Team",
+        "Village / Unit",
         "Status",
     ]
     pub_flat = "\n".join(str(cell or "") for row in pub_rows for cell in row)
@@ -1154,6 +1158,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     assert "Visible Village" in pub_flat
     assert "Looking for a partner" in pub_flat
     assert "Pair Alpha" in pub_flat
+    assert "Notes" not in pub_rows[0]
     for secret in (
         "9876543219",
         "9876543220",
@@ -1164,30 +1169,44 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         "Secret Father Name",
         "Hidden District",
         "Hidden Partner Req",
+        "Hidden Staff Note",
         secret_guest.claim_code,
     ):
         assert secret not in pub_flat
 
-    # mode=staff: includes staff-only headers and values.
+    # mode=staff: canonical 17 headers including Notes, with private values present.
     staff_res = org_client.get(f"{url}?mode=staff")
     assert staff_res.status_code == 200
     staff_sheet = load_workbook(io.BytesIO(staff_res.content)).active
     staff_rows = list(staff_sheet.iter_rows(values_only=True))
-    assert "Father's / Husband's Name" in staff_rows[0]
-    assert "District" in staff_rows[0]
-    assert "Date of Birth" in staff_rows[0]
-    assert "Approx Age" in staff_rows[0]
-    assert "Phone" in staff_rows[0]
-    assert "Email" in staff_rows[0]
-    assert "Requested Partner" in staff_rows[0]
+    assert list(staff_rows[0]) == [
+        "Game / Activity",
+        "Play Format",
+        "Group",
+        "Age Tier",
+        "Category",
+        "Player Name",
+        "Partner / Team",
+        "Village / Unit",
+        "Status",
+        "Gender",
+        "Age",
+        "Date of Birth",
+        "Father's / Husband's Name",
+        "Mobile No.",
+        "District",
+        "Email",
+        "Notes",
+    ]
     staff_flat = "\n".join(str(cell or "") for row in staff_rows for cell in row)
     for expected in (
         "Secret Father Name",
         "Hidden District",
         "1992-07-21",
+        "34",
         "9876543219",
         "hidden-export@example.com",
-        "Hidden Partner Req",
+        "Hidden Staff Note",
     ):
         assert expected in staff_flat
 
@@ -1230,7 +1249,7 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
         module=env["sport_d"], name="Pair", entry_type=EventCategory.EntryType.DOUBLES
     )
     partner = MemberProfile.objects.create(full_name="Partner Two")
-    for client, expected_manual_status in ((scorer_client, 403), (mm_client, 400)):
+    for client, expected_manual_status in ((scorer_client, 403), (mm_client, 403)):
         r_manual = client.post(
             f"/api/v1/categories/{env['sport_d_singles'].id}/registrations/",
             {"member_id": str(player.id), "override_cap": True},

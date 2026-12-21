@@ -63,6 +63,7 @@ export interface LocalModuleRecord {
   name_hi?: string;
   slug: string;
   kind: string;
+  entry_kind?: string;
   template_type: string;
   template_config: Record<string, unknown>;
   rules_summary?: string;
@@ -118,6 +119,7 @@ export interface LocalRegistrationRecord {
   village_unit?: string;
   needs_partner?: boolean;
   requested_partner_name?: string;
+  notes?: string;
   is_guest?: boolean;
   team_members?: Array<{
     id?: string;

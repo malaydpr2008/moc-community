@@ -1470,7 +1470,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EventRegistrationPublic'
+                $ref: '#/components/schemas/EventRegistrationWithWarnings'
           description: ''
   /api/v1/categories/{category_id}/performances/:
     get:
@@ -1669,7 +1669,8 @@ paths:
   /api/v1/categories/{category_id}/registrations/:
     get:
       operationId: listCategoryRegistrations
-      summary: List privacy-safe participant/team registrations in a category
+      summary: List participant/team registrations in a category (staff also receive
+        notes)
       parameters:
       - in: path
         name: category_id
@@ -1689,7 +1690,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/EventRegistrationPublic'
+                  $ref: '#/components/schemas/EventRegistrationStaff'
           description: ''
     post:
       operationId: createCategoryRegistration
@@ -1722,7 +1723,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EventRegistrationPublic'
+                $ref: '#/components/schemas/EventRegistrationStaff'
           description: ''
   /api/v1/categories/{category_id}/registrations/bulk/:
     post:
@@ -2194,10 +2195,15 @@ paths:
       summary: Export event registrations as .xlsx (public-safe or staff mode)
       parameters:
       - in: query
+        name: category
+        schema:
+          type: string
+        description: Optional category UUID to export a single group (preferred).
+      - in: query
         name: category_id
         schema:
           type: string
-        description: Optional category UUID to export a single group.
+        description: Legacy alias for 'category' UUID query parameter.
       - in: query
         name: mode
         schema:
@@ -2206,6 +2212,11 @@ paths:
           - public
           - staff
         description: 'Export mode: ''public'' (no PII) or ''staff'' (full staff columns).'
+      - in: query
+        name: module
+        schema:
+          type: string
+        description: Optional activity module UUID to export a single activity.
       - in: path
         name: slug
         schema:
@@ -2739,6 +2750,98 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationStateResponse'
           description: ''
+  /api/v1/festivals/{slug}/registrations/import/commit/:
+    post:
+      operationId: commitFestivalRegistrationImport
+      description: Atomically commit a validated registration Excel/CSV upload (additive/update-only).
+      summary: Atomically import a registration Excel/CSV upload (additive/update-only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegistrationImportCommit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegistrationImportCommit'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationImportResult'
+          description: ''
+  /api/v1/festivals/{slug}/registrations/import/preview/:
+    post:
+      operationId: previewFestivalRegistrationImport
+      description: Preview and validate a forgiving .xlsx/.csv registration upload
+        without saving.
+      summary: Preview a forgiving registration Excel/CSV upload without saving
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegistrationImportUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegistrationImportUpload'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationImportResult'
+          description: ''
+  /api/v1/festivals/{slug}/registrations/template.xlsx:
+    get:
+      operationId: downloadFestivalRegistrationTemplate
+      description: Download a guided 2-sheet Excel registration import template with
+        dropdown validations.
+      summary: Download guided registration import .xlsx template with Reference dropdowns
+      parameters:
+      - in: query
+        name: module
+        schema:
+          type: string
+        description: Optional activity module UUID to pre-fill sample rows.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/festivals/{slug}/requests/:
     get:
       operationId: listFestivalIntakeRequests
@@ -3229,7 +3332,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/ActivityType'
+                  $ref: '#/components/schemas/LibraryItem'
           description: ''
     post:
       operationId: createLibraryItem
@@ -3252,13 +3355,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ActivityType'
+              $ref: '#/components/schemas/LibraryItem'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/ActivityType'
+              $ref: '#/components/schemas/LibraryItem'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ActivityType'
+              $ref: '#/components/schemas/LibraryItem'
       security:
       - cookieAuth: []
       - {}
@@ -3267,7 +3370,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ActivityType'
+                $ref: '#/components/schemas/LibraryItem'
           description: ''
         '400':
           content:
@@ -3310,13 +3413,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedActivityType'
+              $ref: '#/components/schemas/PatchedLibraryItem'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedActivityType'
+              $ref: '#/components/schemas/PatchedLibraryItem'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedActivityType'
+              $ref: '#/components/schemas/PatchedLibraryItem'
       security:
       - cookieAuth: []
       - {}
@@ -3325,7 +3428,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ActivityType'
+                $ref: '#/components/schemas/LibraryItem'
           description: ''
         '400':
           content:
@@ -4164,7 +4267,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EventRegistrationPublic'
+                $ref: '#/components/schemas/EventRegistrationStaff'
           description: ''
     delete:
       operationId: deleteEventRegistration
@@ -5392,6 +5495,11 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
           $ref: '#/components/schemas/KindC41Enum'
+        entry_kind:
+          type: string
+          readOnly: true
+          description: 'Default entry style copied from the linked library activity
+            (default: SOLO).'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -5452,6 +5560,7 @@ components:
       required:
       - categories
       - categories_count
+      - entry_kind
       - festival_id
       - has_existing_scores
       - id
@@ -5548,7 +5657,7 @@ components:
           readOnly: true
         gender:
           allOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           readOnly: true
         father_or_spouse_name:
           type: string
@@ -6274,6 +6383,75 @@ components:
       - id
       - name
       - name_hi
+    CategoryModule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        dimension:
+          $ref: '#/components/schemas/DimensionEnum'
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        youth_name:
+          type: string
+          maxLength: 120
+        youth_name_hi:
+          type: string
+          maxLength: 120
+        doubles_name:
+          type: string
+          maxLength: 120
+        doubles_name_hi:
+          type: string
+          maxLength: 120
+        entry_type:
+          oneOf:
+          - $ref: '#/components/schemas/EntryTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderE47Enum'
+          - $ref: '#/components/schemas/BlankEnum'
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        is_default_neutral:
+          type: boolean
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event game lists built using this module.
+      required:
+      - dimension
+      - id
+      - slug
+      - uses
     CategoryWinners:
       type: object
       properties:
@@ -6528,6 +6706,16 @@ components:
       description: |-
         * `ok` - ok
         * `error` - error
+    DimensionEnum:
+      enum:
+      - FORMAT
+      - GROUP
+      - AGE_TIER
+      type: string
+      description: |-
+        * `FORMAT` - Play format
+        * `GROUP` - Group
+        * `AGE_TIER` - Age tier
     DirectoryMember:
       type: object
       description: 'STRICT privacy Directory serializer: omits email, address, DOB,
@@ -6576,6 +6764,54 @@ components:
       - skills_interests
       - village_unit
       - work_occupation
+    Division:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderE47Enum'
+          - $ref: '#/components/schemas/BlankEnum'
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event groups linked to it.
+      required:
+      - id
+      - slug
+      - uses
     Draw:
       type: object
       properties:
@@ -7352,6 +7588,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/RegistrationStatusEnum'
           default: REGISTERED
+        notes:
+          type: string
+          default: ''
+          maxLength: 500
         override_cap:
           type: boolean
           default: false
@@ -7461,6 +7701,269 @@ components:
       - team_roles
       - updated_at
       - village_unit
+    EventRegistrationStaff:
+      type: object
+      description: Staff registration response schema (adds optional staff-only notes
+        and warnings).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        member_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        team_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        display_name:
+          type: string
+          readOnly: true
+        age_group:
+          type: string
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        needs_partner:
+          type: boolean
+        is_guest:
+          type: boolean
+          readOnly: true
+        team_members:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        team_roles:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+          description: 'Spec 017: the team game''s roles.'
+        lineup_size:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: how many play in a match (the group''s number, else
+            the team game''s).'
+        lasting_team_id:
+          type: string
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: the lasting team.'
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        seed_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        performance_title:
+          type: string
+          maxLength: 200
+        performance_summary:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+      required:
+      - age_group
+      - avatar_url
+      - category_id
+      - display_name
+      - id
+      - is_guest
+      - lasting_team_id
+      - lineup_size
+      - member_id
+      - performance_summary
+      - team_id
+      - team_members
+      - team_roles
+      - updated_at
+      - village_unit
+    EventRegistrationWithWarnings:
+      type: object
+      description: Public registration shape plus non-blocking pairing warnings (never
+        includes notes).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        member_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        team_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        display_name:
+          type: string
+          readOnly: true
+        age_group:
+          type: string
+          readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        village_unit:
+          type: string
+          readOnly: true
+        needs_partner:
+          type: boolean
+        is_guest:
+          type: boolean
+          readOnly: true
+        team_members:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        team_roles:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+          description: 'Spec 017: the team game''s roles.'
+        lineup_size:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: how many play in a match (the group''s number, else
+            the team game''s).'
+        lasting_team_id:
+          type: string
+          nullable: true
+          readOnly: true
+          description: 'Spec 017: the lasting team.'
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        seed_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        performance_title:
+          type: string
+          maxLength: 200
+        performance_summary:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+      required:
+      - age_group
+      - avatar_url
+      - category_id
+      - display_name
+      - id
+      - is_guest
+      - lasting_team_id
+      - lineup_size
+      - member_id
+      - performance_summary
+      - team_id
+      - team_members
+      - team_roles
+      - updated_at
+      - village_unit
+      - warnings
+    EventType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        icon:
+          type: string
+          maxLength: 16
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Events of this type.
+      required:
+      - id
+      - slug
+      - uses
     FestivalActivity:
       type: object
       properties:
@@ -7924,7 +8427,16 @@ components:
       - rows
       - template_type
       - year
-    GenderEnum:
+    GenderE47Enum:
+      enum:
+      - MALE
+      - FEMALE
+      type: string
+      description: |-
+        * `` - Anyone
+        * `MALE` - Male
+        * `FEMALE` - Female
+    GenderF4eEnum:
       enum:
       - MALE
       - FEMALE
@@ -8031,7 +8543,7 @@ components:
         gender:
           default: ''
           oneOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           - $ref: '#/components/schemas/BlankEnum'
       required:
       - full_name
@@ -8779,7 +9291,7 @@ components:
         gender:
           default: ''
           oneOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           - $ref: '#/components/schemas/BlankEnum'
         date_of_birth:
           type: string
@@ -9151,6 +9663,12 @@ components:
       - member_id
       - name
       - value
+    LibraryItem:
+      oneOf:
+      - $ref: '#/components/schemas/ActivityType'
+      - $ref: '#/components/schemas/Division'
+      - $ref: '#/components/schemas/EventType'
+      - $ref: '#/components/schemas/CategoryModule'
     LibraryProblem:
       type: object
       properties:
@@ -9933,6 +10451,14 @@ components:
       - modules
       - performances
       - registrations
+    OnMatchEnum:
+      enum:
+      - update
+      - skip
+      type: string
+      description: |-
+        * `update` - Update existing
+        * `skip` - Skip existing
     OperationEnum:
       enum:
       - UPSERT
@@ -10061,9 +10587,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PairEntryMisfit'
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
       required:
       - misfits
       - registration
+      - warnings
     PatchedActivityModule:
       type: object
       properties:
@@ -10087,6 +10620,11 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
           $ref: '#/components/schemas/KindC41Enum'
+        entry_kind:
+          type: string
+          readOnly: true
+          description: 'Default entry style copied from the linked library activity
+            (default: SOLO).'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -10215,6 +10753,114 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RoundName'
+    PatchedCategoryModule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        dimension:
+          $ref: '#/components/schemas/DimensionEnum'
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        youth_name:
+          type: string
+          maxLength: 120
+        youth_name_hi:
+          type: string
+          maxLength: 120
+        doubles_name:
+          type: string
+          maxLength: 120
+        doubles_name_hi:
+          type: string
+          maxLength: 120
+        entry_type:
+          oneOf:
+          - $ref: '#/components/schemas/EntryTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderE47Enum'
+          - $ref: '#/components/schemas/BlankEnum'
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        is_default_neutral:
+          type: boolean
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event game lists built using this module.
+    PatchedDivision:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        age_min:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        age_max:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        gender:
+          oneOf:
+          - $ref: '#/components/schemas/GenderE47Enum'
+          - $ref: '#/components/schemas/BlankEnum'
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Event groups linked to it.
     PatchedDrawSave:
       type: object
       properties:
@@ -10396,6 +11042,9 @@ components:
         performance_title:
           type: string
           maxLength: 200
+        notes:
+          type: string
+          maxLength: 500
         team_name:
           type: string
           maxLength: 120
@@ -10406,6 +11055,37 @@ components:
         override_cap:
           type: boolean
           default: false
+    PatchedEventType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 120
+        name_hi:
+          type: string
+          maxLength: 120
+        icon:
+          type: string
+          maxLength: 16
+        active:
+          type: boolean
+        display_order:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        uses:
+          type: integer
+          readOnly: true
+          description: Events of this type.
     PatchedFestivalList:
       type: object
       properties:
@@ -10520,6 +11200,12 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedLibraryItem:
+      oneOf:
+      - $ref: '#/components/schemas/PatchedActivityType'
+      - $ref: '#/components/schemas/PatchedDivision'
+      - $ref: '#/components/schemas/PatchedEventType'
+      - $ref: '#/components/schemas/PatchedCategoryModule'
     PatchedMatchUpdate:
       type: object
       properties:
@@ -10718,7 +11404,7 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         gender:
           oneOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           - $ref: '#/components/schemas/BlankEnum'
         father_or_spouse_name:
           type: string
@@ -11352,6 +12038,253 @@ components:
       - games
       - year
       - years
+    RegistrationImportColumns:
+      type: object
+      properties:
+        matched:
+          type: array
+          items:
+            type: string
+        tick_formats:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+        ignored_sensitive:
+          type: array
+          items:
+            type: string
+      required:
+      - ignored_sensitive
+      - matched
+      - tick_formats
+      - unknown
+    RegistrationImportCommit:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        on_match:
+          allOf:
+          - $ref: '#/components/schemas/OnMatchEnum'
+          default: update
+        skip_row_keys:
+          type: string
+          description: Optional JSON array of row_key strings to skip.
+        create_missing_categories:
+          type: boolean
+          default: false
+        override_cap:
+          type: boolean
+          default: false
+      required:
+      - file
+    RegistrationImportCounts:
+      type: object
+      properties:
+        source_rows:
+          type: integer
+        expanded_entries:
+          type: integer
+        members_new:
+          type: integer
+        members_update:
+          type: integer
+        registrations_new:
+          type: integer
+        registrations_update:
+          type: integer
+        registrations_same:
+          type: integer
+        looking_for_partner:
+          type: integer
+        pairs_linked:
+          type: integer
+        warnings:
+          type: integer
+        problems:
+          type: integer
+      required:
+      - expanded_entries
+      - looking_for_partner
+      - members_new
+      - members_update
+      - pairs_linked
+      - problems
+      - registrations_new
+      - registrations_same
+      - registrations_update
+      - source_rows
+      - warnings
+    RegistrationImportCreatedCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
+    RegistrationImportMissingCategory:
+      type: object
+      properties:
+        key:
+          type: string
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        format_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_id:
+          type: string
+          format: uuid
+          nullable: true
+        age_tier_id:
+          type: string
+          format: uuid
+          nullable: true
+        proposed_name:
+          type: string
+        proposed_name_hi:
+          type: string
+        row_count:
+          type: integer
+      required:
+      - age_tier_id
+      - format_id
+      - group_id
+      - key
+      - module_id
+      - module_name
+      - proposed_name
+      - proposed_name_hi
+      - row_count
+    RegistrationImportResult:
+      type: object
+      properties:
+        columns:
+          $ref: '#/components/schemas/RegistrationImportColumns'
+        counts:
+          $ref: '#/components/schemas/RegistrationImportCounts'
+        missing_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationImportMissingCategory'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationImportRow'
+        saved:
+          type: boolean
+        created_categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationImportCreatedCategory'
+      required:
+      - columns
+      - counts
+      - missing_categories
+      - rows
+    RegistrationImportRow:
+      type: object
+      properties:
+        row_key:
+          type: string
+        source_row:
+          type: integer
+        player_name:
+          type: string
+        partner_name:
+          type: string
+        split_from:
+          type: string
+          nullable: true
+        activity_name:
+          type: string
+        category_name:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        missing_category_key:
+          type: string
+          nullable: true
+        member_action:
+          type: string
+        registration_action:
+          type: string
+        status_target:
+          type: string
+        parsed_age:
+          type: integer
+          nullable: true
+        parsed_dob:
+          type: string
+          nullable: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        problems:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - activity_name
+      - category_id
+      - category_name
+      - member_action
+      - missing_category_key
+      - parsed_age
+      - parsed_dob
+      - partner_name
+      - player_name
+      - problems
+      - registration_action
+      - row_key
+      - source_row
+      - split_from
+      - status_target
+      - warnings
+    RegistrationImportUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        on_match:
+          allOf:
+          - $ref: '#/components/schemas/OnMatchEnum'
+          default: update
+        skip_row_keys:
+          type: string
+          description: Optional JSON array of row_key strings to skip.
+      required:
+      - file
     RegistrationRequestStaff:
       type: object
       properties:
@@ -12147,7 +13080,7 @@ components:
           readOnly: true
         gender:
           allOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           readOnly: true
         is_guest_profile:
           type: boolean
@@ -12228,7 +13161,7 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         gender:
           oneOf:
-          - $ref: '#/components/schemas/GenderEnum'
+          - $ref: '#/components/schemas/GenderF4eEnum'
           - $ref: '#/components/schemas/BlankEnum'
         father_or_spouse_name:
           type: string

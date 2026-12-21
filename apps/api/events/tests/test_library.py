@@ -6,9 +6,16 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.models import RoleAssignment
-from events.models import ActivityModule, ActivityType, Division, EventCategory, Festival
+from events.models import (
+    ActivityModule,
+    ActivityType,
+    CategoryModule,
+    Division,
+    EventCategory,
+    Festival,
+)
 from events.services.casual import get_or_create_casual_festival
-from events.services.library import link_existing
+from events.services.library import SUPERSEDED_STARTER_CATEGORY_MODULES, link_existing
 from events.tests.test_templates_and_fixtures import _make_member
 
 LIB = "/api/v1/library/"
@@ -25,16 +32,44 @@ def _admin() -> APIClient:
 def test_the_starter_list_is_loaded_once_and_never_duplicated():
     starter_size = ActivityType.objects.count()
     assert starter_size > 0 and Division.objects.exists()
+    active_modules = CategoryModule.objects.filter(active=True)
+    assert active_modules.count() == 11
+    assert set(active_modules.values_list("dimension", "slug")) == {
+        ("FORMAT", "singles"),
+        ("FORMAT", "doubles"),
+        ("FORMAT", "team"),
+        ("GROUP", "mix"),
+        ("GROUP", "men"),
+        ("GROUP", "women"),
+        ("AGE_TIER", "open"),
+        ("AGE_TIER", "under-18"),
+        ("AGE_TIER", "45-plus"),
+        ("AGE_TIER", "60-plus"),
+        ("AGE_TIER", "75-plus"),
+    }
+    assert (
+        not CategoryModule.objects.filter(active=True)
+        .filter(slug__in=[slug for _, slug in SUPERSEDED_STARTER_CATEGORY_MODULES])
+        .exclude(dimension="AGE_TIER", slug="open")
+        .exists()
+    )
     c = _admin()
     res = c.post(f"{LIB}starter/")
     assert res.status_code == 200
     assert res.json()["activities"] == 0 and res.json()["divisions"] == 0
+    assert res.json()["category_modules"] == 0
     assert ActivityType.objects.count() == starter_size
 
-    # Delete one, load again: only the missing one comes back.
+    # Delete one activity and one category module, deactivate another: starter restores all 11.
     ActivityType.objects.filter(slug="chess").delete()
-    assert c.post(f"{LIB}starter/").json()["activities"] == 1
+    CategoryModule.objects.filter(dimension="AGE_TIER", slug="75-plus").delete()
+    CategoryModule.objects.filter(dimension="AGE_TIER", slug="open").update(active=False)
+    reloaded = c.post(f"{LIB}starter/").json()
+    assert reloaded["activities"] == 1
+    assert reloaded["category_modules"] == 1
     assert ActivityType.objects.count() == starter_size
+    assert CategoryModule.objects.filter(active=True).count() == 11
+    assert CategoryModule.objects.get(dimension="AGE_TIER", slug="open").active is True
 
 
 @pytest.mark.django_db
@@ -74,6 +109,15 @@ def test_an_event_keeps_its_copy_when_the_library_activity_changes():
     )
     assert mod.status_code == 201, mod.json()
     assert mod.json()["name_hi"] == "रस्साकशी" and mod.json()["activity_type_id"] == act["id"]
+    assert mod.json()["entry_kind"] == "TEAM"
+    # Unlinked module defaults entry_kind to SOLO (Spec 025 T064)
+    unlinked = c.post(
+        f"/api/v1/festivals/{fest.slug}/modules/",
+        {"name": "Custom Unlinked", "template_type": "GENERIC_SCORE"},
+        format="json",
+    )
+    assert unlinked.status_code == 201
+    assert unlinked.json()["entry_kind"] == "SOLO"
 
     upd = c.patch(
         f"{LIB}activities/{act['id']}/",

@@ -95,7 +95,10 @@ from events.views_ops import (
     CategoryExportBracketView,
     FestivalExportBracketsView,
     FestivalExportRegistrationsView,
+    FestivalRegistrationImportCommitView,
+    FestivalRegistrationImportPreviewView,
     FestivalRegistrationStateView,
+    FestivalRegistrationTemplateView,
     FestivalScheduleActionView,
     FestivalScheduleBootstrapView,
     FestivalScheduleView,
@@ -451,6 +454,22 @@ urlpatterns = [
         "festivals/<slug:slug>/exports/registrations.xlsx",
         FestivalExportRegistrationsView.as_view(),
         name="festival-export-registrations",
+    ),
+    # Spec 025 (Wave 2): guided registration Excel template & forgiving import
+    path(
+        "festivals/<slug:slug>/registrations/template.xlsx",
+        FestivalRegistrationTemplateView.as_view(),
+        name="festival-registration-template",
+    ),
+    path(
+        "festivals/<slug:slug>/registrations/import/preview/",
+        FestivalRegistrationImportPreviewView.as_view(),
+        name="festival-registration-import-preview",
+    ),
+    path(
+        "festivals/<slug:slug>/registrations/import/commit/",
+        FestivalRegistrationImportCommitView.as_view(),
+        name="festival-registration-import-commit",
     ),
     # Spec 024 (Wave 2): bracket Excel round-trip, dynamic schedule, and Mark Live switch
     path(

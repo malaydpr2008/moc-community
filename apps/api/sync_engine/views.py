@@ -59,6 +59,7 @@ class SyncPullView(APIView):
 
 
 class ConflictListView(APIView):
+    # Strictly global (unscoped) Admin/Organizer: prevents cross-festival notes/PII leaks.
     permission_classes = [IsAdminOrOrganizer]
 
     @extend_schema(
@@ -89,6 +90,7 @@ class ConflictListView(APIView):
 
 
 class ConflictResolveView(APIView):
+    # Strictly global (unscoped) Admin/Organizer: prevents cross-festival notes/PII access.
     permission_classes = [IsAdminOrOrganizer]
 
     @extend_schema(

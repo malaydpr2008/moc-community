@@ -87,7 +87,10 @@ def can_enter_people(member: MemberProfile | None, module: ActivityModule) -> bo
     if can_score_module(member, module):
         return True
     return RoleAssignment.objects.filter(
-        member=member, role=RoleAssignment.Role.MEMBER_MANAGER
+        member=member,
+        role=RoleAssignment.Role.MEMBER_MANAGER,
+        scope_festival_id__isnull=True,
+        scope_module_id__isnull=True,
     ).exists()
 
 

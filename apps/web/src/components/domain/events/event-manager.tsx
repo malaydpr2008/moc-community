@@ -14,6 +14,8 @@ import {
   Award,
   CalendarClock,
   Check,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileSpreadsheet,
   GitBranch,
@@ -42,6 +44,7 @@ import { EventLifecycleBar } from "@/components/domain/events/event-lifecycle-ba
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
+import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
@@ -97,6 +100,7 @@ function isStageTemplate(templateType: string | undefined): boolean {
 export function EventManager({ slug }: { slug: string }) {
   const t = useTranslations("eventManager");
   const tExcel = useTranslations("bracketExcel");
+  const tRegExcel = useTranslations("registrationExcel");
   const tLive = useTranslations("live");
   const locale = useLocale();
   const router = useRouter();
@@ -112,6 +116,8 @@ export function EventManager({ slug }: { slug: string }) {
   const [catDetail, setCatDetail] = useState<CategoryDetail | null>(null);
   const [drawLocked, setDrawLocked] = useState(false);
   const loadCategorySeqRef = useRef(0);
+  const handledCategoryHashRef = useRef<string | null>(null);
+  const pendingScrollCatIdRef = useRef<string | null>(null);
   const [addingGameOpen, setAddingGameOpen] = useState(false);
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
@@ -120,6 +126,7 @@ export function EventManager({ slug }: { slug: string }) {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
   const [bracketExcelOpen, setBracketExcelOpen] = useState(false);
+  const [excelPanelOpen, setExcelPanelOpen] = useState(() => search.get("excel") === "1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +198,7 @@ export function EventManager({ slug }: { slug: string }) {
           name_hi: mod.name_hi,
           slug: mod.slug ?? "",
           kind: mod.kind ?? "",
+          entry_kind: mod.entry_kind ?? existingMod?.entry_kind,
           template_type: mod.template_type ?? "",
           template_config:
             mod.template_config && typeof mod.template_config === "object"
@@ -324,6 +332,7 @@ export function EventManager({ slug }: { slug: string }) {
             name_hi: lm.name_hi,
             slug: lm.slug,
             kind: lm.kind as ActivityModule["kind"],
+            entry_kind: lm.entry_kind || "SOLO",
             template_type: lm.template_type as ActivityModule["template_type"],
             template_config: lm.template_config,
             rules_summary: lm.rules_summary,
@@ -452,6 +461,47 @@ export function EventManager({ slug }: { slug: string }) {
   }, [activeCategory, activeModule?.template_type]);
 
   useEffect(() => {
+    if (search.get("excel") === "1") setExcelPanelOpen(true);
+    if (typeof window !== "undefined") {
+      const hash = window.location.hash;
+      if (hash === "#registration-excel") setExcelPanelOpen(true);
+      if (
+        hash.startsWith("#category-") &&
+        festival &&
+        handledCategoryHashRef.current !== hash
+      ) {
+        const targetCatId = hash.slice("#category-".length);
+        for (const mod of festival.modules) {
+          if (mod.categories.some((c) => c.id === targetCatId)) {
+            handledCategoryHashRef.current = hash;
+            pendingScrollCatIdRef.current = targetCatId;
+            setSelectedModId(mod.id);
+            setSelectedCatId(targetCatId);
+            if (tab !== "lists") {
+              router.replace(`/work/events/${slug}?tab=lists`);
+            }
+            break;
+          }
+        }
+      }
+    }
+  }, [search, festival, tab, slug, router]);
+
+  useEffect(() => {
+    if (
+      pendingScrollCatIdRef.current &&
+      tab === "lists" &&
+      activeCategory?.id === pendingScrollCatIdRef.current
+    ) {
+      const targetId = pendingScrollCatIdRef.current;
+      pendingScrollCatIdRef.current = null;
+      window.requestAnimationFrame(() => {
+        document.getElementById(`category-${targetId}`)?.scrollIntoView({ behavior: "smooth" });
+      });
+    }
+  }, [tab, activeCategory?.id]);
+
+  useEffect(() => {
     if (tab === "brackets") void loadCategory();
   }, [tab, loadCategory]);
 
@@ -519,6 +569,7 @@ export function EventManager({ slug }: { slug: string }) {
             name_hi: mod.name_hi,
             slug: mod.slug ?? "",
             kind: mod.kind ?? "",
+            entry_kind: mod.entry_kind,
             template_type: mod.template_type ?? "",
             template_config:
               mod.template_config && typeof mod.template_config === "object"
@@ -626,6 +677,12 @@ export function EventManager({ slug }: { slug: string }) {
   const existingSignatures = new Set(
     categories.map((c) => c.module_signature).filter((s): s is string => Boolean(s)),
   );
+  const existingNames = new Set(
+    categories.map((c) => (c.name ?? "").trim().toLowerCase()).filter(Boolean),
+  );
+  const existingNamesHi = new Set(
+    categories.map((c) => (c.name_hi ?? "").trim().toLowerCase()).filter(Boolean),
+  );
 
   const matches = ((catDetail?.matches ?? []) as unknown as LocalMatchRecord[]).filter(
     (m) => !m.score_payload?.bye,
@@ -719,6 +776,58 @@ export function EventManager({ slug }: { slug: string }) {
         }}
         onJumpTab={(next) => switchTab(next)}
       />
+
+      {/* Spec 025 (T026): Collapsible Registration Excel Import & Export Panel */}
+      <section
+        id="registration-excel"
+        className="rounded-2xl border border-border bg-card print:hidden"
+      >
+        <button
+          type="button"
+          aria-expanded={excelPanelOpen}
+          onClick={() => setExcelPanelOpen((v) => !v)}
+          className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <FileSpreadsheet className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block font-heading text-base font-bold sm:text-lg">
+                {tRegExcel("title")}
+              </span>
+              <span className="block text-sm text-muted-foreground sm:text-base">
+                {tRegExcel("subtitle")}
+              </span>
+            </span>
+          </span>
+          {excelPanelOpen ? (
+            <ChevronUp className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          )}
+        </button>
+        {excelPanelOpen && (
+          <div className="border-t border-border p-4 sm:p-5">
+            <RegistrationExcelPanel
+              festivalSlug={slug}
+              modules={modules}
+              onImported={loadFestival}
+              onSelectCategory={(catId, modId) => {
+                if (modId) setSelectedModId(modId);
+                else {
+                  const found = modules.find((m) => m.categories.some((c) => c.id === catId));
+                  if (found) setSelectedModId(found.id);
+                }
+                setSelectedCatId(catId);
+                setExcelPanelOpen(false);
+                if (tab !== "lists") switchTab("lists");
+                window.setTimeout(() => {
+                  document.getElementById(`category-${catId}`)?.scrollIntoView({ behavior: "smooth" });
+                }, 120);
+              }}
+            />
+          </div>
+        )}
+      </section>
 
       {/* 6 Ordered Tabs: Details → Lists → Requests → Draws & Results → Schedule & Live → Winners */}
       <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
@@ -904,10 +1013,13 @@ export function EventManager({ slug }: { slug: string }) {
           {activeModule && (
             <>
               <CategoryCombiner
+                key={activeModule.id}
                 moduleId={activeModule.id}
                 gameName={pickField(locale, activeModule, "name")}
                 existingSignatures={existingSignatures}
-                fallbackEntryType="SOLO"
+                existingNames={existingNames}
+                existingNamesHi={existingNamesHi}
+                fallbackEntryType={activeModule.entry_kind || "SOLO"}
                 onCreated={loadFestival}
               />
 
@@ -932,14 +1044,18 @@ export function EventManager({ slug }: { slug: string }) {
                   </div>
 
                   {activeCategory && (
-                    <CategoryListPanel
-                      eventSlug={slug}
-                      category={activeCategory}
-                      people={people}
-                      eventStartDate={festival.start_date ?? null}
-                      isStageOnly={isStageTemplate(activeModule.template_type)}
-                      onChanged={loadFestival}
-                    />
+                    <div id={`category-${activeCategory.id}`}>
+                      <CategoryListPanel
+                        key={activeCategory.id}
+                        eventSlug={slug}
+                        festivalId={festival.id}
+                        category={activeCategory}
+                        people={people}
+                        eventStartDate={festival.start_date ?? null}
+                        isStageOnly={isStageTemplate(activeModule.template_type)}
+                        onChanged={loadFestival}
+                      />
+                    </div>
                   )}
                 </div>
               )}

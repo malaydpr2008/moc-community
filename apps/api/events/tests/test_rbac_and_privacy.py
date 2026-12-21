@@ -200,3 +200,324 @@ def test_member_team_self_registration_blocks_non_opted_in_teammate():
     assert good.status_code == 201
     assert good.data["display_name"] == "Samaj XI"
     assert len(good.data["team_members"]) == 2
+
+
+@pytest.mark.django_db
+def test_scoped_member_manager_isolated_from_other_festival_intake_endpoints():
+    """T073: Only global unscoped MEMBER_MANAGER may review intake or view summary."""
+    from events.models import RegistrationRequest
+
+    fest_a = Festival.objects.create(title="Intake Fest A", is_published=True)
+    fest_b = Festival.objects.create(title="Intake Fest B", is_published=True)
+    mod_b = ActivityModule.objects.create(festival=fest_b, name="Carrom")
+    req_b = RegistrationRequest.objects.create(
+        festival=fest_b,
+        reference_code="REG-T073-001",
+        full_name="Private Applicant",
+        father_or_spouse_name="Secret Father",
+        phone="+919876543210",
+        district="Secret District",
+        date_of_birth=datetime.date(1995, 4, 12),
+        status=RegistrationRequest.Status.WAITING,
+    )
+
+    scoped_other_u = User.objects.create_user(email="mm-scoped-a@samaj.test")
+    scoped_other_p = MemberProfile.objects.create(user=scoped_other_u, full_name="Scoped MM A")
+    assign_role(scoped_other_p, RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id=fest_a.id)
+
+    scoped_mod_u = User.objects.create_user(email="mm-scoped-mod@samaj.test")
+    scoped_mod_p = MemberProfile.objects.create(user=scoped_mod_u, full_name="Scoped MM Mod B")
+    assign_role(
+        scoped_mod_p,
+        RoleAssignment.Role.MEMBER_MANAGER,
+        scope_festival_id=fest_b.id,
+        scope_module_id=mod_b.id,
+    )
+
+    global_u = User.objects.create_user(email="mm-global-t073@samaj.test")
+    global_p = MemberProfile.objects.create(user=global_u, full_name="Global MM")
+    assign_role(global_p, RoleAssignment.Role.MEMBER_MANAGER)
+
+    client = APIClient()
+    for denied_user in (scoped_other_u, scoped_mod_u):
+        client.force_authenticate(user=denied_user)
+        assert client.get(f"/api/v1/festivals/{fest_b.slug}/requests/").status_code == 403
+        assert (
+            client.get(f"/api/v1/festivals/{fest_b.slug}/verification-summary/").status_code == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/requests/{req_b.id}/reject/",
+                {"base_version": req_b.version, "review_note": "Unauthorized"},
+                format="json",
+            ).status_code
+            == 403
+        )
+    req_b.refresh_from_db()
+    assert req_b.status == RegistrationRequest.Status.WAITING
+
+    client.force_authenticate(user=global_u)
+    inbox = client.get(f"/api/v1/festivals/{fest_b.slug}/requests/")
+    assert inbox.status_code == 200
+    assert len(inbox.json()["results"]) == 1
+    assert client.get(f"/api/v1/festivals/{fest_b.slug}/verification-summary/").status_code == 200
+    rejected = client.post(
+        f"/api/v1/requests/{req_b.id}/reject/",
+        {"base_version": req_b.version, "review_note": "Reviewed globally"},
+        format="json",
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "REJECTED"
+
+
+@pytest.mark.django_db
+def test_global_member_manager_can_edit_notes_and_add_walkin_while_scoped_denied():
+    """T076: HTTP POST/PATCH and sync/push align to can_enter_people; override_cap stays gated."""
+    import uuid
+
+    fest_a = Festival.objects.create(title="Walkin Fest A", is_published=True)
+    fest_b = Festival.objects.create(title="Walkin Fest B", is_published=True)
+    mod_b = ActivityModule.objects.create(festival=fest_b, name="Badminton")
+    cat_b = EventCategory.objects.create(
+        module=mod_b,
+        name="Open Singles",
+        entry_type=EventCategory.EntryType.SOLO,
+        registration_open=False,
+    )
+
+    walkin_http = create_guest_profile(full_name="HTTP Walkin")
+    walkin_sync = create_guest_profile(full_name="Sync Walkin")
+    existing_player = create_guest_profile(full_name="Existing Player")
+    existing_reg = EventRegistration.objects.create(category=cat_b, member=existing_player)
+
+    global_u = User.objects.create_user(email="mm-global-t076@samaj.test")
+    global_p = MemberProfile.objects.create(user=global_u, full_name="Global MM")
+    assign_role(global_p, RoleAssignment.Role.MEMBER_MANAGER)
+
+    scoped_u = User.objects.create_user(email="mm-scoped-t076@samaj.test")
+    scoped_p = MemberProfile.objects.create(user=scoped_u, full_name="Scoped MM A")
+    assign_role(scoped_p, RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id=fest_a.id)
+
+    client = APIClient()
+
+    # Global MEMBER_MANAGER succeeds via HTTP POST (walk-in with notes) and PATCH (edit notes).
+    client.force_authenticate(user=global_u)
+    post_ok = client.post(
+        f"/api/v1/categories/{cat_b.id}/registrations/",
+        {"member_id": str(walkin_http.id), "notes": "Arriving at 9am"},
+        format="json",
+    )
+    assert post_ok.status_code == 201, post_ok.content
+    assert post_ok.data["notes"] == "Arriving at 9am"
+
+    patch_ok = client.patch(
+        f"/api/v1/registrations/{existing_reg.id}/",
+        {"notes": "Updated via HTTP"},
+        format="json",
+    )
+    assert patch_ok.status_code == 200, patch_ok.content
+    assert patch_ok.data["notes"] == "Updated via HTTP"
+
+    # Global MEMBER_MANAGER succeeds via sync/push for both walk-in create and notes update.
+    sync_reg_id = str(uuid.uuid4())
+    sync_ok = client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "EventRegistration",
+                    "entity_id": sync_reg_id,
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "category_id": str(cat_b.id),
+                        "member_id": str(walkin_sync.id),
+                        "status": "REGISTERED",
+                        "notes": "Walk-in via sync",
+                    },
+                    "field_timestamps": {
+                        "status": "2026-12-21T10:00:00Z",
+                        "notes": "2026-12-21T10:00:00Z",
+                    },
+                },
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "EventRegistration",
+                    "entity_id": str(existing_reg.id),
+                    "operation": "UPSERT",
+                    "base_version": patch_ok.data["version"],
+                    "payload": {"notes": "Updated via sync"},
+                    "field_timestamps": {"notes": "2026-12-21T10:01:00Z"},
+                },
+            ]
+        },
+        format="json",
+    )
+    assert sync_ok.status_code == 200
+    assert [r["status"] for r in sync_ok.json()["results"]] == ["APPLIED", "APPLIED"]
+    assert EventRegistration.objects.get(pk=sync_reg_id).notes == "Walk-in via sync"
+    existing_reg.refresh_from_db()
+    assert existing_reg.notes == "Updated via sync"
+
+    # override_cap stays strictly forbidden for global MEMBER_MANAGER via sync/push too.
+    override_denied = client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "EventRegistration",
+                    "entity_id": str(existing_reg.id),
+                    "operation": "UPSERT",
+                    "base_version": existing_reg.version,
+                    "payload": {"notes": "Try override", "override_cap": True},
+                    "field_timestamps": {"notes": "2026-12-21T10:02:00Z"},
+                }
+            ]
+        },
+        format="json",
+    )
+    assert override_denied.json()["results"][0]["status"] == "REJECTED_FORBIDDEN"
+    assert override_denied.json()["results"][0]["error_code"] == "override_cap_forbidden"
+
+    # Festival-A-scoped MEMBER_MANAGER is denied on Festival B across HTTP and sync/push.
+    fest_b.who_can_join = Festival.WhoCanJoin.MEMBERS
+    fest_b.save(update_fields=["who_can_join"])
+    cat_b.registration_open = True
+    cat_b.save(update_fields=["registration_open"])
+    denied_guest = create_guest_profile(full_name="Denied Guest")
+    client.force_authenticate(user=scoped_u)
+    assert (
+        client.post(
+            f"/api/v1/categories/{cat_b.id}/registrations/",
+            {"member_id": str(denied_guest.id), "notes": "Should fail"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            f"/api/v1/registrations/{existing_reg.id}/",
+            {"notes": "Should fail"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    scoped_sync = client.post(
+        "/api/v1/sync/push/",
+        {
+            "mutations": [
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "EventRegistration",
+                    "entity_id": str(uuid.uuid4()),
+                    "operation": "UPSERT",
+                    "base_version": 0,
+                    "payload": {
+                        "category_id": str(cat_b.id),
+                        "member_id": str(denied_guest.id),
+                        "status": "REGISTERED",
+                        "notes": "Should fail",
+                    },
+                    "field_timestamps": {"notes": "2026-12-21T10:03:00Z"},
+                },
+                {
+                    "mutation_id": str(uuid.uuid4()),
+                    "entity_type": "EventRegistration",
+                    "entity_id": str(existing_reg.id),
+                    "operation": "UPSERT",
+                    "base_version": existing_reg.version,
+                    "payload": {"notes": "Should fail"},
+                    "field_timestamps": {"notes": "2026-12-21T10:04:00Z"},
+                },
+            ]
+        },
+        format="json",
+    )
+    assert scoped_sync.status_code == 200
+    assert [r["status"] for r in scoped_sync.json()["results"]] == [
+        "REJECTED_FORBIDDEN",
+        "REJECTED_FORBIDDEN",
+    ]
+
+
+@pytest.mark.django_db
+def test_waiting_request_modules_isolates_same_village_different_father_namesakes():
+    """T088: Differing father OR village isolates WAITING cap pooling; match search stays broad."""
+    from events.models import RegistrationRequest
+    from events.services.intake import _matching_waiting_request_modules, find_member_matches
+
+    fest = Festival.objects.create(title="Namesake Intake Meet", is_published=True)
+    mod_a = ActivityModule.objects.create(festival=fest, name="Carrom")
+    cat_a = EventCategory.objects.create(module=mod_a, name="Open Solo")
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T088-001",
+        full_name="Ram Kumar",
+        father_or_spouse_name="Mohan",
+        village_unit="Rampur",
+        status=RegistrationRequest.Status.WAITING,
+        items=[{"category_id": str(cat_a.id)}],
+    )
+    MemberProfile.objects.create(
+        full_name="Ram Kumar",
+        father_or_spouse_name="Mohan",
+        village_unit="Rampur",
+    )
+
+    # Same village, different father -> isolated
+    assert (
+        _matching_waiting_request_modules(
+            fest,
+            full_name="Ram Kumar",
+            father_or_spouse_name="Sohan",
+            village_unit="Rampur",
+        )
+        == []
+    )
+    # Same father, different village -> isolated
+    assert (
+        _matching_waiting_request_modules(
+            fest,
+            full_name="Ram Kumar",
+            father_or_spouse_name="Mohan",
+            village_unit="Sitapur",
+        )
+        == []
+    )
+    # Same name, same father, same village -> matched
+    matched = _matching_waiting_request_modules(
+        fest,
+        full_name="Ram Kumar",
+        father_or_spouse_name="Mohan",
+        village_unit="Rampur",
+    )
+    assert [m.id for m in matched] == [mod_a.id]
+    # Phone match still matches even when father/village differ
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-T088-002",
+        full_name="Ram Kumar",
+        father_or_spouse_name="Mohan",
+        village_unit="Rampur",
+        phone="+919876500111",
+        status=RegistrationRequest.Status.WAITING,
+        items=[{"category_id": str(cat_a.id)}],
+    )
+    phone_matched = _matching_waiting_request_modules(
+        fest,
+        full_name="Ram Kumar",
+        father_or_spouse_name="Sohan",
+        village_unit="Sitapur",
+        phone="9876500111",
+    )
+    assert [m.id for m in phone_matched] == [mod_a.id]
+
+    # find_member_matches stays intentionally broader for human review
+    broad = find_member_matches(
+        full_name="Ram Kumar",
+        father_or_spouse_name="Sohan",
+        village_unit="Rampur",
+    )
+    assert len(broad) == 1

@@ -158,10 +158,10 @@ def test_excel_import_entry_parser_matches_modular_combined_singles_category():
     )
     singles = CategoryModule.objects.get(dimension="FORMAT", slug="singles")
     men = CategoryModule.objects.get(dimension="GROUP", slug="men")
-    all_ages = CategoryModule.objects.get(dimension="AGE_TIER", slug="all-ages")
+    open_tier = CategoryModule.objects.get(dimension="AGE_TIER", slug="open")
     created, _ = category_modules.combine_categories(
         mod,
-        [{"format_id": singles.id, "group_id": men.id, "age_tier_id": all_ages.id}],
+        [{"format_id": singles.id, "group_id": men.id, "age_tier_id": open_tier.id}],
         actor=profile,
     )
     assert len(created) == 1

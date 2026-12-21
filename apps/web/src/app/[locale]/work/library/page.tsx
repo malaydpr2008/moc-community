@@ -79,6 +79,10 @@ function toForm(tab: TabKey, item: LibraryItem | null): Form {
       name_hi: m.name_hi ?? "",
       entry_type: m.entry_type ?? "SOLO",
       gender: m.gender ?? "",
+      youth_name: m.youth_name ?? "",
+      youth_name_hi: m.youth_name_hi ?? "",
+      doubles_name: m.doubles_name ?? "",
+      doubles_name_hi: m.doubles_name_hi ?? "",
       age_min: m.age_min != null ? String(m.age_min) : "",
       age_max: m.age_max != null ? String(m.age_max) : "",
       is_default_neutral: Boolean(m.is_default_neutral),
@@ -98,7 +102,15 @@ function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, 
       name: f.name,
       name_hi: f.name_hi,
       ...(dim === "FORMAT" ? { entry_type: String(f.entry_type || "SOLO") } : {}),
-      ...(dim === "GROUP" ? { gender: String(f.gender || "") } : {}),
+      ...(dim === "GROUP"
+        ? {
+            gender: String(f.gender || ""),
+            youth_name: String(f.youth_name ?? "").trim(),
+            youth_name_hi: String(f.youth_name_hi ?? "").trim(),
+            doubles_name: String(f.doubles_name ?? "").trim(),
+            doubles_name_hi: String(f.doubles_name_hi ?? "").trim(),
+          }
+        : {}),
       ...(dim === "AGE_TIER"
         ? {
             age_min: num(f.age_min),
@@ -317,7 +329,7 @@ export default function LibraryPage() {
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">{t(`tabHint.${tab}`)}</p>
+      <p className="text-base text-muted-foreground">{t(`tabHint.${tab}`)}</p>
 
       {error && !editing && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
@@ -383,7 +395,7 @@ export default function LibraryPage() {
               )}
             </div>
             <ItemFacts tab={tab} item={item} />
-            <p className="text-xs text-muted-foreground">{t(`uses.${tab}`, { count: item.uses })}</p>
+            <p className="text-base text-muted-foreground">{t(`uses.${tab}`, { count: item.uses })}</p>
             <div className="grid grid-cols-3 gap-2 pt-1">
               <button type="button" className={btn} onClick={() => open(item)}>
                 <Pencil className="h-4 w-4" />
@@ -591,22 +603,97 @@ export default function LibraryPage() {
             )}
 
             {dim === "GROUP" && (
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-semibold">{t("gender")}</legend>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["", "FEMALE", "MALE"] as const).map((g) => (
-                    <button
-                      key={g || "any"}
-                      type="button"
-                      aria-pressed={form.gender === g}
-                      onClick={() => set("gender", g)}
-                      className={cn(btn, form.gender === g && "border-primary bg-primary/10")}
-                    >
-                      {t(`genderOpt.${g || "ANY"}`)}
-                    </button>
-                  ))}
+              <>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-semibold">{t("gender")}</legend>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["", "FEMALE", "MALE"] as const).map((g) => (
+                      <button
+                        key={g || "any"}
+                        type="button"
+                        aria-pressed={form.gender === g}
+                        onClick={() => set("gender", g)}
+                        className={cn(btn, form.gender === g && "border-primary bg-primary/10")}
+                      >
+                        {t(`genderOpt.${g || "ANY"}`)}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+                  <p className="text-base text-muted-foreground">{t("groupOverrideHint")}</p>
+
+                  <div className="space-y-2">
+                    <p className="text-base font-semibold">{t("youthNameLabel")}</p>
+                    <p className="text-base text-muted-foreground">{t("youthNameHint")}</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Field label={t("youthNameEn")}>
+                        <input
+                          className={input}
+                          maxLength={120}
+                          value={String(form.youth_name ?? "")}
+                          onChange={(e) => set("youth_name", e.target.value)}
+                        />
+                      </Field>
+                      <Field label={t("youthNameHi")}>
+                        <input
+                          className={input}
+                          lang="hi"
+                          maxLength={120}
+                          value={String(form.youth_name_hi ?? "")}
+                          onChange={(e) => set("youth_name_hi", e.target.value)}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-base font-semibold">{t("doublesNameLabel")}</p>
+                    <p className="text-base text-muted-foreground">{t("doublesNameHint")}</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Field label={t("doublesNameEn")}>
+                        <input
+                          className={input}
+                          maxLength={120}
+                          value={String(form.doubles_name ?? "")}
+                          onChange={(e) => set("doubles_name", e.target.value)}
+                        />
+                      </Field>
+                      <Field label={t("doublesNameHi")}>
+                        <input
+                          className={input}
+                          lang="hi"
+                          maxLength={120}
+                          value={String(form.doubles_name_hi ?? "")}
+                          onChange={(e) => set("doubles_name_hi", e.target.value)}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const preview = groupOverrideSummary(
+                      locale,
+                      {
+                        youth_name: String(form.youth_name ?? ""),
+                        youth_name_hi: String(form.youth_name_hi ?? ""),
+                        doubles_name: String(form.doubles_name ?? ""),
+                        doubles_name_hi: String(form.doubles_name_hi ?? ""),
+                      },
+                      t,
+                    );
+                    return preview ? (
+                      <p
+                        role="status"
+                        className="rounded-lg border border-border bg-background px-3 py-2 text-base font-semibold text-foreground"
+                      >
+                        {preview}
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
-              </fieldset>
+              </>
             )}
 
             {dim === "AGE_TIER" && (
@@ -635,7 +722,7 @@ export default function LibraryPage() {
                     />
                   </Field>
                 </div>
-                <p className="text-sm text-muted-foreground">{t("ageHint")}</p>
+                <p className="text-base text-muted-foreground">{t("ageHint")}</p>
                 <label className="flex min-h-12 items-center gap-3">
                   <input
                     type="checkbox"
@@ -643,7 +730,7 @@ export default function LibraryPage() {
                     checked={Boolean(form.is_default_neutral)}
                     onChange={(e) => set("is_default_neutral", e.target.checked)}
                   />
-                  <span className="text-sm">{t("neutralHint")}</span>
+                  <span className="text-base">{t("neutralHint")}</span>
                 </label>
               </>
             )}
@@ -721,7 +808,13 @@ function ItemFacts({ tab, item }: { tab: TabKey; item: LibraryItem }) {
   }
   if (dim === "GROUP") {
     const m = item as CategoryModuleItem;
-    return <p className="text-sm">{t(`genderOpt.${m.gender || "ANY"}`)}</p>;
+    const preview = groupOverrideSummary(locale, m, t);
+    return (
+      <div className="space-y-0.5">
+        <p className="text-base">{t(`genderOpt.${m.gender || "ANY"}`)}</p>
+        {preview && <p className="text-base text-muted-foreground">{preview}</p>}
+      </div>
+    );
   }
   if (dim === "AGE_TIER") {
     const m = item as CategoryModuleItem;
@@ -731,10 +824,27 @@ function ItemFacts({ tab, item }: { tab: TabKey; item: LibraryItem }) {
   return null;
 }
 
+function groupOverrideSummary(
+  locale: string,
+  m: Pick<CategoryModuleItem, "youth_name" | "youth_name_hi" | "doubles_name" | "doubles_name_hi">,
+  t: (key: string, values?: Record<string, string>) => string,
+): string | null {
+  const youthEn = (m.youth_name ?? "").trim();
+  const youthHi = (m.youth_name_hi ?? "").trim();
+  const doublesEn = (m.doubles_name ?? "").trim();
+  const doublesHi = (m.doubles_name_hi ?? "").trim();
+  const youthDisplay = locale === "hi" ? youthHi || youthEn : youthEn || youthHi;
+  const doublesDisplay = locale === "hi" ? doublesHi || doublesEn : doublesEn || doublesHi;
+  const parts: string[] = [];
+  if (youthDisplay) parts.push(t("groupOverridePreviewYouth", { name: youthDisplay }));
+  if (doublesDisplay) parts.push(t("groupOverridePreviewDoubles", { name: doublesDisplay }));
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-sm font-semibold">{label}</span>
+      <span className="text-base font-semibold">{label}</span>
       {children}
     </label>
   );
@@ -745,7 +855,7 @@ function Shell({ back, children }: { back: string; children: React.ReactNode }) 
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
       <Link
         href="/work"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {back}

@@ -875,6 +875,22 @@ export async function pullDeltaFromServer(options?: {
 
   const data = res.data;
   const unsyncedFields = await getUnsyncedFieldsByEntity();
+  const selfProfile = data.self_profile as
+    | { id?: string | null; roles?: AuthRoleLike[] }
+    | null
+    | undefined;
+  const incomingRoleSig = buildAuthRoleSignature(selfProfile?.id, selfProfile?.roles);
+  const prevRoleSig = await getMeta<string | null>(AUTH_ROLE_SIG_KEY, null);
+  const roleDowngradedOrUserChanged =
+    prevRoleSig !== null &&
+    incomingRoleSig !== null &&
+    hasAuthRoleDowngradeOrUserChange(prevRoleSig, incomingRoleSig);
+
+  if (roleDowngradedOrUserChanged && since !== null) {
+    await resetCursorAndStripRegistrationNotes();
+    await setMeta(AUTH_ROLE_SIG_KEY, incomingRoleSig);
+    return pullDeltaFromServer({ fullPull: true });
+  }
   const unsyncedLineups = await getUnsyncedLineupFields();
   const rejectedEntityErrors = await getRejectedEntityErrors();
   const pendingTrackIds = new Set<string>();
@@ -964,6 +980,9 @@ export async function pullDeltaFromServer(options?: {
         const existing = await localDb.modules.get(id);
         const protectedFields = unsyncedFields.get(`ActivityModule:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...m };
+        if (!merged.entry_kind && existing?.entry_kind) {
+          merged.entry_kind = existing.entry_kind;
+        }
         delete merged.sync_error;
         if (existing && protectedFields) {
           for (const field of protectedFields) {
@@ -979,12 +998,18 @@ export async function pullDeltaFromServer(options?: {
       for (const c of data.categories || []) {
         if (c.id) await localDb.categories.put(c as unknown as LocalCategoryRecord);
       }
+      if (roleDowngradedOrUserChanged) {
+        await stripRegistrationNotesInTx(unsyncedFields);
+      }
       for (const r of data.registrations || []) {
         const id = String(r.id || "");
         if (!id) continue;
         const existing = await localDb.registrations.get(id);
         const protectedFields = unsyncedFields.get(`EventRegistration:${id}`);
         const merged: Record<string, unknown> = { ...(existing || {}), ...r };
+        if (!("notes" in r) && !protectedFields?.has("notes")) {
+          delete merged.notes;
+        }
         if (existing && protectedFields) {
           for (const f of protectedFields) {
             if (f in existing) merged[f] = (existing as unknown as Record<string, unknown>)[f];
@@ -1134,6 +1159,9 @@ export async function pullDeltaFromServer(options?: {
       );
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });
+      if (incomingRoleSig !== null) {
+        await localDb.sync_meta.put({ key: AUTH_ROLE_SIG_KEY, value: incomingRoleSig });
+      }
       await localDb.sync_meta.put({ key: "last_synced_at", value: data.next_cursor });
       await localDb.sync_meta.put({
         key: "open_conflicts_count",
@@ -1354,6 +1382,86 @@ export async function retryRejectedMutation(mutationId: string): Promise<void> {
   }
 }
 
+const AUTH_ROLE_SIG_KEY = "last_auth_role_signature";
+
+export interface AuthRoleLike {
+  role?: string;
+  scope_festival_id?: string | null;
+  scope_module_id?: string | null;
+  scope_team_id?: string | null;
+}
+
+interface ParsedRoleSignature {
+  id: string;
+  roles: string[];
+}
+
+function serializeRoleKey(r: AuthRoleLike): string {
+  return `${r.role ?? ""}:${r.scope_festival_id ?? ""}:${r.scope_module_id ?? ""}:${r.scope_team_id ?? ""}`;
+}
+
+export function buildAuthRoleSignature(
+  memberId: string | null | undefined,
+  roles: readonly AuthRoleLike[] | undefined,
+): string | null {
+  if (!memberId) return null;
+  const uniqueRoles = Array.from(new Set((roles ?? []).map(serializeRoleKey))).sort();
+  const parsed: ParsedRoleSignature = { id: memberId, roles: uniqueRoles };
+  return JSON.stringify(parsed);
+}
+
+export function hasAuthRoleDowngradeOrUserChange(
+  prevSig: string,
+  nextSig: string,
+): boolean {
+  if (prevSig === nextSig) return false;
+  try {
+    const prev = JSON.parse(prevSig) as ParsedRoleSignature;
+    const next = JSON.parse(nextSig) as ParsedRoleSignature;
+    if (prev.id !== next.id) return true;
+    const nextSet = new Set(next.roles);
+    return prev.roles.some((roleKey) => !nextSet.has(roleKey));
+  } catch {
+    return true;
+  }
+}
+
+async function stripRegistrationNotesInTx(
+  unsyncedFields: Map<string, Set<string>>,
+): Promise<void> {
+  const allRegs = await localDb.registrations.toArray();
+  const updated: LocalRegistrationRecord[] = [];
+  for (const reg of allRegs) {
+    if (reg.notes === undefined && !Object.prototype.hasOwnProperty.call(reg, "notes")) {
+      continue;
+    }
+    const protectedFields = unsyncedFields.get(`EventRegistration:${reg.id}`);
+    if (protectedFields?.has("notes")) continue;
+    const copy = { ...reg };
+    delete copy.notes;
+    updated.push(copy);
+  }
+  if (updated.length > 0) {
+    await localDb.registrations.bulkPut(updated);
+  }
+}
+
+export async function resetCursorAndStripRegistrationNotes(): Promise<void> {
+  try {
+    const unsyncedFields = await getUnsyncedFieldsByEntity();
+    await localDb.transaction(
+      "rw",
+      [localDb.registrations, localDb.sync_meta],
+      async () => {
+        await stripRegistrationNotesInTx(unsyncedFields);
+        await localDb.sync_meta.delete("last_pull_cursor");
+      },
+    );
+  } catch {
+    // Never fail auth flows due to IndexedDB errors in restricted contexts
+  }
+}
+
 export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; reason?: string }> {
   const pendingCount = await localDb.sync_outbox
     .where("status")
@@ -1363,6 +1471,22 @@ export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; rea
     return { cleared: false, reason: "PENDING_EDITS_EXIST" };
   }
   await localDb.members.clear();
+  await localDb.registrations.clear();
   await localDb.sync_meta.delete("last_pull_cursor");
+  await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
   return { cleared: true };
+}
+
+export async function clearOfflineCacheOnLogout(): Promise<void> {
+  try {
+    const result = await clearOfflineCacheSafely();
+    if (!result.cleared) {
+      // Preserve pending/retrying sync_outbox edits, but still clear pull cursor
+      // and strip private notes from registrations without a pending notes edit.
+      await resetCursorAndStripRegistrationNotes();
+    }
+    await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
+  } catch {
+    // Never block logout on IndexedDB errors in restricted contexts
+  }
 }

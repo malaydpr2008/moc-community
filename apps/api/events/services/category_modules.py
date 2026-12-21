@@ -46,24 +46,65 @@ def build_signature(
     return "|".join(sorted(parts))
 
 
+def _module_labels(
+    mod: CategoryModule,
+    *,
+    is_group: bool,
+    format_mod: CategoryModule | None,
+    age_mod: CategoryModule | None,
+) -> tuple[str, str]:
+    en = (mod.name or "").strip()
+    hi = (mod.name_hi or "").strip()
+    if is_group:
+        youth_en = (getattr(mod, "youth_name", "") or "").strip()
+        youth_hi = (getattr(mod, "youth_name_hi", "") or "").strip()
+        doubles_en = (getattr(mod, "doubles_name", "") or "").strip()
+        doubles_hi = (getattr(mod, "doubles_name_hi", "") or "").strip()
+        if (
+            age_mod is not None
+            and age_mod.age_max is not None
+            and age_mod.age_max <= 18
+            and (youth_en or youth_hi)
+        ):
+            en, hi = youth_en, youth_hi
+        elif (
+            format_mod is not None
+            and format_mod.entry_type == EventCategory.EntryType.DOUBLES
+            and (doubles_en or doubles_hi)
+        ):
+            en, hi = doubles_en, doubles_hi
+    return (en or hi, hi or en)
+
+
 def combine_names(
     format_mod: CategoryModule | None,
     group_mod: CategoryModule | None,
     age_mod: CategoryModule | None,
 ) -> tuple[str, str]:
-    """Build plain bilingual names in order [Age tier] [Group] [Play format].
+    """Build plain bilingual names in order [Group] [Age tier] [Play format].
 
-    Neutral modules (such as "All Ages") are omitted when combined with other modules,
-    and kept if selected alone.
+    Neutral age tiers are omitted when combined with other modules, and kept if
+    selected alone. Group youth/doubles display overrides apply when configured.
     """
-    ordered = [m for m in (age_mod, group_mod, format_mod) if m is not None]
+    ordered = [m for m in (group_mod, age_mod, format_mod) if m is not None]
     if not ordered:
         return ("", "")
-    non_neutral = [m for m in ordered if not m.is_default_neutral]
+    non_neutral = [m for m in ordered if not (m is age_mod and m.is_default_neutral)]
     chosen = non_neutral or ordered
 
-    en_parts = [(m.name or m.name_hi).strip() for m in chosen if (m.name or m.name_hi).strip()]
-    hi_parts = [(m.name_hi or m.name).strip() for m in chosen if (m.name_hi or m.name).strip()]
+    en_parts: list[str] = []
+    hi_parts: list[str] = []
+    for mod in chosen:
+        en, hi = _module_labels(
+            mod,
+            is_group=mod is group_mod,
+            format_mod=format_mod,
+            age_mod=age_mod,
+        )
+        if en:
+            en_parts.append(en)
+        if hi:
+            hi_parts.append(hi)
     return (" ".join(en_parts)[:120], " ".join(hi_parts)[:120])
 
 
@@ -141,15 +182,19 @@ def combine_categories(
         .exclude(module_signature="")
         .values_list("module_signature", flat=True)
     )
-    existing_names = {
-        (n or "").strip().lower()
-        for n in EventCategory.objects.filter(module=module).values_list("name", flat=True)
-        if (n or "").strip()
-    }
+    existing_names: set[str] = set()
+    for existing_en, existing_hi in EventCategory.objects.filter(module=module).values_list(
+        "name", "name_hi"
+    ):
+        for val in (existing_en, existing_hi):
+            norm = (val or "").strip().lower()
+            if norm:
+                existing_names.add(norm)
 
     created: list[EventCategory] = []
     skipped = 0
     seen_sigs: set[str] = set()
+    seen_names: set[str] = set()
 
     for row in combinations:
         fmt_mod = by_id.get(row.get("format_id"))
@@ -181,7 +226,10 @@ def combine_categories(
         ):
             skipped += 1
             continue
-        if not resolved.signature and resolved.name.lower() in existing_names:
+        en_key = (resolved.name or "").strip().lower()
+        hi_key = (resolved.name_hi or "").strip().lower()
+        row_keys = {k for k in (en_key, hi_key) if k}
+        if row_keys & (existing_names | seen_names):
             skipped += 1
             continue
 
@@ -203,8 +251,8 @@ def combine_categories(
         if resolved.signature:
             seen_sigs.add(resolved.signature)
             existing_sigs.add(resolved.signature)
-        if resolved.name:
-            existing_names.add(resolved.name.lower())
+        seen_names.update(row_keys)
+        existing_names.update(row_keys)
 
     if created and actor is not None:
         record(

@@ -286,7 +286,7 @@ def _matching_waiting_request_modules(
 ) -> list[ActivityModule]:
     """Return distinct modules from pending WAITING requests matching this identity.
 
-    Uses the same namesake-isolation rule as ``find_member_matches``: distinct father AND
+    Uses the same namesake-isolation rule as ``member_import.py``: distinct father OR
     distinct village with no phone match never block each other.
     """
     name_k = normalize_text_key(full_name)
@@ -311,7 +311,7 @@ def _matching_waiting_request_modules(
         if not phone_matched:
             if not name_matched:
                 continue
-            if (father_k and r_father and father_k != r_father) and (
+            if (father_k and r_father and father_k != r_father) or (
                 village_k and r_village and village_k != r_village
             ):
                 continue
@@ -1499,6 +1499,12 @@ def combine_pair(
 
     name = pair_name.strip()[:120] or f"{reg_a.member.full_name} & {reg_b.member.full_name}"[:120]
     member_a, member_b = reg_a.member, reg_b.member
+    merged_notes_parts: list[str] = []
+    for raw_note in (reg_a.notes, reg_b.notes):
+        cleaned_note = (raw_note or "").strip()
+        if cleaned_note and cleaned_note not in merged_notes_parts:
+            merged_notes_parts.append(cleaned_note)
+    merged_notes = "; ".join(merged_notes_parts)[:500]
     now_iso = _now_iso()
 
     reg_a.delete()
@@ -1507,14 +1513,18 @@ def combine_pair(
     team = Team.objects.create(category=category, name=name, captain_member=member_a)
     TeamMember.objects.create(team=team, member=member_a)
     TeamMember.objects.create(team=team, member=member_b)
+    field_ts = {"status": now_iso}
+    if merged_notes:
+        field_ts["notes"] = now_iso
     combined = EventRegistration.objects.create(
         category=category,
         team=team,
         status=EventRegistration.Status.REGISTERED,
         needs_partner=False,
+        notes=merged_notes,
         registered_by=actor,
         version=1,
-        field_updated_at={"status": now_iso},
+        field_updated_at=field_ts,
     )
     record(
         actor,

@@ -30,11 +30,18 @@ class IsGlobalAdmin(BasePermission):
 
 
 class IsAdminOrOrganizer(BasePermission):
+    """Global (unscoped) Admin or Organizer only."""
+
     def has_permission(self, request: Request, view: APIView) -> bool:
         profile = _get_member_profile(request)
-        return profile is not None and member_has_any_role(
-            profile, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
-        )
+        if profile is None:
+            return False
+        return RoleAssignment.objects.filter(
+            member=profile,
+            role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
+            scope_festival_id__isnull=True,
+            scope_module_id__isnull=True,
+        ).exists()
 
 
 class IsMemberStaff(BasePermission):

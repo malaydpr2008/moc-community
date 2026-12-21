@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,7 +19,7 @@ from accounts.models import MemberProfile, community_today
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
 from events.permissions import can_enter_people, can_manage_festival
-from events.serializers import EventRegistrationPublicSerializer
+from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_intake import (
     ApplyCorrectionSerializer,
     ApproveRequestSerializer,
@@ -34,6 +36,7 @@ from events.serializers_intake import (
     VerificationSummarySerializer,
     build_receipt_payload,
 )
+from events.services import eligibility
 from events.services import intake as svc
 from events.services.caps import is_cultural_module
 
@@ -55,6 +58,8 @@ def _can_review_intake(profile: MemberProfile | None, festival: Festival) -> boo
     return RoleAssignment.objects.filter(
         member=profile,
         role=RoleAssignment.Role.MEMBER_MANAGER,
+        scope_festival_id__isnull=True,
+        scope_module_id__isnull=True,
     ).exists()
 
 
@@ -557,7 +562,7 @@ class CategoryPairCombineView(APIView):
         summary="Combine two unpaired Doubles entries into one pair",
         tags=["Events"],
         request=PairCombineSerializer,
-        responses={201: EventRegistrationPublicSerializer},
+        responses={201: EventRegistrationWithWarningsSerializer},
     )
     def post(self, request: Request, category_id: str) -> Response:
         category = get_object_or_404(
@@ -579,10 +584,20 @@ class CategoryPairCombineView(APIView):
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
-        return Response(
-            EventRegistrationPublicSerializer(combined, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
+        warnings: list[dict[str, Any]] = []
+        if combined.team is not None:
+            pair_members = [tm.member for tm in combined.team.members.select_related("member")]
+            if len(pair_members) == 2:
+                warning = eligibility.check_mixed_doubles_warning(
+                    category, pair_members[0], pair_members[1]
+                )
+                if warning is not None:
+                    warnings.append(warning)
+        payload = dict(
+            EventRegistrationWithWarningsSerializer(combined, context={"request": request}).data
         )
+        payload["warnings"] = warnings
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class FestivalVerificationSummaryView(APIView):

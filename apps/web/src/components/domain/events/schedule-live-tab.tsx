@@ -233,6 +233,7 @@ function toLocalModule(mod: ModuleWithLive): LocalModuleRecord {
     name_hi: mod.name_hi,
     slug: mod.slug ?? "",
     kind: mod.kind ?? "",
+    entry_kind: mod.entry_kind,
     template_type: mod.template_type ?? "",
     template_config:
       mod.template_config && typeof mod.template_config === "object"

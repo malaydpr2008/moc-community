@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import Any
 
 from django.utils import timezone
 
@@ -190,3 +191,45 @@ def join_check(member: MemberProfile | None, category: EventCategory) -> dict:
         if state == "open":
             reply["state"] = "not_fit"
     return reply
+
+
+def is_coed_doubles_category(category: EventCategory) -> bool:
+    """Return True for a co-ed DOUBLES category (ungendered GROUP or no GROUP row attached)."""
+    if category.entry_type != EventCategory.EntryType.DOUBLES:
+        return False
+    if category.gender_filter:
+        return False
+    if category.division_id is not None:
+        division = category.division
+        if division is not None and division.gender:
+            return False
+    prefetched = getattr(category, "_prefetched_objects_cache", None)
+    if prefetched is not None and "source_modules" in prefetched:
+        group_mods = [m for m in prefetched["source_modules"] if m.dimension == "GROUP"]
+    else:
+        group_mods = list(category.source_modules.filter(dimension="GROUP"))
+    if not group_mods:
+        return True
+    return any(m.gender == "" for m in group_mods)
+
+
+def check_mixed_doubles_warning(
+    category: EventCategory,
+    member_a: MemberProfile | None,
+    member_b: MemberProfile | None,
+) -> dict[str, Any] | None:
+    """Return a non-blocking warning when two partners share a known gender in co-ed Doubles."""
+    if not is_coed_doubles_category(category):
+        return None
+    if member_a is None or member_b is None:
+        return None
+    if (
+        member_a.gender in KNOWN_GENDERS
+        and member_b.gender in KNOWN_GENDERS
+        and member_a.gender == member_b.gender
+    ):
+        return {
+            "code": "mixed_doubles_same_gender",
+            "genders": [member_a.gender, member_b.gender],
+        }
+    return None

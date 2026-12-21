@@ -23,6 +23,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     EntryPaymentStatus,
+    EventCategory,
     EventRegistration,
     Festival,
     ParticipantPaymentStatus,
@@ -170,6 +171,27 @@ def sanitize_private_image(uploaded_file: Any) -> ContentFile:
 def sanitize_receipt_image(uploaded_file: Any) -> ContentFile:
     """Backward-compatible alias for the shared private image sanitizer."""
     return sanitize_private_image(uploaded_file)
+
+
+def has_kept_payments(owner: ActivityModule | EventCategory) -> bool:
+    """True when deleting this game or list would lose a pending or verified payment.
+
+    Withdrawn entries count too: they stay so that their payment can still be traced.
+    """
+    if isinstance(owner, ActivityModule):
+        whose = Q(module=owner) | Q(registration__category__module=owner)
+    else:
+        whose = Q(registration__category=owner)
+    return (
+        EntryPaymentStatus.objects.filter(
+            whose,
+            status__in=(EntryPaymentStatus.Status.PENDING, EntryPaymentStatus.Status.VERIFIED),
+        ).exists()
+        or PaymentReceiptTarget.objects.filter(
+            whose,
+            receipt__status__in=(PaymentReceipt.Status.PENDING, PaymentReceipt.Status.VERIFIED),
+        ).exists()
+    )
 
 
 def effective_fee_billing_basis(festival: Festival, module: ActivityModule) -> str:

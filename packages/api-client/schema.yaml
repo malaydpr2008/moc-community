@@ -5534,13 +5534,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RejectUndoRequest'
+              $ref: '#/components/schemas/UndoRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/RejectUndoRequest'
+              $ref: '#/components/schemas/UndoRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/RejectUndoRequest'
+              $ref: '#/components/schemas/UndoRequest'
       security:
       - cookieAuth: []
       responses:
@@ -6983,6 +6983,9 @@ components:
           default: ''
           maxLength: 300
         override_cap:
+          type: boolean
+          default: false
+        confirm_payment:
           type: boolean
           default: false
       required:
@@ -12214,6 +12217,9 @@ components:
         override_cap:
           type: boolean
           default: false
+        confirm_payment:
+          type: boolean
+          default: false
       required:
       - target_member_id
     ModuleLiveStatusRequest:
@@ -14961,11 +14967,17 @@ components:
           type: string
         value:
           type: string
+        value_label:
+          type: string
+        value_label_hi:
+          type: string
       required:
       - key
       - label
       - label_hi
       - value
+      - value_label
+      - value_label_hi
     PublicTeam:
       type: object
       properties:
@@ -16788,6 +16800,10 @@ components:
           type: string
         value:
           type: string
+        value_label:
+          type: string
+        value_label_hi:
+          type: string
         is_public:
           type: boolean
       required:
@@ -16796,6 +16812,8 @@ components:
       - label
       - label_hi
       - value
+      - value_label
+      - value_label_hi
     StandingsRow:
       type: object
       properties:
@@ -17664,6 +17682,20 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
+    UndoRequest:
+      type: object
+      properties:
+        base_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+        confirm_payment:
+          type: boolean
+          default: false
     UnpublishWinnersResponse:
       type: object
       properties:

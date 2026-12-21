@@ -100,7 +100,7 @@ export function InfoView({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-4">
-      <NoticesPanel slug={slug} notices={notices} modules={[]} onChanged={load} />
+      <NoticesPanel slug={slug} notices={notices} modules={modules} onChanged={load} />
       {info.can_edit && (
         <button
           type="button"
@@ -365,10 +365,16 @@ function InfoForm({
           };
           return (
             <>
-              <label className="block space-y-1 text-base font-semibold text-muted-foreground">
-                {t("contactName")}
-                <Input required maxLength={120} value={c.name} onChange={(e) => update({ name: e.target.value })} className="min-h-12 text-base" />
-              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-base font-semibold text-muted-foreground">
+                  {tCoord("nameEnLabel")}
+                  <Input required maxLength={120} value={c.name} onChange={(e) => update({ name: e.target.value })} className="min-h-12 text-base" />
+                </label>
+                <label className="block space-y-1 text-base font-semibold text-muted-foreground">
+                  {tCoord("nameHiLabel")}
+                  <Input maxLength={120} value={c.name_hi ?? ""} onChange={(e) => update({ name_hi: e.target.value })} className="min-h-12 text-base" />
+                </label>
+              </div>
               <BilingualField id={`contact-role-${i}`} label={t("contactRole")} maxLength={120} en={c.role ?? ""} hi={c.role_hi ?? ""} onEn={(v) => update({ role: v })} onHi={(v) => update({ role_hi: v })} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block space-y-1 text-base font-semibold text-muted-foreground">

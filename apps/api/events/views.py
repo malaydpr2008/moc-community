@@ -602,6 +602,14 @@ class ModuleDetailUpdateDeleteView(APIView):
                 {"detail": "Cannot delete a module that already has performance entries."},
                 status=status.HTTP_409_CONFLICT,
             )
+        if payments_svc.has_kept_payments(module):
+            return Response(
+                {
+                    "code": "has_payments",
+                    "detail": "Cannot delete a game while an entry in it has a payment.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         module.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -724,6 +732,14 @@ class CategoryDetailView(APIView):
                 {
                     "code": "has_performances",
                     "detail": "Cannot delete a list that already has performance entries.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if payments_svc.has_kept_payments(category):
+            return Response(
+                {
+                    "code": "has_payments",
+                    "detail": "Cannot delete a list while an entry in it has a payment.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -1314,7 +1330,7 @@ class RegistrationUpdateView(APIView):
             registration.version += 1
             registration.field_updated_at = timestamps
             registration.save()
-            if is_reactivating:
+            if is_reactivating or resolved_teammates is not None:
                 reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(

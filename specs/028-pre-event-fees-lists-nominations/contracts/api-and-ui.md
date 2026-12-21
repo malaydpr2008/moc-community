@@ -42,7 +42,7 @@ Additive fields (100% backward-compatible):
 - Top-level `festival` gains: `fee_billing_basis`, `fee_instructions`, `fee_instructions_hi`, `nominations_open`, `nominations_close_at`.
 - Each `rows[]` item gains:
   - `entry_fee_amount: int` (public activity fee rule, `0` = free)
-  - `public_intake_responses: Array<{ key: string; label: string; label_hi: string; value: string }>` — strictly filtered to prompts with `is_public === true` (Q4: A).
+  - `public_intake_responses: Array<{ key: string; label: string; label_hi: string; value: string; value_label: string; value_label_hi: string }>` — strictly filtered to prompts with `is_public === true` (Q4: A).
   - Inside `staff_fields` (**ONLY** when `is_staff_view === true`, never public):
     - `payment_status: "FREE" | "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED"` (computed per payable unit!)
     - `fee_due: int` (`0` when `FREE` or `VERIFIED`, else `entry_fee_amount`)
@@ -61,7 +61,7 @@ Extended additively:
   - `entry_fee_amount: int`
   - `payment_status: "FREE" | "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED"`
   - `payment_note: string`
-  - `custom_intake_responses: Array<{ key: string; label: string; label_hi: string; value: string }>`
+  - `custom_intake_responses: Array<{ key: string; label: string; label_hi: string; value: string; value_label: string; value_label_hi: string }>` (for a pair or team entry, only answers marked public: the entry holds one shared set of answers)
 - Top-level `fee_summary` added (private to signed-in member):
   ```json
   {

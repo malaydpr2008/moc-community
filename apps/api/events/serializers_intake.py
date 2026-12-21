@@ -490,6 +490,7 @@ class MergeRequestSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=300
     )
     override_cap = serializers.BooleanField(required=False, default=False)
+    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class ApplyCorrectionSerializer(serializers.Serializer):
@@ -510,6 +511,7 @@ class ApplyCorrectionSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=300
     )
     override_cap = serializers.BooleanField(required=False, default=False)
+    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class RejectUndoRequestSerializer(serializers.Serializer):
@@ -517,6 +519,10 @@ class RejectUndoRequestSerializer(serializers.Serializer):
     review_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=300
     )
+
+
+class UndoRequestSerializer(RejectUndoRequestSerializer):
+    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class PairCombineSerializer(serializers.Serializer):

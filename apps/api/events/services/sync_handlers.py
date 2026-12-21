@@ -1053,6 +1053,7 @@ class RegistrationRequestSyncHandler:
         action = cleaned["action"]
         note = str(cleaned.get("review_note") or "")[:300]
         override_cap = bool(cleaned.get("override_cap", False))
+        confirm_payment = cleaned.get("confirm_payment") is True
         if (
             action in {"approve", "merge", "apply_correction"}
             and override_cap
@@ -1095,6 +1096,7 @@ class RegistrationRequestSyncHandler:
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,
+                    confirm_payment=confirm_payment,
                 )
             elif action == "apply_correction":
                 updated = intake_svc.apply_correction(
@@ -1107,6 +1109,7 @@ class RegistrationRequestSyncHandler:
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,
+                    confirm_payment=confirm_payment,
                 )
             elif action == "reject":
                 updated = intake_svc.reject_request(
@@ -1121,6 +1124,7 @@ class RegistrationRequestSyncHandler:
                     actor=actor,
                     base_version=base_version,
                     review_note=note,
+                    confirm_payment=confirm_payment,
                 )
         except intake_svc.IntakeError as exc:
             if exc.code == "already_reviewed":

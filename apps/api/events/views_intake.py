@@ -33,6 +33,7 @@ from events.serializers_intake import (
     PairCombineSerializer,
     RegistrationRequestStaffSerializer,
     RejectUndoRequestSerializer,
+    UndoRequestSerializer,
     VerificationSummarySerializer,
     build_receipt_payload,
 )
@@ -363,6 +364,7 @@ class RequestMergeView(APIView):
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
                 override_cap=override_cap,
+                confirm_payment=d["confirm_payment"],
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -412,6 +414,7 @@ class RequestApplyCorrectionView(APIView):
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
                 override_cap=override_cap,
+                confirm_payment=d["confirm_payment"],
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -460,14 +463,14 @@ class RequestUndoView(APIView):
         operation_id="undoAutoAddedIntakeRequest",
         summary="Reverse an auto-added registration request (respecting locked brackets)",
         tags=["Pre-Registration"],
-        request=RejectUndoRequestSerializer,
+        request=UndoRequestSerializer,
         responses={200: RegistrationRequestStaffSerializer},
     )
     def post(self, request: Request, request_id: str) -> Response:
         req_obj, denied = _get_staff_request(request, request_id)
         if denied or req_obj is None:
             return denied or Response(status=status.HTTP_403_FORBIDDEN)
-        serializer = RejectUndoRequestSerializer(data=request.data)
+        serializer = UndoRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
         profile = _request_profile(request)
@@ -478,6 +481,7 @@ class RequestUndoView(APIView):
                 actor=profile,
                 base_version=d.get("base_version"),
                 review_note=d.get("review_note", ""),
+                confirm_payment=d["confirm_payment"],
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)

@@ -40,7 +40,7 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
     is_locked_for_draw: false,
     pending_edits_count: 0,
     public_intake_responses: [
-      { key: "song_lang", label: "Language", label_hi: "भाषा", value: "Hindi" },
+      { key: "song_lang", label: "Language", label_hi: "भाषा", value: "Hindi", value_label: "Label", value_label_hi: "नाम" },
     ],
     members: [],
     staff_fields: {
@@ -56,7 +56,7 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
       fee_due: 100,
       payment_note: "Pending cash",
       custom_intake_responses: [
-        { key: "id_note", label: "ID Note", label_hi: "आईडी टिप्पणी", value: "Secret", is_public: false },
+        { key: "id_note", label: "ID Note", label_hi: "आईडी टिप्पणी", value: "Secret", value_label: "Label", value_label_hi: "नाम", is_public: false },
       ],
       rules_declaration_accepted_at: "2026-12-21T10:00:00Z",
     },
@@ -119,7 +119,7 @@ test("groupRowsForPublicPrint strictly strips all private and payment status fie
     assert.equal(forbidden in pub, false, `public print row must not include ${forbidden}`);
   }
   assert.deepEqual(pub.public_intake_responses, [
-    { key: "song_lang", label: "Language", label_hi: "भाषा", value: "Hindi" },
+    { key: "song_lang", label: "Language", label_hi: "भाषा", value: "Hindi", value_label: "Label", value_label_hi: "नाम" },
   ]);
 });
 

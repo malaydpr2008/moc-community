@@ -79,6 +79,8 @@ export function toPublicPrintRow(
             label: String(p.label ?? ""),
             label_hi: String(p.label_hi ?? ""),
             value: String(p.value ?? ""),
+            value_label: String(p.value_label ?? ""),
+            value_label_hi: String(p.value_label_hi ?? ""),
           })),
         }
       : {}),

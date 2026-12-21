@@ -290,7 +290,7 @@ export function TalentNominationsPanel({
         `/api/v1/festivals/${encodeURIComponent(festivalSlug)}/talent-nominations/?status=ALL`,
       );
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(t("loadError"));
         return;
       }
       setAllItems(res.data.results);
@@ -352,6 +352,12 @@ export function TalentNominationsPanel({
     };
   }, [zoomedProof]);
 
+  const errorText = (body: Record<string, unknown> | null | undefined): string => {
+    if (body?.code === "nomination_not_approved") return t("notApprovedError");
+    if (body?.code === "member_not_found") return t("memberNotFoundError");
+    return t("actionError");
+  };
+
   const handleReview = async (
     item: TalentNominationStaffItem,
     nextStatus: TalentNominationReviewStatusEnum,
@@ -381,7 +387,7 @@ export function TalentNominationsPanel({
       if (!res.ok) {
         setCardErrors((prev) => ({
           ...prev,
-          [item.id]: res.error || t("actionError"),
+          [item.id]: errorText(res.errorBody),
         }));
         return;
       }
@@ -414,7 +420,7 @@ export function TalentNominationsPanel({
       if (!res.ok) {
         setCardErrors((prev) => ({
           ...prev,
-          [item.id]: res.error || t("actionError"),
+          [item.id]: errorText(res.errorBody),
         }));
         return;
       }
@@ -462,7 +468,7 @@ export function TalentNominationsPanel({
               <span>{tab.label}</span>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-sm font-bold",
+                  "rounded-full px-2 py-0.5 text-base font-bold",
                   statusFilter === tab.key
                     ? "bg-primary-foreground/20 text-primary-foreground"
                     : "bg-secondary text-secondary-foreground",

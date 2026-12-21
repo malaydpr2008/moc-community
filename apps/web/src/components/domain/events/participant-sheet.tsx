@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
+import { answerValue } from "@/lib/events/intake";
 import {
   fetchMySheetStatus,
   fetchParticipantSheet,
@@ -128,6 +129,8 @@ function toPublicOfflineSnapshot(
             label: item.label,
             label_hi: item.label_hi,
             value: item.value,
+            value_label: item.value_label ?? "",
+            value_label_hi: item.value_label_hi ?? "",
           }))
         : [],
       members: row.members.map((m) => ({
@@ -1327,7 +1330,7 @@ export function ParticipantSheet({
                                 {pick(locale, item.label, item.label_hi)}
                               </dt>
                               <dd className="break-words text-foreground">
-                                {displayValue(item.value)}
+                                {displayValue(answerValue(locale, item))}
                               </dd>
                             </div>
                           ))}
@@ -1458,7 +1461,7 @@ export function ParticipantSheet({
                                     {pick(locale, item.label, item.label_hi)}
                                   </dt>
                                   <dd className="break-words text-foreground">
-                                    {displayValue(item.value)}
+                                    {displayValue(answerValue(locale, item))}
                                   </dd>
                                 </div>
                               ))}

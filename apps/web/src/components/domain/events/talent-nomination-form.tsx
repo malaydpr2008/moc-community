@@ -90,13 +90,13 @@ export function TalentNominationForm({
       .then((res) => {
         if (!active) return;
         if (!res.ok || !res.data) {
-          setLoadError(res.error || t("submitError"));
+          setLoadError(t("loadError"));
           return;
         }
         setOptions(res.data);
       })
       .catch(() => {
-        if (active) setLoadError(t("submitError"));
+        if (active) setLoadError(t("loadError"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -219,7 +219,8 @@ export function TalentNominationForm({
         else if (code === "invalid_phone") setError(t("invalidPhoneError"));
         else if (code === "file_too_large") setError(t("fileSizeError"));
         else if (code === "invalid_image") setError(t("fileTypeError"));
-        else setError(res.error || t("submitError"));
+        else if (code === "invalid_category_slug") setError(t("categoryGoneError"));
+        else setError(t("submitError"));
         return;
       }
       setReceipt(res.data);

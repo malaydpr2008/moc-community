@@ -258,11 +258,21 @@ def project_custom_intake_responses(
         val = str(raw_responses.get(key) or "").strip()
         if not val:
             continue
+        choice = next(
+            (
+                c
+                for c in (prompt.get("choices") or [])
+                if isinstance(c, dict) and str(c.get("value") or "").strip() == val
+            ),
+            {},
+        )
         item: dict[str, Any] = {
             "key": key,
             "label": str(prompt.get("label") or ""),
             "label_hi": str(prompt.get("label_hi") or ""),
             "value": val,
+            "value_label": str(choice.get("label") or ""),
+            "value_label_hi": str(choice.get("label_hi") or ""),
         }
         if not public_only:
             item["is_public"] = is_public

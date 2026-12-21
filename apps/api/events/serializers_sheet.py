@@ -95,6 +95,9 @@ class PublicIntakeResponseSerializer(serializers.Serializer):
     label = serializers.CharField(allow_blank=True)
     label_hi = serializers.CharField(allow_blank=True)
     value = serializers.CharField(allow_blank=True)
+    # The chosen option as people read it; empty for typed answers and options since removed.
+    value_label = serializers.CharField(allow_blank=True)
+    value_label_hi = serializers.CharField(allow_blank=True)
 
 
 class StaffIntakeResponseSerializer(PublicIntakeResponseSerializer):

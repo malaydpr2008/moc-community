@@ -13,6 +13,7 @@ import {
   intakeExtrasProblem,
   isCulturalModule,
   needsJoinForm,
+  answerValue,
   readableIntakeAnswers,
   validateDobInput,
 } from "./intake.ts";
@@ -287,4 +288,14 @@ test("closingTime prefers the activity's own closing time over the event's", () 
   assert.equal(closingTime({ entries_close_at: "2026-12-25T10:00:00Z" }, event), "2026-12-25T10:00:00Z");
   assert.equal(closingTime({ entries_close_at: null }, event), "2026-12-20T10:00:00Z");
   assert.equal(closingTime({}, null), null);
+});
+
+test("answerValue shows the chosen option's name in the reader's language, else the stored answer", () => {
+  const chosen = { value: "l", value_label: "Large", value_label_hi: "बड़ा" };
+  assert.equal(answerValue("en", chosen), "Large");
+  assert.equal(answerValue("hi", chosen), "बड़ा");
+  assert.equal(answerValue("hi", { value: "l", value_label: "Large", value_label_hi: "" }), "Large");
+  assert.equal(answerValue("en", { value: "typed", value_label: "", value_label_hi: "" }), "typed");
+  // A list saved on the phone before labels were sent.
+  assert.equal(answerValue("en", { value: "l" }), "l");
 });

@@ -123,11 +123,17 @@ from events.views_sheet import (
     FestivalMySheetStatusView,
     FestivalParticipantSheetView,
     FestivalPaymentReceiptListCreateView,
+    FestivalTalentNominationListCreateView,
+    FestivalTalentNominationOptionsView,
     IdentityClaimApproveView,
     IdentityClaimRejectView,
     PaymentReceiptApproveView,
     PaymentReceiptImageView,
     PaymentReceiptRejectView,
+    TalentNominationProofView,
+    TalentNominationPublishView,
+    TalentNominationReviewView,
+    TalentNominationUnpublishView,
 )
 from events.views_teams import (
     CategoryTeamEntryView,
@@ -652,5 +658,36 @@ urlpatterns = [
         "festivals/<slug:slug>/participant-sheet/<uuid:registration_id>/direct-edit/",
         AdminDirectEditParticipantRowView.as_view(),
         name="participant-sheet-direct-edit",
+    ),
+    # Spec 028 (US4): Community Talent Felicitation Nominations
+    path(
+        "festivals/<slug:slug>/talent-nominations/options/",
+        FestivalTalentNominationOptionsView.as_view(),
+        name="festival-talent-nominations-options",
+    ),
+    path(
+        "festivals/<slug:slug>/talent-nominations/",
+        FestivalTalentNominationListCreateView.as_view(),
+        name="festival-talent-nominations",
+    ),
+    path(
+        "talent-nominations/<uuid:nomination_id>/proof/",
+        TalentNominationProofView.as_view(),
+        name="talent-nomination-proof",
+    ),
+    path(
+        "talent-nominations/<uuid:nomination_id>/review/",
+        TalentNominationReviewView.as_view(),
+        name="talent-nomination-review",
+    ),
+    path(
+        "talent-nominations/<uuid:nomination_id>/publish/",
+        TalentNominationPublishView.as_view(),
+        name="talent-nomination-publish",
+    ),
+    path(
+        "talent-nominations/<uuid:nomination_id>/unpublish/",
+        TalentNominationUnpublishView.as_view(),
+        name="talent-nomination-unpublish",
     ),
 ]

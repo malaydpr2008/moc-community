@@ -6,7 +6,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { createCategoryRegistration, fetchJoinCheck, updateRegistration } from "@/lib/events/api";
+import { hasPassed } from "@/lib/events/intake";
 import { divisionRule } from "@/lib/library";
 import { pickField } from "@/lib/pick";
 
@@ -32,7 +34,7 @@ export function JoinPanel({
 }: {
   group: Group;
   needsForm: boolean;
-  /** Pairs and teams (and a performance title) need the form; singles join at once. */
+  /** Pairs, teams, a performance title and an activity's questions or rules need the form. */
   onJoinForm: () => void;
   onChanged: () => void | Promise<void>;
   refreshKey: number;
@@ -48,7 +50,8 @@ export function JoinPanel({
   const [undoable, setUndoable] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetchJoinCheck(group.id);
+    const res = await orOffline(fetchJoinCheck(group.id));
+    if (res.error === "offline") return; // Keep what is on the screen.
     setCheck(res.ok && res.data ? res.data : null);
   }, [group.id]);
 
@@ -89,7 +92,7 @@ export function JoinPanel({
     }
     setBusy(true);
     setError(null);
-    const res = await createCategoryRegistration(group.id, {});
+    const res = await orOffline(createCategoryRegistration(group.id, {}));
     setBusy(false);
     if (!res.ok) {
       setError(t.has(`error.${res.error}`) ? t(`error.${res.error}`) : t("error.failed"));
@@ -104,7 +107,9 @@ export function JoinPanel({
     if (!check.registration_id) return;
     setBusy(true);
     setError(null);
-    const res = await updateRegistration(check.registration_id, { status: "WITHDRAWN" });
+    const res = await orOffline(
+      updateRegistration(check.registration_id, { status: "WITHDRAWN" }),
+    );
     setBusy(false);
     setAsking(false);
     if (!res.ok) {
@@ -122,12 +127,12 @@ export function JoinPanel({
     await joinNow();
   };
 
-  const box = "rounded-lg border px-4 py-3 text-sm";
+  const box = "rounded-lg border px-4 py-3 text-base";
   const quiet = `${box} border-border bg-muted/40 text-muted-foreground`;
 
   return (
     <div className="space-y-2">
-      {ruleText && <p className="text-sm text-muted-foreground">{t("whoFits", { rule: ruleText })}</p>}
+      {ruleText && <p className="text-base text-muted-foreground">{t("whoFits", { rule: ruleText })}</p>}
 
       {check.state === "open" && (
         <div className="space-y-2">
@@ -141,11 +146,11 @@ export function JoinPanel({
             {t("join")}
           </button>
           {check.unknown.length > 0 && (
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <p className="flex items-start gap-2 text-base text-muted-foreground">
+              <Info className="mt-1 h-4 w-4 shrink-0" />
               <span>
                 {t("unknownNote", { what: check.unknown.map((u) => t(`detail.${u}`)).join(", ") })}{" "}
-                <Link href="/me" className="font-semibold text-primary underline">
+                <Link href="/me" className="inline-flex min-h-12 items-center font-semibold text-primary underline">
                   {t("fillProfile")}
                 </Link>
               </span>
@@ -213,23 +218,27 @@ export function JoinPanel({
       )}
       {check.state === "staff_only" && <p className={quiet}>{t("staffOnly")}</p>}
       {check.state === "not_yet" && <p className={quiet}>{t("notYet", { when: when(check.opens_at) })}</p>}
-      {check.state === "closed" && <p className={quiet}>{t("closed")}</p>}
+      {check.state === "closed" && (
+        <p className={quiet}>
+          {hasPassed(check.closes_at) ? t("closedOn", { when: when(check.closes_at) }) : t("closed")}
+        </p>
+      )}
       {check.state === "full" && <p className={quiet}>{t("full")}</p>}
       {check.state === "open" && check.closes_at && (
-        <p className="text-xs text-muted-foreground">{t("closesAt", { when: when(check.closes_at) })}</p>
+        <p className="text-base text-muted-foreground">{t("closesAt", { when: when(check.closes_at) })}</p>
       )}
 
       {note && (
-        <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+        <p className="flex flex-wrap items-center gap-3 text-base font-medium text-emerald-700 dark:text-emerald-300">
           {note}
           {undoable && (
-            <button type="button" onClick={undo} className="min-h-11 rounded-lg px-3 font-semibold text-primary underline">
+            <button type="button" onClick={undo} className="min-h-12 rounded-lg px-3 font-semibold text-primary underline">
               {t("undo")}
             </button>
           )}
         </p>
       )}
-      {error && <p className="text-sm font-medium text-rose-700 dark:text-rose-300">{error}</p>}
+      {error && <p role="alert" className="text-base font-medium text-rose-700 dark:text-rose-300">{error}</p>}
     </div>
   );
 }

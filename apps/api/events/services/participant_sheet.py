@@ -22,6 +22,7 @@ from events.models import (
     ActivityModule,
     CategoryModule,
     Draw,
+    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
@@ -29,7 +30,6 @@ from events.models import (
     IdentityClaimRequest,
     Match,
     ParticipantPaymentStatus,
-    PaymentReceiptTarget,
     PerformanceEntry,
     RegistrationEditSuggestion,
     Team,
@@ -37,6 +37,11 @@ from events.models import (
 )
 from events.permissions import can_manage_festival, is_global_admin
 from events.services.caps import evaluate_member_combined_caps
+from events.services.entry_moves import (
+    join_payment_notes,
+    reclaim_withdrawn_payments,
+    restart_for_new_activity,
+)
 from events.services.excel_io import (
     _build_module_fallbacks,
     _category_dimension_labels,
@@ -44,6 +49,16 @@ from events.services.excel_io import (
     contains_devanagari,
 )
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
+from events.services.pairing import carry_into_pair
+from events.services.payment_receipts import (
+    DISPLAY_STATUS_FREE,
+    effective_fee_billing_basis,
+    festival_has_configured_fees,
+    index_entry_payment_statuses,
+    resolve_entry_payment_display,
+    set_entry_payment_status_direct,
+    set_member_payment_status_direct,
+)
 
 ALLOWED_PUBLIC_CHANGE_KEYS = frozenset(
     {
@@ -219,12 +234,52 @@ def _member_payment_fields(
     return ps.status, ps.note or ""
 
 
+def project_custom_intake_responses(
+    module: ActivityModule,
+    raw_responses: Any,
+    *,
+    public_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Project custom_intake_responses against module.intake_prompts (private by default)."""
+    if not isinstance(raw_responses, dict) or not raw_responses:
+        return []
+    prompts = module.intake_prompts if isinstance(module.intake_prompts, list) else []
+    out: list[dict[str, Any]] = []
+    for prompt in prompts:
+        if not isinstance(prompt, dict):
+            continue
+        key = str(prompt.get("key") or "").strip()
+        if not key or key not in raw_responses:
+            continue
+        is_public = bool(prompt.get("is_public", False))
+        if public_only and not is_public:
+            continue
+        val = str(raw_responses.get(key) or "").strip()
+        if not val:
+            continue
+        item: dict[str, Any] = {
+            "key": key,
+            "label": str(prompt.get("label") or ""),
+            "label_hi": str(prompt.get("label_hi") or ""),
+            "value": val,
+        }
+        if not public_only:
+            item["is_public"] = is_public
+        out.append(item)
+    return out
+
+
 def _member_staff_dict(
     member: MemberProfile | None,
     notes: str,
-    payment_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] | None = None,
+    *,
+    payment_status: str = EntryPaymentStatus.Status.UNVERIFIED,
+    fee_due: int = 0,
+    payment_note: str = "",
+    custom_intake_responses: list[dict[str, Any]] | None = None,
+    rules_declaration_accepted_at: str | None = None,
 ) -> dict[str, Any]:
-    payment_status, payment_note = _member_payment_fields(member, payment_by_member_id or {})
+    responses = custom_intake_responses if custom_intake_responses is not None else []
     if member is None:
         return {
             "gender": "",
@@ -236,7 +291,10 @@ def _member_staff_dict(
             "email": "",
             "notes": notes,
             "payment_status": payment_status,
+            "fee_due": fee_due,
             "payment_note": payment_note,
+            "custom_intake_responses": responses,
+            "rules_declaration_accepted_at": rules_declaration_accepted_at,
         }
     return {
         "gender": member.get_gender_display() if member.gender else "",
@@ -248,7 +306,10 @@ def _member_staff_dict(
         "email": member.email,
         "notes": notes,
         "payment_status": payment_status,
+        "fee_due": fee_due,
         "payment_note": payment_note,
+        "custom_intake_responses": responses,
+        "rules_declaration_accepted_at": rules_declaration_accepted_at,
     }
 
 
@@ -264,25 +325,85 @@ def _join_distinct(values: list[str]) -> str:
 def _team_staff_summary(
     team_members: list[TeamMember],
     notes: str,
-    payment_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] | None = None,
+    *,
+    festival: Festival,
+    module: ActivityModule,
+    registration_id: uuid.UUID,
+    by_member_module: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    legacy_fallback: bool,
+    legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus],
+    custom_intake_responses: list[dict[str, Any]] | None = None,
+    rules_declaration_accepted_at: str | None = None,
 ) -> dict[str, Any]:
+    responses = custom_intake_responses if custom_intake_responses is not None else []
     linked = [tm.member for tm in team_members if tm.member is not None]
     if not linked:
-        return _member_staff_dict(None, notes, payment_by_member_id)
+        st, due, note = resolve_entry_payment_display(
+            festival,
+            module,
+            None,
+            registration_id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=legacy_fallback,
+            legacy_by_member_id=legacy_by_member_id,
+        )
+        return _member_staff_dict(
+            None,
+            notes,
+            payment_status=st,
+            fee_due=due,
+            payment_note=note,
+            custom_intake_responses=responses,
+            rules_declaration_accepted_at=rules_declaration_accepted_at,
+        )
     if len(linked) == 1:
-        return _member_staff_dict(linked[0], notes, payment_by_member_id)
-    pay_map = payment_by_member_id or {}
-    member_pay = [_member_payment_fields(m, pay_map) for m in linked]
-    statuses = [s for s, _ in member_pay]
-    if all(s == ParticipantPaymentStatus.Status.VERIFIED for s in statuses):
-        agg_status = ParticipantPaymentStatus.Status.VERIFIED
-    elif any(s == ParticipantPaymentStatus.Status.PENDING for s in statuses):
-        agg_status = ParticipantPaymentStatus.Status.PENDING
-    elif any(s == ParticipantPaymentStatus.Status.REJECTED for s in statuses):
-        agg_status = ParticipantPaymentStatus.Status.REJECTED
+        st, due, note = resolve_entry_payment_display(
+            festival,
+            module,
+            linked[0].id,
+            registration_id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=legacy_fallback,
+            legacy_by_member_id=legacy_by_member_id,
+        )
+        return _member_staff_dict(
+            linked[0],
+            notes,
+            payment_status=st,
+            fee_due=due,
+            payment_note=note,
+            custom_intake_responses=responses,
+            rules_declaration_accepted_at=rules_declaration_accepted_at,
+        )
+    member_pay = [
+        resolve_entry_payment_display(
+            festival,
+            module,
+            m.id,
+            registration_id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=legacy_fallback,
+            legacy_by_member_id=legacy_by_member_id,
+        )
+        for m in linked
+    ]
+    statuses = [s for s, _, _ in member_pay]
+    if all(s == DISPLAY_STATUS_FREE for s in statuses):
+        agg_status = DISPLAY_STATUS_FREE
+    elif all(s in (EntryPaymentStatus.Status.VERIFIED, DISPLAY_STATUS_FREE) for s in statuses):
+        agg_status = EntryPaymentStatus.Status.VERIFIED
+    elif any(s == EntryPaymentStatus.Status.PENDING for s in statuses):
+        agg_status = EntryPaymentStatus.Status.PENDING
+    elif any(s == EntryPaymentStatus.Status.REJECTED for s in statuses):
+        agg_status = EntryPaymentStatus.Status.REJECTED
     else:
-        agg_status = ParticipantPaymentStatus.Status.UNVERIFIED
-    agg_note = _join_distinct([n for _, n in member_pay])
+        agg_status = EntryPaymentStatus.Status.UNVERIFIED
+    agg_fee_due = sum(d for _, d, _ in member_pay)
+    agg_note = _join_distinct([n for _, _, n in member_pay])
     ages = [_compute_age(m) for m in linked]
     first_age = next((a for a in ages if a is not None), None)
     return {
@@ -297,7 +418,10 @@ def _team_staff_summary(
         "email": _join_distinct([m.email for m in linked]),
         "notes": notes,
         "payment_status": agg_status,
+        "fee_due": agg_fee_due,
         "payment_note": agg_note,
+        "custom_intake_responses": responses,
+        "rules_declaration_accepted_at": rules_declaration_accepted_at,
     }
 
 
@@ -314,11 +438,31 @@ def _team_village_summary_hi(team_members: list[TeamMember]) -> str:
 def _team_member_staff_list(
     team_members: list[TeamMember],
     notes: str,
-    payment_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] | None = None,
+    *,
+    festival: Festival,
+    module: ActivityModule,
+    registration_id: uuid.UUID,
+    by_member_module: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    legacy_fallback: bool,
+    legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus],
+    custom_intake_responses: list[dict[str, Any]] | None = None,
+    rules_declaration_accepted_at: str | None = None,
 ) -> list[dict[str, Any]]:
+    responses = custom_intake_responses if custom_intake_responses is not None else []
     out: list[dict[str, Any]] = []
     for tm in team_members:
         member = tm.member
+        st, due, note = resolve_entry_payment_display(
+            festival,
+            module,
+            member.id if member is not None else None,
+            registration_id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=legacy_fallback,
+            legacy_by_member_id=legacy_by_member_id,
+        )
         out.append(
             {
                 "member_id": str(member.id) if member is not None else None,
@@ -332,7 +476,15 @@ def _team_member_staff_list(
                 "village_unit_hi": (
                     (member.village_unit_hi or member.village_unit) if member is not None else ""
                 ),
-                **_member_staff_dict(member, notes, payment_by_member_id),
+                **_member_staff_dict(
+                    member,
+                    notes,
+                    payment_status=st,
+                    fee_due=due,
+                    payment_note=note,
+                    custom_intake_responses=responses,
+                    rules_declaration_accepted_at=rules_declaration_accepted_at,
+                ),
             }
         )
     return out
@@ -396,11 +548,20 @@ def build_festival_participant_sheet(
             ).values_list("target_guest_id", flat=True)
         )
 
+    has_fees = any(int(m.entry_fee_amount or 0) > 0 for m in festival_modules)
+    by_member_module: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus] = {}
+    by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus] = {}
     payment_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] = {}
+    legacy_fallback = False
     if is_staff_view:
-        payment_by_member_id = {
-            ps.member_id: ps for ps in ParticipantPaymentStatus.objects.filter(festival=festival)
-        }
+        entry_status_rows = list(EntryPaymentStatus.objects.filter(festival=festival))
+        by_member_module, by_member_reg = index_entry_payment_statuses(entry_status_rows)
+        legacy_fallback = (not has_fees) and (not entry_status_rows)
+        if legacy_fallback:
+            payment_by_member_id = {
+                ps.member_id: ps
+                for ps in ParticipantPaymentStatus.objects.filter(festival=festival)
+            }
 
     festival_categories = list(
         EventCategory.objects.filter(module__festival=festival)
@@ -652,22 +813,71 @@ def build_festival_participant_sheet(
             "status": reg.status,
             "status_label": reg.get_status_display(),
             "seed_number": reg.seed_number,
+            "entry_fee_amount": int(mod.entry_fee_amount or 0),
+            "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
+            "public_intake_responses": project_custom_intake_responses(
+                mod, reg.custom_intake_responses, public_only=True
+            ),
             "needs_partner": bool(reg.needs_partner),
             "is_locked_for_draw": is_locked,
             "pending_edits_count": pending_count,
             "members": members_public,
         }
         if is_staff_view:
+            staff_intake_responses = project_custom_intake_responses(
+                mod, reg.custom_intake_responses, public_only=False
+            )
+            rules_accepted_iso = (
+                reg.rules_declaration_accepted_at.isoformat()
+                if reg.rules_declaration_accepted_at is not None
+                else None
+            )
             if reg.member is not None:
+                st, due, note = resolve_entry_payment_display(
+                    festival,
+                    mod,
+                    reg.member.id,
+                    reg.id,
+                    by_member_module=by_member_module,
+                    by_member_reg=by_member_reg,
+                    legacy_fallback=legacy_fallback,
+                    legacy_by_member_id=payment_by_member_id,
+                )
                 row["staff_fields"] = _member_staff_dict(
-                    reg.member, reg.notes or "", payment_by_member_id
+                    reg.member,
+                    reg.notes or "",
+                    payment_status=st,
+                    fee_due=due,
+                    payment_note=note,
+                    custom_intake_responses=staff_intake_responses,
+                    rules_declaration_accepted_at=rules_accepted_iso,
                 )
             else:
                 row["staff_fields"] = _team_staff_summary(
-                    team_members, reg.notes or "", payment_by_member_id
+                    team_members,
+                    reg.notes or "",
+                    festival=festival,
+                    module=mod,
+                    registration_id=reg.id,
+                    by_member_module=by_member_module,
+                    by_member_reg=by_member_reg,
+                    legacy_fallback=legacy_fallback,
+                    legacy_by_member_id=payment_by_member_id,
+                    custom_intake_responses=staff_intake_responses,
+                    rules_declaration_accepted_at=rules_accepted_iso,
                 )
                 row["staff_members"] = _team_member_staff_list(
-                    team_members, reg.notes or "", payment_by_member_id
+                    team_members,
+                    reg.notes or "",
+                    festival=festival,
+                    module=mod,
+                    registration_id=reg.id,
+                    by_member_module=by_member_module,
+                    by_member_reg=by_member_reg,
+                    legacy_fallback=legacy_fallback,
+                    legacy_by_member_id=payment_by_member_id,
+                    custom_intake_responses=staff_intake_responses,
+                    rules_declaration_accepted_at=rules_accepted_iso,
                 )
         rows.append(row)
 
@@ -681,7 +891,21 @@ def build_festival_participant_sheet(
             "title": festival.title,
             "title_hi": festival.title_hi,
             "status": festival.status,
+            "start_date": festival.start_date,
+            "end_date": festival.end_date,
+            "venue": festival.venue,
+            "venue_hi": festival.venue_hi,
+            "entries_close_at": festival.entries_close_at,
             "public_intake_open": festival.public_intake_open,
+            "fee_billing_basis": festival.fee_billing_basis,
+            "fee_instructions": festival.fee_instructions,
+            "fee_instructions_hi": festival.fee_instructions_hi,
+            "nominations_open": bool(festival.nominations_open),
+            "nominations_close_at": (
+                festival.nominations_close_at.isoformat()
+                if festival.nominations_close_at is not None
+                else None
+            ),
         },
         "is_staff_view": is_staff_view,
         "can_direct_edit": can_direct_edit,
@@ -1684,6 +1908,7 @@ def approve_edit_suggestion(
             override_cap=override_cap,
         )
         if target_cat is not None:
+            old_module = reg.category.module
             reg.category = target_cat
             reg_stamps["category_id"] = now_iso
             reg_changed = True
@@ -1691,6 +1916,9 @@ def approve_edit_suggestion(
                 team = reg.team
                 team.category = target_cat
                 team.save(update_fields=["category", "updated_at"])
+            restart_for_new_activity(
+                reg, old_module, actor=actor, stamps=reg_stamps, now_iso=now_iso
+            )
 
     member_keys_present = ALLOWED_MEMBER_CHANGE_KEYS & set(changes.keys())
     member_to_update: MemberProfile | None = None
@@ -1976,7 +2204,6 @@ def _pair_registrations_in_place(
         repoint_qs = repoint_qs.exclude(pk=excl_pk)
     repoint_qs.update(registration=reg)
 
-    PaymentReceiptTarget.objects.filter(registration=partner_reg).update(registration=reg)
     for fol in Follow.objects.filter(registration=partner_reg):
         if Follow.objects.filter(member_id=fol.member_id, registration=reg).exists():
             fol.delete()
@@ -1999,6 +2226,7 @@ def _pair_registrations_in_place(
         if note_b and note_b not in (reg.notes or ""):
             reg.notes = f"{reg.notes}\n{note_b}".strip() if reg.notes else note_b
             stamps["notes"] = ts
+    carry_into_pair(reg, [reg, partner_reg], stamps=stamps, now_iso=ts)
     reg.member = None
     reg.team = team
     reg.needs_partner = False
@@ -2023,6 +2251,41 @@ DIRECT_EDIT_MEMBER_STRING_FIELDS = (
     "district",
     "email",
 )
+
+
+def _without_repeated_payment(
+    festival: Festival,
+    reg: EventRegistration,
+    member: MemberProfile | None,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Drop payment values that only repeat what the old game showed.
+
+    The edit form sends back every field, so an untouched "Verified" would otherwise mark the
+    game the entry is moving to as paid. A value the Site Admin really changed is kept.
+    """
+    if member is None or not (
+        festival_has_configured_fees(festival)
+        or EntryPaymentStatus.objects.filter(festival=festival).exists()
+    ):
+        return payload
+    module = reg.category.module
+    basis = effective_fee_billing_basis(festival, module)
+    shown = EntryPaymentStatus.objects.filter(
+        festival=festival,
+        member=member,
+        module=module,
+        registration=reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+    ).first()
+    repeated = {
+        "payment_status": shown.status if shown else EntryPaymentStatus.Status.UNVERIFIED,
+        "payment_note": shown.note if shown else "",
+    }
+    return {
+        key: value
+        for key, value in payload.items()
+        if key not in repeated or str(value or "").strip() != repeated[key]
+    }
 
 
 @transaction.atomic
@@ -2372,6 +2635,11 @@ def direct_edit_participant_sheet_row(
     }
     reg_stamps = dict(reg.field_updated_at or {})
     reg_changed = False
+    old_module = reg.category.module
+    was_active = reg.status in ACTIVE_STATUSES
+    if target_cat is not None and target_cat.module_id != old_module.id:
+        payload = _without_repeated_payment(festival, reg, member_to_update, payload)
+        wants_payment_update = bool(payment_keys & set(payload.keys()))
 
     if target_cat is not None:
         reg.category = target_cat
@@ -2424,6 +2692,10 @@ def direct_edit_participant_sheet_row(
             reg_stamps["notes"] = now_iso
             reg_changed = True
 
+    changed_game = target_cat is not None and restart_for_new_activity(
+        reg, old_module, actor=actor, stamps=reg_stamps, now_iso=now_iso
+    )
+
     if partner_reg_uuid is not None and partner_reg is not None:
         pair_meta = _pair_registrations_in_place(
             reg,
@@ -2441,6 +2713,8 @@ def direct_edit_participant_sheet_row(
         reg.version += 1
         reg.field_updated_at = reg_stamps
         reg.save()
+        if not was_active:
+            reclaim_withdrawn_payments([reg])
 
     reg_diff = diff(
         reg_before,
@@ -2456,38 +2730,81 @@ def direct_edit_participant_sheet_row(
     if reg_diff:
         audit_changes["registration"] = reg_diff
 
-    # Payment status direct update (via shared payment_receipts helper if available)
+    # Payment status direct update (entry-scoped for Spec 028; legacy fallback for zero-fee)
     if wants_payment_update and member_to_update is not None:
-        ps_obj = ParticipantPaymentStatus.objects.filter(
-            festival=festival, member=member_to_update
-        ).first()
-        ps_before = {
-            "payment_status": ps_obj.status
-            if ps_obj
-            else ParticipantPaymentStatus.Status.UNVERIFIED,
-            "payment_note": ps_obj.note if ps_obj else "",
-        }
-        next_ps_status = (
-            str(payload.get("payment_status") or "").strip().upper()
-            if "payment_status" in payload
-            else ps_before["payment_status"]
+        effective_mod = target_cat.module if target_cat is not None else reg.category.module
+        use_entry_tracking = (
+            int(effective_mod.entry_fee_amount or 0) > 0
+            or festival_has_configured_fees(festival)
+            or EntryPaymentStatus.objects.filter(festival=festival).exists()
         )
-        if next_ps_status not in ParticipantPaymentStatus.Status.values:
-            raise ParticipantSheetError("invalid_payment_status", http_status=400)
-        next_ps_note = (
-            str(payload.get("payment_note") or "").strip()[:300]
-            if "payment_note" in payload
-            else ps_before["payment_note"]
-        )
-        from events.services.payment_receipts import set_member_payment_status_direct
-
-        set_member_payment_status_direct(
-            festival,
-            member_to_update,
-            status_value=next_ps_status,
-            note=next_ps_note,
-            actor=actor,
-        )
+        if use_entry_tracking:
+            basis = effective_fee_billing_basis(festival, effective_mod)
+            unit_reg = reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+            eps_obj = EntryPaymentStatus.objects.filter(
+                festival=festival,
+                member=member_to_update,
+                module=effective_mod,
+                registration=unit_reg,
+            ).first()
+            ps_before = {
+                "payment_status": (
+                    eps_obj.status if eps_obj else EntryPaymentStatus.Status.UNVERIFIED
+                ),
+                "payment_note": eps_obj.note if eps_obj else "",
+            }
+            next_ps_status = (
+                str(payload.get("payment_status") or "").strip().upper()
+                if "payment_status" in payload
+                else ps_before["payment_status"]
+            )
+            if next_ps_status not in EntryPaymentStatus.Status.values:
+                raise ParticipantSheetError("invalid_payment_status", http_status=400)
+            next_ps_note = (
+                str(payload.get("payment_note") or "").strip()[:300]
+                if "payment_note" in payload
+                else ps_before["payment_note"]
+            )
+            if changed_game:
+                next_ps_note = join_payment_notes(next_ps_note, ps_before["payment_note"])
+            set_entry_payment_status_direct(
+                festival,
+                member_to_update,
+                effective_mod,
+                registration=reg,
+                status_value=next_ps_status,
+                note=next_ps_note,
+                actor=actor,
+            )
+        else:
+            ps_obj = ParticipantPaymentStatus.objects.filter(
+                festival=festival, member=member_to_update
+            ).first()
+            ps_before = {
+                "payment_status": ps_obj.status
+                if ps_obj
+                else ParticipantPaymentStatus.Status.UNVERIFIED,
+                "payment_note": ps_obj.note if ps_obj else "",
+            }
+            next_ps_status = (
+                str(payload.get("payment_status") or "").strip().upper()
+                if "payment_status" in payload
+                else ps_before["payment_status"]
+            )
+            if next_ps_status not in ParticipantPaymentStatus.Status.values:
+                raise ParticipantSheetError("invalid_payment_status", http_status=400)
+            next_ps_note = (
+                str(payload.get("payment_note") or "").strip()[:300]
+                if "payment_note" in payload
+                else ps_before["payment_note"]
+            )
+            set_member_payment_status_direct(
+                festival,
+                member_to_update,
+                status_value=next_ps_status,
+                note=next_ps_note,
+                actor=actor,
+            )
         ps_diff = diff(
             ps_before,
             {"payment_status": next_ps_status, "payment_note": next_ps_note},

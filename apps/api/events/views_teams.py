@@ -19,9 +19,12 @@ from accounts.serializers import AvatarUploadSerializer
 from accounts.services.roles import member_is_global_admin
 from core.history import record
 from events.models import EventCategory, EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
+from events.serializers_intake import IntakePromptOptionSerializer
 from events.services import team_entries as te
 from events.services import team_page
 from events.services import teams as svc
+from events.services.eligibility import effective_entries_close_at
+from events.services.intake import normalize_intake_prompts
 from events.services.teams import TeamError
 
 # --- serializers -------------------------------------------------------------------------------
@@ -719,12 +722,19 @@ class EntryTeamSerializer(serializers.Serializer):
 class TeamEntryStateSerializer(serializers.Serializer):
     group_id = serializers.UUIDField()
     entries_open = serializers.BooleanField()
+    closes_at = serializers.DateTimeField(
+        allow_null=True, help_text="The activity's own closing time, else the event's."
+    )
     runs_event = serializers.BooleanField(
         help_text="An Organizer of this event: may enter any team."
     )
     limits = EntryLimitsSerializer()
     age_group_filter = serializers.CharField(allow_blank=True)
     gender_filter = serializers.CharField(allow_blank=True)
+    intake_prompts = IntakePromptOptionSerializer(many=True)
+    rules_declaration_required = serializers.BooleanField()
+    rules_declaration_text = serializers.CharField(allow_blank=True)
+    rules_declaration_text_hi = serializers.CharField(allow_blank=True)
     teams = EntryTeamSerializer(many=True)
 
 
@@ -732,6 +742,12 @@ class TeamEntryInputSerializer(serializers.Serializer):
     team_id = serializers.UUIDField()
     member_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     override_cap = serializers.BooleanField(required=False, default=False)
+    custom_responses = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, allow_null=True),
+        required=False,
+        help_text="Answers to the activity's own questions, by question key.",
+    )
+    rules_declaration_accepted = serializers.BooleanField(required=False, default=False)
 
 
 class EntrySquadRowSerializer(serializers.Serializer):
@@ -850,15 +866,20 @@ class CategoryTeamEntryView(APIView):
                 t.name.lower(),
             ),
         )
-        festival = category.module.festival
+        module = category.module
         return Response(
             {
                 "group_id": category.pk,
-                "entries_open": bool(festival.is_published and category.registration_open),
+                "entries_open": te.entries_open(category),
+                "closes_at": effective_entries_close_at(module),
                 "runs_event": runs,
                 "limits": te.limits(category),
                 "age_group_filter": category.age_group_filter,
                 "gender_filter": category.gender_filter,
+                "intake_prompts": normalize_intake_prompts(module.intake_prompts),
+                "rules_declaration_required": module.rules_declaration_required,
+                "rules_declaration_text": module.rules_declaration_text,
+                "rules_declaration_text_hi": module.rules_declaration_text_hi,
                 "teams": [_entry_team(category, t) for t in teams],
             }
         )
@@ -894,6 +915,7 @@ class CategoryTeamEntryView(APIView):
                 team,
                 s.validated_data.get("member_ids"),
                 override_cap=override_cap,
+                extras=s.validated_data,
             )
         except TeamError as exc:
             return _problem(exc)

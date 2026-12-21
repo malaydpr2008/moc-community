@@ -21,6 +21,7 @@ from events.models import (
     ActivityModule,
     Draw,
     EventCategory,
+    EventInfo,
     EventRegistration,
     Festival,
     Match,
@@ -31,7 +32,14 @@ from events.models import (
 )
 from events.permissions import can_manage_festival
 from events.services import draws, eligibility
-from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
+from events.services.caps import (
+    evaluate_member_combined_caps,
+    evaluate_selection_caps,
+    is_cultural_module,
+)
+from events.services.entry_moves import reclaim_withdrawn_payments
+from events.services.pairing import carry_into_pair
+from events.services.payment_receipts import effective_fee_billing_basis
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 IDENTITY_MERGE_FIELDS = (
@@ -153,6 +161,239 @@ def build_member_match_index() -> MemberMatchIndex:
         if name_k:
             by_name.setdefault(name_k, []).append(m)
     return MemberMatchIndex(by_phone=by_phone, by_name=by_name)
+
+
+def module_is_registration_closed(
+    festival: Festival,
+    module: ActivityModule,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Return True when registration for a module is closed (module deadline overrides festival)."""
+    if not festival.public_intake_open:
+        return True
+    if module.live_status != ActivityModule.LiveStatus.UPCOMING:
+        return True
+    current = now or timezone.now()
+    effective_close_at = module.entries_close_at or festival.entries_close_at
+    return bool(effective_close_at is not None and effective_close_at <= current)
+
+
+def public_coordinators_for_module(
+    contacts: list[dict[str, Any]],
+    module_id: uuid.UUID | str,
+) -> list[dict[str, Any]]:
+    """Filter EventInfo contacts for a module, stripping phone unless show_phone is True."""
+    mod_str = str(module_id)
+    out: list[dict[str, Any]] = []
+    for raw in contacts:
+        if not isinstance(raw, dict):
+            continue
+        raw_mod_ids = raw.get("module_ids") or []
+        mod_ids = [str(x) for x in raw_mod_ids if x]
+        if mod_ids and mod_str not in mod_ids:
+            continue
+        show_phone = raw.get("show_phone") is True
+        out.append(
+            {
+                "name": str(raw.get("name") or ""),
+                "name_hi": str(raw.get("name_hi") or ""),
+                "role": str(raw.get("role") or ""),
+                "role_hi": str(raw.get("role_hi") or ""),
+                "village_unit": str(raw.get("village_unit") or ""),
+                "village_unit_hi": str(raw.get("village_unit_hi") or ""),
+                # Constitution II: phone is public strictly with explicit opt-in.
+                "phone": str(raw.get("phone") or "") if show_phone else "",
+                "show_phone": show_phone,
+            }
+        )
+    return out
+
+
+def normalize_intake_prompts(raw_prompts: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_prompts, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for p in raw_prompts:
+        if not isinstance(p, dict):
+            continue
+        key = str(p.get("key") or "").strip()
+        if not key:
+            continue
+        kind = str(p.get("kind") or "text").lower()
+        choices_out: list[dict[str, str]] = []
+        if kind == "choice" and isinstance(p.get("choices"), list):
+            for c in p["choices"]:
+                if not isinstance(c, dict):
+                    continue
+                val = str(c.get("value") or "").strip()
+                if not val:
+                    continue
+                choices_out.append(
+                    {
+                        "value": val,
+                        "label": str(c.get("label") or ""),
+                        "label_hi": str(c.get("label_hi") or ""),
+                    }
+                )
+        out.append(
+            {
+                "key": key,
+                "label": str(p.get("label") or ""),
+                "label_hi": str(p.get("label_hi") or ""),
+                "kind": "choice" if kind == "choice" else "text",
+                "choices": choices_out,
+                "required": bool(p.get("required", False)),
+                "is_public": bool(p.get("is_public", False)),
+            }
+        )
+    return out
+
+
+def build_intake_options(festival: Festival) -> dict[str, Any]:
+    """Build public intake options payload for a published event (zero private data)."""
+    now = timezone.now()
+    active_counts = {
+        str(row["category_id"]): row["cnt"]
+        for row in EventRegistration.objects.filter(
+            category__module__festival=festival,
+            status__in=ACTIVE_STATUSES,
+        )
+        .values("category_id")
+        .annotate(cnt=Count("id"))
+    }
+    locked_ids = locked_category_ids_for_festival(festival)
+    info = EventInfo.objects.filter(festival=festival).only("contacts").first()
+    contacts = list(info.contacts) if (info and isinstance(info.contacts, list)) else []
+
+    modules_out: list[dict[str, Any]] = []
+    for mod in festival.modules.all().order_by("display_order", "name"):
+        cats_out = []
+        for cat in mod.categories.all().order_by("created_at", "name"):
+            has_modular = (
+                cat.age_min is not None or cat.age_max is not None or bool(cat.module_signature)
+            )
+            div = cat.division if not has_modular else None
+            age_min = cat.age_min if cat.age_min is not None else (div.age_min if div else None)
+            age_max = cat.age_max if cat.age_max is not None else (div.age_max if div else None)
+            gender_filter = cat.gender_filter or (div.gender if div else "")
+            cats_out.append(
+                {
+                    "id": cat.id,
+                    "name": cat.name,
+                    "name_hi": cat.name_hi,
+                    "entry_type": cat.entry_type,
+                    "age_min": age_min,
+                    "age_max": age_max,
+                    "age_group_filter": cat.age_group_filter,
+                    "gender_filter": gender_filter,
+                    "registration_open": cat.registration_open,
+                    "is_locked": cat.id in locked_ids,
+                    "max_participants": cat.max_participants,
+                    "active_count": active_counts.get(str(cat.id), 0),
+                }
+            )
+        modules_out.append(
+            {
+                "id": mod.id,
+                "name": mod.name,
+                "name_hi": mod.name_hi,
+                "kind": mod.kind,
+                "template_type": mod.template_type,
+                "is_cultural": is_cultural_module(mod),
+                "live_status": mod.live_status,
+                "entry_fee_amount": mod.entry_fee_amount,
+                "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
+                "entries_close_at": mod.entries_close_at,
+                "is_registration_closed": module_is_registration_closed(festival, mod, now=now),
+                "counts_toward_cap": mod.counts_toward_cap,
+                "intake_prompts": normalize_intake_prompts(mod.intake_prompts),
+                "rules_declaration_required": mod.rules_declaration_required,
+                "rules_declaration_text": mod.rules_declaration_text,
+                "rules_declaration_text_hi": mod.rules_declaration_text_hi,
+                "coordinators": public_coordinators_for_module(contacts, mod.id),
+                "categories": cats_out,
+            }
+        )
+    return {
+        "festival": {
+            "id": festival.id,
+            "slug": festival.slug,
+            "title": festival.title,
+            "title_hi": festival.title_hi,
+            "start_date": festival.start_date,
+            "end_date": festival.end_date,
+            "venue": festival.venue,
+            "venue_hi": festival.venue_hi,
+            "public_intake_open": festival.public_intake_open,
+            "max_sports_per_person": festival.max_sports_per_person,
+            "max_cultural_per_person": festival.max_cultural_per_person,
+            "fee_billing_basis": festival.fee_billing_basis,
+            "fee_instructions": festival.fee_instructions,
+            "fee_instructions_hi": festival.fee_instructions_hi,
+            "entries_close_at": festival.entries_close_at,
+        },
+        "modules": modules_out,
+        "age_on": festival.start_date or community_today(),
+    }
+
+
+def validate_module_intake_extras(
+    module: ActivityModule,
+    raw_item: dict[str, Any],
+    *,
+    now_iso: str,
+    enforce_required: bool = True,
+) -> tuple[dict[str, str], bool, str | None]:
+    """Validate custom intake prompts and mandatory rules declaration for one activity.
+
+    Corrections pass ``enforce_required=False``: answers given are still checked, but nothing is
+    demanded again from someone who has already entered.
+    """
+    raw_responses = raw_item.get("custom_responses")
+    provided = raw_responses if isinstance(raw_responses, dict) else {}
+    cleaned: dict[str, str] = {}
+
+    for prompt in normalize_intake_prompts(module.intake_prompts):
+        key = prompt["key"]
+        raw_val = provided.get(key)
+        val = "" if raw_val is None else str(raw_val).strip()
+        if not val:
+            if prompt["required"] and enforce_required:
+                raise IntakeError(
+                    "intake_prompt_required",
+                    http_status=400,
+                    module_id=str(module.id),
+                    prompt_key=key,
+                )
+            continue
+        if len(val) > 200:
+            raise IntakeError(
+                "invalid_intake_prompt_value",
+                http_status=400,
+                module_id=str(module.id),
+                prompt_key=key,
+            )
+        if prompt["kind"] == "choice":
+            allowed_values = {c["value"] for c in prompt["choices"]}
+            if val not in allowed_values:
+                raise IntakeError(
+                    "invalid_intake_prompt_value",
+                    http_status=400,
+                    module_id=str(module.id),
+                    prompt_key=key,
+                )
+        cleaned[key] = val
+
+    accepted = raw_item.get("rules_declaration_accepted") is True
+    if module.rules_declaration_required and enforce_required and not accepted:
+        raise IntakeError(
+            "rules_declaration_required",
+            http_status=400,
+            module_id=str(module.id),
+        )
+    accepted_at = now_iso if accepted else None
+    return cleaned, accepted, accepted_at
 
 
 def _norm_phone_pair(raw: str | None) -> tuple[str, str, bool]:
@@ -418,6 +659,8 @@ def evaluate_intake(
     normalized_items: list[dict[str, Any]] = []
     resolved_categories: list[tuple[dict[str, Any], EventCategory]] = []
     seen_cat_ids: set[str] = set()
+    now_dt = timezone.now()
+    now_iso = _now_iso()
 
     for raw_item in items_input:
         cat_id = str(raw_item.get("category_id") or "")
@@ -427,6 +670,21 @@ def evaluate_intake(
         if category is None:
             raise IntakeError("category_not_found")
         seen_cat_ids.add(cat_id)
+
+        if request_type != RegistrationRequest.RequestType.CORRECTION:
+            if module_is_registration_closed(festival, category.module, now=now_dt):
+                raise IntakeError(
+                    "activity_registration_closed",
+                    http_status=409,
+                    module_id=str(category.module_id),
+                )
+
+        custom_responses, rules_accepted, rules_accepted_at = validate_module_intake_extras(
+            category.module,
+            raw_item,
+            now_iso=now_iso,
+            enforce_required=request_type != RegistrationRequest.RequestType.CORRECTION,
+        )
 
         partner_mode = str(raw_item.get("partner_mode") or "NONE").upper()
         partner_name = str(raw_item.get("partner_name") or "").strip()[:150]
@@ -507,6 +765,9 @@ def evaluate_intake(
             "partner_phone": p_phone_norm,
             "partner_phone_raw": p_phone_raw,
             "performance_title": perf_title,
+            "custom_responses": custom_responses,
+            "rules_declaration_accepted": rules_accepted,
+            "rules_declaration_accepted_at": rules_accepted_at,
             "warnings": item_warnings,
         }
         normalized_items.append(item_dict)
@@ -588,6 +849,27 @@ def _create_registration_for_item(
     actor: MemberProfile | None,
     partner_member: MemberProfile | None = None,
 ) -> EventRegistration | None:
+    """Enter one person, with any payment left on an entry they withdrew here before."""
+    registration = _new_entry_for_item(
+        category=category,
+        member=member,
+        item=item,
+        actor=actor,
+        partner_member=partner_member,
+    )
+    if registration is not None:
+        reclaim_withdrawn_payments([registration])
+    return registration
+
+
+def _new_entry_for_item(
+    *,
+    category: EventCategory,
+    member: MemberProfile,
+    item: dict[str, Any],
+    actor: MemberProfile | None,
+    partner_member: MemberProfile | None = None,
+) -> EventRegistration | None:
     """Create one EventRegistration (skipping silently if member is already active here)."""
     already = (
         EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
@@ -601,6 +883,21 @@ def _create_registration_for_item(
     perf_title = str(item.get("performance_title") or "")[:200]
     partner_mode = str(item.get("partner_mode") or "NONE").upper()
     partner_name = str(item.get("partner_name") or "").strip()[:150]
+    raw_custom = item.get("custom_responses")
+    custom_responses = (
+        {str(k): str(v) for k, v in raw_custom.items() if v is not None}
+        if isinstance(raw_custom, dict)
+        else {}
+    )
+    rules_accepted_at: datetime | None = None
+    accepted_at_raw = item.get("rules_declaration_accepted_at")
+    if accepted_at_raw:
+        try:
+            rules_accepted_at = datetime.fromisoformat(str(accepted_at_raw).replace("Z", "+00:00"))
+        except ValueError:
+            rules_accepted_at = timezone.now()
+    elif item.get("rules_declaration_accepted") is True:
+        rules_accepted_at = timezone.now()
 
     if category.entry_type == EventCategory.EntryType.DOUBLES:
         if partner_mode == "NAMED" and (partner_member is not None or partner_name):
@@ -622,6 +919,8 @@ def _create_registration_for_item(
                 team=team,
                 status=EventRegistration.Status.REGISTERED,
                 performance_title=perf_title,
+                custom_intake_responses=custom_responses,
+                rules_declaration_accepted_at=rules_accepted_at,
                 registered_by=actor,
                 version=1,
                 field_updated_at={"status": now},
@@ -633,6 +932,8 @@ def _create_registration_for_item(
             needs_partner=True,
             requested_partner_name=partner_name,
             performance_title=perf_title,
+            custom_intake_responses=custom_responses,
+            rules_declaration_accepted_at=rules_accepted_at,
             registered_by=actor,
             version=1,
             field_updated_at={"status": now},
@@ -650,6 +951,8 @@ def _create_registration_for_item(
             team=team,
             status=EventRegistration.Status.REGISTERED,
             performance_title=perf_title,
+            custom_intake_responses=custom_responses,
+            rules_declaration_accepted_at=rules_accepted_at,
             registered_by=actor,
             version=1,
             field_updated_at={"status": now},
@@ -660,6 +963,8 @@ def _create_registration_for_item(
         member=member,
         status=EventRegistration.Status.REGISTERED,
         performance_title=perf_title,
+        custom_intake_responses=custom_responses,
+        rules_declaration_accepted_at=rules_accepted_at,
         registered_by=actor,
         version=1,
         field_updated_at={"status": now},
@@ -1507,9 +1812,6 @@ def combine_pair(
     merged_notes = "; ".join(merged_notes_parts)[:500]
     now_iso = _now_iso()
 
-    reg_a.delete()
-    reg_b.delete()
-
     team = Team.objects.create(category=category, name=name, captain_member=member_a)
     TeamMember.objects.create(team=team, member=member_a)
     TeamMember.objects.create(team=team, member=member_b)
@@ -1526,6 +1828,10 @@ def combine_pair(
         version=1,
         field_updated_at=field_ts,
     )
+    carry_into_pair(combined, [reg_a, reg_b], stamps=field_ts, now_iso=now_iso)
+    combined.save()
+    reg_a.delete()
+    reg_b.delete()
     record(
         actor,
         "pair.combined",

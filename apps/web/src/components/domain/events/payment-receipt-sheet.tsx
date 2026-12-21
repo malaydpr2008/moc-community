@@ -9,6 +9,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
@@ -26,12 +27,21 @@ import {
   MAX_RAW_RECEIPT_FILE_BYTES,
 } from "@/lib/events/image-compress";
 import {
+  computeExpectedFeeForRows,
+  ownPaymentMark,
+  receiptMemberIds,
+  type OwnPaymentStatuses,
+} from "@/lib/events/receipt-rows";
+import {
   submitPaymentReceipt,
+  type FeeBillingBasisEnum,
   type ParticipantSheetRow,
   type PaymentReceiptReceipt,
 } from "@/lib/events/sheet-api";
-import { pickField } from "@/lib/pick";
+import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+
+const NO_STATUSES: OwnPaymentStatuses = {};
 
 export function PaymentReceiptSheet({
   open,
@@ -40,6 +50,10 @@ export function PaymentReceiptSheet({
   initialRow,
   availableRows,
   isSignedIn,
+  festivalBillingBasis = "PER_ACTIVITY",
+  feeInstructions = "",
+  feeInstructionsHi = "",
+  ownStatuses = NO_STATUSES,
   onSubmitted,
 }: {
   open: boolean;
@@ -48,6 +62,11 @@ export function PaymentReceiptSheet({
   initialRow: ParticipantSheetRow | null;
   availableRows: ParticipantSheetRow[];
   isSignedIn: boolean;
+  festivalBillingBasis?: FeeBillingBasisEnum;
+  feeInstructions?: string;
+  feeInstructionsHi?: string;
+  /** The signed-in member's own payment status by entry; other people's is never passed here. */
+  ownStatuses?: OwnPaymentStatuses;
   onSubmitted?: (receipt: PaymentReceiptReceipt) => void;
 }) {
   const t = useTranslations("paymentReceipt");
@@ -88,9 +107,56 @@ export function PaymentReceiptSheet({
     };
   }, [previewUrl]);
 
+  const selectableRows = React.useMemo(() => {
+    const active = availableRows.filter(
+      (r) => r.status === "REGISTERED" || r.status === "CHECKED_IN",
+    );
+    if (!initialRow) return active;
+    const hasInitial = active.some(
+      (r) => r.registration_id === initialRow.registration_id,
+    );
+    return hasInitial ? active : [initialRow, ...active];
+  }, [availableRows, initialRow]);
+
+  const hasPaidActivities = React.useMemo(
+    () => selectableRows.some((r) => (r.entry_fee_amount ?? 0) > 0),
+    [selectableRows],
+  );
+
+  const isRowDisabled = React.useCallback(
+    (row: ParticipantSheetRow): boolean => {
+      if (hasPaidActivities && (row.entry_fee_amount ?? 0) <= 0) {
+        return true;
+      }
+      if (row.staff_fields?.payment_status === "VERIFIED") {
+        return true;
+      }
+      return ownPaymentMark(row, ownStatuses) === "PAID";
+    },
+    [hasPaidActivities, ownStatuses],
+  );
+
+  /** Entries the "select" buttons may tick: nothing already paid or waiting for review. */
+  const isAutoSelectable = React.useCallback(
+    (row: ParticipantSheetRow): boolean =>
+      !isRowDisabled(row) && ownPaymentMark(row, ownStatuses) === null,
+    [isRowDisabled, ownStatuses],
+  );
+  // Read when the sheet opens only: a status that arrives later must not clear the form.
+  const isAutoSelectableRef = React.useRef(isAutoSelectable);
+  React.useEffect(() => {
+    isAutoSelectableRef.current = isAutoSelectable;
+  }, [isAutoSelectable]);
+
+  const feeInstructionsText = pick(locale, feeInstructions, feeInstructionsHi);
+
   React.useEffect(() => {
     if (!open) return;
-    setSelectedRegIds(initialRow ? [initialRow.registration_id] : []);
+    const initialSelectable =
+      initialRow && isAutoSelectableRef.current(initialRow)
+        ? [initialRow.registration_id]
+        : [];
+    setSelectedRegIds(initialSelectable);
     setImageFile(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -107,16 +173,29 @@ export function PaymentReceiptSheet({
     setSubmitting(false);
   }, [open, initialRow]);
 
-  const selectableRows = React.useMemo(() => {
-    const active = availableRows.filter(
-      (r) => r.status === "REGISTERED" || r.status === "CHECKED_IN",
-    );
-    if (!initialRow) return active;
-    const hasInitial = active.some(
-      (r) => r.registration_id === initialRow.registration_id,
-    );
-    return hasInitial ? active : [initialRow, ...active];
-  }, [availableRows, initialRow]);
+  const selectedRows = React.useMemo(
+    () =>
+      selectableRows.filter(
+        (r) => selectedRegIds.includes(r.registration_id) && !isRowDisabled(r),
+      ),
+    [selectableRows, selectedRegIds, isRowDisabled],
+  );
+
+  const expectedSummary = React.useMemo(
+    () => computeExpectedFeeForRows(selectedRows, festivalBillingBasis, ownStatuses),
+    [selectedRows, festivalBillingBasis, ownStatuses],
+  );
+
+  const usesPerEntryBasis = React.useMemo(
+    () =>
+      selectedRows.some(
+        (r) =>
+          (r.effective_fee_billing_basis ?? festivalBillingBasis) ===
+          "PER_ENTRY",
+      ) ||
+      (selectedRows.length === 0 && festivalBillingBasis === "PER_ENTRY"),
+    [selectedRows, festivalBillingBasis],
+  );
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const raw = event.target.files?.[0];
@@ -158,6 +237,10 @@ export function PaymentReceiptSheet({
   };
 
   const toggleRegistration = (regId: string) => {
+    const target = selectableRows.find((r) => r.registration_id === regId);
+    if (target && isRowDisabled(target) && !selectedRegIds.includes(regId)) {
+      return;
+    }
     if (selectedRegIds.includes(regId)) {
       setSelectedRegIds((prev) => prev.filter((id) => id !== regId));
       setError((prev) => (prev === t("maxSelectionError") ? null : prev));
@@ -168,6 +251,7 @@ export function PaymentReceiptSheet({
       return;
     }
     setSelectedRegIds((prev) => [...prev, regId]);
+    setError((prev) => (prev === t("noPayableEntriesError") ? null : prev));
   };
 
   const handleSelectSameVillage = () => {
@@ -181,6 +265,7 @@ export function PaymentReceiptSheet({
     );
     if (baseTokens.size === 0) return;
     const matchedIds = selectableRows
+      .filter(isAutoSelectable)
       .filter((r) =>
         [r.village_unit, r.village_unit_hi]
           .filter(Boolean)
@@ -195,6 +280,41 @@ export function PaymentReceiptSheet({
         setError(t("maxSelectionError"));
       } else {
         setError((prev) => (prev === t("maxSelectionError") ? null : prev));
+      }
+    }
+  };
+
+  const handleSelectSamePlayerUnpaid = () => {
+    if (!initialRow) return;
+    const playerMemberIds = new Set(
+      initialRow.members.map((m) => m.member_id).filter(Boolean) as string[],
+    );
+    const basePlayerName = initialRow.player_name.trim().toLocaleLowerCase();
+    const matchedIds = selectableRows
+      .filter(isAutoSelectable)
+      .filter((r) => {
+        if (
+          playerMemberIds.size > 0 &&
+          r.members.some((m) => m.member_id && playerMemberIds.has(m.member_id))
+        ) {
+          return true;
+        }
+        return (
+          basePlayerName.length > 0 &&
+          r.player_name.trim().toLocaleLowerCase() === basePlayerName
+        );
+      })
+      .map((r) => r.registration_id);
+    if (matchedIds.length > 0) {
+      setSelectedRegIds(matchedIds.slice(0, 20));
+      if (matchedIds.length > 20) {
+        setError(t("maxSelectionError"));
+      } else {
+        setError((prev) =>
+          prev === t("maxSelectionError") || prev === t("noPayableEntriesError")
+            ? null
+            : prev,
+        );
       }
     }
   };
@@ -214,14 +334,27 @@ export function PaymentReceiptSheet({
       setError(t("imageRequiredError"));
       return;
     }
-    if (selectedRegIds.length === 0) {
-      setError(t("submitError"));
+    if (selectedRows.length === 0) {
+      setError(
+        hasPaidActivities ? t("noPayableEntriesError") : t("submitError"),
+      );
+      return;
+    }
+
+    const activeSelectedIds = selectedRows.map((r) => r.registration_id);
+    if (
+      hasPaidActivities &&
+      selectedRows.every((r) => (r.entry_fee_amount ?? 0) <= 0)
+    ) {
+      setError(t("noPayableEntriesError"));
       return;
     }
 
     const formData = new FormData();
     formData.append("image", imageFile);
-    formData.append("registration_ids", JSON.stringify(selectedRegIds));
+    formData.append("registration_ids", JSON.stringify(activeSelectedIds));
+    const onlyFor = receiptMemberIds(selectedRows, ownStatuses);
+    if (onlyFor) formData.append("member_ids", JSON.stringify(onlyFor));
     if (amountText.trim()) formData.append("amount_text", amountText.trim());
     if (transactionNote.trim()) {
       formData.append("transaction_note", transactionNote.trim());
@@ -240,6 +373,8 @@ export function PaymentReceiptSheet({
         const code = String(res.errorBody?.code ?? "");
         if (res.status === 429) {
           setError(t("rateLimitError"));
+        } else if (code === "no_payable_entries_selected") {
+          setError(t("noPayableEntriesError"));
         } else if (code === "invalid_submitter_phone") {
           setError(t("invalidPhoneError"));
         } else if (code === "image_required") {
@@ -355,6 +490,15 @@ export function PaymentReceiptSheet({
               <span>{t("privacyNotice")}</span>
             </div>
 
+            {feeInstructionsText ? (
+              <div className="space-y-1 rounded-xl border border-border bg-secondary/40 p-3.5 text-base text-foreground">
+                <p className="font-bold">{t("feeInstructionsHeading")}</p>
+                <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+                  {feeInstructionsText}
+                </p>
+              </div>
+            ) : null}
+
             {/* Image picker */}
             <div className="space-y-3">
               <input
@@ -398,60 +542,165 @@ export function PaymentReceiptSheet({
               )}
             </div>
 
-            {/* Multi-member participant selection */}
+            {/* Multi-game / multi-member participant selection */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-base">{t("familyMembersLabel")}</Label>
-                {initialRow?.village_unit.trim() ||
-                initialRow?.village_unit_hi?.trim() ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={handleSelectSameVillage}
-                    className="min-h-12 px-3 text-base text-primary"
-                  >
-                    {t("selectAllFamily")}
-                  </Button>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-1">
+                  {initialRow ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={handleSelectSamePlayerUnpaid}
+                      className="min-h-12 px-3 text-base text-primary"
+                    >
+                      {t("selectAllUnpaid")}
+                    </Button>
+                  ) : null}
+                  {initialRow?.village_unit.trim() ||
+                  initialRow?.village_unit_hi?.trim() ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={handleSelectSameVillage}
+                      className="min-h-12 px-3 text-base text-primary"
+                    >
+                      {t("selectAllFamily")}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               <p className="text-base text-muted-foreground">
-                {t("familyMembersHint")}
+                {hasPaidActivities
+                  ? t("familyMembersHint")
+                  : t("allEntriesFreeHint")}
               </p>
-              <div className="max-h-52 space-y-2 overflow-y-auto rounded-xl border border-border bg-card p-2">
+              <div className="max-h-60 space-y-2 overflow-y-auto rounded-xl border border-border bg-card p-2">
                 {selectableRows.map((row) => {
-                  const checked = selectedRegIds.includes(row.registration_id);
+                  const disabled = isRowDisabled(row);
+                  const isFree = (row.entry_fee_amount ?? 0) <= 0;
+                  const staffStatus = row.staff_fields?.payment_status;
+                  const ownMark = ownPaymentMark(row, ownStatuses);
+                  const checked =
+                    !disabled && selectedRegIds.includes(row.registration_id);
                   const playerLabel = pickField(locale, row, "player_name");
+                  const activityLabel = pickField(locale, row, "activity_name");
                   const categoryLabel = pickField(locale, row, "category_name");
                   const villageLabel = pickField(locale, row, "village_unit");
                   return (
                     <label
                       key={row.registration_id}
                       className={cn(
-                        "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-base transition-colors",
-                        checked
-                          ? "border-primary bg-primary/10 text-foreground"
-                          : "border-transparent hover:bg-secondary/50 text-foreground",
+                        "flex min-h-12 items-start gap-3 rounded-lg border px-3 py-2.5 text-base transition-colors",
+                        disabled
+                          ? "cursor-not-allowed border-transparent bg-secondary/30 opacity-65"
+                          : checked
+                            ? "cursor-pointer border-primary bg-primary/10 text-foreground"
+                            : "cursor-pointer border-transparent text-foreground hover:bg-secondary/50",
                       )}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
+                        disabled={disabled}
                         onChange={() => toggleRegistration(row.registration_id)}
-                        className="h-5 w-5 shrink-0 accent-primary"
+                        className="mt-1 h-5 w-5 shrink-0 accent-primary disabled:cursor-not-allowed"
                       />
-                      <span className="min-w-0 flex-1 break-words">
-                        <span className="font-semibold">{playerLabel}</span>
+                      <span className="min-w-0 flex-1 space-y-1 break-words">
+                        <span className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">{playerLabel}</span>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            {hasPaidActivities ? (
+                              <Badge
+                                variant={isFree ? "secondary" : "outline"}
+                                className="text-base"
+                              >
+                                {isFree
+                                  ? t("freeBadge")
+                                  : t("entryFeeBadge", {
+                                      amount: row.entry_fee_amount ?? 0,
+                                    })}
+                              </Badge>
+                            ) : null}
+                            {staffStatus === "VERIFIED" || ownMark === "PAID" ? (
+                              <Badge variant="sports" className="text-base">
+                                {t("alreadyVerifiedBadge")}
+                              </Badge>
+                            ) : ownMark === "OWN_SHARE_PAID" ? (
+                              <Badge variant="sports" className="text-base">
+                                {t("ownSharePaidBadge")}
+                              </Badge>
+                            ) : staffStatus === "PENDING" || ownMark === "PENDING" ? (
+                              <Badge variant="preview" className="text-base">
+                                {t("pendingBadge")}
+                              </Badge>
+                            ) : null}
+                          </span>
+                        </span>
                         <span className="block text-base text-muted-foreground">
-                          {[categoryLabel, villageLabel]
+                          {[activityLabel, categoryLabel, villageLabel]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
+                        {hasPaidActivities && isFree ? (
+                          <span className="block text-base text-muted-foreground">
+                            {t("freeDisabledHint")}
+                          </span>
+                        ) : ownMark === "PAID" || ownMark === "OWN_SHARE_PAID" ? (
+                          <span className="block text-base text-muted-foreground">
+                            {ownMark === "PAID" ? t("alreadyPaidHint") : t("ownSharePaidHint")}
+                          </span>
+                        ) : null}
                       </span>
                     </label>
                   );
                 })}
               </div>
             </div>
+
+            {hasPaidActivities ? (
+              <div
+                aria-live="polite"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-base"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-bold text-foreground">
+                    {t("expectedTotalLabel")}
+                  </p>
+                  <p className="text-base text-muted-foreground">
+                    {t("expectedTotalHint", {
+                      count: expectedSummary.unitCount,
+                    })}
+                  </p>
+                  <p className="text-base text-muted-foreground">
+                    {usesPerEntryBasis
+                      ? t("billingBasisPerEntryNote")
+                      : t("billingBasisPerActivityNote")}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-2">
+                  <p className="font-mono text-2xl font-bold text-foreground">
+                    {t("entryFeeBadge", {
+                      amount: expectedSummary.expectedTotal,
+                    })}
+                  </p>
+                  {expectedSummary.expectedTotal > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setAmountText(String(expectedSummary.expectedTotal))
+                      }
+                      className="min-h-12 text-base"
+                    >
+                      {t("useExpectedAmount", {
+                        amount: expectedSummary.expectedTotal,
+                      })}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -463,7 +712,13 @@ export function PaymentReceiptSheet({
                   value={amountText}
                   onChange={(e) => setAmountText(e.target.value)}
                   maxLength={40}
-                  placeholder={t("amountPlaceholder")}
+                  placeholder={
+                    expectedSummary.expectedTotal > 0
+                      ? t("amountExpectedPlaceholder", {
+                          amount: expectedSummary.expectedTotal,
+                        })
+                      : t("amountPlaceholder")
+                  }
                   className="min-h-12 text-base"
                 />
               </div>
@@ -533,7 +788,7 @@ export function PaymentReceiptSheet({
                   compressing ||
                   isOffline ||
                   !imageFile ||
-                  selectedRegIds.length === 0
+                  selectedRows.length === 0
                 }
                 className="min-h-12 flex-1 text-base"
               >

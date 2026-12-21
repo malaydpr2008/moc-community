@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from accounts.models import MemberProfile, community_today
+from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
 from events.permissions import can_enter_people, can_manage_festival
@@ -38,7 +38,6 @@ from events.serializers_intake import (
 )
 from events.services import eligibility
 from events.services import intake as svc
-from events.services.caps import is_cultural_module
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -88,74 +87,7 @@ class IntakeOptionsView(APIView):
             ),
             slug=slug,
         )
-        active_counts = {
-            str(row["category_id"]): row["cnt"]
-            for row in EventRegistration.objects.filter(
-                category__module__festival=festival,
-                status__in=svc.ACTIVE_STATUSES,
-            )
-            .values("category_id")
-            .annotate(cnt=Count("id"))
-        }
-        locked_ids = svc.locked_category_ids_for_festival(festival)
-        modules_out = []
-        for mod in festival.modules.all().order_by("display_order", "name"):
-            cats_out = []
-            for cat in mod.categories.all().order_by("created_at", "name"):
-                has_modular = (
-                    cat.age_min is not None or cat.age_max is not None or bool(cat.module_signature)
-                )
-                div = cat.division if not has_modular else None
-                age_min = cat.age_min if cat.age_min is not None else (div.age_min if div else None)
-                age_max = cat.age_max if cat.age_max is not None else (div.age_max if div else None)
-                gender_filter = cat.gender_filter or (div.gender if div else "")
-                cats_out.append(
-                    {
-                        "id": cat.id,
-                        "name": cat.name,
-                        "name_hi": cat.name_hi,
-                        "entry_type": cat.entry_type,
-                        "age_min": age_min,
-                        "age_max": age_max,
-                        "age_group_filter": cat.age_group_filter,
-                        "gender_filter": gender_filter,
-                        "registration_open": cat.registration_open,
-                        "is_locked": cat.id in locked_ids,
-                        "max_participants": cat.max_participants,
-                        "active_count": active_counts.get(str(cat.id), 0),
-                    }
-                )
-            modules_out.append(
-                {
-                    "id": mod.id,
-                    "name": mod.name,
-                    "name_hi": mod.name_hi,
-                    "kind": mod.kind,
-                    "template_type": mod.template_type,
-                    "is_cultural": is_cultural_module(mod),
-                    "live_status": mod.live_status,
-                    "categories": cats_out,
-                }
-            )
-        return Response(
-            {
-                "festival": {
-                    "id": festival.id,
-                    "slug": festival.slug,
-                    "title": festival.title,
-                    "title_hi": festival.title_hi,
-                    "start_date": festival.start_date,
-                    "end_date": festival.end_date,
-                    "venue": festival.venue,
-                    "venue_hi": festival.venue_hi,
-                    "public_intake_open": festival.public_intake_open,
-                    "max_sports_per_person": festival.max_sports_per_person,
-                    "max_cultural_per_person": festival.max_cultural_per_person,
-                },
-                "modules": modules_out,
-                "age_on": festival.start_date or community_today(),
-            }
-        )
+        return Response(svc.build_intake_options(festival))
 
 
 class IntakeDuplicateCheckView(APIView):

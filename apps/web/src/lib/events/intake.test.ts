@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  asIntakePrompts,
   buildReceiptShareText,
   buildVerificationShareText,
   checkCategoryEligibility,
+  closingTime,
   computeAgeOn,
   computeCapCounts,
+  hasPassed,
+  intakeExtrasProblem,
   isCulturalModule,
+  needsJoinForm,
+  readableIntakeAnswers,
   validateDobInput,
 } from "./intake.ts";
 
@@ -209,4 +215,76 @@ test("computeCapCounts counts distinct modules per bucket (Q1: A) and handles nu
   assert.equal(omitted.culturalCount, 1);
   assert.equal(omitted.sportsFull, false);
   assert.equal(omitted.culturalFull, false);
+});
+
+const samplePrompts = [
+  { key: "style", label: "Style", label_hi: "शैली", kind: "text", required: true },
+  {
+    key: "size",
+    label: "Size",
+    label_hi: "नाप",
+    kind: "choice",
+    choices: [{ value: "s", label: "Small", label_hi: "छोटा" }],
+  },
+];
+
+test("needsJoinForm is true only for unanswered questions and rules", () => {
+  assert.equal(needsJoinForm("intake_prompt_required"), true);
+  assert.equal(needsJoinForm("rules_declaration_required"), true);
+  for (const code of ["closed", "full", "offline", "", null, undefined]) {
+    assert.equal(needsJoinForm(code), false);
+  }
+});
+
+test("intakeExtrasProblem names the first thing still missing", () => {
+  const noRules = { required: false, accepted: false };
+  assert.equal(intakeExtrasProblem(samplePrompts, {}, noRules), "promptRequiredError");
+  assert.equal(intakeExtrasProblem(samplePrompts, { style: "  " }, noRules), "promptRequiredError");
+  assert.equal(
+    intakeExtrasProblem(samplePrompts, { style: "ok", size: "xl" }, noRules),
+    "promptInvalidValueError",
+  );
+  assert.equal(
+    intakeExtrasProblem(samplePrompts, { style: "x".repeat(201) }, noRules),
+    "promptInvalidValueError",
+  );
+  assert.equal(
+    intakeExtrasProblem(samplePrompts, { style: "ok" }, { required: true, accepted: false }),
+    "rulesDeclarationRequiredError",
+  );
+  assert.equal(
+    intakeExtrasProblem(samplePrompts, { style: "ok", size: "s" }, { required: true, accepted: true }),
+    null,
+  );
+});
+
+test("readableIntakeAnswers uses the reader's language and keeps unknown answers", () => {
+  const answers = { style: "Folk", size: "s", removed_question: "kept", empty: "" };
+  assert.deepEqual(readableIntakeAnswers("hi", samplePrompts, answers), [
+    { key: "style", label: "शैली", value: "Folk" },
+    { key: "size", label: "नाप", value: "छोटा" },
+    { key: "removed_question", label: "removed_question", value: "kept" },
+  ]);
+  assert.equal(readableIntakeAnswers("en", samplePrompts, answers)[1].value, "Small");
+  assert.deepEqual(readableIntakeAnswers("en", [], null), []);
+});
+
+test("asIntakePrompts ignores anything that is not a list of questions", () => {
+  assert.deepEqual(asIntakePrompts(undefined), []);
+  assert.deepEqual(asIntakePrompts([null, {}, samplePrompts[0]]), [samplePrompts[0]]);
+});
+
+test("hasPassed is false without a date", () => {
+  const now = Date.parse("2026-12-21T10:00:00Z");
+  assert.equal(hasPassed("2026-12-21T09:59:00Z", now), true);
+  assert.equal(hasPassed("2026-12-21T10:01:00Z", now), false);
+  assert.equal(hasPassed(null, now), false);
+  assert.equal(hasPassed("not a date", now), false);
+});
+
+test("closingTime prefers the activity's own closing time over the event's", () => {
+  const event = { entries_close_at: "2026-12-20T10:00:00Z" };
+  assert.equal(closingTime({ entries_close_at: "2026-12-25T10:00:00Z" }, event), "2026-12-25T10:00:00Z");
+  assert.equal(closingTime({ entries_close_at: null }, event), "2026-12-20T10:00:00Z");
+  assert.equal(closingTime({}, null), null);
 });

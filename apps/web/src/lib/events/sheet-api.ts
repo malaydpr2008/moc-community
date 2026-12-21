@@ -6,11 +6,13 @@ import {
   type EditSuggestionListResponse,
   type EditSuggestionReject,
   type EditSuggestionStatusEnum,
+  type EntryPaymentDisplayStatusEnum,
   type EventFeedbackCreate,
   type EventFeedbackListResponse,
   type EventFeedbackModerate,
   type EventFeedbackNote,
   type EventFeedbackReply,
+  type FeeBillingBasisEnum,
   type FeedbackStatusEnum,
   type FeedbackTopicEnum,
   type IdentityClaimCounts,
@@ -20,13 +22,16 @@ import {
   type IdentityClaimProfileSnapshot,
   type IdentityClaimReceipt,
   type IdentityClaimStaff,
+  type MemberFeeSummary,
   type MySheetClaim,
   type MySheetEditSuggestion,
   type MySheetEntry,
   type MySheetPaymentReceipt,
   type MySheetStatusResponse,
+  type NominationCategoryOption,
   type ParticipantPaymentStatusEnum,
   type ParticipantSheetCounts,
+  type ParticipantSheetFestival,
   type ParticipantSheetFilters,
   type ParticipantSheetMemberPublic,
   type ParticipantSheetResponse,
@@ -44,14 +49,27 @@ import {
   type PaymentReceiptStaff,
   type PaymentReceiptStatusEnum,
   type PaymentReceiptTargetStaff,
+  type PublicIntakeResponse,
   type RegistrationEditSuggestionCreate,
   type RegistrationEditSuggestionReceipt,
   type RegistrationEditSuggestionStaff,
+  type StaffIntakeResponse,
+  type TalentNominationCounts,
+  type TalentNominationListResponse,
+  type TalentNominationOptions,
+  type TalentNominationPublishResponse,
+  type TalentNominationReceipt,
+  type TalentNominationReview,
+  type TalentNominationReviewStatusEnum,
+  type TalentNominationStaffItem,
+  type TalentNominationStatusEnum,
 } from "@moc-community/api-client";
 
 export type {
   AdminDirectEditResponse,
   ClaimActivity,
+  EntryPaymentDisplayStatusEnum,
+  FeeBillingBasisEnum,
   IdentityClaimCounts,
   IdentityClaimCreate,
   IdentityClaimDecision,
@@ -59,13 +77,16 @@ export type {
   IdentityClaimProfileSnapshot,
   IdentityClaimReceipt,
   IdentityClaimStaff,
+  MemberFeeSummary,
   MySheetClaim,
   MySheetEditSuggestion,
   MySheetEntry,
   MySheetPaymentReceipt,
   MySheetStatusResponse,
+  NominationCategoryOption,
   ParticipantPaymentStatusEnum,
   ParticipantSheetCounts,
+  ParticipantSheetFestival,
   ParticipantSheetFilters,
   ParticipantSheetResponse,
   ParticipantSheetRow,
@@ -81,7 +102,20 @@ export type {
   PaymentReceiptStaff,
   PaymentReceiptStatusEnum,
   PaymentReceiptTargetStaff,
+  PublicIntakeResponse,
+  StaffIntakeResponse,
+  TalentNominationCounts,
+  TalentNominationListResponse,
+  TalentNominationOptions,
+  TalentNominationPublishResponse,
+  TalentNominationReceipt,
+  TalentNominationReview,
+  TalentNominationReviewStatusEnum,
+  TalentNominationStaffItem,
+  TalentNominationStatusEnum,
 };
+
+export type NominationOptionsResponse = TalentNominationOptions;
 
 export type ParticipantSheetMember = ParticipantSheetMemberPublic;
 export type EditSuggestionStatus = EditSuggestionStatusEnum;
@@ -407,5 +441,60 @@ export function moderateFestivalFeedback(
       method: "POST",
       body: JSON.stringify(body),
     },
+  );
+}
+
+export function fetchNominationOptions(slug: string) {
+  return apiFetch<TalentNominationOptions>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/talent-nominations/options/`,
+  );
+}
+
+export function submitTalentNomination(slug: string, formData: FormData) {
+  return apiFetch<TalentNominationReceipt>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/talent-nominations/`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+}
+
+export function fetchFestivalNominations(
+  slug: string,
+  params?: { status?: TalentNominationStatusEnum | "ALL" },
+) {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set("status", params.status);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<TalentNominationListResponse>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/talent-nominations/${query}`,
+  );
+}
+
+export function reviewTalentNomination(
+  nominationId: string,
+  payload: TalentNominationReview,
+) {
+  return apiFetch<TalentNominationStaffItem>(
+    `/api/v1/talent-nominations/${encodeURIComponent(nominationId)}/review/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function publishTalentNomination(nominationId: string) {
+  return apiFetch<TalentNominationPublishResponse>(
+    `/api/v1/talent-nominations/${encodeURIComponent(nominationId)}/publish/`,
+    { method: "POST" },
+  );
+}
+
+export function unpublishTalentNomination(nominationId: string) {
+  return apiFetch<TalentNominationPublishResponse>(
+    `/api/v1/talent-nominations/${encodeURIComponent(nominationId)}/unpublish/`,
+    { method: "POST" },
   );
 }

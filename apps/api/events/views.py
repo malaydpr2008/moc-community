@@ -27,6 +27,7 @@ from events.models import (
     ActivityModule,
     ActivityType,
     Draw,
+    EntryPaymentStatus,
     EventAward,
     EventCategory,
     EventInfo,
@@ -126,6 +127,9 @@ from events.serializers import (
 )
 from events.services import category_modules, draws, eligibility, innings_stats, push, setup
 from events.services import innings as innings_svc
+from events.services import intake as intake_svc
+from events.services import nominations as nominations_svc
+from events.services import payment_receipts as payments_svc
 from events.services.brackets import (
     NextMatchDecidedError,
     RegenerationBlockedError,
@@ -155,6 +159,7 @@ from events.services.current import (
     set_current,
     today,
 )
+from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
@@ -284,7 +289,25 @@ class FestivalDetailView(APIView):
         serializer = FestivalListSerializer(festival, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         validated = serializer.validated_data
+        confirm_billing_basis_change = bool(validated.pop("confirm_billing_basis_change", False))
         prev_status = festival.status
+
+        if (
+            "fee_billing_basis" in validated
+            and validated["fee_billing_basis"] != festival.fee_billing_basis
+            and EntryPaymentStatus.objects.filter(
+                festival=festival,
+                status=EntryPaymentStatus.Status.VERIFIED,
+            ).exists()
+            and not confirm_billing_basis_change
+        ):
+            return Response(
+                {
+                    "code": "billing_basis_change_confirmation_required",
+                    "detail": "billing_basis_change_confirmation_required",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         has_pub = "is_published" in validated
         has_status = "status" in validated
         has_intake = "public_intake_open" in validated
@@ -472,7 +495,12 @@ class FestivalModuleCreateView(APIView):
         serializer = ActivityModuleSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
-        module = serializer.save(festival=festival, activity_type=activity)
+        serializer.validated_data.pop("confirm_billing_basis_change", None)
+        with transaction.atomic():
+            payments_svc.carry_over_before_first_fee(
+                festival, serializer.validated_data.get("entry_fee_amount", 0), actor=profile
+            )
+            module = serializer.save(festival=festival, activity_type=activity)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
 
 
@@ -490,7 +518,9 @@ class FestivalModuleDetailView(APIView):
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         module = get_object_or_404(
-            ActivityModule.objects.select_related("activity_type").prefetch_related("categories"),
+            ActivityModule.objects.select_related(
+                "activity_type", "festival__info"
+            ).prefetch_related("categories"),
             festival=festival,
             slug=module_slug,
         )
@@ -508,8 +538,9 @@ class ModuleDetailUpdateDeleteView(APIView):
         responses={200: ActivityModuleSerializer},
     )
     def patch(self, request: Request, module_id: str) -> Response:
-        module = get_object_or_404(ActivityModule, pk=module_id)
-        if not can_manage_festival(_request_profile(request), module.festival_id):
+        module = get_object_or_404(ActivityModule.objects.select_related("festival"), pk=module_id)
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, module.festival_id):
             return Response(
                 {"detail": "You do not have permission to edit this module."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -518,7 +549,24 @@ class ModuleDetailUpdateDeleteView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
         serializer.validated_data.pop("activity_type_id", None)
-        module = serializer.save(version=module.version + 1)
+        confirmed = serializer.validated_data.pop("confirm_billing_basis_change", False)
+        if not confirmed and payments_svc.override_changes_paid_basis(
+            module, serializer.validated_data.get("fee_billing_basis_override")
+        ):
+            return Response(
+                {
+                    "code": "billing_basis_change_confirmation_required",
+                    "detail": "billing_basis_change_confirmation_required",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        with transaction.atomic():
+            payments_svc.carry_over_before_first_fee(
+                module.festival,
+                serializer.validated_data.get("entry_fee_amount", 0),
+                actor=profile,
+            )
+            module = serializer.save(version=module.version + 1)
         if module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
             recompute_module_scores(module)
         return Response(ActivityModuleSerializer(module).data)
@@ -812,6 +860,20 @@ class CategoryRegistrationListCreateView(APIView):
         initial_ts = {"status": now_iso, **({"notes": now_iso} if notes else {})}
         overridden_entries: list[dict[str, Any]] = []
         warnings: list[dict[str, Any]] = []
+        custom_responses: dict[str, str] = {}
+        rules_accepted_at: datetime | None = None
+        if not is_staff_scorer:
+            # Spec 028 (FR-010): a member joining answers the same questions as the public form.
+            try:
+                custom_responses, rules_accepted, _ = intake_svc.validate_module_intake_extras(
+                    category.module, data, now_iso=now_iso
+                )
+            except intake_svc.IntakeError as exc:
+                return Response(
+                    {"code": exc.code, "detail": exc.code, **exc.params},
+                    status=exc.http_status,
+                )
+            rules_accepted_at = timezone.now() if rules_accepted else None
 
         try:
             with transaction.atomic():
@@ -894,6 +956,8 @@ class CategoryRegistrationListCreateView(APIView):
                             data.get("requested_partner_name") or ""
                         ).strip()[:150],
                         notes=notes,
+                        custom_intake_responses=custom_responses,
+                        rules_declaration_accepted_at=rules_accepted_at,
                         registered_by=profile,
                         version=1,
                         field_updated_at=initial_ts,
@@ -1009,6 +1073,8 @@ class CategoryRegistrationListCreateView(APIView):
                         seed_number=seed_number,
                         performance_title=performance_title,
                         notes=notes,
+                        custom_intake_responses=custom_responses,
+                        rules_declaration_accepted_at=rules_accepted_at,
                         registered_by=profile,
                         version=1,
                         field_updated_at=initial_ts,
@@ -1025,6 +1091,7 @@ class CategoryRegistrationListCreateView(APIView):
                             )
                             if warning is not None:
                                 warnings.append(warning)
+                reclaim_withdrawn_payments([registration])
                 if overridden_entries:
                     record(
                         profile,
@@ -1226,6 +1293,8 @@ class RegistrationUpdateView(APIView):
             registration.version += 1
             registration.field_updated_at = timestamps
             registration.save()
+            if is_reactivating:
+                reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -1400,16 +1469,20 @@ class CategoryPairCreateView(APIView):
 
         if data.get("needs_partner") and mem_a is not None:
             now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-            registration = EventRegistration.objects.create(
-                category=category,
-                member=mem_a,
-                status=EventRegistration.Status.REGISTERED,
-                needs_partner=True,
-                requested_partner_name=str(data.get("requested_partner_name") or "").strip()[:150],
-                registered_by=profile,
-                version=1,
-                field_updated_at={"status": now_iso},
-            )
+            with transaction.atomic():
+                registration = EventRegistration.objects.create(
+                    category=category,
+                    member=mem_a,
+                    status=EventRegistration.Status.REGISTERED,
+                    needs_partner=True,
+                    requested_partner_name=str(data.get("requested_partner_name") or "").strip()[
+                        :150
+                    ],
+                    registered_by=profile,
+                    version=1,
+                    field_updated_at={"status": now_iso},
+                )
+                reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -1482,6 +1555,7 @@ class CategoryPairCreateView(APIView):
                 version=1,
                 field_updated_at={"status": now_iso},
             )
+            reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -2899,6 +2973,9 @@ class FestivalNoticeListCreateView(APIView):
         module = _notice_module(festival, data.get("module_id"))
         notice = EventNotice.objects.create(
             festival=festival,
+            circular_number=data.get("circular_number", "").strip(),
+            title=data.get("title", "").strip(),
+            title_hi=data.get("title_hi", "").strip(),
             text=data.get("text", "").strip(),
             text_hi=data.get("text_hi", "").strip(),
             important=data.get("important", False),
@@ -2950,7 +3027,7 @@ class NoticeDetailView(APIView):
         serializer = EventNoticeWriteSerializer(notice, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        for field in ("text", "text_hi"):
+        for field in ("circular_number", "title", "title_hi", "text", "text_hi"):
             if field in data:
                 setattr(notice, field, data[field].strip())
         if "important" in data:
@@ -3041,7 +3118,7 @@ class FestivalInfoView(APIView):
                 {"detail": "Only the event's Organizers and Editors can change its info."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        serializer = EventInfoSerializer(data=request.data)
+        serializer = EventInfoSerializer(data=request.data, context={"festival": festival})
         serializer.is_valid(raise_exception=True)
         info, _ = EventInfo.objects.get_or_create(festival=festival)
         for field in INFO_FIELDS:
@@ -3282,18 +3359,22 @@ def enter_people(
     added = 0
     misfits = 0  # spec 011: staff may enter people who do not fit; they are told how many
     with transaction.atomic():
+        entries = []
         for card in to_add:
-            EventRegistration.objects.create(
-                category=category,
-                member=card,
-                status=EventRegistration.Status.REGISTERED,
-                registered_by=actor,
-                version=1,
-                field_updated_at={"status": now_iso},
+            entries.append(
+                EventRegistration.objects.create(
+                    category=category,
+                    member=card,
+                    status=EventRegistration.Status.REGISTERED,
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at={"status": now_iso},
+                )
             )
             added += 1
             if not eligibility.fits(card, category).ok:
                 misfits += 1
+        reclaim_withdrawn_payments(entries)
         if overridden_entries:
             record(
                 actor,
@@ -3941,7 +4022,10 @@ class EventAwardDetailView(APIView):
             return refusal
         serializer = EventAwardSerializer(award, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        return Response(EventAwardSerializer(serializer.save()).data)
+        award = serializer.save()
+        if "published" in serializer.validated_data:
+            nominations_svc.sync_award_visibility(award)
+        return Response(EventAwardSerializer(award).data)
 
     @extend_schema(
         operation_id="deleteEventAward",
@@ -3953,5 +4037,5 @@ class EventAwardDetailView(APIView):
         award, refusal = self._award(request, award_id)
         if refusal is not None:
             return refusal
-        award.delete()
+        nominations_svc.delete_award(award)
         return Response(status=status.HTTP_204_NO_CONTENT)

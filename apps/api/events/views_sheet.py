@@ -24,6 +24,7 @@ from events.models import (
     IdentityClaimRequest,
     PaymentReceipt,
     RegistrationEditSuggestion,
+    TalentNomination,
 )
 from events.permissions import can_manage_festival, can_view_festival, is_global_admin
 from events.serializers_sheet import (
@@ -52,9 +53,17 @@ from events.serializers_sheet import (
     RegistrationEditSuggestionCreateSerializer,
     RegistrationEditSuggestionReceiptSerializer,
     RegistrationEditSuggestionStaffSerializer,
+    TalentNominationListResponseSerializer,
+    TalentNominationOptionsSerializer,
+    TalentNominationPublishResponseSerializer,
+    TalentNominationReceiptSerializer,
+    TalentNominationReviewSerializer,
+    TalentNominationStaffItemSerializer,
+    TalentNominationSubmitSerializer,
 )
 from events.services import feedback as feedback_svc
 from events.services import identity_claims as claim_svc
+from events.services import nominations as nom_svc
 from events.services import participant_sheet as sheet_svc
 from events.services import payment_receipts as receipt_svc
 from events.views_intake import _can_review_intake, _request_profile
@@ -98,6 +107,10 @@ def _claim_error_response(exc: claim_svc.IdentityClaimError) -> Response:
 
 
 def _receipt_error_response(exc: receipt_svc.PaymentReceiptError) -> Response:
+    return Response(exc.to_payload(), status=exc.http_status)
+
+
+def _nomination_error_response(exc: nom_svc.NominationError) -> Response:
     return Response(exc.to_payload(), status=exc.http_status)
 
 
@@ -894,3 +907,239 @@ class AdminDirectEditParticipantRowView(APIView):
         except sheet_svc.ParticipantSheetError as exc:
             return _sheet_error_response(exc)
         return Response(AdminDirectEditResponseSerializer(result).data)
+
+
+# Spec 028 (US4): Community Talent Felicitation Nominations
+
+
+class FestivalTalentNominationOptionsView(APIView):
+    """Public form configuration for Talent Felicitation nominations."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getTalentNominationOptions",
+        summary="Public Talent Felicitation nomination form options for an event",
+        tags=["Talent Nominations"],
+        responses={200: TalentNominationOptionsSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _get_visible_festival(request, slug)
+        if festival is None:
+            return Response({"detail": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        payload = nom_svc.get_nomination_options(festival)
+        return Response(TalentNominationOptionsSerializer(payload).data)
+
+
+class FestivalTalentNominationListCreateView(APIView):
+    """AllowAny throttled multipart POST for nominations; staff-only GET review inbox."""
+
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_scope = "talent_nominations"
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [AllowAny()]
+        return [IsAuthenticatedMember()]
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [ScopedRateThrottle()]
+        return []
+
+    @extend_schema(
+        operation_id="listFestivalTalentNominations",
+        summary="List Talent Felicitation nominations for staff review",
+        tags=["Talent Nominations"],
+        parameters=[OpenApiParameter(name="status", type=str, required=False)],
+        responses={200: TalentNominationListResponseSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        status_param = (request.query_params.get("status") or "PENDING").strip().upper()
+        if status_param not in nom_svc.VALID_NOMINATION_FILTERS:
+            return Response(
+                {"code": "invalid_status", "detail": "invalid_status"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        payload = nom_svc.list_festival_nominations(festival, status_filter=status_param)
+        return Response(TalentNominationListResponseSerializer(payload).data)
+
+    @extend_schema(
+        operation_id="submitTalentNomination",
+        summary="Submit a private Talent Felicitation nomination with optional proof photo",
+        tags=["Talent Nominations"],
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "nominee_name": {"type": "string"},
+                    "nominee_name_hi": {"type": "string"},
+                    "father_or_spouse_name": {"type": "string"},
+                    "village_unit": {"type": "string"},
+                    "village_unit_hi": {"type": "string"},
+                    "nominee_phone": {"type": "string"},
+                    "category_slug": {"type": "string"},
+                    "achievement_title": {"type": "string"},
+                    "achievement_summary": {"type": "string"},
+                    "proof_image": {"type": "string", "format": "binary"},
+                    "is_self_nomination": {"type": "boolean"},
+                    "nominator_name": {"type": "string"},
+                    "nominator_phone": {"type": "string"},
+                },
+                "required": ["achievement_title"],
+            }
+        },
+        responses={201: TalentNominationReceiptSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = _get_visible_festival(request, slug)
+        if festival is None:
+            return Response({"detail": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = TalentNominationSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            nom = nom_svc.submit_talent_nomination(
+                festival,
+                actor=_request_profile(request),
+                data=serializer.validated_data,
+                proof_file=request.FILES.get("proof_image"),
+            )
+        except nom_svc.NominationError as exc:
+            return _nomination_error_response(exc)
+        receipt = {
+            "id": nom.id,
+            "reference_code": nom.reference_code,
+            "status": nom.status,
+            "created_at": nom.created_at,
+        }
+        return Response(
+            TalentNominationReceiptSerializer(receipt).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TalentNominationProofView(APIView):
+    """Strictly permission-checked streaming endpoint for EXIF-stripped nomination proofs."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getTalentNominationProof",
+        summary="Stream a private talent nomination proof image (staff or submitter only)",
+        tags=["Talent Nominations"],
+        responses={
+            (200, "image/jpeg"): OpenApiResponse(
+                response=OpenApiTypes.BINARY,
+                description="Private EXIF-stripped JPEG nomination proof image.",
+            )
+        },
+    )
+    def get(self, request: Request, nomination_id: str) -> Response | FileResponse:
+        nom = get_object_or_404(
+            TalentNomination.objects.select_related("festival"), pk=nomination_id
+        )
+        profile = _request_profile(request)
+        if not nom_svc.can_view_nomination_proof(profile, nom):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        if not nom.proof_image or not nom.proof_image.storage.exists(nom.proof_image.name):
+            return Response({"detail": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            fh = nom.proof_image.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response({"detail": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        response = FileResponse(
+            fh,
+            content_type=nom.proof_image_content_type or "image/jpeg",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class TalentNominationReviewView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="reviewTalentNomination",
+        summary="Shortlist, approve (kept private), or reject a talent nomination",
+        tags=["Talent Nominations"],
+        request=TalentNominationReviewSerializer,
+        responses={200: TalentNominationStaffItemSerializer},
+    )
+    def post(self, request: Request, nomination_id: str) -> Response:
+        nom = get_object_or_404(
+            TalentNomination.objects.select_related("festival"), pk=nomination_id
+        )
+        profile = _request_profile(request)
+        if not _can_review_intake(profile, nom.festival):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        assert profile is not None
+        serializer = TalentNominationReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        try:
+            updated = nom_svc.review_talent_nomination(
+                nom.id,
+                actor=profile,
+                new_status=d["status"],
+                review_note=d.get("review_note", ""),
+                ceremony_order=d.get("ceremony_order"),
+                linked_member_id=d.get("linked_member_id"),
+                update_linked_member="linked_member_id" in request.data,
+            )
+        except nom_svc.NominationError as exc:
+            return _nomination_error_response(exc)
+        return Response(TalentNominationStaffItemSerializer(updated).data)
+
+
+class TalentNominationPublishView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="publishTalentNomination",
+        summary="Explicitly publish an APPROVED talent nomination to Honors (public-safe fields)",
+        tags=["Talent Nominations"],
+        request=None,
+        responses={200: TalentNominationPublishResponseSerializer},
+    )
+    def post(self, request: Request, nomination_id: str) -> Response:
+        nom = get_object_or_404(
+            TalentNomination.objects.select_related("festival"), pk=nomination_id
+        )
+        profile = _request_profile(request)
+        if not _can_review_intake(profile, nom.festival):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        assert profile is not None
+        try:
+            result = nom_svc.publish_talent_nomination(nom.id, actor=profile)
+        except nom_svc.NominationError as exc:
+            return _nomination_error_response(exc)
+        return Response(TalentNominationPublishResponseSerializer(result).data)
+
+
+class TalentNominationUnpublishView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="unpublishTalentNomination",
+        summary="Unpublish a talent nomination from Honors (keeps nomination APPROVED)",
+        tags=["Talent Nominations"],
+        request=None,
+        responses={200: TalentNominationPublishResponseSerializer},
+    )
+    def post(self, request: Request, nomination_id: str) -> Response:
+        nom = get_object_or_404(
+            TalentNomination.objects.select_related("festival"), pk=nomination_id
+        )
+        profile = _request_profile(request)
+        if not _can_review_intake(profile, nom.festival):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        assert profile is not None
+        try:
+            result = nom_svc.unpublish_talent_nomination(nom.id, actor=profile)
+        except nom_svc.NominationError as exc:
+            return _nomination_error_response(exc)
+        return Response(TalentNominationPublishResponseSerializer(result).data)

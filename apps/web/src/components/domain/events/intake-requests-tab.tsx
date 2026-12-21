@@ -17,9 +17,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EditSuggestionsPanel } from "@/components/domain/events/edit-suggestions-panel";
 import { IdentityClaimsPanel } from "@/components/domain/events/identity-claims-panel";
 import { PaymentReceiptsPanel } from "@/components/domain/events/payment-receipts-panel";
+import { TalentNominationsPanel } from "@/components/domain/events/talent-nominations-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchCategoryDetail } from "@/lib/events/api";
+import { readableIntakeAnswers, type IntakePromptLike } from "@/lib/events/intake";
 import {
   applyCorrectionRequest,
   approveRequest,
@@ -74,6 +76,12 @@ const MERGE_FIELDS = [
 function asItems(raw: unknown): IntakeRequestItem[] {
   return Array.isArray(raw) ? (raw as IntakeRequestItem[]) : [];
 }
+
+type IntakeItemWithExtras = IntakeRequestItem & {
+  custom_responses?: Record<string, string>;
+  rules_declaration_accepted?: boolean;
+  rules_declaration_accepted_at?: string | null;
+};
 
 function asWarnings(raw: unknown): Array<Record<string, unknown>> {
   return Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
@@ -249,19 +257,25 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
     submitted_by_name: r.submitted_by_name ?? "",
     submitted_by_phone: r.submitted_by_phone ?? "",
     submitted_by_phone_raw: r.submitted_by_phone_raw ?? "",
-    items: r.items.map((item) => ({
-      category_id: item.category_id ?? "",
-      module_label: item.module_label ?? "",
-      module_label_hi: item.module_label_hi ?? "",
-      category_label: item.category_label ?? "",
-      category_label_hi: item.category_label_hi ?? "",
-      partner_mode: item.partner_mode ?? "NONE",
-      partner_name: item.partner_name ?? "",
-      partner_phone: item.partner_phone ?? "",
-      partner_phone_raw: item.partner_phone_raw ?? "",
-      performance_title: item.performance_title ?? "",
-      warnings: item.warnings,
-    })),
+    items: r.items.map((item) => {
+      const extra = item as IntakeItemWithExtras;
+      return {
+        category_id: item.category_id ?? "",
+        module_label: item.module_label ?? "",
+        module_label_hi: item.module_label_hi ?? "",
+        category_label: item.category_label ?? "",
+        category_label_hi: item.category_label_hi ?? "",
+        partner_mode: item.partner_mode ?? "NONE",
+        partner_name: item.partner_name ?? "",
+        partner_phone: item.partner_phone ?? "",
+        partner_phone_raw: item.partner_phone_raw ?? "",
+        performance_title: item.performance_title ?? "",
+        custom_responses: extra.custom_responses ?? {},
+        rules_declaration_accepted: Boolean(extra.rules_declaration_accepted),
+        rules_declaration_accepted_at: extra.rules_declaration_accepted_at ?? null,
+        warnings: item.warnings,
+      };
+    }),
     correction_note: r.correction_note ?? "",
     warnings: r.warnings ?? [],
     matched_member_id: r.matched_member_id ?? null,
@@ -288,9 +302,11 @@ export function IntakeRequestsTab({
   pendingEditsCount = 0,
   pendingClaimsCount = 0,
   pendingReceiptsCount = 0,
+  pendingNominationsCount = 0,
   onEditCountsChange,
   onClaimCountsChange,
   onReceiptCountsChange,
+  onNominationCountsChange,
   onRefreshEditsCount,
   onRefreshExtraCounts,
 }: {
@@ -301,24 +317,36 @@ export function IntakeRequestsTab({
   pendingEditsCount?: number;
   pendingClaimsCount?: number;
   pendingReceiptsCount?: number;
+  pendingNominationsCount?: number;
   onEditCountsChange?: (counts: { pending: number; approved: number; rejected: number }) => void;
   onClaimCountsChange?: (counts: { pending: number; approved: number; rejected: number }) => void;
   onReceiptCountsChange?: (counts: { pending: number; verified: number; rejected: number }) => void;
+  onNominationCountsChange?: (counts: {
+    pending: number;
+    shortlisted: number;
+    approved: number;
+    rejected: number;
+    published: number;
+  }) => void;
   onRefreshEditsCount?: () => void | Promise<void>;
   onRefreshExtraCounts?: () => void | Promise<void>;
 }) {
   const t = useTranslations("requests");
   const tEdits = useTranslations("editSuggestionsInbox");
+  const tNom = useTranslations("nominationsInbox");
+  const tPrint = useTranslations("participantPrint");
   const tWork = useTranslations("work");
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
 
-  const [inboxSection, setInboxSection] = useState<"intake" | "edits" | "claims" | "receipts">(
-    "intake",
-  );
+  const [inboxSection, setInboxSection] = useState<
+    "intake" | "edits" | "claims" | "receipts" | "nominations"
+  >("intake");
   const [editPendingCount, setEditPendingCount] = useState<number>(pendingEditsCount);
   const [claimPendingCount, setClaimPendingCount] = useState<number>(pendingClaimsCount);
   const [receiptPendingCount, setReceiptPendingCount] = useState<number>(pendingReceiptsCount);
+  const [nominationPendingCount, setNominationPendingCount] =
+    useState<number>(pendingNominationsCount);
 
   useEffect(() => {
     setEditPendingCount(pendingEditsCount);
@@ -331,6 +359,10 @@ export function IntakeRequestsTab({
   useEffect(() => {
     setReceiptPendingCount(pendingReceiptsCount);
   }, [pendingReceiptsCount]);
+
+  useEffect(() => {
+    setNominationPendingCount(pendingNominationsCount);
+  }, [pendingNominationsCount]);
 
   const handleEditCountsChange = useCallback(
     (next: { pending: number; approved: number; rejected: number }) => {
@@ -356,6 +388,20 @@ export function IntakeRequestsTab({
     [onReceiptCountsChange],
   );
 
+  const handleNominationCountsChange = useCallback(
+    (next: {
+      pending: number;
+      shortlisted: number;
+      approved: number;
+      rejected: number;
+      published: number;
+    }) => {
+      setNominationPendingCount(next.pending);
+      onNominationCountsChange?.(next);
+    },
+    [onNominationCountsChange],
+  );
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("WAITING");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -370,6 +416,7 @@ export function IntakeRequestsTab({
   const [rows, setRows] = useState<IntakeStaffRequest[]>([]);
   const [catLabels, setCatLabels] = useState<Record<string, string>>({});
   const [allCatIds, setAllCatIds] = useState<string[]>([]);
+  const [catPrompts, setCatPrompts] = useState<Record<string, IntakePromptLike[]>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -490,15 +537,18 @@ export function IntakeRequestsTab({
         if (!res.ok || !res.data) return;
         const map: Record<string, string> = {};
         const ids: string[] = [];
+        const prompts: Record<string, IntakePromptLike[]> = {};
         for (const mod of res.data.modules) {
           const modLabel = pickField(locale, mod, "name");
           for (const cat of mod.categories) {
+            prompts[cat.id] = mod.intake_prompts ?? [];
             map[cat.id] = `${modLabel} — ${pickField(locale, cat, "name")}`;
             ids.push(cat.id);
           }
         }
         setCatLabels(map);
         setAllCatIds(ids);
+        setCatPrompts(prompts);
       })
       .catch(() => {});
   }, [slug, locale, isOnline]);
@@ -1086,7 +1136,7 @@ export function IntakeRequestsTab({
       <div
         role="tablist"
         aria-label={tEdits("toggleLabel")}
-        className="grid grid-cols-1 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-2 lg:grid-cols-5"
       >
         <button
           type="button"
@@ -1140,6 +1190,19 @@ export function IntakeRequestsTab({
         >
           {tEdits("togglePaymentReceipts")} ({receiptPendingCount})
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inboxSection === "nominations"}
+          onClick={() => setInboxSection("nominations")}
+          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
+            inboxSection === "nominations"
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {tNom("inboxTab")} ({nominationPendingCount})
+        </button>
       </div>
 
       {inboxSection === "edits" ? (
@@ -1157,6 +1220,11 @@ export function IntakeRequestsTab({
         <PaymentReceiptsPanel
           festivalSlug={slug}
           onCountsChange={handleReceiptCountsChange}
+        />
+      ) : inboxSection === "nominations" ? (
+        <TalentNominationsPanel
+          festivalSlug={slug}
+          onCountsChange={handleNominationCountsChange}
         />
       ) : (
         <>
@@ -1410,6 +1478,44 @@ export function IntakeRequestsTab({
                               {t("performanceTitle")}: “{item.performance_title}”
                             </p>
                           )}
+                          {(() => {
+                            const extra = item as IntakeItemWithExtras;
+                            const entries = readableIntakeAnswers(
+                              locale,
+                              catPrompts[item.category_id ?? ""] ?? [],
+                              extra.custom_responses,
+                            );
+                            const hasRules = Boolean(
+                              extra.rules_declaration_accepted ||
+                                extra.rules_declaration_accepted_at,
+                            );
+                            if (entries.length === 0 && !hasRules) return null;
+                            return (
+                              <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-2.5 text-base">
+                                {entries.length > 0 ? (
+                                  <div className="space-y-1">
+                                    <p className="font-semibold text-foreground">
+                                      {tPrint("requestsCustomAnswersHeading")}
+                                    </p>
+                                    <dl className="space-y-0.5">
+                                      {entries.map(({ key, label, value }) => (
+                                        <div key={key} className="flex flex-wrap gap-x-2">
+                                          <dt className="font-medium text-muted-foreground">{label}:</dt>
+                                          <dd className="break-words text-foreground">{value}</dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </div>
+                                ) : null}
+                                {hasRules ? (
+                                  <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-base font-medium text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+                                    <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    {tPrint("requestsRulesAccepted")}
+                                  </p>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
                           {item.warnings && item.warnings.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {item.warnings.map((wc, wi) => (

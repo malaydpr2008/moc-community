@@ -9,7 +9,7 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from accounts.models import MemberProfile
-from events.models import EventCategory, EventRegistration, RegistrationRequest
+from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
 from events.services.intake import find_member_matches
 
 PARTNER_MODE_CHOICES = [
@@ -34,6 +34,33 @@ class IntakeCategoryOptionSerializer(serializers.Serializer):
     active_count = serializers.IntegerField()
 
 
+class IntakePromptChoiceOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField(allow_blank=True)
+    label_hi = serializers.CharField(allow_blank=True)
+
+
+class IntakePromptOptionSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField(allow_blank=True)
+    label_hi = serializers.CharField(allow_blank=True)
+    kind = serializers.ChoiceField(choices=[("text", "Text"), ("choice", "Choice")])
+    choices = IntakePromptChoiceOptionSerializer(many=True, required=False, default=list)
+    required = serializers.BooleanField()
+    is_public = serializers.BooleanField(default=False)
+
+
+class PublicCoordinatorOptionSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    role = serializers.CharField(allow_blank=True)
+    role_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    phone = serializers.CharField(allow_blank=True)
+    show_phone = serializers.BooleanField()
+
+
 class IntakeModuleOptionSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     name = serializers.CharField()
@@ -42,6 +69,16 @@ class IntakeModuleOptionSerializer(serializers.Serializer):
     template_type = serializers.CharField()
     is_cultural = serializers.BooleanField()
     live_status = serializers.CharField()
+    entry_fee_amount = serializers.IntegerField()
+    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
+    entries_close_at = serializers.DateTimeField(allow_null=True)
+    is_registration_closed = serializers.BooleanField()
+    counts_toward_cap = serializers.BooleanField()
+    intake_prompts = IntakePromptOptionSerializer(many=True)
+    rules_declaration_required = serializers.BooleanField()
+    rules_declaration_text = serializers.CharField(allow_blank=True)
+    rules_declaration_text_hi = serializers.CharField(allow_blank=True)
+    coordinators = PublicCoordinatorOptionSerializer(many=True)
     categories = IntakeCategoryOptionSerializer(many=True)
 
 
@@ -57,6 +94,10 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     public_intake_open = serializers.BooleanField()
     max_sports_per_person = serializers.IntegerField(allow_null=True)
     max_cultural_per_person = serializers.IntegerField(allow_null=True)
+    fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
+    fee_instructions = serializers.CharField(allow_blank=True)
+    fee_instructions_hi = serializers.CharField(allow_blank=True)
+    entries_close_at = serializers.DateTimeField(allow_null=True)
 
 
 class IntakeOptionsSerializer(serializers.Serializer):
@@ -94,6 +135,12 @@ class IntakeSubmitItemSerializer(serializers.Serializer):
     performance_title = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=200
     )
+    custom_responses = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, allow_null=True),
+        required=False,
+        default=dict,
+    )
+    rules_declaration_accepted = serializers.BooleanField(required=False, default=False)
 
 
 class IntakeSubmitSerializer(serializers.Serializer):
@@ -259,6 +306,15 @@ class RegistrationRequestStaffItemSerializer(serializers.Serializer):
     partner_phone = serializers.CharField(required=False, allow_blank=True, default="")
     partner_phone_raw = serializers.CharField(required=False, allow_blank=True, default="")
     performance_title = serializers.CharField(required=False, allow_blank=True, default="")
+    custom_responses = serializers.DictField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        default=dict,
+    )
+    rules_declaration_accepted = serializers.BooleanField(required=False, default=False)
+    rules_declaration_accepted_at = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, default=None
+    )
     warnings = serializers.ListField(child=serializers.CharField(), required=False, default=list)
 
 

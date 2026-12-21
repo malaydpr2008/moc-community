@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.tests.test_member_register import _person
-from events.models import ActivityModule, EventCategory, Festival, TeamGame, TeamMember
+from events.models import (
+    ActivityModule,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    TeamGame,
+    TeamMember,
+)
 from events.services import teams as svc
 
 
@@ -138,3 +148,115 @@ def test_solo_groups_take_no_teams():
     group.save()
     res = ravi.post(_url(group), {"team_id": str(team.id)}, format="json")
     assert res.json()["code"] == "not_team_group"
+
+
+# --- Spec 028: the closing time, the activity's questions and its rules ---------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("level", ["activity", "event"])
+def test_a_team_manager_stops_at_the_closing_time_but_an_organizer_does_not(level: str):
+    """FR-008 / SC-003: after the closing time a manager can neither enter nor change a team."""
+    ravi, ravi_p = _person("ravi@samaj.test", "Ravi")
+    mine = _team(ravi_p, "Bhatt XI", 11)
+    late = _team(ravi_p, "Late XI", 11, start=20)
+    fest, game, group = _event()  # Staff enter people here: a manager may still enter a team.
+    assert ravi.get(_url(group)).json()["entries_open"] is True
+    res = ravi.post(_url(group), {"team_id": str(mine.id)}, format="json")
+    assert res.status_code == 201
+    reg = res.json()["registration_id"]
+    body = {"players": [{"member_id": p["member_id"]} for p in res.json()["players"][:10]]}
+
+    closing = game if level == "activity" else fest
+    closing.entries_close_at = timezone.now() - timedelta(minutes=1)
+    closing.save()
+    state = ravi.get(_url(group)).json()
+    assert state["entries_open"] is False and state["closes_at"]
+    res = ravi.post(_url(group), {"team_id": str(late.id)}, format="json")
+    assert res.status_code == 400 and res.json()["code"] == "entries_closed"
+    res = ravi.put(f"/api/v1/registrations/{reg}/squad/", body, format="json")
+    assert res.status_code == 400 and res.json()["code"] == "entries_closed"
+    assert EventRegistration.objects.filter(category=group).count() == 1
+
+    org, org_p = _person("org@samaj.test", "Org")
+    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    assert org.put(f"/api/v1/registrations/{reg}/squad/", body, format="json").status_code == 200
+    res = org.post(_url(group), {"team_id": str(late.id)}, format="json")
+    assert res.status_code == 201
+
+
+@pytest.mark.django_db
+def test_an_activity_deadline_wins_over_the_event_deadline_for_teams():
+    ravi, ravi_p = _person("ravi@samaj.test", "Ravi")
+    team = _team(ravi_p, "Bhatt XI", 11)
+    fest, game, group = _event()
+    fest.entries_close_at = timezone.now() - timedelta(days=1)
+    fest.save()
+    game.entries_close_at = timezone.now() + timedelta(days=1)
+    game.save()
+    assert ravi.get(_url(group)).json()["entries_open"] is True
+    res = ravi.post(_url(group), {"team_id": str(team.id)}, format="json")
+    assert res.status_code == 201
+
+
+def _with_questions(game: ActivityModule) -> None:
+    game.intake_prompts = [
+        {
+            "key": "kit",
+            "label": "Kit colour",
+            "label_hi": "किट का रंग",
+            "kind": "choice",
+            "choices": [{"value": "red", "label": "Red", "label_hi": "लाल"}],
+            "required": True,
+        }
+    ]
+    game.rules_declaration_required = True
+    game.rules_declaration_text = "We accept the rules."
+    game.rules_declaration_text_hi = "हम नियम मानते हैं।"
+    game.save()
+
+
+@pytest.mark.django_db
+def test_entering_a_saved_team_asks_the_questions_and_the_rules():
+    """FR-010 / SC-003: required answers and the declaration are checked and stored."""
+    ravi, ravi_p = _person("ravi@samaj.test", "Ravi")
+    team = _team(ravi_p, "Bhatt XI", 11)
+    _, game, group = _event()
+    _with_questions(game)
+    state = ravi.get(_url(group)).json()
+    assert state["intake_prompts"][0]["label_hi"] == "किट का रंग"
+    assert state["rules_declaration_required"] is True
+    assert state["rules_declaration_text_hi"] == "हम नियम मानते हैं।"
+
+    base = {"team_id": str(team.id)}
+    for extra, code in (
+        ({}, "intake_prompt_required"),
+        ({"custom_responses": {"kit": "blue"}}, "invalid_intake_prompt_value"),
+        ({"custom_responses": {"kit": "red"}}, "rules_declaration_required"),
+    ):
+        res = ravi.post(_url(group), {**base, **extra}, format="json")
+        assert res.status_code == 400 and res.json()["code"] == code
+    assert not EventRegistration.objects.filter(category=group).exists()
+
+    good = {**base, "custom_responses": {"kit": "red"}, "rules_declaration_accepted": True}
+    res = ravi.post(_url(group), good, format="json")
+    assert res.status_code == 201
+    entry = EventRegistration.objects.get(category=group)
+    assert entry.custom_intake_responses == {"kit": "red"}
+    assert entry.rules_declaration_accepted_at is not None
+    # Answers are for staff unless a question is marked public: the team's page never shows them.
+    assert "custom_intake_responses" not in res.content.decode()
+
+
+@pytest.mark.django_db
+def test_an_organizer_can_enter_a_team_without_the_answers():
+    _, ravi_p = _person("ravi@samaj.test", "Ravi")
+    team = _team(ravi_p, "Bhatt XI", 11)
+    fest, game, group = _event()
+    _with_questions(game)
+    org, org_p = _person("org@samaj.test", "Org")
+    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    res = org.post(_url(group), {"team_id": str(team.id)}, format="json")
+    assert res.status_code == 201
+    entry = EventRegistration.objects.get(category=group)
+    assert entry.custom_intake_responses == {} and entry.rules_declaration_accepted_at is None

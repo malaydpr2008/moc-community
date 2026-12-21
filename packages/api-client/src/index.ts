@@ -166,6 +166,33 @@ export type PaymentReceiptListResponse = components["schemas"]["PaymentReceiptLi
 export type PaymentReceiptDecision = components["schemas"]["PaymentReceiptDecision"];
 export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
 export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
+// Spec 028 (US1 MVP): per-game / per-entry fees & private fee summary
+export type FeeBillingBasisEnum = components["schemas"]["FeeBillingBasisEnum"];
+export type EntryPaymentDisplayStatusEnum =
+  components["schemas"]["EntryPaymentDisplayStatusEnum"];
+export type MemberFeeSummary = components["schemas"]["MemberFeeSummary"];
+// Spec 028 (US3): staggered deadlines, cap exemption, custom intake prompts & coordinators
+export type IntakeFestivalOption = components["schemas"]["IntakeFestivalOption"];
+export type IntakeModuleOption = components["schemas"]["IntakeModuleOption"];
+export type IntakePromptChoiceOption = components["schemas"]["IntakePromptChoiceOption"];
+export type IntakePromptOption = components["schemas"]["IntakePromptOption"];
+export type IntakePromptOptionKindEnum = components["schemas"]["IntakePromptOptionKindEnum"];
+export type PublicCoordinatorOption = components["schemas"]["PublicCoordinatorOption"];
+export type PublicIntakeResponse = components["schemas"]["PublicIntakeResponse"];
+export type StaffIntakeResponse = components["schemas"]["StaffIntakeResponse"];
+// Spec 028 (US4): Community Talent Felicitation Nominations
+export type TalentNominationStatusEnum = components["schemas"]["TalentNominationStatusEnum"];
+export type TalentNominationReviewStatusEnum =
+  components["schemas"]["TalentNominationReviewStatusEnum"];
+export type NominationCategoryOption = components["schemas"]["NominationCategoryOption"];
+export type TalentNominationOptions = components["schemas"]["TalentNominationOptions"];
+export type TalentNominationReceipt = components["schemas"]["TalentNominationReceipt"];
+export type TalentNominationCounts = components["schemas"]["TalentNominationCounts"];
+export type TalentNominationStaffItem = components["schemas"]["TalentNominationStaffItem"];
+export type TalentNominationListResponse = components["schemas"]["TalentNominationListResponse"];
+export type TalentNominationReview = components["schemas"]["TalentNominationReview"];
+export type TalentNominationPublishResponse =
+  components["schemas"]["TalentNominationPublishResponse"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

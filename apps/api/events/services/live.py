@@ -140,6 +140,9 @@ def notice_item(notice: EventNotice) -> dict[str, Any]:
     module = notice.module
     return {
         "id": str(notice.id),
+        "circular_number": notice.circular_number,
+        "title": notice.title,
+        "title_hi": notice.title_hi,
         "text": notice.text,
         "text_hi": notice.text_hi,
         "important": notice.important,

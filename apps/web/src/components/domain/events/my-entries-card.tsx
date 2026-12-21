@@ -7,7 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { createCategoryRegistration, fetchMyEntries, updateRegistration } from "@/lib/events/api";
+import { needsJoinForm } from "@/lib/events/intake";
 import { pickField } from "@/lib/pick";
 
 /** Spec 011 Part B: the groups I am entered in, with withdraw before the draw. */
@@ -18,9 +20,11 @@ export function MyEntriesCard() {
   const [asking, setAsking] = useState<string | null>(null);
   const [undo, setUndo] = useState<MyEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Undo needs answers this card does not ask for: point to the activity's page instead. */
+  const [askThere, setAskThere] = useState<MyEntry | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetchMyEntries();
+    const res = await orOffline(fetchMyEntries());
     if (res.ok && res.data) setEntries(res.data);
   }, []);
 
@@ -39,7 +43,10 @@ export function MyEntriesCard() {
 
   const withdraw = async (entry: MyEntry) => {
     setError(null);
-    const res = await updateRegistration(entry.registration_id, { status: "WITHDRAWN" });
+    setAskThere(null);
+    const res = await orOffline(
+      updateRegistration(entry.registration_id, { status: "WITHDRAWN" }),
+    );
     setAsking(null);
     if (!res.ok) {
       setError(t.has(`error.${res.error}`) ? t(`error.${res.error}`) : t("error.failed"));
@@ -50,9 +57,13 @@ export function MyEntriesCard() {
   };
 
   const joinAgain = async (entry: MyEntry) => {
-    setUndo(null);
-    const res = await createCategoryRegistration(entry.category_id, {});
-    if (!res.ok) setError(t.has(`error.${res.error}`) ? t(`error.${res.error}`) : t("error.failed"));
+    setError(null);
+    const res = await orOffline(createCategoryRegistration(entry.category_id, {}));
+    if (res.error !== "offline") setUndo(null);
+    if (!res.ok) {
+      if (needsJoinForm(res.error)) setAskThere(entry);
+      else setError(t.has(`error.${res.error}`) ? t(`error.${res.error}`) : t("error.failed"));
+    }
     await load();
   };
 
@@ -131,18 +142,35 @@ export function MyEntriesCard() {
           </div>
         ))}
         {undo && (
-          <p className="flex flex-wrap items-center gap-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+          <p className="flex flex-wrap items-center gap-3 text-base font-medium text-emerald-700 dark:text-emerald-300">
             {t("withdrawn")}
             <button
               type="button"
               onClick={() => joinAgain(undo)}
-              className="min-h-11 rounded-lg px-3 font-semibold text-primary underline"
+              className="min-h-12 rounded-lg px-3 font-semibold text-primary underline"
             >
               {t("undo")}
             </button>
           </p>
         )}
-        {error && <p className="text-sm font-medium text-rose-700 dark:text-rose-300">{error}</p>}
+        {askThere && (
+          <div role="alert" className="space-y-3 rounded-lg border border-border bg-background p-3">
+            <p className="text-base text-foreground">
+              {t("undoNeedsForm", { group: pickField(locale, askThere, "category_name") })}
+            </p>
+            <Link
+              href={`/events/${askThere.festival_slug}/activities/${askThere.module_slug}`}
+              className="flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-center text-base font-semibold text-primary-foreground sm:w-auto"
+            >
+              {t("openActivity", { activity: pickField(locale, askThere, "module_name") })}
+            </Link>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-base font-medium text-rose-700 dark:text-rose-300">
+            {error}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

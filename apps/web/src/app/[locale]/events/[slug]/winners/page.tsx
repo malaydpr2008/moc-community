@@ -45,7 +45,7 @@ export default async function EventWinnersPage({
                 <Award className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
                 <div>
                   <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{pickField(locale, a, "title")}</p>
-                  <p className="text-lg font-bold">{a.winner_name}</p>
+                  <p className="text-lg font-bold">{pickField(locale, a, "winner_name")}</p>
                   {pickField(locale, a, "note") && <p className="text-sm text-muted-foreground">{pickField(locale, a, "note")}</p>}
                 </div>
               </li>

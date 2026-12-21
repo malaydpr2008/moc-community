@@ -116,6 +116,7 @@ export default function EventAwardsPageView() {
                   title_hi: removed.title_hi,
                   member_id: removed.member_id,
                   name: removed.name,
+                  name_hi: removed.name_hi,
                   note: removed.note,
                   note_hi: removed.note_hi,
                   published: removed.published,
@@ -148,7 +149,7 @@ export default function EventAwardsPageView() {
         ))}
         {adding ? (
           <AwardCard
-            award={{ id: "", title: "", title_hi: "", member_id: null, name: "", winner_name: "", note: "", note_hi: "", published: false, order: page.awards.length }}
+            award={{ id: "", title: "", title_hi: "", member_id: null, name: "", name_hi: "", winner_name: "", winner_name_hi: "", note: "", note_hi: "", published: false, order: page.awards.length }}
             players={page.players}
             onSave={(body) => {
               void run(() => createEventAward(slug, { ...body, order: page.awards.length }), t("added")).then(() =>
@@ -185,6 +186,7 @@ function AwardCard({
     title_hi: award.title_hi ?? "",
     member_id: award.member_id ?? "",
     name: award.member_id ? "" : award.name ?? "",
+    name_hi: award.member_id ? "" : award.name_hi ?? "",
     note: award.note ?? "",
     note_hi: award.note_hi ?? "",
   });
@@ -193,6 +195,7 @@ function AwardCard({
     ...draft,
     member_id: draft.member_id || null,
     name: draft.member_id ? "" : draft.name,
+    name_hi: draft.member_id ? "" : draft.name_hi,
   });
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -226,10 +229,16 @@ function AwardCard({
         </select>
       </label>
       {!draft.member_id && (
-        <label className="block space-y-1">
-          <span className="text-sm font-semibold">{t("nameAsWritten")}</span>
-          <input className={input} value={draft.name} onChange={set("name")} />
-        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">{t("nameAsWritten")}</span>
+            <input className={input} value={draft.name} onChange={set("name")} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">{t("nameHi")}</span>
+            <input className={input} lang="hi" value={draft.name_hi} onChange={set("name_hi")} />
+          </label>
+        </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1">

@@ -881,8 +881,10 @@ def _stamp() -> str:
 @transaction.atomic
 def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> None:
     from events.models import EventRegistration
+    from events.services.entry_moves import reclaim_withdrawn_payments
 
     now = _stamp()
+    entries: list[EventRegistration] = []
     for row in result.rows:
         card = row.existing
         if row.status == "new":
@@ -910,24 +912,29 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
             continue
         for entry in row.entries:
             if entry["status"] == "new":
-                EventRegistration.objects.create(
-                    category=entry["category"],
-                    member=card,
-                    status=EventRegistration.Status.REGISTERED,
-                    registered_by=actor,
-                    version=1,
-                    field_updated_at={"status": now},
+                entries.append(
+                    EventRegistration.objects.create(
+                        category=entry["category"],
+                        member=card,
+                        status=EventRegistration.Status.REGISTERED,
+                        registered_by=actor,
+                        version=1,
+                        field_updated_at={"status": now},
+                    )
                 )
             elif entry["status"] == "looking_for_partner":
-                EventRegistration.objects.create(
-                    category=entry["category"],
-                    member=card,
-                    status=EventRegistration.Status.REGISTERED,
-                    needs_partner=True,
-                    registered_by=actor,
-                    version=1,
-                    field_updated_at={"status": now},
+                entries.append(
+                    EventRegistration.objects.create(
+                        category=entry["category"],
+                        member=card,
+                        status=EventRegistration.Status.REGISTERED,
+                        needs_partner=True,
+                        registered_by=actor,
+                        version=1,
+                        field_updated_at={"status": now},
+                    )
                 )
+    reclaim_withdrawn_payments(entries)
     counts = result.counts
     record(
         actor,

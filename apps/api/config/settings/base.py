@@ -204,6 +204,7 @@ REST_FRAMEWORK = {
         "feedback_post": "15/hour",
         "identity_claims": "15/hour",
         "payment_receipt_upload": "10/hour",
+        "talent_nominations": "10/hour",
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
     "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
@@ -247,6 +248,15 @@ SPECTACULAR_SETTINGS = {
         "FeedbackStatusEnum": "events.models.EventFeedbackNote.Status",
         "PaymentReceiptStatusEnum": "events.models.PaymentReceipt.Status",
         "ParticipantPaymentStatusEnum": "events.models.ParticipantPaymentStatus.Status",
+        "FeeBillingBasisEnum": "events.models.Festival.FeeBillingBasis",
+        "EntryPaymentDisplayStatusEnum": [
+            ("FREE", "Free"),
+            ("UNVERIFIED", "Unverified"),
+            ("PENDING", "Pending"),
+            ("VERIFIED", "Verified"),
+            ("REJECTED", "Rejected"),
+        ],
+        "TalentNominationStatusEnum": "events.models.TalentNomination.Status",
     },
 }
 

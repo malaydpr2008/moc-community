@@ -19,6 +19,9 @@ PRIVATE_FIELDS = {
     "gender",
     "payment_note",
     "verification_note",
+    "nominee_phone",
+    "nominator_phone",
+    "nominator_name",
 }
 CHANGED = "changed"
 

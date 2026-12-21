@@ -3,6 +3,8 @@
  * eligibility guidance, and privacy-safe WhatsApp share messages.
  */
 
+import { pickField } from "../pick.ts";
+
 export type IntakeEligibilityWarning =
   | "missing_dob"
   | "age_mismatch"
@@ -301,4 +303,90 @@ export function computeCapCounts(
     sportsExceeded: sportsLimit !== null && sportsCount > sportsLimit,
     culturalExceeded: culturalLimit !== null && culturalCount > culturalLimit,
   };
+}
+
+/** Spec 028: an activity's own question for people who enter. */
+export interface IntakePromptLike {
+  key: string;
+  label?: string;
+  label_hi?: string;
+  kind?: string;
+  required?: boolean;
+  choices?: { value: string; label?: string; label_hi?: string }[];
+}
+
+export type IntakeAnswers = Record<string, string>;
+
+/** The questions as the API stores them on an activity; anything else gives an empty list. */
+export function asIntakePrompts(raw: unknown): IntakePromptLike[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is IntakePromptLike =>
+      Boolean(item) && typeof item === "object" && Boolean((item as IntakePromptLike).key),
+  );
+}
+
+/** True when joining was refused only because the activity's questions or rules are unanswered. */
+export function needsJoinForm(code: string | null | undefined): boolean {
+  return code === "intake_prompt_required" || code === "rules_declaration_required";
+}
+
+/** What is still wrong with the answers (a message key of `intake`), or null when all is well. */
+export function intakeExtrasProblem(
+  prompts: IntakePromptLike[],
+  answers: IntakeAnswers,
+  rules: { required: boolean; accepted: boolean },
+): "promptRequiredError" | "promptInvalidValueError" | "rulesDeclarationRequiredError" | null {
+  for (const prompt of prompts) {
+    const value = (answers[prompt.key] ?? "").trim();
+    if (prompt.required && !value) return "promptRequiredError";
+    if (value.length > 200) return "promptInvalidValueError";
+    if (
+      prompt.kind === "choice" &&
+      value &&
+      !(prompt.choices ?? []).some((choice) => choice.value === value)
+    ) {
+      return "promptInvalidValueError";
+    }
+  }
+  return rules.required && !rules.accepted ? "rulesDeclarationRequiredError" : null;
+}
+
+/**
+ * Answers as staff read them: the question and the chosen option in the reader's language. An
+ * answer to a question that was removed since, or an unknown option, shows as it was stored.
+ */
+export function readableIntakeAnswers(
+  locale: string,
+  prompts: IntakePromptLike[],
+  answers: Record<string, unknown> | null | undefined,
+): { key: string; label: string; value: string }[] {
+  const byKey = new Map(prompts.map((prompt) => [prompt.key, prompt]));
+  return Object.entries(answers ?? {})
+    .map(([key, raw]) => {
+      const value = String(raw ?? "").trim();
+      const prompt = byKey.get(key);
+      const choice = prompt?.choices?.find((c) => c.value === value);
+      return {
+        key,
+        label: pickField(locale, prompt, "label") || key,
+        value: pickField(locale, choice, "label") || value,
+      };
+    })
+    .filter((answer) => answer.value !== "");
+}
+
+/** True when a date and time is set and has passed. */
+export function hasPassed(iso: string | null | undefined, now: number = Date.now()): boolean {
+  if (!iso) return false;
+  const at = new Date(iso).getTime();
+  return !Number.isNaN(at) && at <= now;
+}
+
+/** Spec 028: when an activity closes: its own closing time, else the event's. */
+export function closingTime(
+  activity: { entries_close_at?: string | null } | null | undefined,
+  festival: { entries_close_at?: string | null } | null | undefined,
+): string | null {
+  return activity?.entries_close_at || festival?.entries_close_at || null;
 }

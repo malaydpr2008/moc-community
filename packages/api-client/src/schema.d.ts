@@ -1771,6 +1771,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/talent-nominations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Talent Felicitation nominations for staff review
+         * @description AllowAny throttled multipart POST for nominations; staff-only GET review inbox.
+         */
+        get: operations["listFestivalTalentNominations"];
+        put?: never;
+        /**
+         * Submit a private Talent Felicitation nomination with optional proof photo
+         * @description AllowAny throttled multipart POST for nominations; staff-only GET review inbox.
+         */
+        post: operations["submitTalentNomination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/talent-nominations/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Talent Felicitation nomination form options for an event
+         * @description Public form configuration for Talent Felicitation nominations.
+         */
+        get: operations["getTalentNominationOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/verification-summary/": {
         parameters: {
             query?: never;
@@ -2737,6 +2781,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/talent-nominations/{nomination_id}/proof/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream a private talent nomination proof image (staff or submitter only)
+         * @description Strictly permission-checked streaming endpoint for EXIF-stripped nomination proofs.
+         */
+        get: operations["getTalentNominationProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/talent-nominations/{nomination_id}/publish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly publish an APPROVED talent nomination to Honors (public-safe fields) */
+        post: operations["publishTalentNomination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/talent-nominations/{nomination_id}/review/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shortlist, approve (kept private), or reject a talent nomination */
+        post: operations["reviewTalentNomination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/talent-nominations/{nomination_id}/unpublish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpublish a talent nomination from Honors (keeps nomination APPROVED) */
+        post: operations["unpublishTalentNomination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/team-games/": {
         parameters: {
             query?: never;
@@ -2996,6 +3111,17 @@ export interface components {
             rules_summary?: string;
             rules_summary_hi?: string;
             /** Format: int64 */
+            entry_fee_amount?: number;
+            fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
+            confirm_billing_basis_change?: boolean;
+            /** Format: date-time */
+            entries_close_at?: string | null;
+            counts_toward_cap?: boolean;
+            intake_prompts?: unknown;
+            rules_declaration_required?: boolean;
+            rules_declaration_text?: string;
+            rules_declaration_text_hi?: string;
+            /** Format: int64 */
             display_order?: number;
             readonly live_status: components["schemas"]["ActivityLiveStatusEnum"];
             /** Format: date-time */
@@ -3005,6 +3131,7 @@ export interface components {
             readonly categories_count: number;
             readonly registrations_count: number;
             readonly has_existing_scores: boolean;
+            readonly coordinators: components["schemas"]["PublicCoordinatorOption"][];
             readonly categories: components["schemas"]["EventCategory"][];
             /** @description A library activity's short code (old name; prefer activity_type_id). */
             preset_key?: string;
@@ -3646,6 +3773,15 @@ export interface components {
             /** Format: date-time */
             scheduled_at: string | null;
         };
+        /**
+         * @description * `FREE` - Free
+         *     * `UNVERIFIED` - Unverified
+         *     * `PENDING` - Pending
+         *     * `VERIFIED` - Verified
+         *     * `REJECTED` - Rejected
+         * @enum {string}
+         */
+        EntryPaymentDisplayStatusEnum: "FREE" | "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED";
         EntryPlayer: {
             /** Format: uuid */
             member_id: string;
@@ -3704,7 +3840,9 @@ export interface components {
             /** Format: uuid */
             member_id?: string | null;
             name?: string;
+            name_hi?: string;
             readonly winner_name: string;
+            readonly winner_name_hi: string;
             note?: string;
             note_hi?: string;
             published?: boolean;
@@ -3856,6 +3994,12 @@ export interface components {
         };
         EventNotice: {
             id: string;
+            /** @default  */
+            circular_number: string;
+            /** @default  */
+            title: string;
+            /** @default  */
+            title_hi: string;
             text: string;
             text_hi: string;
             important: boolean;
@@ -3870,6 +4014,9 @@ export interface components {
             notices: components["schemas"]["EventNotice"][];
         };
         EventNoticeWrite: {
+            circular_number?: string;
+            title?: string;
+            title_hi?: string;
             text?: string;
             text_hi?: string;
             important?: boolean;
@@ -3894,6 +4041,12 @@ export interface components {
             notes: string;
             /** @default false */
             override_cap: boolean;
+            /** @description A member joining: answers to the activity's own questions, by question key. */
+            custom_responses?: {
+                [key: string]: string | null;
+            };
+            /** @default false */
+            rules_declaration_accepted: boolean;
         };
         /** @description Privacy-safe registration view (no phone, email, address, DOB, age, father, or district). */
         EventRegistrationPublic: {
@@ -4033,6 +4186,12 @@ export interface components {
             readonly uses: number;
         };
         /**
+         * @description * `PER_ACTIVITY` - Per activity/game
+         *     * `PER_ENTRY` - Per category entry
+         * @enum {string}
+         */
+        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY";
+        /**
          * @description * `VISIBLE` - Visible
          *     * `HIDDEN` - Hidden
          * @enum {string}
@@ -4086,6 +4245,16 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
+            fee_instructions?: string;
+            fee_instructions_hi?: string;
+            confirm_billing_basis_change?: boolean;
+            nominations_open?: boolean;
+            /** Format: date-time */
+            nominations_close_at?: string | null;
+            nomination_instructions?: string;
+            nomination_instructions_hi?: string;
+            nomination_categories?: unknown;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
@@ -4136,6 +4305,16 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
+            fee_instructions?: string;
+            fee_instructions_hi?: string;
+            confirm_billing_basis_change?: boolean;
+            nominations_open?: boolean;
+            /** Format: date-time */
+            nominations_close_at?: string | null;
+            nomination_instructions?: string;
+            nomination_instructions_hi?: string;
+            nomination_categories?: unknown;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
@@ -4459,13 +4638,20 @@ export interface components {
         InfoContact: {
             name: string;
             /** @default  */
+            name_hi: string;
+            /** @default  */
             role: string;
             /** @default  */
             role_hi: string;
             /** @default  */
+            village_unit: string;
+            /** @default  */
+            village_unit_hi: string;
+            /** @default  */
             phone: string;
             /** @default false */
             show_phone: boolean;
+            module_ids?: string[];
         };
         InfoPlace: {
             /** @default  */
@@ -4575,6 +4761,11 @@ export interface components {
             public_intake_open: boolean;
             max_sports_per_person: number | null;
             max_cultural_per_person: number | null;
+            fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
+            fee_instructions: string;
+            fee_instructions_hi: string;
+            /** Format: date-time */
+            entries_close_at: string | null;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -4585,6 +4776,17 @@ export interface components {
             template_type: string;
             is_cultural: boolean;
             live_status: string;
+            entry_fee_amount: number;
+            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
+            /** Format: date-time */
+            entries_close_at: string | null;
+            is_registration_closed: boolean;
+            counts_toward_cap: boolean;
+            intake_prompts: components["schemas"]["IntakePromptOption"][];
+            rules_declaration_required: boolean;
+            rules_declaration_text: string;
+            rules_declaration_text_hi: string;
+            coordinators: components["schemas"]["PublicCoordinatorOption"][];
             categories: components["schemas"]["IntakeCategoryOption"][];
         };
         IntakeOptions: {
@@ -4600,6 +4802,27 @@ export interface components {
          * @enum {string}
          */
         IntakePartnerModeEnum: "NONE" | "NAMED" | "LOOKING";
+        IntakePromptChoiceOption: {
+            value: string;
+            label: string;
+            label_hi: string;
+        };
+        IntakePromptOption: {
+            key: string;
+            label: string;
+            label_hi: string;
+            kind: components["schemas"]["IntakePromptOptionKindEnum"];
+            choices?: components["schemas"]["IntakePromptChoiceOption"][];
+            required: boolean;
+            /** @default false */
+            is_public: boolean;
+        };
+        /**
+         * @description * `text` - Text
+         *     * `choice` - Choice
+         * @enum {string}
+         */
+        IntakePromptOptionKindEnum: "text" | "choice";
         /** @description Strictly non-private receipt/status view (never exposes phone, DOB, father, or district). */
         IntakeReceipt: {
             reference_code: string;
@@ -4665,6 +4888,11 @@ export interface components {
             partner_phone: string;
             /** @default  */
             performance_title: string;
+            custom_responses?: {
+                [key: string]: string | null;
+            };
+            /** @default false */
+            rules_declaration_accepted: boolean;
         };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
@@ -4997,6 +5225,14 @@ export interface components {
             category_name: string;
             category_name_hi: string;
         };
+        MemberFeeSummary: {
+            total_payable: number;
+            verified_amount: number;
+            pending_amount: number;
+            balance_due: number;
+            paid_units_count: number;
+            unpaid_units_count: number;
+        };
         MemberImportResult: {
             saved: boolean;
             columns: components["schemas"]["ImportColumns"];
@@ -5106,6 +5342,8 @@ export interface components {
         MySheetEntry: {
             /** Format: uuid */
             registration_id: string;
+            /** Format: uuid */
+            module_id: string;
             module_slug: string;
             activity_name: string;
             activity_name_hi: string;
@@ -5115,6 +5353,14 @@ export interface components {
             partner_team_hi: string;
             needs_partner: boolean;
             is_locked_for_draw: boolean;
+            entry_fee_amount: number;
+            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
+            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
+            fee_due: number;
+            payment_note: string;
+            custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
+            /** Format: date-time */
+            rules_declaration_accepted_at: string | null;
         };
         MySheetPaymentReceipt: {
             /** Format: uuid */
@@ -5140,6 +5386,12 @@ export interface components {
             my_payment_status: components["schemas"]["ParticipantPaymentStatusEnum"];
             my_payment_note: string;
             my_payment_receipts: components["schemas"]["MySheetPaymentReceipt"][];
+            fee_summary: components["schemas"]["MemberFeeSummary"];
+        };
+        NominationCategoryOption: {
+            slug: string;
+            name: string;
+            name_hi: string;
         };
         /** @enum {unknown} */
         NullEnum: null;
@@ -5261,7 +5513,21 @@ export interface components {
             title: string;
             title_hi: string;
             status: components["schemas"]["FestivalStatusEnum"];
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            venue: string;
+            venue_hi: string;
+            /** Format: date-time */
+            entries_close_at: string | null;
             public_intake_open: boolean;
+            fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
+            fee_instructions: string;
+            fee_instructions_hi: string;
+            nominations_open: boolean;
+            /** Format: date-time */
+            nominations_close_at: string | null;
         };
         ParticipantSheetFilters: {
             activities: components["schemas"]["ParticipantSheetActivityFilter"][];
@@ -5313,6 +5579,9 @@ export interface components {
             status: components["schemas"]["RegistrationStatusEnum"];
             status_label: string;
             seed_number: number | null;
+            entry_fee_amount: number;
+            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
+            public_intake_responses: components["schemas"]["PublicIntakeResponse"][];
             needs_partner: boolean;
             is_locked_for_draw: boolean;
             pending_edits_count: number;
@@ -5329,8 +5598,12 @@ export interface components {
             district: string;
             email: string;
             notes: string;
-            payment_status: components["schemas"]["ParticipantPaymentStatusEnum"];
+            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
+            fee_due: number;
             payment_note: string;
+            custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
+            /** Format: date-time */
+            rules_declaration_accepted_at: string | null;
         };
         ParticipantSheetStaffMember: {
             gender: string;
@@ -5341,8 +5614,12 @@ export interface components {
             district: string;
             email: string;
             notes: string;
-            payment_status: components["schemas"]["ParticipantPaymentStatusEnum"];
+            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
+            fee_due: number;
             payment_note: string;
+            custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
+            /** Format: date-time */
+            rules_declaration_accepted_at: string | null;
             /** Format: uuid */
             member_id: string | null;
             display_name: string;
@@ -5379,6 +5656,17 @@ export interface components {
             rules_summary?: string;
             rules_summary_hi?: string;
             /** Format: int64 */
+            entry_fee_amount?: number;
+            fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
+            confirm_billing_basis_change?: boolean;
+            /** Format: date-time */
+            entries_close_at?: string | null;
+            counts_toward_cap?: boolean;
+            intake_prompts?: unknown;
+            rules_declaration_required?: boolean;
+            rules_declaration_text?: string;
+            rules_declaration_text_hi?: string;
+            /** Format: int64 */
             display_order?: number;
             readonly live_status?: components["schemas"]["ActivityLiveStatusEnum"];
             /** Format: date-time */
@@ -5388,6 +5676,7 @@ export interface components {
             readonly categories_count?: number;
             readonly registrations_count?: number;
             readonly has_existing_scores?: boolean;
+            readonly coordinators?: components["schemas"]["PublicCoordinatorOption"][];
             readonly categories?: components["schemas"]["EventCategory"][];
             /** @description A library activity's short code (old name; prefer activity_type_id). */
             preset_key?: string;
@@ -5517,7 +5806,9 @@ export interface components {
             /** Format: uuid */
             member_id?: string | null;
             name?: string;
+            name_hi?: string;
             readonly winner_name?: string;
+            readonly winner_name_hi?: string;
             note?: string;
             note_hi?: string;
             published?: boolean;
@@ -5572,6 +5863,9 @@ export interface components {
             body?: string;
         };
         PatchedEventNoticeWrite: {
+            circular_number?: string;
+            title?: string;
+            title_hi?: string;
             text?: string;
             text_hi?: string;
             important?: boolean;
@@ -5636,6 +5930,16 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
+            fee_instructions?: string;
+            fee_instructions_hi?: string;
+            confirm_billing_basis_change?: boolean;
+            nominations_open?: boolean;
+            /** Format: date-time */
+            nominations_close_at?: string | null;
+            nomination_instructions?: string;
+            nomination_instructions_hi?: string;
+            nomination_categories?: unknown;
             /** Format: int64 */
             setup_step?: number;
             readonly modules_count?: number;
@@ -5817,6 +6121,8 @@ export interface components {
             reference_code: string;
             status: components["schemas"]["PaymentReceiptStatusEnum"];
             amount_text: string;
+            expected_total_fee: number;
+            payable_units_count: number;
             transaction_note: string;
             submitter_name: string;
             submitter_phone: string;
@@ -5842,6 +6148,13 @@ export interface components {
             member_id: string | null;
             /** Format: uuid */
             registration_id: string | null;
+            /** Format: uuid */
+            module_id: string | null;
+            module_name: string;
+            module_name_hi: string;
+            category_name: string;
+            category_name_hi: string;
+            entry_fee_amount: number;
             name: string;
             name_hi: string;
             village: string;
@@ -5919,6 +6232,23 @@ export interface components {
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "hi";
+        PublicCoordinatorOption: {
+            name: string;
+            name_hi: string;
+            role: string;
+            role_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            phone: string;
+            show_phone: boolean;
+        };
+        /** @description Strictly public-safe answer for an intake prompt marked is_public=True. */
+        PublicIntakeResponse: {
+            key: string;
+            label: string;
+            label_hi: string;
+            value: string;
+        };
         PublicTeam: {
             slug: string;
             name: string;
@@ -6260,6 +6590,12 @@ export interface components {
             partner_phone_raw: string;
             /** @default  */
             performance_title: string;
+            custom_responses?: {
+                [key: string]: string;
+            };
+            /** @default false */
+            rules_declaration_accepted: boolean;
+            rules_declaration_accepted_at?: string | null;
             warnings?: string[];
         };
         /**
@@ -6643,6 +6979,14 @@ export interface components {
             /** Format: date-time */
             left_at: string | null;
         };
+        /** @description Full intake response visible strictly to authorized staff and the entry owner. */
+        StaffIntakeResponse: {
+            key: string;
+            label: string;
+            label_hi: string;
+            value: string;
+            is_public: boolean;
+        };
         StandingsRow: {
             /** Format: uuid */
             registration_id: string;
@@ -6798,22 +7142,136 @@ export interface components {
         SyncPushResponse: {
             results: components["schemas"]["SyncMutationResult"][];
         };
+        TalentNominationCounts: {
+            pending: number;
+            shortlisted: number;
+            approved: number;
+            rejected: number;
+            published: number;
+        };
+        TalentNominationListResponse: {
+            counts: components["schemas"]["TalentNominationCounts"];
+            results: components["schemas"]["TalentNominationStaffItem"][];
+        };
+        TalentNominationOptions: {
+            nominations_open: boolean;
+            /** Format: date-time */
+            nominations_close_at: string | null;
+            is_closed: boolean;
+            instructions: string;
+            instructions_hi: string;
+            categories: components["schemas"]["NominationCategoryOption"][];
+        };
+        TalentNominationPublishResponse: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            status: components["schemas"]["TalentNominationStatusEnum"];
+            is_published_to_honors: boolean;
+            /** Format: uuid */
+            linked_award_id: string | null;
+            item: components["schemas"]["TalentNominationStaffItem"];
+        };
+        TalentNominationReceipt: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            status: components["schemas"]["TalentNominationStatusEnum"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        TalentNominationReview: {
+            status: components["schemas"]["TalentNominationReviewStatusEnum"];
+            /** @default  */
+            review_note: string;
+            ceremony_order?: number;
+            /** Format: uuid */
+            linked_member_id?: string | null;
+        };
+        /**
+         * @description * `SHORTLISTED` - SHORTLISTED
+         *     * `APPROVED` - APPROVED
+         *     * `REJECTED` - REJECTED
+         * @enum {string}
+         */
+        TalentNominationReviewStatusEnum: "SHORTLISTED" | "APPROVED" | "REJECTED";
+        TalentNominationStaffItem: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            nominee_name: string;
+            nominee_name_hi: string;
+            father_or_spouse_name: string;
+            village_unit: string;
+            village_unit_hi: string;
+            nominee_phone: string;
+            category_slug: string;
+            category_label: string;
+            category_label_hi: string;
+            achievement_title: string;
+            achievement_summary: string;
+            has_proof_image: boolean;
+            proof_image_url: string | null;
+            is_self_nomination: boolean;
+            nominator_name: string;
+            nominator_phone: string;
+            /** Format: uuid */
+            submitted_by_member_id: string | null;
+            /** Format: uuid */
+            linked_member_id: string | null;
+            linked_member_name: string;
+            /** Format: uuid */
+            linked_award_id: string | null;
+            status: components["schemas"]["TalentNominationStatusEnum"];
+            is_published_to_honors: boolean;
+            ceremony_order: number;
+            possible_duplicate_ids: string[];
+            reviewed_by_name: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            review_note: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /**
+         * @description * `PENDING` - Pending
+         *     * `SHORTLISTED` - Shortlisted
+         *     * `APPROVED` - Approved
+         *     * `REJECTED` - Rejected
+         * @enum {string}
+         */
+        TalentNominationStatusEnum: "PENDING" | "SHORTLISTED" | "APPROVED" | "REJECTED";
         TeamEntryInput: {
             /** Format: uuid */
             team_id: string;
             member_ids?: string[];
             /** @default false */
             override_cap: boolean;
+            /** @description Answers to the activity's own questions, by question key. */
+            custom_responses?: {
+                [key: string]: string | null;
+            };
+            /** @default false */
+            rules_declaration_accepted: boolean;
         };
         TeamEntryState: {
             /** Format: uuid */
             group_id: string;
             entries_open: boolean;
+            /**
+             * Format: date-time
+             * @description The activity's own closing time, else the event's.
+             */
+            closes_at: string | null;
             /** @description An Organizer of this event: may enter any team. */
             runs_event: boolean;
             limits: components["schemas"]["EntryLimits"];
             age_group_filter: string;
             gender_filter: string;
+            intake_prompts: components["schemas"]["IntakePromptOption"][];
+            rules_declaration_required: boolean;
+            rules_declaration_text: string;
+            rules_declaration_text_hi: string;
             teams: components["schemas"]["EntryTeam"][];
         };
         TeamGame: {
@@ -10137,6 +10595,90 @@ export interface operations {
             };
         };
     };
+    listFestivalTalentNominations: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationListResponse"];
+                };
+            };
+        };
+    };
+    submitTalentNomination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    nominee_name?: string;
+                    nominee_name_hi?: string;
+                    father_or_spouse_name?: string;
+                    village_unit?: string;
+                    village_unit_hi?: string;
+                    nominee_phone?: string;
+                    category_slug?: string;
+                    achievement_title: string;
+                    achievement_summary?: string;
+                    /** Format: binary */
+                    proof_image?: string;
+                    is_self_nomination?: boolean;
+                    nominator_name?: string;
+                    nominator_phone?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationReceipt"];
+                };
+            };
+        };
+    };
+    getTalentNominationOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationOptions"];
+                };
+            };
+        };
+    };
     getFestivalVerificationSummary: {
         parameters: {
             query?: never;
@@ -11829,6 +12371,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPushResponse"];
+                };
+            };
+        };
+    };
+    getTalentNominationProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nomination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private EXIF-stripped JPEG nomination proof image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+        };
+    };
+    publishTalentNomination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nomination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationPublishResponse"];
+                };
+            };
+        };
+    };
+    reviewTalentNomination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nomination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TalentNominationReview"];
+                "application/x-www-form-urlencoded": components["schemas"]["TalentNominationReview"];
+                "multipart/form-data": components["schemas"]["TalentNominationReview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationStaffItem"];
+                };
+            };
+        };
+    };
+    unpublishTalentNomination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nomination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalentNominationPublishResponse"];
                 };
             };
         };

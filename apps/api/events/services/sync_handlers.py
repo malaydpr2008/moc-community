@@ -45,6 +45,7 @@ from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
     recompute_performance_score,
 )
+from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.innings import lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.schedule import (
@@ -492,6 +493,7 @@ class EventRegistrationSyncHandler:
             raise InvalidSyncPayloadError(
                 "This participant already has an active registration in this category."
             ) from exc
+        reclaim_withdrawn_payments([registration])
         if cap_overridden_violations:
             record(
                 actor,
@@ -552,11 +554,14 @@ class EventRegistrationSyncHandler:
                     overridden_entries.append(
                         {"member_id": str(member.id), "violations": cap["violations"]}
                     )
+        was_active = instance.status in ACTIVE_STATUSES
         for key, value in cleaned.items():
             setattr(instance, key, value)
         instance.version += 1
         instance.field_updated_at = timestamps
         instance.save()
+        if not was_active:
+            reclaim_withdrawn_payments([instance])
         if overridden_entries:
             instance._cap_overridden_entries = overridden_entries
         return instance

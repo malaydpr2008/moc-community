@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from accounts.models import MemberProfile
 from core.history import record
@@ -18,6 +19,9 @@ from events.models import (
 )
 from events.permissions import can_manage_festival
 from events.services.caps import evaluate_member_combined_caps
+from events.services.eligibility import effective_entries_close_at
+from events.services.entry_moves import reclaim_withdrawn_payments
+from events.services.intake import IntakeError, validate_module_intake_extras
 from events.services.teams import TeamError, can_manage_team, squad
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -26,6 +30,17 @@ TEAM_TYPES = (EventCategory.EntryType.TEAM, EventCategory.EntryType.DOUBLES)
 
 def runs_event(member: MemberProfile | None, category: EventCategory) -> bool:
     return can_manage_festival(member, category.module.festival_id)
+
+
+def entries_open(category: EventCategory) -> bool:
+    """May team managers still enter or change teams here? (Spec 028: until the closing time.)
+
+    Not ``entries_state``: managers may enter teams even where only staff enter single people.
+    """
+    if not category.module.festival.is_published or not category.registration_open:
+        return False
+    closes_at = effective_entries_close_at(category.module)
+    return closes_at is None or timezone.now() < closes_at
 
 
 def limits(category: EventCategory, team: LastingTeam | None = None) -> dict[str, int | None]:
@@ -76,7 +91,7 @@ def _need(actor: MemberProfile, category: EventCategory, team: LastingTeam) -> b
         return True
     if not can_manage_team(actor, team):
         raise TeamError("forbidden")
-    if not category.module.festival.is_published or not category.registration_open:
+    if not entries_open(category):
         raise TeamError("entries_closed")
     return False
 
@@ -186,6 +201,7 @@ def enter_team(
     member_ids: list[Any] | None = None,
     *,
     override_cap: bool = False,
+    extras: dict[str, Any] | None = None,
 ) -> EventRegistration:
     if category.entry_type not in TEAM_TYPES:
         raise TeamError("not_team_group")
@@ -210,18 +226,28 @@ def enter_team(
         taken = category.registrations.filter(status__in=ACTIVE).count()
         if taken >= category.max_participants:
             raise TeamError("group_full")
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    try:
+        # Spec 028 (FR-010): the same questions and rules as the public form; Organizers may skip.
+        answers, rules_accepted, _ = validate_module_intake_extras(
+            category.module, extras or {}, now_iso=now, enforce_required=not staff
+        )
+    except IntakeError as exc:
+        raise TeamError(exc.code) from exc
     entry_team = Team.objects.create(category=category, name=team.name, lasting_team=team)
     _write_squad(
         entry_team, team, [(open_squad[m].member, list(open_squad[m].roles or [])) for m in chosen]
     )
-    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     registration = EventRegistration.objects.create(
         category=category,
         team=entry_team,
         registered_by=actor,
         version=1,
         field_updated_at={"status": now},
+        custom_intake_responses=answers,
+        rules_declaration_accepted_at=timezone.now() if rules_accepted else None,
     )
+    reclaim_withdrawn_payments([registration])
     record(
         actor,
         "team.enter",

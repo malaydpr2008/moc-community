@@ -37,6 +37,10 @@
         reverse_proxy api:8000
     }
 
+    handle /media/private/* {
+        respond 404
+    }
+
     handle_path /media/* {
         root * /srv/media
         header Cache-Control "public, max-age=86400"

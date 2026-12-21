@@ -56,12 +56,10 @@ from events.services.eligibility import (
     is_coed_doubles_category,
 )
 from events.services.excel_io import (
-    CANONICAL_PUBLIC_COLUMN_WIDTHS,
-    CANONICAL_PUBLIC_REGISTRATION_HEADERS,
-    CANONICAL_STAFF_EXTRA_HEADERS,
-    CANONICAL_STAFF_EXTRA_WIDTHS,
     _safe_excel_cell,
     _style_header,
+    contains_devanagari,
+    iter_festival_translation_rows,
 )
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -102,8 +100,41 @@ LOOKING_PARTNER_TOKENS = {
 NEGATIVE_TICK_KEYS = {normalize_text_key(t) for t in (TICK_COLUMN_TOKENS - TRUTHY_TICK_TOKENS)}
 
 REGISTRATION_HEADERS: dict[str, list[str]] = {
+    "registration_id": [
+        "registration id",
+        "reg id",
+        "registration uuid",
+        "पंजीकरण आईडी",
+    ],
+    "member_id": [
+        "member id",
+        "player id",
+        "member uuid",
+        "सदस्य आईडी",
+    ],
+    "serial_no": [
+        "serial no",
+        "serial no.",
+        "sr no",
+        "sr no.",
+        "sr. no",
+        "sr. no.",
+        "s.no",
+        "s.no.",
+        "sno",
+        "क्र.",
+        "क्रम संख्या",
+        "क्रमांक",
+    ],
     "full_name": [
         "player name",
+        "player name (en)",
+        "player name en",
+        "name (en)",
+        "name en",
+        "full name (en)",
+        "english name",
+        "player name english",
         "name",
         "full name",
         "display name",
@@ -116,6 +147,15 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "नाम",
         "पूरा नाम",
         "सदस्य का नाम",
+    ],
+    "full_name_hi": [
+        "player name (hi)",
+        "player name hi",
+        "name (hi)",
+        "name hi",
+        "full name (hi)",
+        "hindi name",
+        "player name hindi",
     ],
     "activity": [
         "game / activity",
@@ -164,6 +204,14 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
     "partner": [
         "partner / team",
         "partner/team",
+        "partner / team (en)",
+        "partner/team (en)",
+        "partner / team en",
+        "partner (en)",
+        "partner en",
+        "team (en)",
+        "team en",
+        "team name (en)",
         "partner",
         "partner name",
         "doubles partner",
@@ -177,9 +225,28 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "टीम",
         "टीम का नाम",
     ],
+    "partner_hi": [
+        "partner / team (hi)",
+        "partner/team (hi)",
+        "partner/team hi",
+        "partner / team hi",
+        "partner (hi)",
+        "partner hi",
+        "team (hi)",
+        "team hi",
+        "team name (hi)",
+    ],
     "village_unit": [
         "village / unit",
         "village/unit",
+        "village / unit (en)",
+        "village/unit (en)",
+        "village/unit en",
+        "village / unit en",
+        "village (en)",
+        "village en",
+        "unit (en)",
+        "unit en",
         "village",
         "unit",
         "branch",
@@ -190,6 +257,16 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "गाँव",
         "गांव",
         "इकाई",
+    ],
+    "village_unit_hi": [
+        "village / unit (hi)",
+        "village/unit (hi)",
+        "village/unit hi",
+        "village / unit hi",
+        "village (hi)",
+        "village hi",
+        "unit (hi)",
+        "unit hi",
     ],
     "status": [
         "status",
@@ -283,15 +360,27 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
     ],
 }
 
+_DUAL_HI_COUNTERPART: dict[str, str] = {
+    "full_name": "full_name_hi",
+    "village_unit": "village_unit_hi",
+    "partner": "partner_hi",
+}
+
 COLUMN_ORDER = [
+    "registration_id",
+    "member_id",
+    "serial_no",
     "full_name",
+    "full_name_hi",
     "activity",
     "play_format",
     "group",
     "age_tier",
     "category",
     "partner",
+    "partner_hi",
     "village_unit",
+    "village_unit_hi",
     "status",
     "gender",
     "age",
@@ -350,6 +439,7 @@ GENDER_ALIASES: dict[str, str] = {
 
 MEMBER_UPDATE_FIELDS = (
     "full_name",
+    "full_name_hi",
     "phone",
     "email",
     "gender",
@@ -357,8 +447,52 @@ MEMBER_UPDATE_FIELDS = (
     "approx_age",
     "father_or_spouse_name",
     "village_unit",
+    "village_unit_hi",
     "district",
 )
+
+TEMPLATE_REGISTRATION_HEADERS = [
+    "Game / Activity",
+    "Play Format",
+    "Group",
+    "Age Tier",
+    "Category",
+    "Player Name",
+    "Player Name (HI)",
+    "Partner / Team",
+    "Village / Unit",
+    "Village / Unit (HI)",
+    "Status",
+    "Gender",
+    "Age",
+    "Date of Birth",
+    "Father's / Husband's Name",
+    "Mobile No.",
+    "District",
+    "Email",
+    "Notes",
+]
+TEMPLATE_COLUMN_WIDTHS = [
+    22,
+    16,
+    14,
+    16,
+    26,
+    26,
+    26,
+    28,
+    22,
+    22,
+    16,
+    12,
+    10,
+    14,
+    26,
+    18,
+    20,
+    28,
+    30,
+]
 
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _HEADER_ALIASES = {
@@ -818,6 +952,9 @@ class _EntryDraft:
     pair_conflict: bool = False
     preserve_existing_phone: bool = False
     matched_via: str = ""
+    player_name_hi: str = ""
+    village_unit_hi: str = ""
+    team_name_hi: str = ""
 
     def as_row_dict(self) -> dict[str, Any]:
         return {
@@ -881,9 +1018,83 @@ def _unique_row_key(base: str, used_keys: set[str]) -> str:
     return key
 
 
+def _merge_bilingual_values(
+    existing_en: str,
+    existing_hi: str,
+    incoming_en: str,
+    incoming_hi: str,
+    *,
+    max_length: int,
+    allow_mirror_hi_to_en: bool = True,
+) -> tuple[str, str]:
+    """Merge English & Hindi text pairs while preserving Devanagari in ``*_hi``.
+
+    When ``existing_en`` holds Devanagari and ``existing_hi`` is blank, supplying an English
+    counterpart automatically moves the existing Devanagari text into ``*_hi`` and stores
+    the English text in the primary field.
+    """
+    cur_en = (existing_en or "").strip()
+    cur_hi = (existing_hi or "").strip()
+    inc_en = (incoming_en or "").strip()[:max_length]
+    inc_hi = (incoming_hi or "").strip()[:max_length]
+
+    next_en = cur_en
+    next_hi = cur_hi
+
+    if inc_en and not contains_devanagari(inc_en):
+        if not next_hi and cur_en and contains_devanagari(cur_en):
+            next_hi = cur_en[:max_length]
+        next_en = inc_en
+    elif inc_en and contains_devanagari(inc_en):
+        if not inc_hi and not next_hi:
+            next_hi = inc_en
+        if not next_en or contains_devanagari(next_en):
+            next_en = inc_en
+
+    if inc_hi:
+        next_hi = inc_hi
+        if allow_mirror_hi_to_en and not next_en:
+            next_en = inc_hi
+
+    return next_en[:max_length], next_hi[:max_length]
+
+
+def _assign_bilingual_column(
+    col_map: dict[int, str],
+    col_labels: dict[int, str],
+    idx: int,
+    field_name: str,
+    label: str,
+) -> bool:
+    """Assign a header column, pairing dual English + Hindi headers in one sheet."""
+    used = set(col_map.values())
+    if field_name not in used:
+        col_map[idx] = field_name
+        col_labels[idx] = label
+        return True
+    hi_field = _DUAL_HI_COUNTERPART.get(field_name)
+    if not hi_field or hi_field in used:
+        return False
+    prev_idx = next((k for k, v in col_map.items() if v == field_name), None)
+    if prev_idx is None:
+        return False
+    prev_label = col_labels.get(prev_idx, "")
+    if contains_devanagari(label) and not contains_devanagari(prev_label):
+        col_map[idx] = hi_field
+        col_labels[idx] = label
+        return True
+    if contains_devanagari(prev_label) and not contains_devanagari(label):
+        col_map[prev_idx] = hi_field
+        col_map[idx] = field_name
+        col_labels[idx] = label
+        return True
+    return False
+
+
 def _merge_member_values(draft: _EntryDraft) -> dict[str, Any]:
     return {
         "full_name": draft.player_name,
+        "full_name_hi": draft.player_name_hi,
         "phone": draft.phone,
         "email": draft.email,
         "gender": draft.gender,
@@ -891,14 +1102,45 @@ def _merge_member_values(draft: _EntryDraft) -> dict[str, Any]:
         "approx_age": draft.parsed_age,
         "father_or_spouse_name": draft.father_or_spouse_name,
         "village_unit": draft.village_unit,
+        "village_unit_hi": draft.village_unit_hi,
         "district": draft.district,
     }
 
 
+def _resolve_bilingual_member_values(
+    existing: MemberProfile | None,
+    values: dict[str, Any],
+) -> dict[str, Any]:
+    """Return effective member values after applying bilingual Devanagari move-to-``_hi``."""
+    resolved = dict(values)
+    next_name, next_name_hi = _merge_bilingual_values(
+        existing.full_name if existing is not None else "",
+        existing.full_name_hi if existing is not None else "",
+        str(values.get("full_name") or ""),
+        str(values.get("full_name_hi") or ""),
+        max_length=150,
+        allow_mirror_hi_to_en=True,
+    )
+    resolved["full_name"] = next_name
+    resolved["full_name_hi"] = next_name_hi
+    next_village, next_village_hi = _merge_bilingual_values(
+        existing.village_unit if existing is not None else "",
+        existing.village_unit_hi if existing is not None else "",
+        str(values.get("village_unit") or ""),
+        str(values.get("village_unit_hi") or ""),
+        max_length=120,
+        allow_mirror_hi_to_en=False,
+    )
+    resolved["village_unit"] = next_village
+    resolved["village_unit_hi"] = next_village_hi
+    return resolved
+
+
 def _member_changes(existing: MemberProfile, values: dict[str, Any]) -> list[str]:
+    effective = _resolve_bilingual_member_values(existing, values)
     changed: list[str] = []
     for fname in MEMBER_UPDATE_FIELDS:
-        new_val = values.get(fname)
+        new_val = effective.get(fname)
         if new_val in (None, ""):
             continue
         if fname == "email" and existing.user_id is not None:
@@ -1122,6 +1364,7 @@ def _analyze_registration_sheet(
         raise RegistrationImportError("too_many_rows", http_status=400, limit=MAX_ROWS)
 
     col_map: dict[int, str] = {}
+    col_labels: dict[int, str] = {}
     tick_cols: dict[int, CategoryModule] = {}
     tick_formats: list[str] = []
     unknown_cols: list[str] = []
@@ -1138,9 +1381,7 @@ def _analyze_registration_sheet(
         #    FORMAT tick columns take precedence while "Partner / Team" & "Team Name" still match).
         exact_alias = _match_header_exact_alias(label)
         if exact_alias is not None:
-            if exact_alias not in col_map.values():
-                col_map[idx] = exact_alias
-            else:
+            if not _assign_bilingual_column(col_map, col_labels, idx, exact_alias, label):
                 unknown_cols.append(label)
             continue
         # 2. Dynamic active CategoryModule(dimension="FORMAT") tick-column aliases.
@@ -1162,14 +1403,14 @@ def _analyze_registration_sheet(
                 tick_formats.append(matched_tick.slug)
             continue
         # 3. Partial / slash-split & bare "team"/"टीम" fallback aliases.
-        if alias_field and alias_field not in col_map.values():
-            col_map[idx] = alias_field
+        if alias_field and _assign_bilingual_column(col_map, col_labels, idx, alias_field, label):
             continue
         unknown_cols.append(label)
 
-    if "full_name" not in col_map.values():
+    if "full_name" not in col_map.values() and "full_name_hi" not in col_map.values():
         raise RegistrationImportError("no_name_column", http_status=400)
 
+    has_id_cols = bool({"registration_id", "member_id"} & set(col_map.values()))
     has_notes_col = "notes" in col_map.values()
     field_to_idx = {fname: idx for idx, fname in col_map.items()}
 
@@ -1202,14 +1443,25 @@ def _analyze_registration_sheet(
     drafts: list[_EntryDraft] = []
 
     for offset, cells in enumerate(body, start=2):
-        raw_name = _cell_str(_get(cells, "full_name"))
+        raw_name_en = _cell_str(_get(cells, "full_name"))
+        raw_name_hi = _cell_str(_get(cells, "full_name_hi"))[:150]
+        if raw_name_en:
+            raw_name = raw_name_en
+            if not raw_name_hi and contains_devanagari(raw_name_en):
+                raw_name_hi = raw_name_en[:150]
+        else:
+            raw_name = raw_name_hi
         raw_activity = _cell_str(_get(cells, "activity"))
         raw_format = _cell_str(_get(cells, "play_format"))
         raw_group = _cell_str(_get(cells, "group"))
         raw_age_tier = _cell_str(_get(cells, "age_tier"))
         raw_category = _cell_str(_get(cells, "category"))
         raw_partner = _cell_str(_get(cells, "partner"))
+        raw_partner_hi = _cell_str(_get(cells, "partner_hi"))[:120]
         raw_village = _cell_str(_get(cells, "village_unit"))[:120]
+        raw_village_hi = _cell_str(_get(cells, "village_unit_hi"))[:120]
+        if raw_village and not raw_village_hi and contains_devanagari(raw_village):
+            raw_village_hi = raw_village
         raw_status = _cell_str(_get(cells, "status"))
         raw_gender = _cell_str(_get(cells, "gender"))
         raw_father = _cell_str(_get(cells, "father_or_spouse_name"))[:150]
@@ -1583,9 +1835,15 @@ def _analyze_registration_sheet(
             combined_split = _split_combined_doubles_name(raw_name) if is_doubles else None
             if combined_split is not None:
                 name_a, name_b = combined_split
+                hi_split = (
+                    _split_combined_doubles_name(raw_name_hi)
+                    if raw_name_hi and "+" in raw_name_hi
+                    else None
+                )
+                hi_a, hi_b = hi_split if hi_split is not None else ("", "")
                 pair_id = f"split:{offset}:{fmt_slug}"
-                for _side_idx, (this_name, other_name, suffix) in enumerate(
-                    ((name_a, name_b, "a"), (name_b, name_a, "b"))
+                for _side_idx, (this_name, other_name, this_hi, suffix) in enumerate(
+                    ((name_a, name_b, hi_a, "a"), (name_b, name_a, hi_b, "b"))
                 ):
                     rk = _unique_row_key(f"{base_key}:{suffix}", used_row_keys)
                     # Do not copy individual fields (gender/age/dob/email) onto split partners.
@@ -1594,6 +1852,7 @@ def _analyze_registration_sheet(
                             row_key=rk,
                             source_row=offset,
                             player_name=this_name,
+                            player_name_hi=this_hi,
                             partner_raw=other_name,
                             split_from=raw_name[:150],
                             activity=activity_mod,
@@ -1615,6 +1874,7 @@ def _analyze_registration_sheet(
                             team_name="",
                             notes=raw_notes,
                             village_unit=raw_village,
+                            village_unit_hi=raw_village_hi,
                             district=raw_district,
                             father_or_spouse_name="",
                             phone=phone,
@@ -1636,6 +1896,7 @@ def _analyze_registration_sheet(
 
             # Standard single-player / trailing-+ / team row.
             cleaned_name = raw_name
+            cleaned_name_hi = raw_name_hi
             has_trailing_plus = False
             if (
                 is_doubles
@@ -1644,15 +1905,31 @@ def _analyze_registration_sheet(
             ):
                 cleaned_name = cleaned_name.rstrip("+ ").strip()
                 has_trailing_plus = True
+            if (
+                is_doubles
+                and cleaned_name_hi.endswith("+")
+                and len(cleaned_name_hi.rstrip("+ ").strip()) > 0
+            ):
+                cleaned_name_hi = cleaned_name_hi.rstrip("+ ").strip()
 
             needs_partner = False
             requested_partner = ""
-            partner_display = raw_partner
+            partner_display = raw_partner or raw_partner_hi
             team_name = ""
+            team_name_hi = ""
             if is_team_entry:
                 partner_norm = normalize_text_key(raw_partner)
                 effective_team = "" if partner_norm in NEGATIVE_TICK_KEYS else raw_partner
-                team_name = (effective_team or cleaned_name)[:120]
+                effective_team_hi = (
+                    ""
+                    if normalize_text_key(raw_partner_hi) in NEGATIVE_TICK_KEYS
+                    else raw_partner_hi
+                )
+                team_name = (effective_team or effective_team_hi or cleaned_name)[:120]
+                team_name_hi = (
+                    effective_team_hi
+                    or (effective_team if contains_devanagari(effective_team) else "")
+                )[:120]
                 partner_display = team_name
             elif is_doubles:
                 partner_norm = normalize_text_key(raw_partner)
@@ -1675,6 +1952,7 @@ def _analyze_registration_sheet(
                     row_key=rk,
                     source_row=offset,
                     player_name=cleaned_name[:150],
+                    player_name_hi=cleaned_name_hi[:150],
                     partner_raw=raw_partner,
                     split_from=None,
                     activity=activity_mod,
@@ -1692,8 +1970,10 @@ def _analyze_registration_sheet(
                     needs_partner=needs_partner,
                     requested_partner_name=requested_partner,
                     team_name=team_name,
+                    team_name_hi=team_name_hi,
                     notes=raw_notes,
                     village_unit=raw_village,
+                    village_unit_hi=raw_village_hi,
                     district=raw_district,
                     father_or_spouse_name=raw_father,
                     phone=phone,
@@ -1717,13 +1997,18 @@ def _analyze_registration_sheet(
     by_email: dict[str, list[MemberProfile]] = {}
     by_name: dict[str, list[MemberProfile]] = {}
     for m in existing_members:
-        nk = normalize_text_key(m.full_name)
-        if m.phone and nk:
-            by_phone_name.setdefault((m.phone, nk), m)
+        nk_db = normalize_text_key(m.full_name)
+        nk_hi_db = normalize_text_key(m.full_name_hi)
+        if m.phone and nk_db:
+            by_phone_name.setdefault((m.phone, nk_db), m)
+        if m.phone and nk_hi_db:
+            by_phone_name.setdefault((m.phone, nk_hi_db), m)
         if m.email:
             by_email.setdefault(m.email.lower(), []).append(m)
-        if nk:
-            by_name.setdefault(nk, []).append(m)
+        if nk_db:
+            by_name.setdefault(nk_db, []).append(m)
+        if nk_hi_db and nk_hi_db != nk_db:
+            by_name.setdefault(nk_hi_db, []).append(m)
 
     # Track distinct identities in this sheet so repeat rows share one person_key.
     sheet_identities: list[dict[str, Any]] = []
@@ -1737,20 +2022,29 @@ def _analyze_registration_sheet(
             continue
 
         nk = normalize_text_key(draft.player_name)
+        nk_hi = normalize_text_key(draft.player_name_hi)
+        name_keys = [k for k in dict.fromkeys((nk, nk_hi)) if k]
         fk = normalize_text_key(draft.father_or_spouse_name)
         vk = normalize_text_key(draft.village_unit)
 
         matched: MemberProfile | None = None
         matched_via = ""
-        # 1. Exact (phone, norm_name)
-        if draft.phone and nk:
-            matched = by_phone_name.get((draft.phone, nk))
-            if matched is not None:
-                matched_via = "phone_name"
+        # 1. Exact (phone, norm_name) across EN & HI names
+        if draft.phone and name_keys:
+            for cand_nk in name_keys:
+                matched = by_phone_name.get((draft.phone, cand_nk))
+                if matched is not None:
+                    matched_via = "phone_name"
+                    break
         # 2. Exact email (same name, or unique email with corroborating match and no conflict)
         if matched is None and draft.email:
             cands = by_email.get(draft.email, [])
-            same_name_cands = [c for c in cands if normalize_text_key(c.full_name) == nk]
+            same_name_cands = [
+                c
+                for c in cands
+                if normalize_text_key(c.full_name) in name_keys
+                or (c.full_name_hi and normalize_text_key(c.full_name_hi) in name_keys)
+            ]
             if len(same_name_cands) == 1:
                 matched = same_name_cands[0]
                 matched_via = "email"
@@ -1789,8 +2083,12 @@ def _analyze_registration_sheet(
                         matched = cand
                         matched_via = "email"
         # 3. Exact (norm_name, norm_father, norm_village) when father or village is non-empty
-        if matched is None and nk and (fk or vk):
-            cands = by_name.get(nk, [])
+        if matched is None and name_keys and (fk or vk):
+            cands_by_id: dict[UUID, MemberProfile] = {}
+            for cand_nk in name_keys:
+                for cand in by_name.get(cand_nk, []):
+                    cands_by_id[cand.id] = cand
+            cands = list(cands_by_id.values())
             strong: list[MemberProfile] = []
             for cand in cands:
                 cf = normalize_text_key(cand.father_or_spouse_name)
@@ -2822,6 +3120,21 @@ def _analyze_registration_sheet(
         else:
             active_team_notes_by_reg[reg.id] = next_note
 
+    if has_id_cols:
+        for d in drafts:
+            if d.row_key in skip_set or d.problems:
+                continue
+            d.warnings.append(
+                {
+                    "code": "suggest_enrich_mode",
+                    "detail": (
+                        "ID columns detected — switch to 'Update bilingual translations "
+                        "(no new duplicates)' mode to update existing records safely."
+                    ),
+                }
+            )
+            break
+
     # Filter missing categories down to keys referenced by unskipped non-problem rows.
     active_missing = [mc for mc in missing_categories.values() if mc["row_count"] > 0]
 
@@ -2888,6 +3201,773 @@ def _analyze_registration_sheet(
     return payload, drafts, missing_categories, has_notes_col
 
 
+def _parse_serial_no(raw: Any) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        val = int(raw)
+        return val if float(raw).is_integer() and val >= 1 else None
+    text = _cell_str(raw).translate(_DEVANAGARI_DIGITS)
+    if not text:
+        return None
+    if text.endswith(".0"):
+        text = text[:-2]
+    try:
+        val = int(text)
+    except ValueError:
+        return None
+    return val if val >= 1 else None
+
+
+def _parse_uuid_text(raw: Any) -> str | None:
+    text = _cell_str(raw)
+    if not text:
+        return None
+    try:
+        return str(UUID(text))
+    except ValueError:
+        return None
+
+
+def _name_matches_candidate(cand: dict[str, Any], name_keys: set[str]) -> bool:
+    if not name_keys:
+        return False
+    member = cand.get("member")
+    if member is not None:
+        m_en = normalize_text_key(member.full_name)
+        m_hi = normalize_text_key(member.full_name_hi)
+        return bool((m_en and m_en in name_keys) or (m_hi and m_hi in name_keys))
+    team = cand.get("team")
+    if team is not None:
+        t_en = normalize_text_key(team.name)
+        t_hi = normalize_text_key(team.name_hi)
+        return bool((t_en and t_en in name_keys) or (t_hi and t_hi in name_keys))
+    return False
+
+
+def _partner_matches_other_member(
+    raw_partner_en: str,
+    raw_partner_hi: str,
+    cand: dict[str, Any],
+) -> bool:
+    if not cand.get("is_doubles_pair"):
+        return False
+    known = {
+        normalize_text_key(cand.get("partner_en") or ""),
+        normalize_text_key(cand.get("partner_hi") or ""),
+    }
+    known.discard("")
+    if not known:
+        return False
+    inc_en = normalize_text_key(raw_partner_en)
+    inc_hi = normalize_text_key(raw_partner_hi)
+    if inc_en and inc_en not in known:
+        return False
+    if inc_hi and inc_hi not in known:
+        return False
+    return True
+
+
+def _pick_enrich_candidate(
+    cands: list[dict[str, Any]],
+    *,
+    raw_member_id: str | None,
+    phone: str,
+    cat_candidates: set[UUID],
+    name_keys: set[str],
+    has_partner_payload: bool,
+    allow_same_member: bool = False,
+) -> tuple[dict[str, Any] | None, bool, int]:
+    """Narrow candidate rows to one match or report ambiguity."""
+    if not cands:
+        return None, False, 0
+    if len(cands) == 1:
+        return cands[0], False, 0
+    narrowed = cands
+    if raw_member_id:
+        m_sub = [
+            c for c in narrowed if c["member"] is not None and str(c["member"].id) == raw_member_id
+        ]
+        if m_sub:
+            narrowed = m_sub
+    if len(narrowed) > 1 and phone:
+        p_sub = [c for c in narrowed if c["phone"] == phone]
+        if p_sub:
+            narrowed = p_sub
+    if len(narrowed) > 1 and cat_candidates:
+        c_sub = [c for c in narrowed if c["registration"].category_id in cat_candidates]
+        if c_sub:
+            narrowed = c_sub
+    if len(narrowed) > 1 and name_keys:
+        n_sub = [c for c in narrowed if _name_matches_candidate(c, name_keys)]
+        if n_sub:
+            narrowed = n_sub
+    if len(narrowed) == 1:
+        return narrowed[0], False, 0
+    if allow_same_member and not has_partner_payload:
+        member_ids = {c["member"].id for c in narrowed if c["member"] is not None}
+        if len(member_ids) == 1:
+            return narrowed[0], False, 0
+    return None, True, len(narrowed)
+
+
+def _analyze_enrich_sheet(
+    festival: Festival,
+    file_obj: Any,
+    *,
+    module_id: UUID | str | None = None,
+    skip_row_keys: set[str] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Match uploaded bilingual sheet rows to existing festival records without creating rows."""
+    skip_set = set(skip_row_keys or ())
+    filename, content = _extract_upload(file_obj)
+    raw_rows = _read_uploaded_rows(filename, content)
+    non_empty = [r for r in raw_rows if any(not _is_blank(c) for c in r)]
+    if not non_empty:
+        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+
+    header, body = non_empty[0], non_empty[1:]
+    if len(body) > MAX_ROWS:
+        raise RegistrationImportError("too_many_rows", http_status=400, limit=MAX_ROWS)
+
+    col_map: dict[int, str] = {}
+    col_labels: dict[int, str] = {}
+    unknown_cols: list[str] = []
+    ignored_sensitive: list[str] = []
+
+    for idx, cell in enumerate(header):
+        if _is_blank(cell):
+            continue
+        label = _cell_str(cell)[:60]
+        if _is_sensitive_header(label):
+            ignored_sensitive.append(label)
+            continue
+        exact_alias = _match_header_exact_alias(label)
+        if exact_alias is not None:
+            if not _assign_bilingual_column(col_map, col_labels, idx, exact_alias, label):
+                unknown_cols.append(label)
+            continue
+        alias_field = _match_header_alias(label)
+        if alias_field and _assign_bilingual_column(col_map, col_labels, idx, alias_field, label):
+            continue
+        unknown_cols.append(label)
+
+    if not (
+        {"registration_id", "member_id", "phone", "serial_no", "full_name", "full_name_hi"}
+        & set(col_map.values())
+    ):
+        raise RegistrationImportError("no_name_column", http_status=400)
+
+    field_to_idx = {fname: idx for idx, fname in col_map.items()}
+
+    def _get(row_cells: list[Any], fname: str) -> Any:
+        cidx = field_to_idx.get(fname)
+        if cidx is None or cidx >= len(row_cells):
+            return None
+        return row_cells[cidx]
+
+    scoped_module_id: UUID | None = UUID(str(module_id)) if module_id is not None else None
+    all_items = iter_festival_translation_rows(festival)
+    if scoped_module_id is not None:
+        scoped_items = [
+            it for it in all_items if it["registration"].category.module_id == scoped_module_id
+        ]
+    else:
+        scoped_items = all_items
+
+    # Category lookup for Mobile No. + Category and Serial No + Category fallback matching.
+    cat_ids_by_name: dict[str, set[UUID]] = {}
+    cat_ids_by_act_name: dict[tuple[str, str], set[UUID]] = {}
+    for it in all_items:
+        cat = it["registration"].category
+        act_keys = {
+            normalize_text_key(cat.module.name),
+            normalize_text_key(cat.module.name_hi),
+            normalize_text_key(cat.module.slug),
+        }
+        cat_keys = {
+            normalize_text_key(cat.name),
+            normalize_text_key(cat.name_hi),
+            normalize_text_key(cat.display_name),
+        }
+        for ck in cat_keys:
+            if not ck:
+                continue
+            cat_ids_by_name.setdefault(ck, set()).add(cat.id)
+            for ak in act_keys:
+                if ak:
+                    cat_ids_by_act_name.setdefault((ak, ck), set()).add(cat.id)
+
+    by_reg_id: dict[str, list[dict[str, Any]]] = {}
+    by_member_id: dict[str, list[dict[str, Any]]] = {}
+    by_phone_cat: dict[tuple[str, UUID], list[dict[str, Any]]] = {}
+    by_phone: dict[str, list[dict[str, Any]]] = {}
+    by_serial_cat: dict[tuple[int, UUID], list[dict[str, Any]]] = {}
+    by_serial: dict[int, list[dict[str, Any]]] = {}
+    for it in scoped_items:
+        reg = it["registration"]
+        member = it["member"]
+        by_reg_id.setdefault(str(reg.id), []).append(it)
+        if member is not None:
+            by_member_id.setdefault(str(member.id), []).append(it)
+        if it["phone"]:
+            by_phone.setdefault(it["phone"], []).append(it)
+            by_phone_cat.setdefault((it["phone"], reg.category_id), []).append(it)
+        serial_no = it["serial_no"]
+        by_serial.setdefault(serial_no, []).append(it)
+        by_serial_cat.setdefault((serial_no, reg.category_id), []).append(it)
+
+    plans: list[dict[str, Any]] = []
+    preview_rows: list[dict[str, Any]] = []
+    matched_members_to_update: dict[UUID, MemberProfile] = {}
+    member_inputs: dict[UUID, dict[str, str]] = {}
+    team_inputs: dict[UUID, tuple[Team, str, str, bool]] = {}
+    reg_partner_inputs: dict[UUID, tuple[EventRegistration, str]] = {}
+    doubles_teams_touched: dict[UUID, Team] = {}
+    warnings_total = 0
+
+    for offset, cells in enumerate(body, start=2):
+        row_key = f"{offset}:enrich"
+        raw_reg_id = _parse_uuid_text(_get(cells, "registration_id"))
+        raw_member_id = _parse_uuid_text(_get(cells, "member_id"))
+        raw_serial = _parse_serial_no(_get(cells, "serial_no"))
+        raw_activity = _cell_str(_get(cells, "activity"))
+        raw_category = _cell_str(_get(cells, "category"))
+        raw_name_en = _cell_str(_get(cells, "full_name"))[:150]
+        raw_name_hi = _cell_str(_get(cells, "full_name_hi"))[:150]
+        raw_village_en = _cell_str(_get(cells, "village_unit"))[:120]
+        raw_village_hi = _cell_str(_get(cells, "village_unit_hi"))[:120]
+        raw_partner_en = _cell_str(_get(cells, "partner"))[:120]
+        raw_partner_hi = _cell_str(_get(cells, "partner_hi"))[:120]
+        raw_phone = _get(cells, "phone")
+        phone = normalize_phone(_cell_str(raw_phone)) if not _is_blank(raw_phone) else None
+        phone = phone or ""
+
+        # Split Devanagari typed into an unmarked primary column cleanly.
+        if raw_name_en and contains_devanagari(raw_name_en) and not raw_name_hi:
+            inc_name_en, inc_name_hi = "", raw_name_en
+        else:
+            inc_name_en, inc_name_hi = raw_name_en, raw_name_hi
+        if raw_village_en and contains_devanagari(raw_village_en) and not raw_village_hi:
+            inc_village_en, inc_village_hi = "", raw_village_en
+        else:
+            inc_village_en, inc_village_hi = raw_village_en, raw_village_hi
+        if raw_partner_en and contains_devanagari(raw_partner_en) and not raw_partner_hi:
+            inc_partner_en, inc_partner_hi = "", raw_partner_en
+        else:
+            inc_partner_en, inc_partner_hi = raw_partner_en, raw_partner_hi
+
+        name_keys = {
+            normalize_text_key(v) for v in (raw_name_en, raw_name_hi) if normalize_text_key(v)
+        }
+        has_member_payload = any((inc_name_en, inc_name_hi, inc_village_en, inc_village_hi))
+        has_partner_payload = any((inc_partner_en, inc_partner_hi))
+
+        cat_candidates: set[UUID] = set()
+        if raw_category:
+            ck = normalize_text_key(raw_category)
+            ak = normalize_text_key(raw_activity) if raw_activity else ""
+            if ak and (ak, ck) in cat_ids_by_act_name:
+                cat_candidates = cat_ids_by_act_name[(ak, ck)]
+            else:
+                cat_candidates = cat_ids_by_name.get(ck, set())
+
+        display_player = raw_name_en or raw_name_hi
+        display_partner = raw_partner_en or raw_partner_hi
+
+        if row_key in skip_set:
+            preview_rows.append(
+                {
+                    "row_key": row_key,
+                    "source_row": offset,
+                    "player_name": display_player,
+                    "partner_name": display_partner,
+                    "split_from": None,
+                    "activity_name": raw_activity,
+                    "category_name": raw_category,
+                    "category_id": None,
+                    "missing_category_key": None,
+                    "member_action": "skip",
+                    "registration_action": "skip",
+                    "status_target": EventRegistration.Status.REGISTERED,
+                    "parsed_age": None,
+                    "parsed_dob": None,
+                    "warnings": [],
+                    "problems": [],
+                }
+            )
+            continue
+
+        matched_cand: dict[str, Any] | None = None
+        is_ambiguous = False
+        ambiguous_count = 0
+        matched_via = ""
+
+        # Priority 1: Registration ID
+        if raw_reg_id and raw_reg_id in by_reg_id:
+            matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                by_reg_id[raw_reg_id],
+                raw_member_id=raw_member_id,
+                phone=phone,
+                cat_candidates=cat_candidates,
+                name_keys=name_keys,
+                has_partner_payload=has_partner_payload,
+            )
+            if matched_cand is not None:
+                matched_via = "registration_id"
+            elif (
+                is_ambiguous
+                and not has_member_payload
+                and has_partner_payload
+                and not by_reg_id[raw_reg_id][0].get("is_doubles_pair")
+            ):
+                matched_cand = by_reg_id[raw_reg_id][0]
+                matched_via = "registration_id"
+                is_ambiguous = False
+
+        # Priority 2: Member ID
+        if (
+            matched_cand is None
+            and not is_ambiguous
+            and raw_member_id
+            and raw_member_id in by_member_id
+        ):
+            matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                by_member_id[raw_member_id],
+                raw_member_id=raw_member_id,
+                phone=phone,
+                cat_candidates=cat_candidates,
+                name_keys=name_keys,
+                has_partner_payload=has_partner_payload,
+                allow_same_member=True,
+            )
+            if matched_cand is not None:
+                matched_via = "member_id"
+
+        # Priority 3: Mobile No. + Category (or unique festival member when Category omitted)
+        if matched_cand is None and not is_ambiguous and phone:
+            if raw_category:
+                phone_cands: list[dict[str, Any]] = []
+                for cid in cat_candidates:
+                    phone_cands.extend(by_phone_cat.get((phone, cid), []))
+                if phone_cands:
+                    matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                        phone_cands,
+                        raw_member_id=raw_member_id,
+                        phone=phone,
+                        cat_candidates=cat_candidates,
+                        name_keys=name_keys,
+                        has_partner_payload=has_partner_payload,
+                    )
+                    if matched_cand is not None:
+                        matched_via = "phone_category"
+            elif phone in by_phone:
+                matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                    by_phone[phone],
+                    raw_member_id=raw_member_id,
+                    phone=phone,
+                    cat_candidates=cat_candidates,
+                    name_keys=name_keys,
+                    has_partner_payload=has_partner_payload,
+                    allow_same_member=True,
+                )
+                if matched_cand is not None:
+                    matched_via = "phone"
+
+        # Priority 4: Serial No + Category (or unique Serial No when Category omitted)
+        if matched_cand is None and not is_ambiguous and raw_serial is not None:
+            if raw_category:
+                serial_cands: list[dict[str, Any]] = []
+                for cid in cat_candidates:
+                    serial_cands.extend(by_serial_cat.get((raw_serial, cid), []))
+                if serial_cands:
+                    matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                        serial_cands,
+                        raw_member_id=raw_member_id,
+                        phone=phone,
+                        cat_candidates=cat_candidates,
+                        name_keys=name_keys,
+                        has_partner_payload=has_partner_payload,
+                    )
+                    if matched_cand is not None:
+                        matched_via = "serial_category"
+            elif raw_serial in by_serial:
+                matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
+                    by_serial[raw_serial],
+                    raw_member_id=raw_member_id,
+                    phone=phone,
+                    cat_candidates=cat_candidates,
+                    name_keys=name_keys,
+                    has_partner_payload=has_partner_payload,
+                )
+                if matched_cand is not None:
+                    matched_via = "serial"
+
+        if matched_cand is None:
+            if is_ambiguous:
+                warn = {
+                    "code": "enrich_ambiguous",
+                    "detail": (
+                        f"Matched {ambiguous_count} existing participants; add Registration ID, "
+                        "Member ID, or Category to disambiguate."
+                    ),
+                    "meta": {"reason": "multiple_matches", "candidate_count": ambiguous_count},
+                }
+                reg_action = "ambiguous"
+            else:
+                warn = {
+                    "code": "enrich_unmatched",
+                    "detail": (
+                        "No matching existing participant found; skipped (no duplicate created)."
+                    ),
+                    "meta": {"reason": "no_match"},
+                }
+                reg_action = "unmatched"
+            warnings_total += 1
+            preview_rows.append(
+                {
+                    "row_key": row_key,
+                    "source_row": offset,
+                    "player_name": display_player,
+                    "partner_name": display_partner,
+                    "split_from": None,
+                    "activity_name": raw_activity,
+                    "category_name": raw_category,
+                    "category_id": None,
+                    "missing_category_key": None,
+                    "member_action": "skip",
+                    "registration_action": reg_action,
+                    "status_target": EventRegistration.Status.REGISTERED,
+                    "parsed_age": None,
+                    "parsed_dob": None,
+                    "warnings": [warn],
+                    "problems": [],
+                }
+            )
+            continue
+
+        reg: EventRegistration = matched_cand["registration"]
+        member: MemberProfile | None = matched_cand["member"]
+        team: Team | None = matched_cand["team"]
+        is_doubles_pair = bool(matched_cand["is_doubles_pair"])
+
+        member_has_change = False
+        if member is not None:
+            acc = member_inputs.setdefault(
+                member.id,
+                {"en": "", "hi": "", "village_en": "", "village_hi": ""},
+            )
+            if inc_name_en and not acc["en"]:
+                acc["en"] = inc_name_en
+            if inc_name_hi and not acc["hi"]:
+                acc["hi"] = inc_name_hi
+            if inc_village_en and not acc["village_en"]:
+                acc["village_en"] = inc_village_en
+            if inc_village_hi and not acc["village_hi"]:
+                acc["village_hi"] = inc_village_hi
+            matched_members_to_update[member.id] = member
+            next_n, next_n_hi = _merge_bilingual_values(
+                member.full_name,
+                member.full_name_hi,
+                inc_name_en,
+                inc_name_hi,
+                max_length=150,
+                allow_mirror_hi_to_en=True,
+            )
+            next_v, next_v_hi = _merge_bilingual_values(
+                member.village_unit,
+                member.village_unit_hi,
+                inc_village_en,
+                inc_village_hi,
+                max_length=120,
+                allow_mirror_hi_to_en=False,
+            )
+            member_has_change = (
+                next_n != member.full_name
+                or next_n_hi != member.full_name_hi
+                or next_v != member.village_unit
+                or next_v_hi != member.village_unit_hi
+            )
+
+        reg_has_change = False
+        if team is not None:
+            if is_doubles_pair:
+                # Track doubles team so member renames refresh auto-derived EN/HI pair names.
+                doubles_teams_touched[team.id] = team
+                if member_has_change:
+                    reg_has_change = True
+                if has_partner_payload and not _partner_matches_other_member(
+                    raw_partner_en, raw_partner_hi, matched_cand
+                ):
+                    if ("&" in (inc_partner_en or inc_partner_hi)) or (
+                        "/" in (inc_partner_en or inc_partner_hi)
+                    ):
+                        prev_t = team_inputs.get(team.id)
+                        t_en_in = inc_partner_en or (prev_t[1] if prev_t else "")
+                        t_hi_in = inc_partner_hi or (prev_t[2] if prev_t else "")
+                        team_inputs[team.id] = (team, t_en_in, t_hi_in, True)
+                        nt, nt_hi = _merge_bilingual_values(
+                            team.name, team.name_hi, inc_partner_en, inc_partner_hi, max_length=120
+                        )
+                        if nt != team.name or nt_hi != team.name_hi:
+                            reg_has_change = True
+            elif has_partner_payload:
+                prev_t = team_inputs.get(team.id)
+                t_en_in = inc_partner_en or (prev_t[1] if prev_t else "")
+                t_hi_in = inc_partner_hi or (prev_t[2] if prev_t else "")
+                team_inputs[team.id] = (team, t_en_in, t_hi_in, False)
+                nt, nt_hi = _merge_bilingual_values(
+                    team.name, team.name_hi, inc_partner_en, inc_partner_hi, max_length=120
+                )
+                if nt != team.name or nt_hi != team.name_hi:
+                    reg_has_change = True
+        elif (
+            reg.member_id is not None
+            and reg.needs_partner
+            and raw_partner_en
+            and normalize_text_key(raw_partner_en) not in LOOKING_PARTNER_TOKENS
+        ):
+            reg_partner_inputs[reg.id] = (reg, raw_partner_en[:150])
+            if reg.requested_partner_name != raw_partner_en[:150]:
+                reg_has_change = True
+
+        preview_rows.append(
+            {
+                "row_key": row_key,
+                "source_row": offset,
+                "player_name": display_player or (member.full_name if member is not None else ""),
+                "partner_name": display_partner,
+                "split_from": None,
+                "activity_name": matched_cand["activity"],
+                "category_name": matched_cand["category_name"],
+                "category_id": str(reg.category_id),
+                "missing_category_key": None,
+                "member_action": "update" if member_has_change else "same",
+                "registration_action": "update"
+                if (reg_has_change or member_has_change)
+                else "same",
+                "status_target": reg.status,
+                "parsed_age": None,
+                "parsed_dob": None,
+                "warnings": [],
+                "problems": [],
+            }
+        )
+        plans.append({"matched_via": matched_via, "row_key": row_key})
+
+    # Recompute distinct updated member and registration counts.
+    members_update_count = 0
+    for mid, member in matched_members_to_update.items():
+        acc = member_inputs[mid]
+        nn, nnh = _merge_bilingual_values(
+            member.full_name, member.full_name_hi, acc["en"], acc["hi"], max_length=150
+        )
+        nv, nvh = _merge_bilingual_values(
+            member.village_unit,
+            member.village_unit_hi,
+            acc["village_en"],
+            acc["village_hi"],
+            max_length=120,
+            allow_mirror_hi_to_en=False,
+        )
+        if (
+            nn != member.full_name
+            or nnh != member.full_name_hi
+            or nv != member.village_unit
+            or nvh != member.village_unit_hi
+        ):
+            members_update_count += 1
+
+    registrations_update_count = sum(
+        1 for r in preview_rows if r["registration_action"] == "update"
+    )
+    registrations_same_count = sum(1 for r in preview_rows if r["registration_action"] == "same")
+
+    payload: dict[str, Any] = {
+        "columns": {
+            "matched": sorted(set(col_map.values()), key=COLUMN_ORDER.index),
+            "tick_formats": [],
+            "unknown": unknown_cols,
+            "ignored_sensitive": ignored_sensitive,
+        },
+        "counts": {
+            "source_rows": len(body),
+            "expanded_entries": len(preview_rows),
+            "members_new": 0,
+            "members_update": members_update_count,
+            "registrations_new": 0,
+            "registrations_update": registrations_update_count,
+            "registrations_same": registrations_same_count,
+            "looking_for_partner": 0,
+            "pairs_linked": 0,
+            "warnings": warnings_total,
+            "problems": 0,
+        },
+        "missing_categories": [],
+        "rows": preview_rows,
+    }
+    state = [
+        {
+            "matched_members_to_update": matched_members_to_update,
+            "member_inputs": member_inputs,
+            "team_inputs": team_inputs,
+            "reg_partner_inputs": reg_partner_inputs,
+            "doubles_teams_touched": doubles_teams_touched,
+            "plans": plans,
+        }
+    ]
+    return payload, state
+
+
+def _commit_enrich_registration_import(
+    festival: Festival,
+    file_obj: Any,
+    *,
+    actor: MemberProfile | None,
+    module_id: UUID | str | None = None,
+    skip_row_keys: set[str] | None = None,
+) -> dict[str, Any]:
+    with transaction.atomic():
+        payload, state_list = _analyze_enrich_sheet(
+            festival,
+            file_obj,
+            module_id=module_id,
+            skip_row_keys=skip_row_keys,
+        )
+        state = state_list[0]
+        now_iso = _now_iso()
+        updated_member_ids: set[UUID] = set()
+        for mid, member in state["matched_members_to_update"].items():
+            acc = state["member_inputs"][mid]
+            nn, nnh = _merge_bilingual_values(
+                member.full_name, member.full_name_hi, acc["en"], acc["hi"], max_length=150
+            )
+            nv, nvh = _merge_bilingual_values(
+                member.village_unit,
+                member.village_unit_hi,
+                acc["village_en"],
+                acc["village_hi"],
+                max_length=120,
+                allow_mirror_hi_to_en=False,
+            )
+            stamps = dict(member.field_updated_at or {})
+            changed: list[str] = []
+            for fname, new_val in (
+                ("full_name", nn),
+                ("full_name_hi", nnh),
+                ("village_unit", nv),
+                ("village_unit_hi", nvh),
+            ):
+                if getattr(member, fname) != new_val:
+                    setattr(member, fname, new_val)
+                    stamps[fname] = now_iso
+                    changed.append(fname)
+            if changed:
+                member.field_updated_at = stamps
+                member.version += 1
+                member.save(update_fields=[*changed, "field_updated_at", "version", "updated_at"])
+                updated_member_ids.add(member.id)
+
+        # Apply explicit Team EN/HI updates.
+        explicitly_renamed_team_ids: set[UUID] = set()
+        for tid, (team, inc_en, inc_hi, _is_pair) in state["team_inputs"].items():
+            nt, nt_hi = _merge_bilingual_values(
+                team.name, team.name_hi, inc_en, inc_hi, max_length=120
+            )
+            changed_t: list[str] = []
+            if nt != team.name:
+                team.name = nt
+                changed_t.append("name")
+            if nt_hi != team.name_hi:
+                team.name_hi = nt_hi
+                changed_t.append("name_hi")
+            if changed_t:
+                team.save(update_fields=changed_t)
+                explicitly_renamed_team_ids.add(tid)
+
+        # Refresh auto-derived Doubles EN/HI pair names when either partner was updated.
+        for tid, team in state["doubles_teams_touched"].items():
+            if tid in explicitly_renamed_team_ids:
+                continue
+            tms = list(team.members.select_related("member").order_by("id"))
+            if len(tms) != 2 or any(tm.member is None for tm in tms):
+                continue
+            m_a, m_b = tms[0].member, tms[1].member
+            if m_a.id not in updated_member_ids and m_b.id not in updated_member_ids:
+                continue
+            if "&" not in team.name and "/" not in team.name:
+                continue
+            sep = " / " if (" / " in team.name and " & " not in team.name) else " & "
+            # Preserve existing left/right display order when both names match the prior label.
+            parts = team.name.split(sep.strip(), 1)
+            if len(parts) == 2:
+                left_old = normalize_text_key(parts[0])
+                b_keys = {
+                    normalize_text_key(m_b.full_name),
+                    normalize_text_key(m_b.full_name_hi),
+                }
+                a_keys = {
+                    normalize_text_key(m_a.full_name),
+                    normalize_text_key(m_a.full_name_hi),
+                }
+                if left_old in b_keys and left_old not in a_keys:
+                    m_a, m_b = m_b, m_a
+            derived_en = f"{m_a.full_name}{sep}{m_b.full_name}"[:120]
+            has_hi = bool(m_a.full_name_hi or m_b.full_name_hi)
+            derived_hi = (
+                f"{m_a.full_name_hi or m_a.full_name}{sep}{m_b.full_name_hi or m_b.full_name}"[:120]
+                if has_hi
+                else team.name_hi
+            )
+            changed_p: list[str] = []
+            if derived_en != team.name:
+                team.name = derived_en
+                changed_p.append("name")
+            if derived_hi != team.name_hi:
+                team.name_hi = derived_hi
+                changed_p.append("name_hi")
+            if changed_p:
+                team.save(update_fields=changed_p)
+
+        # Update solo requested_partner_name when explicitly provided on unpaired rows.
+        for reg, partner_en in state["reg_partner_inputs"].values():
+            if reg.requested_partner_name != partner_en:
+                stamps_r = dict(reg.field_updated_at or {})
+                reg.requested_partner_name = partner_en
+                stamps_r["requested_partner_name"] = now_iso
+                reg.field_updated_at = stamps_r
+                reg.version += 1
+                reg.save(
+                    update_fields=[
+                        "requested_partner_name",
+                        "field_updated_at",
+                        "version",
+                        "updated_at",
+                    ]
+                )
+
+        unmatched_count = sum(1 for r in payload["rows"] if r["registration_action"] == "unmatched")
+        ambiguous_count = sum(1 for r in payload["rows"] if r["registration_action"] == "ambiguous")
+        record(
+            actor,
+            "festival.registrations_enriched",
+            "festival",
+            festival.pk,
+            festival.display_title,
+            {
+                "source_rows": payload["counts"]["source_rows"],
+                "members_update": len(updated_member_ids),
+                "unmatched": unmatched_count,
+                "ambiguous": ambiguous_count,
+            },
+        )
+        return {
+            **payload,
+            "saved": True,
+            "created_categories": [],
+        }
+
+
 def preview_festival_registration_import(
     festival: Festival,
     file_obj: Any,
@@ -2895,8 +3975,17 @@ def preview_festival_registration_import(
     module_id: UUID | str | None = None,
     on_match: str = "update",
     skip_row_keys: set[str] | None = None,
+    mode: str = "import",
 ) -> dict[str, Any]:
     """Validate and summarize an uploaded registration Excel/CSV sheet without DB changes."""
+    if mode == "enrich":
+        payload, _ = _analyze_enrich_sheet(
+            festival,
+            file_obj,
+            module_id=module_id,
+            skip_row_keys=skip_row_keys,
+        )
+        return payload
     payload, _, _, _ = _analyze_registration_sheet(
         festival,
         file_obj,
@@ -2966,8 +4055,17 @@ def commit_festival_registration_import(
     create_missing_categories: bool = False,
     override_cap: bool = False,
     skip_row_keys: set[str] | None = None,
+    mode: str = "import",
 ) -> dict[str, Any]:
     """Atomically import a registration Excel/CSV upload (strictly additive/update-only)."""
+    if mode == "enrich":
+        return _commit_enrich_registration_import(
+            festival,
+            file_obj,
+            actor=actor,
+            module_id=module_id,
+            skip_row_keys=skip_row_keys,
+        )
     skip_set = set(skip_row_keys or ())
     with transaction.atomic():
         payload, drafts, missing_categories, _ = _analyze_registration_sheet(
@@ -3092,12 +4190,13 @@ def commit_festival_registration_import(
                 if preserve_phone and existing.phone:
                     merged.pop("phone", None)
                 if on_match == "update":
+                    effective = _resolve_bilingual_member_values(existing, merged)
                     changes = _member_changes(existing, merged)
                     if changes:
                         stamps = dict(existing.field_updated_at or {})
                         needs_age_group_save = "date_of_birth" in changes and not existing.age_group
                         for fname in changes:
-                            setattr(existing, fname, merged[fname])
+                            setattr(existing, fname, effective[fname])
                             stamps[fname] = now_iso
                         existing.field_updated_at = stamps
                         existing.version += 1
@@ -3107,7 +4206,8 @@ def commit_festival_registration_import(
                         existing.save(update_fields=update_fields)
                 member_by_person[pkey] = existing
             else:
-                create_vals = {k: v for k, v in merged.items() if v not in (None, "")}
+                effective = _resolve_bilingual_member_values(None, merged)
+                create_vals = {k: v for k, v in effective.items() if v not in (None, "")}
                 card = MemberProfile.objects.create(
                     **create_vals,
                     is_guest_profile=True,
@@ -3343,9 +4443,16 @@ def commit_festival_registration_import(
             # Withdraw any active solo unpaired reg for either partner in this category.
             _withdraw_active_solos_for_pair(cat.id, pair_ids)
 
+            has_hi_pair = bool(m_a.full_name_hi or m_b.full_name_hi)
+            team_hi = (
+                f"{m_a.full_name_hi or m_a.full_name} & {m_b.full_name_hi or m_b.full_name}"[:120]
+                if has_hi_pair
+                else ""
+            )
             team = Team.objects.create(
                 category=cat,
                 name=f"{m_a.full_name} & {m_b.full_name}"[:120],
+                name_hi=team_hi,
                 captain_member=m_a,
             )
             TeamMember.objects.create(team=team, member=m_a)
@@ -3393,16 +4500,34 @@ def commit_festival_registration_import(
             cat = t_drafts[0].category
             assert cat is not None
             display_team_name = (t_drafts[0].team_name or t_drafts[0].player_name)[:120]
+            incoming_team_hi = next((td.team_name_hi for td in t_drafts if td.team_name_hi), "")
             team = team_by_cat_name.get((cat_id, tkey))
             if team is None:
                 first_member = member_by_person.get(t_drafts[0].person_key)
+                t_name_en, t_name_hi = _merge_bilingual_values(
+                    "", "", display_team_name, incoming_team_hi, max_length=120
+                )
                 team = Team.objects.create(
                     category=cat,
-                    name=display_team_name,
+                    name=t_name_en,
+                    name_hi=t_name_hi,
                     captain_member=first_member,
                 )
                 team_by_cat_name[(cat_id, tkey)] = team
                 team_member_ids_by_team[team.id] = set()
+            elif display_team_name or incoming_team_hi:
+                t_name_en, t_name_hi = _merge_bilingual_values(
+                    team.name, team.name_hi, display_team_name, incoming_team_hi, max_length=120
+                )
+                changed_team_fields: list[str] = []
+                if t_name_en != team.name:
+                    team.name = t_name_en
+                    changed_team_fields.append("name")
+                if t_name_hi != team.name_hi:
+                    team.name_hi = t_name_hi
+                    changed_team_fields.append("name_hi")
+                if changed_team_fields:
+                    team.save(update_fields=changed_team_fields)
             existing_tm_ids = team_member_ids_by_team.setdefault(team.id, set())
             added_member = False
             for td in t_drafts:
@@ -3629,8 +4754,8 @@ def export_registration_template_xlsx(
     sheet = book.active
     sheet.title = "Registrations"
 
-    all_headers = [*CANONICAL_PUBLIC_REGISTRATION_HEADERS, *CANONICAL_STAFF_EXTRA_HEADERS]
-    all_widths = [*CANONICAL_PUBLIC_COLUMN_WIDTHS, *CANONICAL_STAFF_EXTRA_WIDTHS]
+    all_headers = list(TEMPLATE_REGISTRATION_HEADERS)
+    all_widths = list(TEMPLATE_COLUMN_WIDTHS)
     display_headers = [f"{h} *" if h in REQUIRED_TEMPLATE_HEADERS else h for h in all_headers]
     sheet.append(display_headers)
 
@@ -3695,7 +4820,7 @@ def export_registration_template_xlsx(
         age_names[0] if age_names else "",
     )
     examples = [
-        # 1. Singles row
+        # 1. Singles row (bilingual EN + HI example)
         [
             sample_activity,
             solo_fmt,
@@ -3703,8 +4828,10 @@ def export_registration_template_xlsx(
             age_default,
             "",
             "Example Player 1",
+            "उदाहरण खिलाड़ी 1",
             "",
             "Example Unit",
+            "उदाहरण इकाई",
             "Registered",
             "Male",
             28,
@@ -3723,8 +4850,10 @@ def export_registration_template_xlsx(
             age_default,
             "",
             "Example Player 2",
+            "",
             "Example Player 3",
             "Example Unit",
+            "",
             "Registered",
             "Female",
             "",
@@ -3743,8 +4872,10 @@ def export_registration_template_xlsx(
             age_default,
             "",
             "Example Player 4",
+            "",
             "Looking for a partner",
             "Example Unit",
+            "",
             "Registered",
             "",
             "60+",
@@ -3774,12 +4905,14 @@ def export_registration_template_xlsx(
             "",
             "",
             "",
+            "",
+            "",
         ],
     ]
     for row in examples:
         _append_safe(sheet, row)
 
-    # Sheet 2: Reference lists for Excel dropdown validation.
+    # Sheet 2: Reference lists for Excel dropdown validation + concise bilingual guide.
     ref = book.create_sheet("Reference")
     ref_headers = [
         "Activities",
@@ -3809,13 +4942,41 @@ def export_registration_template_xlsx(
             [col[row_idx] if row_idx < len(col) else "" for col in columns_data],
         )
 
+    # Leave a blank row below dropdown values so validations remain strictly bounded.
+    guide_start_row = max_len + 3
+    ref.cell(guide_start_row, 1, "Bilingual Import Guide (EN)").font = Font(bold=True)
+    ref.cell(guide_start_row, 2, "द्विभाषी अपलोड निर्देश (HI)").font = Font(bold=True)
+    bilingual_notes = [
+        (
+            "Fill Player Name (HI) and Village / Unit (HI) optionally; "
+            "English-only, Hindi-only, or combined EN+HI rows all work.",
+            "Player Name (HI) और Village / Unit (HI) वैकल्पिक हैं; "
+            "केवल अंग्रेज़ी, केवल हिंदी, या दोनों भाषाओं की पंक्तियाँ मान्य हैं।",
+        ),
+        (
+            "To add missing translations without duplicates, download the Translation Sheet "
+            "(mode=translation), fill blanks, and upload with Update bilingual translations "
+            "(mode=enrich).",
+            "डुप्लीकेट के बिना अनुवाद जोड़ने के लिए अनुवाद शीट (mode=translation) "
+            "डाउनलोड करें, खाली नाम भरें, और द्विभाषी अनुवाद अपडेट (mode=enrich) से अपलोड करें।",
+        ),
+        (
+            "Do not include Aadhaar, PAN, or Passport numbers. "
+            "Mobile No., DOB, and Notes stay staff-only.",
+            "आधार, पैन या पासपोर्ट नंबर न डालें। मोबाइल नं., जन्म तिथि और नोट्स केवल स्टाफ के लिए रहते हैं।",
+        ),
+    ]
+    for offset_idx, (en_note, hi_note) in enumerate(bilingual_notes, start=1):
+        ref.cell(guide_start_row + offset_idx, 1, _safe_excel_cell(en_note))
+        ref.cell(guide_start_row + offset_idx, 2, _safe_excel_cell(hi_note))
+
     validation_map = [
         ("A", "A", len(activity_names)),  # Game / Activity *
         ("B", "B", len(format_names)),  # Play Format *
         ("C", "C", len(group_names)),  # Group
         ("D", "D", len(age_names)),  # Age Tier
-        ("I", "G", len(statuses)),  # Status
-        ("J", "F", len(genders)),  # Gender
+        ("K", "G", len(statuses)),  # Status
+        ("L", "F", len(genders)),  # Gender
     ]
     for target_col, ref_col, count in validation_map:
         if count <= 0:

@@ -11,6 +11,9 @@ from events.models import (
     EventFeedbackNote,
     EventRegistration,
     Festival,
+    IdentityClaimRequest,
+    ParticipantPaymentStatus,
+    PaymentReceipt,
     RegistrationEditSuggestion,
 )
 
@@ -47,16 +50,28 @@ class ParticipantSheetCategoryFilterSerializer(serializers.Serializer):
     is_locked_for_draw = serializers.BooleanField()
 
 
+class ParticipantSheetVillageOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+
+
 class ParticipantSheetFiltersSerializer(serializers.Serializer):
     activities = ParticipantSheetActivityFilterSerializer(many=True)
     categories = ParticipantSheetCategoryFilterSerializer(many=True)
     villages = serializers.ListField(child=serializers.CharField())
+    village_options = ParticipantSheetVillageOptionSerializer(many=True)
 
 
 class ParticipantSheetMemberPublicSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()
+    display_name_hi = serializers.CharField()
     village_unit = serializers.CharField()
+    village_unit_hi = serializers.CharField()
+    is_unclaimed_guest = serializers.BooleanField()
+    is_current_user = serializers.BooleanField()
+    has_my_pending_claim = serializers.BooleanField()
 
 
 class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
@@ -68,12 +83,16 @@ class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
     district = serializers.CharField(allow_blank=True)
     email = serializers.CharField(allow_blank=True)
     notes = serializers.CharField(allow_blank=True)
+    payment_status = serializers.ChoiceField(choices=ParticipantPaymentStatus.Status.choices)
+    payment_note = serializers.CharField(allow_blank=True)
 
 
 class ParticipantSheetStaffMemberSerializer(ParticipantSheetStaffFieldsSerializer):
     member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()
+    display_name_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
 
 
 class ParticipantSheetRowSerializer(serializers.Serializer):
@@ -90,8 +109,11 @@ class ParticipantSheetRowSerializer(serializers.Serializer):
     category_name_hi = serializers.CharField()
     entry_type = serializers.ChoiceField(choices=EventCategory.EntryType.choices)
     player_name = serializers.CharField()
+    player_name_hi = serializers.CharField(allow_blank=True)
     partner_team = serializers.CharField(allow_blank=True)
+    partner_team_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
     status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
     status_label = serializers.CharField()
     seed_number = serializers.IntegerField(allow_null=True)
@@ -116,6 +138,7 @@ class ParticipantSheetRowSerializer(serializers.Serializer):
 class ParticipantSheetResponseSerializer(serializers.Serializer):
     festival = ParticipantSheetFestivalSerializer()
     is_staff_view = serializers.BooleanField()
+    can_direct_edit = serializers.BooleanField()
     counts = ParticipantSheetCountsSerializer()
     filters = ParticipantSheetFiltersSerializer()
     rows = ParticipantSheetRowSerializer(many=True)
@@ -146,12 +169,21 @@ class RegistrationEditSuggestionReceiptSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class PartnerTargetSummarySerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    player_name = serializers.CharField(allow_blank=True)
+    player_name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+
+
 class RegistrationEditSuggestionStaffSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     reference_code = serializers.CharField()
     status = serializers.ChoiceField(choices=RegistrationEditSuggestion.Status.choices)
-    registration_id = serializers.UUIDField()
+    registration_id = serializers.UUIDField(allow_null=True)
     player_name = serializers.CharField(allow_blank=True)
+    player_name_hi = serializers.CharField(allow_blank=True)
     module_id = serializers.UUIDField()
     activity_name = serializers.CharField()
     activity_name_hi = serializers.CharField()
@@ -170,6 +202,9 @@ class RegistrationEditSuggestionStaffSerializer(serializers.Serializer):
     submitter_phone = serializers.CharField(allow_blank=True)
     submitted_by_member_id = serializers.UUIDField(allow_null=True)
     submitted_by_member_name = serializers.CharField(allow_blank=True)
+    is_self_request = serializers.BooleanField()
+    is_mutual_partner_match = serializers.BooleanField()
+    partner_target_summary = PartnerTargetSummarySerializer(allow_null=True)
     is_locked_for_draw = serializers.BooleanField()
     reviewed_by_name = serializers.CharField(allow_blank=True)
     reviewed_at = serializers.DateTimeField(allow_null=True)
@@ -267,3 +302,228 @@ class EventFeedbackReplySerializer(serializers.Serializer):
 class EventFeedbackModerateSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=EventFeedbackNote.Status.choices)
     reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=300)
+
+
+# Spec 027: "It's Me" Identity Claims, My Entries & Status Strip, Payment Receipts & Admin Edit
+
+
+class MySheetEntrySerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    module_slug = serializers.CharField()
+    activity_name = serializers.CharField()
+    activity_name_hi = serializers.CharField()
+    category_name = serializers.CharField()
+    category_name_hi = serializers.CharField()
+    partner_team = serializers.CharField(allow_blank=True)
+    partner_team_hi = serializers.CharField(allow_blank=True)
+    needs_partner = serializers.BooleanField()
+    is_locked_for_draw = serializers.BooleanField()
+
+
+class MySheetClaimSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    target_guest_id = serializers.UUIDField(allow_null=True)
+    target_guest_name = serializers.CharField(allow_blank=True)
+    target_guest_name_hi = serializers.CharField(allow_blank=True)
+    target_guest_village = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    review_note = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+
+
+class MySheetEditSuggestionSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    player_name = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(choices=RegistrationEditSuggestion.Status.choices)
+    review_note = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+
+
+class MySheetPaymentReceiptSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
+    amount_text = serializers.CharField(allow_blank=True)
+    transaction_note = serializers.CharField(allow_blank=True)
+    review_note = serializers.CharField(allow_blank=True)
+    covered_names = serializers.ListField(child=serializers.CharField())
+    image_url = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class MySheetStatusResponseSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField()
+    display_name = serializers.CharField()
+    display_name_hi = serializers.CharField(allow_blank=True)
+    my_entries = MySheetEntrySerializer(many=True)
+    my_claims = MySheetClaimSerializer(many=True)
+    my_edit_suggestions = MySheetEditSuggestionSerializer(many=True)
+    my_payment_status = serializers.ChoiceField(choices=ParticipantPaymentStatus.Status.choices)
+    my_payment_note = serializers.CharField(allow_blank=True)
+    my_payment_receipts = MySheetPaymentReceiptSerializer(many=True)
+
+
+class IdentityClaimCreateSerializer(serializers.Serializer):
+    target_member_id = serializers.UUIDField()
+    verification_note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=500
+    )
+
+
+class IdentityClaimReceiptSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    target_member_id = serializers.UUIDField()
+    created_at = serializers.DateTimeField()
+
+
+class ClaimActivitySerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    module_slug = serializers.CharField(allow_blank=True)
+    activity_name = serializers.CharField(allow_blank=True)
+    activity_name_hi = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    category_name_hi = serializers.CharField(allow_blank=True)
+
+
+class IdentityClaimProfileSnapshotSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(allow_null=True)
+    full_name = serializers.CharField(allow_blank=True)
+    full_name_hi = serializers.CharField(allow_blank=True)
+    email = serializers.CharField(allow_blank=True, required=False)
+    phone = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    date_of_birth = serializers.CharField(allow_blank=True)
+    age = serializers.IntegerField(allow_null=True)
+    gender = serializers.CharField(allow_blank=True)
+    father_or_spouse_name = serializers.CharField(allow_blank=True, required=False)
+    district = serializers.CharField(allow_blank=True, required=False)
+    activities = ClaimActivitySerializer(many=True, required=False)
+
+
+class IdentityClaimStaffSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    requester_profile = IdentityClaimProfileSnapshotSerializer()
+    target_guest_profile = IdentityClaimProfileSnapshotSerializer()
+    verification_note = serializers.CharField(allow_blank=True)
+    reviewed_by_name = serializers.CharField(allow_blank=True)
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+    review_note = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+
+
+class IdentityClaimCountsSerializer(serializers.Serializer):
+    pending = serializers.IntegerField()
+    approved = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+
+
+class IdentityClaimListResponseSerializer(serializers.Serializer):
+    counts = IdentityClaimCountsSerializer()
+    results = IdentityClaimStaffSerializer(many=True)
+
+
+class IdentityClaimDecisionSerializer(serializers.Serializer):
+    review_note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=300
+    )
+
+
+class PaymentReceiptReceiptSerializer(serializers.Serializer):
+    """Strictly non-private confirmation returned on POST /payment-receipts/."""
+
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
+    covered_count = serializers.IntegerField()
+    created_at = serializers.DateTimeField()
+
+
+class PaymentReceiptTargetStaffSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(allow_null=True)
+    registration_id = serializers.UUIDField(allow_null=True)
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    village = serializers.CharField(allow_blank=True)
+    activities = ClaimActivitySerializer(many=True)
+
+
+class PaymentReceiptStaffSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
+    amount_text = serializers.CharField(allow_blank=True)
+    transaction_note = serializers.CharField(allow_blank=True)
+    submitter_name = serializers.CharField(allow_blank=True)
+    submitter_phone = serializers.CharField(allow_blank=True)
+    uploaded_by_member_name = serializers.CharField(allow_blank=True)
+    targets = PaymentReceiptTargetStaffSerializer(many=True)
+    image_url = serializers.CharField()
+    reviewed_by_name = serializers.CharField(allow_blank=True)
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+    review_note = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+
+
+class PaymentReceiptCountsSerializer(serializers.Serializer):
+    pending = serializers.IntegerField()
+    verified = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+
+
+class PaymentReceiptListResponseSerializer(serializers.Serializer):
+    counts = PaymentReceiptCountsSerializer()
+    results = PaymentReceiptStaffSerializer(many=True)
+
+
+class PaymentReceiptDecisionSerializer(serializers.Serializer):
+    review_note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=300
+    )
+
+
+class AdminDirectEditSerializer(serializers.Serializer):
+    target_member_id = serializers.UUIDField(required=False, allow_null=True)
+    full_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    full_name_hi = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    village_unit = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    village_unit_hi = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    date_of_birth = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, max_length=32
+    )
+    approx_age = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=120
+    )
+    gender = serializers.CharField(required=False, allow_blank=True, max_length=24)
+    father_or_spouse_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    district = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    email = serializers.CharField(required=False, allow_blank=True, max_length=254)
+    team_name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    team_name_hi = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    category_id = serializers.UUIDField(required=False)
+    status = serializers.ChoiceField(choices=EventRegistration.Status.choices, required=False)
+    seed_number = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    needs_partner = serializers.BooleanField(required=False)
+    requested_partner_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    partner_registration_id = serializers.UUIDField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+    payment_status = serializers.ChoiceField(
+        choices=ParticipantPaymentStatus.Status.choices, required=False
+    )
+    payment_note = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    confirm_locked_structural = serializers.BooleanField(required=False, default=False)
+    override_cap = serializers.BooleanField(required=False, default=True)
+
+
+class AdminDirectEditResponseSerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    category_id = serializers.UUIDField()
+    status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
+    updated = serializers.BooleanField()

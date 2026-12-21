@@ -116,6 +116,7 @@ class MemberProfile(models.Model):
         related_name="member_profile",
     )
     full_name = models.CharField(max_length=150)
+    full_name_hi = models.CharField(max_length=150, blank=True, default="")
     phone = models.CharField(
         max_length=20,
         blank=True,
@@ -137,6 +138,7 @@ class MemberProfile(models.Model):
     # father_or_spouse_name and district stay non-public).
     father_or_spouse_name = models.CharField(max_length=150, blank=True, default="")
     village_unit = models.CharField(max_length=120, blank=True, default="")
+    village_unit_hi = models.CharField(max_length=120, blank=True, default="")
     district = models.CharField(max_length=120, blank=True, default="")
     address = models.TextField(blank=True, default="")
     work_occupation = models.CharField(max_length=120, blank=True, default="")

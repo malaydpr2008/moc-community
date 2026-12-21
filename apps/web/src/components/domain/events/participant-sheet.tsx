@@ -5,10 +5,13 @@ import {
   ChevronUp,
   LayoutGrid,
   Lock,
+  Pencil,
   PencilLine,
+  ReceiptText,
   Search,
   Table2,
   Unlock,
+  UserCheck,
   UserPlus,
   Users,
   WifiOff,
@@ -18,6 +21,10 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { AdminDirectEditSheet } from "@/components/domain/events/admin-direct-edit-sheet";
+import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sheet";
+import { MySheetStatusStrip } from "@/components/domain/events/my-sheet-status-strip";
+import { PaymentReceiptSheet } from "@/components/domain/events/payment-receipt-sheet";
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +32,10 @@ import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
 import {
+  fetchMySheetStatus,
   fetchParticipantSheet,
+  type MySheetStatusResponse,
+  type ParticipantPaymentStatusEnum,
   type ParticipantSheetCounts,
   type ParticipantSheetFilters,
   type ParticipantSheetResponse,
@@ -51,12 +61,18 @@ function sheetCacheKey(
 function toPublicOfflineSnapshot(
   response: ParticipantSheetResponse,
 ): ParticipantSheetResponse {
-  // Strictly strip all staff-only / private fields before persisting in IndexedDB.
+  // Strictly strip all staff-only / private / per-user fields before persisting in IndexedDB.
   return {
     festival: response.festival,
     is_staff_view: false,
+    can_direct_edit: false,
     counts: response.counts,
-    filters: response.filters,
+    filters: {
+      activities: response.filters.activities,
+      categories: response.filters.categories,
+      villages: response.filters.villages,
+      village_options: response.filters.village_options ?? [],
+    },
     rows: response.rows.map((row) => ({
       registration_id: row.registration_id,
       module_id: row.module_id,
@@ -71,8 +87,11 @@ function toPublicOfflineSnapshot(
       category_name_hi: row.category_name_hi,
       entry_type: row.entry_type,
       player_name: row.player_name,
+      player_name_hi: row.player_name_hi ?? "",
       partner_team: row.needs_partner ? "" : row.partner_team,
+      partner_team_hi: row.needs_partner ? "" : (row.partner_team_hi ?? ""),
       village_unit: row.village_unit,
+      village_unit_hi: row.village_unit_hi ?? "",
       status: row.status,
       status_label: row.status_label,
       seed_number: row.seed_number,
@@ -82,7 +101,12 @@ function toPublicOfflineSnapshot(
       members: row.members.map((m) => ({
         member_id: m.member_id,
         display_name: m.display_name,
+        display_name_hi: m.display_name_hi ?? "",
         village_unit: m.village_unit ?? "",
+        village_unit_hi: m.village_unit_hi ?? "",
+        is_unclaimed_guest: Boolean(m.is_unclaimed_guest),
+        is_current_user: false,
+        has_my_pending_claim: false,
       })),
     })),
   };
@@ -98,7 +122,7 @@ async function loadPublicOfflineSheet(
     null,
   );
   if (cached && Array.isArray(cached.rows)) {
-    return { ...cached, is_staff_view: false };
+    return { ...cached, is_staff_view: false, can_direct_edit: false };
   }
 
   const festival = await localDb.festivals.where("slug").equals(festivalSlug).first();
@@ -157,8 +181,11 @@ async function loadPublicOfflineSheet(
       category_name_hi: cat?.name_hi ?? "",
       entry_type: (cat?.entry_type ?? "SOLO") as ParticipantSheetRow["entry_type"],
       player_name: reg.display_name,
+      player_name_hi: "",
       partner_team: partnerTeam,
+      partner_team_hi: "",
       village_unit: reg.village_unit ?? "",
+      village_unit_hi: "",
       status: reg.status as ParticipantSheetRow["status"],
       status_label: reg.status,
       seed_number: reg.seed_number ?? null,
@@ -170,13 +197,23 @@ async function loadPublicOfflineSheet(
           ? teamMembers.map((tm) => ({
               member_id: tm.member_id ?? null,
               display_name: tm.display_name,
+              display_name_hi: "",
               village_unit: tm.village_unit ?? "",
+              village_unit_hi: "",
+              is_unclaimed_guest: false,
+              is_current_user: false,
+              has_my_pending_claim: false,
             }))
           : [
               {
                 member_id: reg.member_id ?? null,
                 display_name: reg.display_name,
+                display_name_hi: "",
                 village_unit: reg.village_unit ?? "",
+                village_unit_hi: "",
+                is_unclaimed_guest: false,
+                is_current_user: false,
+                has_my_pending_claim: false,
               },
             ],
     };
@@ -208,6 +245,13 @@ async function loadPublicOfflineSheet(
       };
     }),
     villages: [...villageSet].sort((a, b) => a.localeCompare(b)),
+    village_options: [...villageSet]
+      .sort((a, b) => a.localeCompare(b))
+      .map((village) => ({
+        value: village,
+        name: village,
+        name_hi: "",
+      })),
   };
 
   return {
@@ -220,6 +264,7 @@ async function loadPublicOfflineSheet(
       public_intake_open: Boolean(festival.public_intake_open),
     },
     is_staff_view: false,
+    can_direct_edit: false,
     counts: {
       total_rows: rows.length,
       unlocked_rows: rows.length - lockedRows,
@@ -257,6 +302,9 @@ export function ParticipantSheet({
   onRowsLoaded?: (data: ParticipantSheetResponse) => void;
 }) {
   const t = useTranslations("participantSheet");
+  const tClaim = useTranslations("identityClaim");
+  const tReceipt = useTranslations("paymentReceipt");
+  const tAdmin = useTranslations("adminDirectEdit");
   const locale = useLocale();
   const { session } = useAuth();
   const isSignedIn = Boolean(session.authenticated);
@@ -269,6 +317,7 @@ export function ParticipantSheet({
   }, [onCountsChange, onRowsLoaded]);
 
   const [data, setData] = React.useState<ParticipantSheetResponse | null>(null);
+  const [myStatus, setMyStatus] = React.useState<MySheetStatusResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [isOfflineData, setIsOfflineData] = React.useState(false);
@@ -281,11 +330,16 @@ export function ParticipantSheet({
   const [selectedCategory, setSelectedCategory] = React.useState("");
   const [selectedVillage, setSelectedVillage] = React.useState("");
   const [onlyLookingForPartner, setOnlyLookingForPartner] = React.useState(false);
+  const [includeWithdrawn, setIncludeWithdrawn] = React.useState(false);
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
 
   const [expandedCards, setExpandedCards] = React.useState<Record<string, boolean>>({});
   const [expandedStaffRows, setExpandedStaffRows] = React.useState<Record<string, boolean>>({});
   const [editingRow, setEditingRow] = React.useState<ParticipantSheetRow | null>(null);
+  const [directEditingRow, setDirectEditingRow] = React.useState<ParticipantSheetRow | null>(null);
+  const [claimingRow, setClaimingRow] = React.useState<ParticipantSheetRow | null>(null);
+  const [receiptRow, setReceiptRow] = React.useState<ParticipantSheetRow | null>(null);
+  const [receiptSheetOpen, setReceiptSheetOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (userChoseView || typeof window === "undefined") return;
@@ -316,14 +370,17 @@ export function ParticipantSheet({
       const res = await fetchParticipantSheet(festivalSlug, {
         module: moduleSlug || undefined,
         category: categoryId || undefined,
+        include_withdrawn: includeWithdrawn || undefined,
       });
       if (res.ok && res.data) {
         setData(res.data);
         setIsOfflineData(false);
-        void setMeta(
-          sheetCacheKey(festivalSlug, moduleSlug, categoryId),
-          toPublicOfflineSnapshot(res.data),
-        ).catch(() => {});
+        if (!includeWithdrawn) {
+          void setMeta(
+            sheetCacheKey(festivalSlug, moduleSlug, categoryId),
+            toPublicOfflineSnapshot(res.data),
+          ).catch(() => {});
+        }
         onCountsChangeRef.current?.(res.data.counts);
         onRowsLoadedRef.current?.(res.data);
         return;
@@ -342,11 +399,30 @@ export function ParticipantSheet({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, moduleSlug, categoryId, t]);
+  }, [festivalSlug, moduleSlug, categoryId, includeWithdrawn, t]);
+
+  const loadMyStatus = React.useCallback(async () => {
+    if (!isSignedIn) {
+      setMyStatus(null);
+      return;
+    }
+    try {
+      const res = await fetchMySheetStatus(festivalSlug);
+      if (res.ok && res.data) {
+        setMyStatus(res.data);
+      }
+    } catch {
+      // Strictly never cache personal status strip in public offline store.
+    }
+  }, [festivalSlug, isSignedIn]);
 
   React.useEffect(() => {
     void loadSheet();
   }, [loadSheet]);
+
+  React.useEffect(() => {
+    void loadMyStatus();
+  }, [loadMyStatus]);
 
   React.useEffect(() => {
     setSelectedActivity("");
@@ -376,9 +452,20 @@ export function ParticipantSheet({
     return act ? all.filter((c) => c.module_id === act.id) : all;
   }, [data, selectedActivity]);
 
+  const villageOptions = React.useMemo(() => {
+    const opts = data?.filters.village_options ?? [];
+    if (opts.length > 0) return opts;
+    return (data?.filters.villages ?? []).map((village) => ({
+      value: village,
+      name: village,
+      name_hi: "",
+    }));
+  }, [data]);
+
   const filteredRows = React.useMemo(() => {
     const rows = data?.rows ?? [];
     const q = searchQuery.trim().toLocaleLowerCase();
+    const villageNeedle = selectedVillage.trim().toLocaleLowerCase();
     return rows.filter((row) => {
       if (
         selectedActivity &&
@@ -390,8 +477,28 @@ export function ParticipantSheet({
       if (selectedCategory && row.category_id !== selectedCategory) {
         return false;
       }
-      if (selectedVillage && row.village_unit.trim() !== selectedVillage) {
-        return false;
+      if (villageNeedle) {
+        const selectedOption = villageOptions.find(
+          (opt) => opt.value.trim().toLocaleLowerCase() === villageNeedle,
+        );
+        const needles = new Set(
+          [
+            villageNeedle,
+            selectedOption?.name?.trim().toLocaleLowerCase() ?? "",
+            selectedOption?.name_hi?.trim().toLocaleLowerCase() ?? "",
+          ].filter(Boolean),
+        );
+        const villageTokens = [
+          row.village_unit,
+          row.village_unit_hi,
+          ...row.members.flatMap((m) => [m.village_unit, m.village_unit_hi]),
+        ]
+          .filter(Boolean)
+          .flatMap((val) => val.split(/[,/]/))
+          .map((token) => token.trim().toLocaleLowerCase())
+          .filter(Boolean);
+        const matchesVillage = villageTokens.some((token) => needles.has(token));
+        if (!matchesVillage) return false;
       }
       if (onlyLookingForPartner && !row.needs_partner) {
         return false;
@@ -399,13 +506,21 @@ export function ParticipantSheet({
       if (!q) return true;
       const haystack = [
         row.player_name,
+        row.player_name_hi,
         row.partner_team,
+        row.partner_team_hi,
         row.village_unit,
+        row.village_unit_hi,
         row.activity_name,
         row.activity_name_hi,
         row.category_name,
         row.category_name_hi,
-        ...row.members.map((m) => m.display_name),
+        ...row.members.flatMap((m) => [
+          m.display_name,
+          m.display_name_hi,
+          m.village_unit,
+          m.village_unit_hi,
+        ]),
       ]
         .join(" ")
         .toLocaleLowerCase();
@@ -413,6 +528,7 @@ export function ParticipantSheet({
     });
   }, [
     data,
+    villageOptions,
     searchQuery,
     selectedActivity,
     selectedCategory,
@@ -449,6 +565,22 @@ export function ParticipantSheet({
     setExpandedStaffRows((prev) => ({ ...prev, [regId]: !prev[regId] }));
   };
 
+  const peerTargetRow = directEditingRow ?? editingRow;
+  const availablePartnerPeers = React.useMemo(() => {
+    if (!peerTargetRow || peerTargetRow.entry_type !== "DOUBLES") return [];
+    const rows = data?.rows ?? [];
+    return rows.filter(
+      (candidate) =>
+        candidate.registration_id !== peerTargetRow.registration_id &&
+        candidate.entry_type === "DOUBLES" &&
+        candidate.category_id === peerTargetRow.category_id &&
+        candidate.needs_partner &&
+        !candidate.is_locked_for_draw &&
+        (candidate.status === "REGISTERED" || candidate.status === "CHECKED_IN") &&
+        candidate.members.length === 1,
+    );
+  }, [data, peerTargetRow]);
+
   const handleSuggestionSubmitted = () => {
     if (!editingRow) return;
     const regId = editingRow.registration_id;
@@ -463,6 +595,40 @@ export function ParticipantSheet({
         ),
       };
     });
+    void loadMyStatus();
+  };
+
+  const handleClaimSubmitted = (_receipt: unknown, targetMemberId: string) => {
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rows: prev.rows.map((r) => ({
+          ...r,
+          members: r.members.map((m) =>
+            m.member_id === targetMemberId
+              ? { ...m, has_my_pending_claim: true }
+              : m,
+          ),
+        })),
+      };
+    });
+    void loadMyStatus();
+  };
+
+  const formatPaymentStatus = (
+    statusVal: ParticipantPaymentStatusEnum | undefined,
+  ): string => {
+    switch (statusVal) {
+      case "VERIFIED":
+        return t("paymentVerified");
+      case "PENDING":
+        return t("paymentPending");
+      case "REJECTED":
+        return t("paymentRejected");
+      default:
+        return t("paymentUnverified");
+    }
   };
 
   const formatStatusLabel = (status: string): string => {
@@ -483,6 +649,7 @@ export function ParticipantSheet({
   };
 
   const isStaffView = Boolean(data?.is_staff_view && !isOfflineData);
+  const canDirectEdit = Boolean(data?.can_direct_edit && !isOfflineData);
   const counts = data?.counts ?? {
     total_rows: 0,
     unlocked_rows: 0,
@@ -600,6 +767,21 @@ export function ParticipantSheet({
         </div>
       ) : null}
 
+      {/* Personal "My Entries & Status" strip (signed-in users only, never cached publicly) */}
+      {isSignedIn && !isOfflineData ? (
+        <MySheetStatusStrip
+          status={myStatus}
+          onUploadReceipt={() => {
+            const firstMyRegId = myStatus?.my_entries[0]?.registration_id;
+            const matchedRow = firstMyRegId
+              ? data.rows.find((r) => r.registration_id === firstMyRegId) ?? null
+              : null;
+            setReceiptRow(matchedRow);
+            setReceiptSheetOpen(true);
+          }}
+        />
+      ) : null}
+
       {/* Staff view indicator */}
       {isStaffView ? (
         <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-base text-foreground">
@@ -683,6 +865,10 @@ export function ParticipantSheet({
           </div>
         </div>
 
+        <p className="text-base text-muted-foreground">
+          {t("searchBilingualHint")}
+        </p>
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {showActivityFilter && data.filters.activities.length > 1 ? (
             <select
@@ -719,7 +905,7 @@ export function ParticipantSheet({
             </select>
           ) : null}
 
-          {data.filters.villages.length > 0 ? (
+          {villageOptions.length > 0 ? (
             <select
               value={selectedVillage}
               onChange={(e) => setSelectedVillage(e.target.value)}
@@ -727,9 +913,9 @@ export function ParticipantSheet({
               className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">{t("allVillages")}</option>
-              {data.filters.villages.map((village) => (
-                <option key={village} value={village}>
-                  {village}
+              {villageOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {pickField(locale, option, "name")}
                 </option>
               ))}
             </select>
@@ -750,6 +936,22 @@ export function ParticipantSheet({
               {t("lookingForPartnerFilter", {
                 count: counts.looking_for_partner,
               })}
+            </button>
+          ) : null}
+
+          {canDirectEdit ? (
+            <button
+              type="button"
+              aria-pressed={includeWithdrawn}
+              onClick={() => setIncludeWithdrawn((prev) => !prev)}
+              className={cn(
+                "inline-flex min-h-12 items-center justify-center rounded-lg border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                includeWithdrawn
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input bg-background text-foreground hover:bg-secondary",
+              )}
+            >
+              {tAdmin("showWithdrawnToggle")}
             </button>
           ) : null}
         </div>
@@ -801,6 +1003,9 @@ export function ParticipantSheet({
             const expanded = Boolean(expandedCards[row.registration_id]);
             const activityLabel = pickField(locale, row, "activity_name");
             const categoryLabel = pickField(locale, row, "category_name");
+            const playerLabel = pickField(locale, row, "player_name");
+            const partnerLabel = pickField(locale, row, "partner_team");
+            const villageLabel = pickField(locale, row, "village_unit");
 
             return (
               <article
@@ -816,7 +1021,7 @@ export function ParticipantSheet({
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="break-words text-base font-bold text-foreground">
-                        {row.player_name}
+                        {playerLabel}
                       </h3>
                       {row.seed_number != null ? (
                         <Badge variant="outline" className="text-sm">
@@ -825,13 +1030,31 @@ export function ParticipantSheet({
                       ) : null}
                     </div>
 
-                    {row.village_unit ? (
+                    {villageLabel ? (
                       <p className="break-words text-base text-muted-foreground">
-                        {row.village_unit}
+                        {villageLabel}
                       </p>
                     ) : null}
 
                     <div className="flex flex-wrap gap-1.5">
+                      {row.members.some((m) => m.is_current_user) ? (
+                        <Badge variant="sports" className="text-base">
+                          {tClaim("youBadge")}
+                        </Badge>
+                      ) : row.members.some((m) => m.has_my_pending_claim) ? (
+                        <Badge variant="preview" className="text-base">
+                          {tClaim("claimPendingBadge")}
+                        </Badge>
+                      ) : null}
+                      {row.status === "WITHDRAWN" ? (
+                        <Badge variant="outline" className="text-base">
+                          {tAdmin("withdrawnBadge")}
+                        </Badge>
+                      ) : row.status === "DISQUALIFIED" ? (
+                        <Badge variant="outline" className="text-base">
+                          {tAdmin("disqualifiedBadge")}
+                        </Badge>
+                      ) : null}
                       {showActivityFilter && activityLabel ? (
                         <Badge variant="secondary" className="text-sm">
                           {activityLabel}
@@ -846,9 +1069,9 @@ export function ParticipantSheet({
                         <Badge variant="preview" className="text-sm">
                           {t("lookingForPartnerBadge")}
                         </Badge>
-                      ) : row.partner_team ? (
+                      ) : partnerLabel ? (
                         <Badge variant="secondary" className="max-w-full break-words text-sm">
-                          {row.partner_team}
+                          {partnerLabel}
                         </Badge>
                       ) : null}
                       {row.pending_edits_count > 0 ? (
@@ -925,7 +1148,7 @@ export function ParticipantSheet({
                           {t("colPlayerName")}
                         </dt>
                         <dd className="break-words text-foreground">
-                          {displayValue(row.player_name)}
+                          {displayValue(playerLabel)}
                         </dd>
                       </div>
                       <div>
@@ -935,7 +1158,7 @@ export function ParticipantSheet({
                         <dd className="break-words text-foreground">
                           {row.needs_partner
                             ? t("lookingForPartnerBadge")
-                            : displayValue(row.partner_team)}
+                            : displayValue(partnerLabel)}
                         </dd>
                       </div>
                       <div>
@@ -943,7 +1166,7 @@ export function ParticipantSheet({
                           {t("colVillage")}
                         </dt>
                         <dd className="break-words text-foreground">
-                          {displayValue(row.village_unit)}
+                          {displayValue(villageLabel)}
                         </dd>
                       </div>
                       <div>
@@ -1018,6 +1241,22 @@ export function ParticipantSheet({
                               {displayValue(row.staff_fields.email)}
                             </dd>
                           </div>
+                          <div>
+                            <dt className="text-sm font-semibold text-muted-foreground">
+                              {t("colPaymentStatus")}
+                            </dt>
+                            <dd className="break-words text-foreground">
+                              {formatPaymentStatus(row.staff_fields.payment_status)}
+                            </dd>
+                          </div>
+                          <div className="min-[420px]:col-span-2">
+                            <dt className="text-sm font-semibold text-muted-foreground">
+                              {t("colPaymentNote")}
+                            </dt>
+                            <dd className="whitespace-pre-wrap break-words text-foreground">
+                              {displayValue(row.staff_fields.payment_note)}
+                            </dd>
+                          </div>
                           <div className="min-[420px]:col-span-2">
                             <dt className="text-sm font-semibold text-muted-foreground">
                               {t("colNotes")}
@@ -1033,54 +1272,123 @@ export function ParticipantSheet({
                             <p className="text-sm font-bold text-foreground">
                               {t("staffMembersHeading")}
                             </p>
-                            {row.staff_members.map((member, memberIdx) => (
-                              <div
-                                key={member.member_id ?? `guest-${memberIdx}`}
-                                className="rounded-lg border border-border bg-secondary/30 p-3 text-base"
-                              >
-                                <p className="font-semibold text-foreground">
-                                  {member.display_name}
-                                  {member.village_unit ? ` · ${member.village_unit}` : ""}
-                                </p>
-                                <p className="mt-1 break-words text-base text-muted-foreground">
-                                  {[
-                                    member.gender,
-                                    member.age != null ? String(member.age) : "",
-                                    member.date_of_birth,
-                                    member.father_or_spouse_name,
-                                    member.phone,
-                                    member.district,
-                                    member.email,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ") || "—"}
-                                </p>
-                              </div>
-                            ))}
+                            {row.staff_members.map((member, memberIdx) => {
+                              const memberName = pickField(locale, member, "display_name");
+                              const memberVillage = pickField(locale, member, "village_unit");
+                              return (
+                                <div
+                                  key={member.member_id ?? `guest-${memberIdx}`}
+                                  className="rounded-lg border border-border bg-secondary/30 p-3 text-base"
+                                >
+                                  <p className="font-semibold text-foreground">
+                                    {memberName}
+                                    {memberVillage ? ` · ${memberVillage}` : ""}
+                                  </p>
+                                  <p className="mt-1 break-words text-base text-muted-foreground">
+                                    {[
+                                      member.gender,
+                                      member.age != null ? String(member.age) : "",
+                                      member.date_of_birth,
+                                      member.father_or_spouse_name,
+                                      member.phone,
+                                      member.district,
+                                      member.email,
+                                      `${t("colPaymentStatus")}: ${formatPaymentStatus(member.payment_status)}`,
+                                      member.payment_note
+                                        ? `${t("colPaymentNote")}: ${member.payment_note}`
+                                        : "",
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ") || "—"}
+                                  </p>
+                                </div>
+                              );
+                            })}
                           </div>
                         ) : null}
                       </div>
                     ) : null}
 
-                    <Button
-                      type="button"
-                      variant={row.is_locked_for_draw ? "secondary" : "outline"}
-                      disabled={row.is_locked_for_draw}
-                      onClick={() => setEditingRow(row)}
-                      className="min-h-12 w-full bg-card text-base text-foreground disabled:bg-secondary"
-                    >
-                      {row.is_locked_for_draw ? (
-                        <>
-                          <Lock className="h-5 w-5" aria-hidden="true" />
-                          {t("lockedBadge")}
-                        </>
+                    <div className="space-y-2">
+                      {canDirectEdit ? (
+                        <Button
+                          type="button"
+                          onClick={() => setDirectEditingRow(row)}
+                          className="min-h-12 w-full bg-primary text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                        >
+                          <Pencil className="h-5 w-5" aria-hidden="true" />
+                          {tAdmin("editButton")}
+                        </Button>
                       ) : (
-                        <>
-                          <PencilLine className="h-5 w-5" aria-hidden="true" />
-                          {t("suggestEdit")}
-                        </>
+                        <Button
+                          type="button"
+                          variant={row.is_locked_for_draw ? "secondary" : "default"}
+                          disabled={row.is_locked_for_draw}
+                          onClick={() => setEditingRow(row)}
+                          className={cn(
+                            "min-h-12 w-full text-base font-semibold",
+                            row.is_locked_for_draw
+                              ? "bg-secondary text-muted-foreground"
+                              : "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
+                          )}
+                        >
+                          {row.is_locked_for_draw ? (
+                            <>
+                              <Lock className="h-5 w-5" aria-hidden="true" />
+                              {t("lockedBadge")}
+                            </>
+                          ) : (
+                            <>
+                              <PencilLine className="h-5 w-5" aria-hidden="true" />
+                              {t("suggestEdit")}
+                            </>
+                          )}
+                        </Button>
                       )}
-                    </Button>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {row.members.some(
+                          (m) => m.is_unclaimed_guest && !m.has_my_pending_claim,
+                        ) &&
+                        !row.members.some((m) => m.is_current_user) &&
+                        !isOfflineData ? (
+                          <div className="flex min-w-0 flex-1 items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setClaimingRow(row)}
+                              className="min-h-12 flex-1 bg-card text-base text-foreground"
+                            >
+                              <UserCheck className="h-5 w-5" aria-hidden="true" />
+                              {tClaim("itsMeButton")}
+                            </Button>
+                            <InfoTip
+                              label={tClaim("infoLabel")}
+                              title={tClaim("infoTitle")}
+                            >
+                              <p>{tClaim("infoBody")}</p>
+                            </InfoTip>
+                          </div>
+                        ) : null}
+
+                        {(row.status === "REGISTERED" ||
+                          row.status === "CHECKED_IN") &&
+                        !isOfflineData ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setReceiptRow(row);
+                              setReceiptSheetOpen(true);
+                            }}
+                            className="min-h-12 flex-1 bg-card text-base text-foreground"
+                          >
+                            <ReceiptText className="h-5 w-5" aria-hidden="true" />
+                            {tReceipt("uploadButton")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
                 ) : null}
               </article>
@@ -1153,6 +1461,12 @@ export function ParticipantSheet({
                       <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
                         {t("colNotes")}
                       </th>
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
+                        {t("colPaymentStatus")}
+                      </th>
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
+                        {t("colPaymentNote")}
+                      </th>
                     </>
                   ) : null}
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
@@ -1164,11 +1478,14 @@ export function ParticipantSheet({
                 {visibleRows.map((row) => {
                   const activityLabel = pickField(locale, row, "activity_name");
                   const categoryLabel = pickField(locale, row, "category_name");
+                  const playerLabel = pickField(locale, row, "player_name");
+                  const partnerLabel = pickField(locale, row, "partner_team");
+                  const villageLabel = pickField(locale, row, "village_unit");
                   const hasMultiStaff =
                     isStaffView &&
                     Boolean(row.staff_members && row.staff_members.length > 1);
                   const staffExpanded = Boolean(expandedStaffRows[row.registration_id]);
-                  const totalCols = isStaffView ? 18 : 10;
+                  const totalCols = isStaffView ? 20 : 10;
 
                   return (
                     <React.Fragment key={row.registration_id}>
@@ -1176,7 +1493,16 @@ export function ParticipantSheet({
                         <td className="sticky left-0 z-10 min-w-[180px] border-r border-border bg-card px-4 py-3 align-middle shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                              <span>{row.player_name}</span>
+                              <span>{playerLabel}</span>
+                              {row.members.some((m) => m.is_current_user) ? (
+                                <Badge variant="sports" className="text-base">
+                                  {tClaim("youBadge")}
+                                </Badge>
+                              ) : row.members.some((m) => m.has_my_pending_claim) ? (
+                                <Badge variant="preview" className="text-base">
+                                  {tClaim("claimPendingBadge")}
+                                </Badge>
+                              ) : null}
                               {row.pending_edits_count > 0 ? (
                                 <Badge variant="preview" className="text-base">
                                   {t("pendingReviewBadge")}
@@ -1223,23 +1549,35 @@ export function ParticipantSheet({
                               {t("lookingForPartnerBadge")}
                             </Badge>
                           ) : (
-                            displayValue(row.partner_team)
+                            displayValue(partnerLabel)
                           )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                          {displayValue(row.village_unit)}
+                          {displayValue(villageLabel)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          {row.is_locked_for_draw ? (
-                            <Badge variant="secondary" className="text-base">
-                              <Lock className="h-4 w-4" aria-hidden="true" />
-                              {t("lockedBadge")}
-                            </Badge>
-                          ) : (
-                            <Badge variant="sports" className="text-base">
-                              {formatStatusLabel(row.status)}
-                            </Badge>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {row.status === "WITHDRAWN" ? (
+                              <Badge variant="outline" className="text-base">
+                                {tAdmin("withdrawnBadge")}
+                              </Badge>
+                            ) : row.status === "DISQUALIFIED" ? (
+                              <Badge variant="outline" className="text-base">
+                                {tAdmin("disqualifiedBadge")}
+                              </Badge>
+                            ) : null}
+                            {row.is_locked_for_draw ? (
+                              <Badge variant="secondary" className="text-base">
+                                <Lock className="h-4 w-4" aria-hidden="true" />
+                                {t("lockedBadge")}
+                              </Badge>
+                            ) : row.status !== "WITHDRAWN" &&
+                              row.status !== "DISQUALIFIED" ? (
+                              <Badge variant="sports" className="text-base">
+                                {formatStatusLabel(row.status)}
+                              </Badge>
+                            ) : null}
+                          </div>
                         </td>
                         {isStaffView ? (
                           <>
@@ -1267,28 +1605,94 @@ export function ParticipantSheet({
                             <td className="max-w-[220px] whitespace-pre-wrap break-words px-4 py-3 text-foreground">
                               {displayValue(row.staff_fields?.notes)}
                             </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-foreground">
+                              {formatPaymentStatus(row.staff_fields?.payment_status)}
+                            </td>
+                            <td className="max-w-[220px] whitespace-pre-wrap break-words px-4 py-3 text-foreground">
+                              {displayValue(row.staff_fields?.payment_note)}
+                            </td>
                           </>
                         ) : null}
                         <td className="whitespace-nowrap px-4 py-3">
-                          <Button
-                            type="button"
-                            variant={row.is_locked_for_draw ? "secondary" : "outline"}
-                            disabled={row.is_locked_for_draw}
-                            onClick={() => setEditingRow(row)}
-                            className="min-h-12 text-base"
-                          >
-                            {row.is_locked_for_draw ? (
-                              <>
-                                <Lock className="h-4 w-4" aria-hidden="true" />
-                                {t("lockedBadge")}
-                              </>
+                          <div className="flex items-center gap-2">
+                            {canDirectEdit ? (
+                              <Button
+                                type="button"
+                                onClick={() => setDirectEditingRow(row)}
+                                className="min-h-12 bg-primary text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                                {tAdmin("editButton")}
+                              </Button>
                             ) : (
-                              <>
-                                <PencilLine className="h-4 w-4" aria-hidden="true" />
-                                {t("suggestEdit")}
-                              </>
+                              <Button
+                                type="button"
+                                variant={row.is_locked_for_draw ? "secondary" : "outline"}
+                                disabled={row.is_locked_for_draw}
+                                onClick={() => setEditingRow(row)}
+                                className={cn(
+                                  "min-h-12 text-base font-semibold",
+                                  row.is_locked_for_draw
+                                    ? "bg-secondary text-muted-foreground"
+                                    : "border border-primary/50 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground",
+                                )}
+                              >
+                                {row.is_locked_for_draw ? (
+                                  <>
+                                    <Lock className="h-4 w-4" aria-hidden="true" />
+                                    {t("lockedBadge")}
+                                  </>
+                                ) : (
+                                  <>
+                                    <PencilLine className="h-4 w-4" aria-hidden="true" />
+                                    {t("suggestEdit")}
+                                  </>
+                                )}
+                              </Button>
                             )}
-                          </Button>
+
+                            {row.members.some(
+                              (m) =>
+                                m.is_unclaimed_guest && !m.has_my_pending_claim,
+                            ) &&
+                            !row.members.some((m) => m.is_current_user) &&
+                            !isOfflineData ? (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => setClaimingRow(row)}
+                                  className="min-h-12 text-base"
+                                >
+                                  <UserCheck className="h-4 w-4" aria-hidden="true" />
+                                  {tClaim("itsMeButton")}
+                                </Button>
+                                <InfoTip
+                                  label={tClaim("infoLabel")}
+                                  title={tClaim("infoTitle")}
+                                >
+                                  <p>{tClaim("infoBody")}</p>
+                                </InfoTip>
+                              </div>
+                            ) : null}
+
+                            {(row.status === "REGISTERED" ||
+                              row.status === "CHECKED_IN") &&
+                            !isOfflineData ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                  setReceiptRow(row);
+                                  setReceiptSheetOpen(true);
+                                }}
+                                className="min-h-12 text-base"
+                              >
+                                <ReceiptText className="h-4 w-4" aria-hidden="true" />
+                                {tReceipt("uploadButton")}
+                              </Button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
 
@@ -1300,17 +1704,18 @@ export function ParticipantSheet({
                                 {t("staffMembersHeading")}
                               </p>
                               <div className="grid gap-3 md:grid-cols-2">
-                                {row.staff_members.map((member, memberIdx) => (
-                                  <div
-                                    key={member.member_id ?? `guest-${memberIdx}`}
-                                    className="rounded-xl border border-border bg-card p-3 text-base"
-                                  >
-                                    <p className="font-semibold text-foreground">
-                                      {member.display_name}
-                                      {member.village_unit
-                                        ? ` · ${member.village_unit}`
-                                        : ""}
-                                    </p>
+                                {row.staff_members.map((member, memberIdx) => {
+                                  const memberName = pickField(locale, member, "display_name");
+                                  const memberVillage = pickField(locale, member, "village_unit");
+                                  return (
+                                    <div
+                                      key={member.member_id ?? `guest-${memberIdx}`}
+                                      className="rounded-xl border border-border bg-card p-3 text-base"
+                                    >
+                                      <p className="font-semibold text-foreground">
+                                        {memberName}
+                                        {memberVillage ? ` · ${memberVillage}` : ""}
+                                      </p>
                                     <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-base">
                                       <dt className="text-muted-foreground">{t("colGender")}</dt>
                                       <dd className="text-foreground">{displayValue(member.gender)}</dd>
@@ -1326,9 +1731,14 @@ export function ParticipantSheet({
                                       <dd className="break-words text-foreground">{displayValue(member.district)}</dd>
                                       <dt className="text-muted-foreground">{t("colEmail")}</dt>
                                       <dd className="break-words text-foreground">{displayValue(member.email)}</dd>
+                                      <dt className="text-muted-foreground">{t("colPaymentStatus")}</dt>
+                                      <dd className="break-words text-foreground">{formatPaymentStatus(member.payment_status)}</dd>
+                                      <dt className="text-muted-foreground">{t("colPaymentNote")}</dt>
+                                      <dd className="whitespace-pre-wrap break-words text-foreground">{displayValue(member.payment_note)}</dd>
                                     </dl>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           </td>
@@ -1367,9 +1777,47 @@ export function ParticipantSheet({
         festivalSlug={festivalSlug}
         row={editingRow}
         categories={data.filters.categories}
+        availablePartnerPeers={availablePartnerPeers}
         isSignedIn={isSignedIn}
         onSubmitted={handleSuggestionSubmitted}
       />
+
+      <IdentityClaimSheet
+        open={Boolean(claimingRow)}
+        onClose={() => setClaimingRow(null)}
+        festivalSlug={festivalSlug}
+        row={claimingRow}
+        isSignedIn={isSignedIn}
+        onSubmitted={handleClaimSubmitted}
+      />
+
+      <PaymentReceiptSheet
+        open={receiptSheetOpen}
+        onClose={() => setReceiptSheetOpen(false)}
+        festivalSlug={festivalSlug}
+        initialRow={receiptRow}
+        availableRows={data.rows}
+        isSignedIn={isSignedIn}
+        onSubmitted={() => {
+          void loadMyStatus();
+          if (isStaffView) void loadSheet();
+        }}
+      />
+
+      {canDirectEdit ? (
+        <AdminDirectEditSheet
+          open={Boolean(directEditingRow)}
+          onClose={() => setDirectEditingRow(null)}
+          festivalSlug={festivalSlug}
+          row={directEditingRow}
+          categories={data.filters.categories}
+          availablePartnerPeers={availablePartnerPeers}
+          onSaved={() => {
+            void loadSheet();
+            void loadMyStatus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

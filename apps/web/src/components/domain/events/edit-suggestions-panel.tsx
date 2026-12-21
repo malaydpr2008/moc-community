@@ -4,9 +4,12 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  Handshake,
   Lock,
   RefreshCw,
   Shield,
+  UserCheck,
+  Users,
   X,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -36,9 +39,13 @@ const PRIVATE_FIELDS = new Set([
 
 const FIELD_ORDER = [
   "full_name",
+  "full_name_hi",
   "village_unit",
+  "village_unit_hi",
   "category_id",
+  "partner_registration_id",
   "partner_name",
+  "needs_partner",
   "withdraw",
   "phone",
   "date_of_birth",
@@ -137,12 +144,20 @@ export function EditSuggestionsPanel({
     switch (key) {
       case "full_name":
         return t("fieldFullName");
+      case "full_name_hi":
+        return t("fieldFullNameHi");
       case "village_unit":
         return t("fieldVillageUnit");
+      case "village_unit_hi":
+        return t("fieldVillageUnitHi");
       case "category_id":
         return t("fieldCategory");
+      case "partner_registration_id":
+        return t("fieldPartnerRegistration");
       case "partner_name":
         return t("fieldPartnerName");
+      case "needs_partner":
+        return t("fieldNeedsPartner");
       case "withdraw":
         return t("fieldWithdraw");
       case "phone":
@@ -201,9 +216,11 @@ export function EditSuggestionsPanel({
                         ? t("categoryFullError")
                         : code === "already_reviewed"
                           ? t("alreadyReviewedError")
-                          : code === "override_cap_forbidden"
-                            ? t("overrideCapForbiddenError")
-                            : res.error || t("actionError");
+                    : code === "override_cap_forbidden"
+                      ? t("overrideCapForbiddenError")
+                      : code === "partner_no_longer_available"
+                        ? t("partnerNoLongerAvailableError")
+                        : res.error || t("actionError");
         setCardErrors((prev) => ({ ...prev, [item.id]: message }));
         return;
       }
@@ -321,20 +338,48 @@ export function EditSuggestionsPanel({
               item.target_category_name,
               item.target_category_name_hi,
             );
+            const playerLabel = pick(
+              locale,
+              item.player_name,
+              item.player_name_hi,
+            );
+            const partnerSummary = item.partner_target_summary;
+            const partnerTargetLabel = partnerSummary
+              ? [
+                  pick(
+                    locale,
+                    partnerSummary.player_name,
+                    partnerSummary.player_name_hi,
+                  ),
+                  pick(
+                    locale,
+                    partnerSummary.village_unit,
+                    partnerSummary.village_unit_hi,
+                  ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "";
+            const isWithdrawRequest = Boolean(proposed.withdraw);
             const submitterLabel =
               item.submitted_by_member_name ||
               item.submitter_name ||
-              t("anonymousSubmitter");
+              t("anonymousSubmitterLabel");
             const isBusy = busyId === item.id;
             const cardError = cardErrors[item.id];
 
             return (
               <article
                 key={item.id}
-                className="space-y-4 rounded-2xl border border-border bg-card p-5"
+                className={cn(
+                  "space-y-4 rounded-2xl border bg-card p-5",
+                  item.is_mutual_partner_match
+                    ? "border-emerald-400 ring-1 ring-emerald-400/50 dark:border-emerald-700"
+                    : "border-border",
+                )}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-base font-bold text-foreground">
                         {item.reference_code}
@@ -355,6 +400,15 @@ export function EditSuggestionsPanel({
                             ? t("tabRejected")
                             : t("tabPending")}
                       </Badge>
+                      {item.is_mutual_partner_match ? (
+                        <Badge
+                          variant="default"
+                          className="bg-emerald-600 text-base font-bold text-white hover:bg-emerald-600 dark:bg-emerald-700"
+                        >
+                          <Handshake className="h-4 w-4" aria-hidden="true" />
+                          {t("mutualMatchBadge")}
+                        </Badge>
+                      ) : null}
                       {item.is_locked_for_draw ? (
                         <Badge variant="secondary" className="text-base">
                           <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden="true" />
@@ -362,9 +416,9 @@ export function EditSuggestionsPanel({
                         </Badge>
                       ) : null}
                     </div>
-                    <p className="text-base font-semibold text-foreground">
+                    <p className="break-words text-base font-semibold text-foreground">
                       {[
-                        item.player_name || item.target_member_name,
+                        playerLabel || item.target_member_name,
                         moduleLabel,
                         categoryLabel,
                       ]
@@ -377,11 +431,48 @@ export function EditSuggestionsPanel({
                   </div>
 
                   <div className="rounded-xl border border-border bg-secondary/40 px-3 py-2 text-base text-foreground">
-                    <span className="font-semibold">{t("submittedByLabel")}:</span>{" "}
+                    <span className="font-semibold">
+                      {isWithdrawRequest
+                        ? t("withdrawalRequesterLabel")
+                        : t("submittedByLabel")}
+                      :
+                    </span>{" "}
                     {submitterLabel}
                     {item.submitter_phone ? ` · ${item.submitter_phone}` : ""}
                   </div>
                 </div>
+
+                {item.is_mutual_partner_match ? (
+                  <div className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50/80 p-3 text-base text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+                    <Handshake className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>{t("mutualMatchHint")}</span>
+                  </div>
+                ) : null}
+
+                {isWithdrawRequest ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+                    <Badge
+                      variant={item.is_self_request ? "sports" : "outline"}
+                      className="text-base"
+                    >
+                      {item.is_self_request ? (
+                        <UserCheck className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Users className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      {item.is_self_request
+                        ? t("selfRequestBadge")
+                        : t("onBehalfRequestBadge")}
+                    </Badge>
+                  </div>
+                ) : null}
+
+                {partnerTargetLabel ? (
+                  <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-base text-foreground">
+                    <span className="font-semibold">{t("partnerTargetLabel")}:</span>{" "}
+                    <span className="break-words">{partnerTargetLabel}</span>
+                  </div>
+                ) : null}
 
                 {/* Side-by-side Current -> Suggested diff */}
                 {diffKeys.length > 0 ? (
@@ -413,15 +504,22 @@ export function EditSuggestionsPanel({
                                 t("boolYes"),
                                 t("boolNo"),
                               )
-                            : key === "withdraw"
-                              ? proposed[key]
-                                ? t("withdrawRequested")
-                                : t("withdrawNo")
-                              : displayDiffValue(
+                            : key === "partner_registration_id"
+                              ? partnerTargetLabel ||
+                                displayDiffValue(
                                   proposed[key],
                                   t("boolYes"),
                                   t("boolNo"),
-                                );
+                                )
+                              : key === "withdraw"
+                                ? proposed[key]
+                                  ? t("withdrawRequested")
+                                  : t("withdrawNo")
+                                : displayDiffValue(
+                                    proposed[key],
+                                    t("boolYes"),
+                                    t("boolNo"),
+                                  );
 
                         return (
                           <div

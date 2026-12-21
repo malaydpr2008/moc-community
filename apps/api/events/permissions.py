@@ -10,6 +10,18 @@ from accounts.models import MemberProfile, RoleAssignment
 from events.models import ActivityModule, Festival, Match
 
 
+def is_global_admin(member: MemberProfile | None) -> bool:
+    """Strictly true only for global (unscoped) ADMIN role."""
+    if member is None:
+        return False
+    return RoleAssignment.objects.filter(
+        member=member,
+        role=RoleAssignment.Role.ADMIN,
+        scope_festival_id__isnull=True,
+        scope_module_id__isnull=True,
+    ).exists()
+
+
 def is_global_admin_or_organizer(member: MemberProfile | None) -> bool:
     if member is None:
         return False

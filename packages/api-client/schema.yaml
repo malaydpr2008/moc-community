@@ -2460,8 +2460,15 @@ paths:
       operationId: exportFestivalRegistrations
       description: Download festival (or single-category) registrations as an Excel
         workbook.
-      summary: Export event registrations as .xlsx (public-safe or staff mode)
+      summary: Export event registrations as .xlsx (public, staff, or translation
+        mode)
       parameters:
+      - in: query
+        name: bilingual
+        schema:
+          type: boolean
+        description: When 1/true on 'public' or 'staff' exports, include Player Name
+          (HI) and Village / Unit (HI) columns alongside English columns.
       - in: query
         name: category
         schema:
@@ -2479,7 +2486,9 @@ paths:
           enum:
           - public
           - staff
-        description: 'Export mode: ''public'' (no PII) or ''staff'' (full staff columns).'
+          - translation
+        description: 'Export mode: ''public'' (no PII), ''staff'' (full staff columns),
+          or ''translation'' (staff-only bilingual enrichment sheet with IDs).'
       - in: query
         name: module
         schema:
@@ -2634,6 +2643,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FollowState'
+          description: ''
+  /api/v1/festivals/{slug}/identity-claims/:
+    get:
+      operationId: listFestivalIdentityClaims
+      description: Authenticated POST ('It's Me', throttled) and staff-only GET review
+        inbox.
+      summary: List 'It's Me' player identity claims for staff review
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityClaimListResponse'
+          description: ''
+    post:
+      operationId: submitIdentityClaim
+      description: Authenticated POST ('It's Me', throttled) and staff-only GET review
+        inbox.
+      summary: Submit an 'It's Me' claim linking your account to an unclaimed guest
+        player
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityClaimReceipt'
           description: ''
   /api/v1/festivals/{slug}/info/:
     get:
@@ -2978,6 +3049,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
           description: ''
+  /api/v1/festivals/{slug}/my-sheet-status/:
+    get:
+      operationId: getFestivalMySheetStatus
+      description: Signed-in member's personal entries, claims, edit suggestions,
+        and payment status.
+      summary: Signed-in member's personal status strip on a festival Participant
+        Sheet
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MySheetStatusResponse'
+          description: ''
   /api/v1/festivals/{slug}/notices/:
     get:
       operationId: listFestivalNotices
@@ -3067,6 +3162,10 @@ paths:
         schema:
           type: string
       - in: query
+        name: include_withdrawn
+        schema:
+          type: string
+      - in: query
         name: module
         schema:
           type: string
@@ -3094,6 +3193,120 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ParticipantSheetResponse'
+          description: ''
+  /api/v1/festivals/{slug}/participant-sheet/{registration_id}/direct-edit/:
+    patch:
+      operationId: directEditParticipantSheetRow
+      description: 'Spec 027 (Q3: A): strict global Site Admin instant edit endpoint.'
+      summary: Site Admin instant direct edit of a Participant Sheet row (no approval
+        queue)
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAdminDirectEdit'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAdminDirectEdit'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAdminDirectEdit'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDirectEditResponse'
+          description: ''
+  /api/v1/festivals/{slug}/payment-receipts/:
+    get:
+      operationId: listFestivalPaymentReceipts
+      description: AllowAny multipart upload (throttled, EXIF-stripped); staff-only
+        GET review inbox.
+      summary: List private offline payment receipts for staff verification
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptListResponse'
+          description: ''
+    post:
+      operationId: submitPaymentReceipt
+      description: AllowAny multipart upload (throttled, EXIF-stripped); staff-only
+        GET review inbox.
+      summary: Upload a private payment receipt screenshot covering 1..20 event entries
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+                registration_ids:
+                  type: string
+                member_ids:
+                  type: string
+                amount_text:
+                  type: string
+                transaction_note:
+                  type: string
+                submitter_name:
+                  type: string
+                submitter_phone:
+                  type: string
+              required:
+              - image
+              - registration_ids
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptReceipt'
           description: ''
   /api/v1/festivals/{slug}/registration-state/:
     post:
@@ -3132,8 +3345,10 @@ paths:
   /api/v1/festivals/{slug}/registrations/import/commit/:
     post:
       operationId: commitFestivalRegistrationImport
-      description: Atomically commit a validated registration Excel/CSV upload (additive/update-only).
-      summary: Atomically import a registration Excel/CSV upload (additive/update-only)
+      description: Optional form field 'mode' accepts 'import' (default, additive/update)
+        or 'enrich' (duplicate-safe bilingual update; never creates new members, teams,
+        categories, or registrations).
+      summary: Atomically import or enrich a registration Excel/CSV upload
       parameters:
       - in: path
         name: slug
@@ -3163,9 +3378,12 @@ paths:
   /api/v1/festivals/{slug}/registrations/import/preview/:
     post:
       operationId: previewFestivalRegistrationImport
-      description: Preview and validate a forgiving .xlsx/.csv registration upload
-        without saving.
-      summary: Preview a forgiving registration Excel/CSV upload without saving
+      description: Optional form field 'mode' accepts 'import' (default, additive/update)
+        or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member
+        ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous
+        rows in enrich mode report registration_action='unmatched'/'ambiguous' with
+        warnings 'enrich_unmatched'/'enrich_ambiguous'.
+      summary: Preview a forgiving registration or bilingual enrich Excel/CSV upload
       parameters:
       - in: path
         name: slug
@@ -3642,6 +3860,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Home'
+          description: ''
+  /api/v1/identity-claims/{claim_id}/approve/:
+    post:
+      operationId: approveIdentityClaim
+      summary: Approve an 'It's Me' identity claim and merge guest into member account
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityClaimStaff'
+          description: ''
+  /api/v1/identity-claims/{claim_id}/reject/:
+    post:
+      operationId: rejectIdentityClaim
+      summary: Reject a pending 'It's Me' identity claim
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IdentityClaimDecision'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityClaimStaff'
           description: ''
   /api/v1/innings-stats/:
     get:
@@ -4459,6 +4743,98 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/payment-receipts/{receipt_id}/approve/:
+    post:
+      operationId: approvePaymentReceipt
+      summary: Approve a payment receipt and mark covered participants VERIFIED
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptStaff'
+          description: ''
+  /api/v1/payment-receipts/{receipt_id}/image/:
+    get:
+      operationId: getPaymentReceiptImage
+      description: Strictly permission-checked streaming endpoint for EXIF-stripped
+        payment receipts.
+      summary: Stream a private payment receipt image (staff, uploader, or covered
+        member only)
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: Private EXIF-stripped JPEG payment receipt image.
+  /api/v1/payment-receipts/{receipt_id}/reject/:
+    post:
+      operationId: rejectPaymentReceipt
+      summary: Reject a pending payment receipt with an optional reason
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptDecision'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptStaff'
+          description: ''
   /api/v1/performances/{entry_id}/:
     patch:
       operationId: updatePerformanceEntry
@@ -5998,6 +6374,24 @@ components:
       - id
       - slug
       - uses
+    AdminDirectEditResponse:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        updated:
+          type: boolean
+      required:
+      - category_id
+      - registration_id
+      - status
+      - updated
     AdminMemberProfile:
       type: object
       description: Full member & guest view for member staff (Admin, Organizer, Member
@@ -6884,6 +7278,29 @@ components:
       - module_slug
       - places
       - year
+    ClaimActivity:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        module_slug:
+          type: string
+        activity_name:
+          type: string
+        activity_name_hi:
+          type: string
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+      required:
+      - activity_name
+      - activity_name_hi
+      - category_name
+      - category_name_hi
+      - module_slug
+      - registration_id
     ClaimCode:
       type: object
       properties:
@@ -9251,6 +9668,154 @@ components:
       description: |-
         * `seeding` - seeding
         * `lots` - lots
+    IdentityClaimCounts:
+      type: object
+      properties:
+        pending:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+      required:
+      - approved
+      - pending
+      - rejected
+    IdentityClaimCreate:
+      type: object
+      properties:
+        target_member_id:
+          type: string
+          format: uuid
+        verification_note:
+          type: string
+          default: ''
+          maxLength: 500
+      required:
+      - target_member_id
+    IdentityClaimDecision:
+      type: object
+      properties:
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+    IdentityClaimListResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/IdentityClaimCounts'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/IdentityClaimStaff'
+      required:
+      - counts
+      - results
+    IdentityClaimProfileSnapshot:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        full_name:
+          type: string
+        full_name_hi:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        date_of_birth:
+          type: string
+        age:
+          type: integer
+          nullable: true
+        gender:
+          type: string
+        father_or_spouse_name:
+          type: string
+        district:
+          type: string
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClaimActivity'
+      required:
+      - age
+      - date_of_birth
+      - full_name
+      - full_name_hi
+      - gender
+      - member_id
+      - phone
+      - village_unit
+      - village_unit_hi
+    IdentityClaimReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        target_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - reference_code
+      - status
+      - target_member_id
+    IdentityClaimStaff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        requester_profile:
+          $ref: '#/components/schemas/IdentityClaimProfileSnapshot'
+        target_guest_profile:
+          $ref: '#/components/schemas/IdentityClaimProfileSnapshot'
+        verification_note:
+          type: string
+        reviewed_by_name:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - reference_code
+      - requester_profile
+      - review_note
+      - reviewed_at
+      - reviewed_by_name
+      - status
+      - target_guest_profile
+      - verification_note
     ImportColumns:
       type: object
       properties:
@@ -10990,6 +11555,175 @@ components:
       - start_date
       - status
       - team_name
+    MySheetClaim:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        target_guest_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_guest_name:
+          type: string
+        target_guest_name_hi:
+          type: string
+        target_guest_village:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - reference_code
+      - review_note
+      - status
+      - target_guest_id
+      - target_guest_name
+      - target_guest_name_hi
+      - target_guest_village
+    MySheetEditSuggestion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        player_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - player_name
+      - reference_code
+      - review_note
+      - status
+    MySheetEntry:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        module_slug:
+          type: string
+        activity_name:
+          type: string
+        activity_name_hi:
+          type: string
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        partner_team:
+          type: string
+        partner_team_hi:
+          type: string
+        needs_partner:
+          type: boolean
+        is_locked_for_draw:
+          type: boolean
+      required:
+      - activity_name
+      - activity_name_hi
+      - category_name
+      - category_name_hi
+      - is_locked_for_draw
+      - module_slug
+      - needs_partner
+      - partner_team
+      - partner_team_hi
+      - registration_id
+    MySheetPaymentReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
+        amount_text:
+          type: string
+        transaction_note:
+          type: string
+        review_note:
+          type: string
+        covered_names:
+          type: array
+          items:
+            type: string
+        image_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - amount_text
+      - covered_names
+      - created_at
+      - id
+      - image_url
+      - reference_code
+      - review_note
+      - status
+      - transaction_note
+    MySheetStatusResponse:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        display_name_hi:
+          type: string
+        my_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MySheetEntry'
+        my_claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/MySheetClaim'
+        my_edit_suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MySheetEditSuggestion'
+        my_payment_status:
+          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+        my_payment_note:
+          type: string
+        my_payment_receipts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MySheetPaymentReceipt'
+      required:
+      - display_name
+      - display_name_hi
+      - member_id
+      - my_claims
+      - my_edit_suggestions
+      - my_entries
+      - my_payment_note
+      - my_payment_receipts
+      - my_payment_status
     NullEnum:
       enum:
       - null
@@ -11180,6 +11914,18 @@ components:
       - misfits
       - registration
       - warnings
+    ParticipantPaymentStatusEnum:
+      enum:
+      - UNVERIFIED
+      - PENDING
+      - VERIFIED
+      - REJECTED
+      type: string
+      description: |-
+        * `UNVERIFIED` - Unverified
+        * `PENDING` - Pending
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
     ParticipantSheetActivityFilter:
       type: object
       properties:
@@ -11275,9 +12021,14 @@ components:
           type: array
           items:
             type: string
+        village_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetVillageOption'
       required:
       - activities
       - categories
+      - village_options
       - villages
     ParticipantSheetMemberPublic:
       type: object
@@ -11288,18 +12039,35 @@ components:
           nullable: true
         display_name:
           type: string
+        display_name_hi:
+          type: string
         village_unit:
           type: string
+        village_unit_hi:
+          type: string
+        is_unclaimed_guest:
+          type: boolean
+        is_current_user:
+          type: boolean
+        has_my_pending_claim:
+          type: boolean
       required:
       - display_name
+      - display_name_hi
+      - has_my_pending_claim
+      - is_current_user
+      - is_unclaimed_guest
       - member_id
       - village_unit
+      - village_unit_hi
     ParticipantSheetResponse:
       type: object
       properties:
         festival:
           $ref: '#/components/schemas/ParticipantSheetFestival'
         is_staff_view:
+          type: boolean
+        can_direct_edit:
           type: boolean
         counts:
           $ref: '#/components/schemas/ParticipantSheetCounts'
@@ -11310,6 +12078,7 @@ components:
           items:
             $ref: '#/components/schemas/ParticipantSheetRow'
       required:
+      - can_direct_edit
       - counts
       - festival
       - filters
@@ -11347,9 +12116,15 @@ components:
           $ref: '#/components/schemas/EntryTypeEnum'
         player_name:
           type: string
+        player_name_hi:
+          type: string
         partner_team:
           type: string
+        partner_team_hi:
+          type: string
         village_unit:
+          type: string
+        village_unit_hi:
           type: string
         status:
           $ref: '#/components/schemas/RegistrationStatusEnum'
@@ -11389,14 +12164,17 @@ components:
       - module_slug
       - needs_partner
       - partner_team
+      - partner_team_hi
       - pending_edits_count
       - play_format
       - player_name
+      - player_name_hi
       - registration_id
       - seed_number
       - status
       - status_label
       - village_unit
+      - village_unit_hi
     ParticipantSheetStaffFields:
       type: object
       properties:
@@ -11417,6 +12195,10 @@ components:
           type: string
         notes:
           type: string
+        payment_status:
+          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+        payment_note:
+          type: string
       required:
       - age
       - date_of_birth
@@ -11425,6 +12207,8 @@ components:
       - father_or_spouse_name
       - gender
       - notes
+      - payment_note
+      - payment_status
       - phone
     ParticipantSheetStaffMember:
       type: object
@@ -11446,26 +12230,71 @@ components:
           type: string
         notes:
           type: string
+        payment_status:
+          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+        payment_note:
+          type: string
         member_id:
           type: string
           format: uuid
           nullable: true
         display_name:
           type: string
+        display_name_hi:
+          type: string
         village_unit:
+          type: string
+        village_unit_hi:
           type: string
       required:
       - age
       - date_of_birth
       - display_name
+      - display_name_hi
       - district
       - email
       - father_or_spouse_name
       - gender
       - member_id
       - notes
+      - payment_note
+      - payment_status
       - phone
       - village_unit
+      - village_unit_hi
+    ParticipantSheetVillageOption:
+      type: object
+      properties:
+        value:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - value
+    PartnerTargetSummary:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        player_name:
+          type: string
+        player_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+      required:
+      - player_name
+      - player_name_hi
+      - registration_id
+      - village_unit
+      - village_unit_hi
     PatchedActivityModule:
       type: object
       properties:
@@ -11596,6 +12425,86 @@ components:
           type: integer
           readOnly: true
           description: Event activities made from it.
+    PatchedAdminDirectEdit:
+      type: object
+      properties:
+        target_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        full_name:
+          type: string
+          maxLength: 150
+        full_name_hi:
+          type: string
+          maxLength: 150
+        village_unit:
+          type: string
+          maxLength: 120
+        village_unit_hi:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 40
+        date_of_birth:
+          type: string
+          nullable: true
+          maxLength: 32
+        approx_age:
+          type: integer
+          maximum: 120
+          minimum: 1
+          nullable: true
+        gender:
+          type: string
+          maxLength: 24
+        father_or_spouse_name:
+          type: string
+          maxLength: 150
+        district:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          maxLength: 254
+        team_name:
+          type: string
+          maxLength: 120
+        team_name_hi:
+          type: string
+          maxLength: 120
+        category_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        seed_number:
+          type: integer
+          minimum: 1
+          nullable: true
+        needs_partner:
+          type: boolean
+        requested_partner_name:
+          type: string
+          maxLength: 150
+        partner_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+        payment_status:
+          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+        payment_note:
+          type: string
+          maxLength: 300
+        confirm_locked_structural:
+          type: boolean
+          default: false
+        override_cap:
+          type: boolean
+          default: true
     PatchedBracketTemplateUpdate:
       type: object
       properties:
@@ -12434,6 +13343,150 @@ components:
           maxLength: 120
         active:
           type: boolean
+    PaymentReceiptCounts:
+      type: object
+      properties:
+        pending:
+          type: integer
+        verified:
+          type: integer
+        rejected:
+          type: integer
+      required:
+      - pending
+      - rejected
+      - verified
+    PaymentReceiptDecision:
+      type: object
+      properties:
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+    PaymentReceiptListResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/PaymentReceiptCounts'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentReceiptStaff'
+      required:
+      - counts
+      - results
+    PaymentReceiptReceipt:
+      type: object
+      description: Strictly non-private confirmation returned on POST /payment-receipts/.
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
+        covered_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - covered_count
+      - created_at
+      - id
+      - reference_code
+      - status
+    PaymentReceiptStaff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
+        amount_text:
+          type: string
+        transaction_note:
+          type: string
+        submitter_name:
+          type: string
+        submitter_phone:
+          type: string
+        uploaded_by_member_name:
+          type: string
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentReceiptTargetStaff'
+        image_url:
+          type: string
+        reviewed_by_name:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - amount_text
+      - created_at
+      - id
+      - image_url
+      - reference_code
+      - review_note
+      - reviewed_at
+      - reviewed_by_name
+      - status
+      - submitter_name
+      - submitter_phone
+      - targets
+      - transaction_note
+      - uploaded_by_member_name
+    PaymentReceiptStatusEnum:
+      enum:
+      - PENDING
+      - VERIFIED
+      - REJECTED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
+    PaymentReceiptTargetStaff:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClaimActivity'
+      required:
+      - activities
+      - member_id
+      - name
+      - name_hi
+      - registration_id
+      - village
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -12978,7 +14031,10 @@ components:
         registration_id:
           type: string
           format: uuid
+          nullable: true
         player_name:
+          type: string
+        player_name_hi:
           type: string
         module_id:
           type: string
@@ -13025,6 +14081,14 @@ components:
           nullable: true
         submitted_by_member_name:
           type: string
+        is_self_request:
+          type: boolean
+        is_mutual_partner_match:
+          type: boolean
+        partner_target_summary:
+          allOf:
+          - $ref: '#/components/schemas/PartnerTargetSummary'
+          nullable: true
         is_locked_for_draw:
           type: boolean
         reviewed_by_name:
@@ -13049,8 +14113,12 @@ components:
       - current_live_values
       - id
       - is_locked_for_draw
+      - is_mutual_partner_match
+      - is_self_request
       - module_id
+      - partner_target_summary
       - player_name
+      - player_name_hi
       - proposed_changes
       - reason_note
       - reference_code

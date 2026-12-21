@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import UTC, datetime
 
@@ -12,6 +13,11 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.roles import sync_django_admin_flags
 
 CLAIM_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+
+
+def _has_devanagari(text: str | None) -> bool:
+    return bool(text and _DEVANAGARI_RE.search(text))
 
 
 def generate_claim_code() -> str:
@@ -71,8 +77,28 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     timestamps = dict(target_locked.field_updated_at or {})
 
+    # Preserve Devanagari guest name into full_name_hi when target holds English full_name
+    if (
+        not target_locked.full_name_hi
+        and _has_devanagari(guest_locked.full_name)
+        and not _has_devanagari(target_locked.full_name)
+    ):
+        target_locked.full_name_hi = guest_locked.full_name
+        timestamps["full_name_hi"] = now_iso
+
+    # Preserve Devanagari guest village into village_unit_hi when target holds English village
+    if (
+        not target_locked.village_unit_hi
+        and _has_devanagari(guest_locked.village_unit)
+        and target_locked.village_unit
+        and not _has_devanagari(target_locked.village_unit)
+    ):
+        target_locked.village_unit_hi = guest_locked.village_unit
+        timestamps["village_unit_hi"] = now_iso
+
     # Copy missing fields from Guest without overwriting non-empty user fields
     fillable_fields = [
+        "full_name_hi",
         "phone",
         "date_of_birth",
         "approx_age",
@@ -80,6 +106,7 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         "gender",
         "father_or_spouse_name",
         "village_unit",
+        "village_unit_hi",
         "district",
         "address",
         "work_occupation",
@@ -111,10 +138,19 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
 
     # Transfer Slice 03 & 04 EventRegistrations, Teams, TeamMembers, Matches, Performances & Scores
     from events.models import (
+        EventAward,
+        EventFeedbackNote,
         EventRegistration,
+        Follow,
         JudgeScore,
+        LastingTeamPlayer,
         Match,
+        ParticipantPaymentStatus,
+        PaymentReceipt,
+        PaymentReceiptTarget,
         PerformanceEntry,
+        RegistrationEditSuggestion,
+        RegistrationRequest,
         Team,
         TeamMember,
     )
@@ -138,6 +174,18 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
                 ).exists():
                     perf.registration = duplicate
                     perf.save(update_fields=["registration"])
+            for fol in Follow.objects.filter(registration=reg):
+                if not Follow.objects.filter(
+                    member_id=fol.member_id, registration=duplicate
+                ).exists():
+                    fol.registration = duplicate
+                    fol.save(update_fields=["registration"])
+                else:
+                    fol.delete()
+            RegistrationEditSuggestion.objects.filter(registration=reg).update(
+                registration=duplicate
+            )
+            PaymentReceiptTarget.objects.filter(registration=reg).update(registration=duplicate)
             reg.delete()
         else:
             reg.member = target_locked
@@ -147,6 +195,91 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     Team.objects.filter(captain_member=guest_locked).update(captain_member=target_locked)
     TeamMember.objects.filter(member=guest_locked).update(member=target_locked)
     Match.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
+
+    # Transfer member-keyed community/workflow records without duplicates
+    for fol in Follow.objects.filter(member=guest_locked):
+        if not Follow.objects.filter(
+            member=target_locked, registration_id=fol.registration_id
+        ).exists():
+            fol.member = target_locked
+            fol.save(update_fields=["member"])
+        else:
+            fol.delete()
+
+    RegistrationRequest.objects.filter(matched_member=guest_locked).update(
+        matched_member=target_locked
+    )
+    RegistrationEditSuggestion.objects.filter(target_member=guest_locked).update(
+        target_member=target_locked
+    )
+    RegistrationEditSuggestion.objects.filter(submitted_by_member=guest_locked).update(
+        submitted_by_member=target_locked
+    )
+    EventFeedbackNote.objects.filter(author=guest_locked).update(author=target_locked)
+    EventAward.objects.filter(member=guest_locked).update(member=target_locked)
+    PaymentReceipt.objects.filter(uploaded_by_member=guest_locked).update(
+        uploaded_by_member=target_locked
+    )
+
+    for ltp in LastingTeamPlayer.objects.filter(member=guest_locked):
+        if (
+            ltp.left_at is None
+            and LastingTeamPlayer.objects.filter(
+                team_id=ltp.team_id, member=target_locked, left_at__isnull=True
+            ).exists()
+        ):
+            ltp.delete()
+        else:
+            ltp.member = target_locked
+            ltp.save(update_fields=["member"])
+
+    for prt in PaymentReceiptTarget.objects.filter(member=guest_locked):
+        if not PaymentReceiptTarget.objects.filter(
+            receipt_id=prt.receipt_id, member=target_locked
+        ).exists():
+            prt.member = target_locked
+            prt.save(update_fields=["member"])
+        else:
+            prt.delete()
+
+    status_rank = {
+        ParticipantPaymentStatus.Status.VERIFIED: 4,
+        ParticipantPaymentStatus.Status.PENDING: 3,
+        ParticipantPaymentStatus.Status.REJECTED: 2,
+        ParticipantPaymentStatus.Status.UNVERIFIED: 1,
+    }
+    for g_ps in ParticipantPaymentStatus.objects.filter(member=guest_locked):
+        t_ps = ParticipantPaymentStatus.objects.filter(
+            festival_id=g_ps.festival_id, member=target_locked
+        ).first()
+        if t_ps is None:
+            g_ps.member = target_locked
+            g_ps.save(update_fields=["member"])
+        else:
+            if status_rank.get(g_ps.status, 0) > status_rank.get(t_ps.status, 0):
+                t_ps.status = g_ps.status
+                t_ps.verified_receipt = g_ps.verified_receipt or t_ps.verified_receipt
+                t_ps.note = g_ps.note or t_ps.note
+                t_ps.version += 1
+                t_ps.field_updated_at = {**(t_ps.field_updated_at or {}), "status": now_iso}
+                t_ps.save(
+                    update_fields=[
+                        "status",
+                        "verified_receipt",
+                        "note",
+                        "version",
+                        "field_updated_at",
+                        "updated_at",
+                    ]
+                )
+            elif (
+                t_ps.status == ParticipantPaymentStatus.Status.VERIFIED
+                and not t_ps.verified_receipt_id
+                and g_ps.verified_receipt_id
+            ):
+                t_ps.verified_receipt_id = g_ps.verified_receipt_id
+                t_ps.save(update_fields=["verified_receipt", "updated_at"])
+            g_ps.delete()
 
     for score in JudgeScore.objects.filter(judge_member=guest_locked):
         if not JudgeScore.objects.filter(

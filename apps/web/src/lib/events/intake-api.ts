@@ -129,6 +129,7 @@ export function mergeRequest(
     field_choices?: Record<string, "existing" | "incoming">;
     add_items?: boolean;
     review_note?: string;
+    confirm_payment?: boolean;
     override_cap?: boolean;
   },
 ) {
@@ -147,6 +148,7 @@ export function applyCorrectionRequest(
     add_category_ids?: string[];
     remove_registration_ids?: string[];
     review_note?: string;
+    confirm_payment?: boolean;
     override_cap?: boolean;
   },
 ) {
@@ -168,7 +170,7 @@ export function rejectRequest(
 
 export function undoAutoAddedRequest(
   requestId: string,
-  body: { base_version?: number; review_note?: string },
+  body: { base_version?: number; review_note?: string; confirm_payment?: boolean },
 ) {
   return apiFetch<RegistrationRequestStaff>(
     `/api/v1/requests/${encodeURIComponent(requestId)}/undo/`,

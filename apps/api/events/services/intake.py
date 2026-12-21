@@ -40,7 +40,7 @@ from events.services.caps import (
 )
 from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.member_payments import move_member_payments
-from events.services.pairing import carry_into_pair, move_payments
+from events.services.pairing import carry_from_repeated, carry_into_pair, move_payments
 from events.services.payment_receipts import effective_fee_billing_basis
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -1356,11 +1356,29 @@ def approve_request(
     return req
 
 
-def _keep_payments_of_repeated_entry(
+def _remove_entry(reg: EventRegistration, *, actor: MemberProfile, confirm_payment: bool) -> None:
+    """Remove an entry; one with a pending or verified payment needs the reviewer's yes first."""
+    name = reg.display_name
+    try:
+        draws.remove_registration(reg, actor=actor, confirm_payment=confirm_payment)
+    except draws.DrawError as exc:
+        if exc.code == "bracket_locked":
+            raise IntakeError(
+                "bracket_locked", http_status=409, match_ids=exc.params.get("match_ids", [])
+            ) from exc
+        if exc.code == "payment_exists":
+            raise IntakeError(
+                "payment_exists", http_status=409, entry_name=name, **exc.params
+            ) from exc
+        raise IntakeError(exc.code, http_status=400) from exc
+
+
+def _carry_repeated_entry(
     repeated: EventRegistration, kept: EventRegistration, person: MemberProfile
 ) -> None:
-    """Before a repeated entry is removed, hand its payments and suggestions to the kept one."""
+    """Before a repeated entry is removed, hand what it holds to the kept one."""
     move_payments(repeated, kept, member_id=person.pk)
+    carry_from_repeated(repeated, kept, person.full_name)
     RegistrationEditSuggestion.objects.filter(registration=repeated).update(registration=kept)
 
 
@@ -1375,6 +1393,7 @@ def merge_request(
     base_version: int | None = None,
     review_note: str = "",
     override_cap: bool = False,
+    confirm_payment: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
@@ -1459,19 +1478,12 @@ def merge_request(
                     .first()
                 )
                 if dup is not None:
-                    _keep_payments_of_repeated_entry(reg, dup, old_guest)
+                    _carry_repeated_entry(reg, dup, old_guest)
                     kept_ids.append(dup.pk)
-                    try:
-                        draws.remove_registration(reg, actor=actor)
-                        removed_ids.add(reg_id_str)
-                    except draws.DrawError as exc:
-                        if exc.code == "bracket_locked":
-                            raise IntakeError(
-                                "bracket_locked",
-                                http_status=409,
-                                match_ids=exc.params.get("match_ids", []),
-                            ) from exc
-                        raise IntakeError(exc.code, http_status=400) from exc
+                    _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+                    removed_ids.add(reg_id_str)
+                    # Still there when a payment keeps it: withdrawn, under the right person.
+                    EventRegistration.objects.filter(pk=reg_id_str).update(member=target)
                 else:
                     reg.member = target
                     reg.version += 1
@@ -1486,19 +1498,19 @@ def merge_request(
                     .first()
                 )
                 if kept is not None:
-                    _keep_payments_of_repeated_entry(reg, kept, old_guest)
+                    _carry_repeated_entry(reg, kept, old_guest)
                     kept_ids.append(kept.pk)
-                    try:
-                        draws.remove_registration(reg, actor=actor)
-                        removed_ids.add(reg_id_str)
-                    except draws.DrawError as exc:
-                        if exc.code == "bracket_locked":
-                            raise IntakeError(
-                                "bracket_locked",
-                                http_status=409,
-                                match_ids=exc.params.get("match_ids", []),
-                            ) from exc
-                        raise IntakeError(exc.code, http_status=400) from exc
+                    team_id = reg.team_id
+                    _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+                    removed_ids.add(reg_id_str)
+                    # Still there when a partner's payment keeps it: withdrawn, right person.
+                    if not TeamMember.objects.filter(team_id=team_id, member=target).exists():
+                        TeamMember.objects.filter(team_id=team_id, member=old_guest).update(
+                            member=target
+                        )
+                    Team.objects.filter(pk=team_id, captain_member=old_guest).update(
+                        captain_member=target
+                    )
                     continue
                 TeamMember.objects.filter(team=reg.team, member=old_guest).update(member=target)
                 update_team_fields = ["updated_at"]
@@ -1573,6 +1585,7 @@ def apply_correction(
     base_version: int | None = None,
     review_note: str = "",
     override_cap: bool = False,
+    confirm_payment: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
@@ -1598,16 +1611,7 @@ def apply_correction(
         )
         if reg is None:
             raise IntakeError("registration_not_found", http_status=404)
-        try:
-            draws.remove_registration(reg, actor=actor, confirm_payment=True)
-        except draws.DrawError as exc:
-            if exc.code == "bracket_locked":
-                raise IntakeError(
-                    "bracket_locked",
-                    http_status=409,
-                    match_ids=exc.params.get("match_ids", []),
-                ) from exc
-            raise IntakeError(exc.code, http_status=400) from exc
+        _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
 
     to_add_ids = (
         {str(x) for x in add_category_ids}
@@ -1723,6 +1727,7 @@ def undo_auto_added(
     actor: MemberProfile,
     base_version: int | None = None,
     review_note: str = "",
+    confirm_payment: bool = False,
 ) -> RegistrationRequest:
     req = _lock_and_check_version(
         request_id,
@@ -1736,17 +1741,8 @@ def undo_auto_added(
         ).select_related("category__module")
     )
     for reg in regs:
-        try:
-            draws.remove_registration(reg, actor=actor, confirm_payment=True)
-            removed += 1
-        except draws.DrawError as exc:
-            if exc.code == "bracket_locked":
-                raise IntakeError(
-                    "bracket_locked",
-                    http_status=409,
-                    match_ids=exc.params.get("match_ids", []),
-                ) from exc
-            raise IntakeError(exc.code, http_status=400) from exc
+        _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+        removed += 1
 
     auto_guest = req.matched_member
     if auto_guest is not None and auto_guest.is_guest_profile and auto_guest.user_id is None:

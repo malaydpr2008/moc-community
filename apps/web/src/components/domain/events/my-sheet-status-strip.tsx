@@ -15,6 +15,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
+import { answerValue } from "@/lib/events/intake";
 import {
   type EntryPaymentDisplayStatusEnum,
   type MySheetStatusResponse,
@@ -237,6 +238,27 @@ export function MySheetStatusStrip({
                           <p className="mt-1 break-words text-base text-muted-foreground">
                             {partner}
                           </p>
+                        ) : null}
+                        {(entry.custom_intake_responses ?? []).length > 0 ||
+                        entry.rules_declaration_accepted_at ? (
+                          <div className="mt-2 space-y-1 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-base">
+                            <p className="font-semibold text-foreground">{t("entryAnswers")}</p>
+                            <dl className="space-y-1">
+                              {(entry.custom_intake_responses ?? []).map((answer) => (
+                                <div key={answer.key}>
+                                  <dt className="text-base text-muted-foreground">
+                                    {pick(locale, answer.label, answer.label_hi) || answer.key}
+                                  </dt>
+                                  <dd className="break-words text-foreground">
+                                    {answerValue(locale, answer)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                            {entry.rules_declaration_accepted_at ? (
+                              <p className="text-foreground">{t("rulesAccepted")}</p>
+                            ) : null}
+                          </div>
                         ) : null}
                         {entryPaymentStatus === "REJECTED" && entry.payment_note ? (
                           <p className="mt-1 break-words text-base text-destructive">

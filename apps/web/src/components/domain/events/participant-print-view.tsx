@@ -8,10 +8,11 @@ import {
   ShieldAlert,
   WifiOff,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { createTranslator, useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import type { PrintMessages } from "@/i18n/print-messages";
 import { Link } from "@/i18n/routing";
 import { formatDateRange } from "@/lib/events/dates";
 import {
@@ -98,6 +99,8 @@ function stripOfflineSheet(
             label: item.label,
             label_hi: item.label_hi,
             value: item.value,
+            value_label: item.value_label ?? "",
+            value_label_hi: item.value_label_hi ?? "",
           }))
         : [],
       members: row.members.map((m) => ({
@@ -125,9 +128,11 @@ function isStaffRow(
 export function ParticipantPrintView({
   festivalSlug,
   mode,
+  messages,
 }: {
   festivalSlug: string;
   mode: PrintViewMode;
+  messages: PrintMessages;
 }) {
   const t = useTranslations("participantPrint");
   const locale = useLocale();
@@ -142,15 +147,26 @@ export function ParticipantPrintView({
   const [categoryFilter, setCategoryFilter] = React.useState("");
   const [copied, setCopied] = React.useState(false);
   const [copyError, setCopyError] = React.useState<string | null>(null);
-  const [generatedAt] = React.useState(() =>
-    new Date().toLocaleString(locale === "hi" ? "hi-IN" : "en-IN", {
+  const [generatedAt] = React.useState(() => new Date());
+
+  // Everything on the paper follows the chosen print language; the toolbar follows the site's.
+  const translators = React.useMemo(
+    () => ({
+      en: createTranslator({ locale: "en", messages: messages.en }),
+      hi: createTranslator({ locale: "hi", messages: messages.hi }),
+    }),
+    [messages],
+  );
+  const p = (key: keyof PrintMessages["en"], values?: Record<string, string | number>) =>
+    formatBilingualLabel(translators.en(key, values), translators.hi(key, values), langMode);
+  const printedTime = (tag: string) =>
+    generatedAt.toLocaleString(tag, {
       day: "2-digit",
       month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-    }),
-  );
+    });
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -250,15 +266,15 @@ export function ParticipantPrintView({
   const formatPaymentLabel = (status: string): string => {
     switch (status) {
       case "FREE":
-        return t("paymentFree");
+        return p("paymentFree");
       case "VERIFIED":
-        return t("paymentVerified");
+        return p("paymentVerified");
       case "PENDING":
-        return t("paymentPending");
+        return p("paymentPending");
       case "REJECTED":
-        return t("paymentRejected");
+        return p("paymentRejected");
       default:
-        return t("paymentUnverified");
+        return p("paymentUnverified");
     }
   };
 
@@ -497,24 +513,30 @@ export function ParticipantPrintView({
       <header className="space-y-1 border-b-2 border-foreground pb-3 text-foreground print:pb-2">
         <h1 className="text-2xl font-extrabold print:text-xl">
           {festivalTitle} —{" "}
-          {mode === "staff" ? t("staffTitle") : t("publicTitle")}
+          {mode === "staff" ? p("staffTitle") : p("publicTitle")}
         </h1>
         {whenAndWhere.length > 0 ? (
           <p className="text-base font-semibold print:text-sm">{whenAndWhere.join(" · ")}</p>
         ) : null}
         <p className="text-base text-muted-foreground print:hidden">
-          {mode === "staff" ? t("staffSubtitle") : t("publicSubtitle")}
+          {mode === "staff" ? p("staffSubtitle") : p("publicSubtitle")}
         </p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-base font-medium print:text-sm">
-          <span>{t("totalEntries", { count: totalEntries })}</span>
-          <span>{t("printedAt", { time: generatedAt })}</span>
+          <span>{p("totalEntries", { count: totalEntries })}</span>
+          <span>
+            {formatBilingualLabel(
+              translators.en("printedAt", { time: printedTime("en-IN") }),
+              translators.hi("printedAt", { time: printedTime("hi-IN") }),
+              langMode,
+            )}
+          </span>
         </div>
       </header>
 
       {/* Grouped Activity -> Category Printable Sections */}
       {groups.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-base text-muted-foreground">
-          {t("emptyList")}
+          {p("emptyList")}
         </p>
       ) : (
         <div className="space-y-8 print:space-y-0">
@@ -552,7 +574,7 @@ export function ParticipantPrintView({
                             {actLabel} — {catLabel}
                           </h2>
                           <span className="text-base text-muted-foreground print:text-sm print:text-foreground">
-                            {t("categoryCount", { count: category.rows.length })}
+                            {p("categoryCount", { count: category.rows.length })}
                           </span>
                         </div>
 
@@ -561,45 +583,45 @@ export function ParticipantPrintView({
                             <thead>
                               <tr className="border-b border-border bg-secondary/50 print:border-foreground print:bg-transparent">
                                 <th className="w-12 border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                  {t("colSerial")}
+                                  {p("colSerial")}
                                 </th>
                                 <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                  {t("colPlayerName")}
+                                  {p("colPlayerName")}
                                 </th>
                                 <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                  {t("colPartnerTeam")}
+                                  {p("colPartnerTeam")}
                                 </th>
                                 <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                  {t("colVillage")}
+                                  {p("colVillage")}
                                 </th>
                                 {mode === "public" && hasAnyPaidFee ? (
                                   <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                    {t("colFee")}
+                                    {p("colFee")}
                                   </th>
                                 ) : null}
                                 {mode === "public" ? (
                                   <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                    {t("colDetails")}
+                                    {p("colDetails")}
                                   </th>
                                 ) : (
                                   <>
                                     <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colFatherSpouse")}
+                                      {p("colFatherSpouse")}
                                     </th>
                                     <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colPhone")}
+                                      {p("colPhone")}
                                     </th>
                                     <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colPayment")}
+                                      {p("colPayment")}
                                     </th>
                                     <th className="min-w-[110px] border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colCashReceipt")}
+                                      {p("colCashReceipt")}
                                     </th>
                                     <th className="min-w-[70px] border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colPresent")}
+                                      {p("colPresent")}
                                     </th>
                                     <th className="min-w-[110px] border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {t("colSignature")}
+                                      {p("colSignature")}
                                     </th>
                                   </>
                                 )}
@@ -613,7 +635,7 @@ export function ParticipantPrintView({
                                   langMode,
                                 );
                                 const partnerLabel = row.needs_partner
-                                  ? t("lookingForPartner")
+                                  ? p("lookingForPartner")
                                   : formatBilingualLabel(
                                       row.partner_team,
                                       row.partner_team_hi,
@@ -633,7 +655,13 @@ export function ParticipantPrintView({
                                       item.label_hi,
                                       langMode,
                                     );
-                                    return `${label}: ${item.value}`;
+                                    const value =
+                                      formatBilingualLabel(
+                                        item.value_label,
+                                        item.value_label_hi,
+                                        langMode,
+                                      ) || item.value;
+                                    return `${label}: ${value}`;
                                   })
                                   .join("; ");
 
@@ -657,8 +685,8 @@ export function ParticipantPrintView({
                                     {mode === "public" && hasAnyPaidFee ? (
                                       <td className="whitespace-nowrap border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                         {row.entry_fee_amount <= 0
-                                          ? t("freeLabel")
-                                          : t("feeAmount", {
+                                          ? p("freeLabel")
+                                          : p("feeAmount", {
                                               amount: row.entry_fee_amount,
                                             })}
                                       </td>
@@ -679,7 +707,7 @@ export function ParticipantPrintView({
                                           {formatPaymentLabel(row.payment_status)}
                                           {row.payment_status !== "FREE" &&
                                           row.fee_due > 0
-                                            ? ` (${t("dueAmount", { amount: row.fee_due })})`
+                                            ? ` (${p("dueAmount", { amount: row.fee_due })})`
                                             : ""}
                                         </td>
                                         <td className="h-10 border border-border px-2 py-2 print:border-foreground" />

@@ -7,12 +7,14 @@ import { apiFetch, type EventNotice } from "@moc-community/api-client";
 
 import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 import { useAuth } from "@/components/domain/auth-provider";
+import { orOffline } from "@/lib/connection";
 import { fetchNotices, removeNotice } from "@/lib/events/api";
 import { formatCircularShareText } from "@/lib/events/print-share";
 import { agoParts, clockTime } from "@/lib/live";
-import type { LocalModuleRecord } from "@/lib/offline/db";
 import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+
+type NoticeModule = { id: string; slug?: string; name?: string; name_hi?: string };
 
 /** The latest notice as a band on top; red when Important (spec 019 US2). */
 export function NoticeBand({ notices }: { notices: EventNotice[] }) {
@@ -60,7 +62,7 @@ function NoticeForm({
   onDone,
 }: {
   slug: string;
-  modules: LocalModuleRecord[];
+  modules: NoticeModule[];
   editing: EventNotice | null;
   onDone: () => void;
 }) {
@@ -74,9 +76,11 @@ function NoticeForm({
   const [text, setText] = React.useState(editing?.text ?? "");
   const [textHi, setTextHi] = React.useState(editing?.text_hi ?? "");
   const [important, setImportant] = React.useState(editing?.important ?? false);
-  const [moduleId, setModuleId] = React.useState(
-    modules.find((m) => m.slug === editing?.module_slug)?.id ?? "",
-  );
+  // Null until staff choose one: an edit then leaves the notice's activity as it is.
+  const [chosenModule, setChosenModule] = React.useState<string | null>(null);
+  const linked = editing?.module_slug;
+  const moduleId =
+    chosenModule ?? (linked ? modules.find((m) => m.slug === linked)?.id : undefined) ?? "";
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -94,23 +98,22 @@ function NoticeForm({
       text: text.trim(),
       text_hi: textHi.trim(),
       important,
-      module_id: moduleId || null,
+      ...(editing && chosenModule === null ? {} : { module_id: moduleId || null }),
     };
-    const res = editing
-      ? await apiFetch<EventNotice>(`/api/v1/notices/${encodeURIComponent(editing.id)}/`, {
-          method: "PATCH",
-          body: JSON.stringify(payload),
-        })
-      : await apiFetch<EventNotice>(
-          `/api/v1/festivals/${encodeURIComponent(slug)}/notices/`,
-          {
+    const res = await orOffline(
+      editing
+        ? apiFetch<EventNotice>(`/api/v1/notices/${encodeURIComponent(editing.id)}/`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          })
+        : apiFetch<EventNotice>(`/api/v1/festivals/${encodeURIComponent(slug)}/notices/`, {
             method: "POST",
             body: JSON.stringify(payload),
-          },
-        );
+          }),
+    );
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(t(res.error === "offline" ? "offlineError" : "saveError"));
       return;
     }
     setCircularNumber("");
@@ -119,7 +122,7 @@ function NoticeForm({
     setText("");
     setTextHi("");
     setImportant(false);
-    setModuleId("");
+    setChosenModule(null);
     setError(null);
     onDone();
   };
@@ -177,7 +180,7 @@ function NoticeForm({
         {modules.length > 0 && (
           <select
             value={moduleId}
-            onChange={(e) => setModuleId(e.target.value)}
+            onChange={(e) => setChosenModule(e.target.value)}
             aria-label={t("activity")}
             className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
           >
@@ -216,7 +219,7 @@ export function NoticesPanel({
 }: {
   slug: string;
   notices: EventNotice[];
-  modules: LocalModuleRecord[];
+  modules: NoticeModule[];
   onChanged: () => void;
 }) {
   const t = useTranslations("live.notices");

@@ -820,7 +820,8 @@ export function EventManager({ slug }: { slug: string }) {
     const res = await deleteModule(mod.id);
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || t("removeGameError"));
+      if (res.errorBody?.code === "has_payments") setError(t("removeGamePaymentsError"));
+      else setError(t(res.status === 409 ? "removeGameError" : "saveError"));
       return;
     }
     setNotice(t("gameRemoved", { name: pickField(locale, mod, "name") }));
@@ -1889,7 +1890,7 @@ function FestivalFeeSettingsSection({
           setConfirmFestival(true);
           return;
         }
-        setFestivalError(res.error || tFees("festivalFeesSaveError"));
+        setFestivalError(tFees("festivalFeesSaveError"));
         return;
       }
       setConfirmFestival(false);
@@ -1942,7 +1943,7 @@ function FestivalFeeSettingsSection({
       if (!res.ok) {
         setModuleErrors((prev) => ({
           ...prev,
-          [mod.id]: res.error || tFees("activityFeeSaveError"),
+          [mod.id]: tFees("activityFeeSaveError"),
         }));
         return;
       }
@@ -2434,6 +2435,14 @@ function ActivityPreEventSettingsEditor({
           setError(tAct("invalidPromptError"));
           return;
         }
+        if (choices.length > 20) {
+          setError(tAct("maxChoicesError"));
+          return;
+        }
+        if (new Set(choices.map((c) => c.value)).size < choices.length) {
+          setError(tAct("duplicateChoiceError"));
+          return;
+        }
       }
 
       cleanedPrompts.push({
@@ -2464,7 +2473,7 @@ function ActivityPreEventSettingsEditor({
         },
       );
       if (!res.ok) {
-        setError(res.error || tAct("activitySettingsError"));
+        setError(tAct("activitySettingsError"));
         return;
       }
       setNotice(tAct("activitySettingsSaved"));
@@ -2657,6 +2666,7 @@ function ActivityPreEventSettingsEditor({
                         type="text"
                         placeholder={tAct("promptChoiceValue")}
                         value={c.value}
+                        maxLength={60}
                         onChange={(e) => updateChoice(pIdx, cIdx, { value: e.target.value })}
                         className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
                       />
@@ -2664,6 +2674,7 @@ function ActivityPreEventSettingsEditor({
                         type="text"
                         placeholder={tAct("promptChoiceLabelEn")}
                         value={c.label}
+                        maxLength={120}
                         onChange={(e) => updateChoice(pIdx, cIdx, { label: e.target.value })}
                         className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
                       />
@@ -2671,6 +2682,7 @@ function ActivityPreEventSettingsEditor({
                         type="text"
                         placeholder={tAct("promptChoiceLabelHi")}
                         value={c.label_hi}
+                        maxLength={120}
                         onChange={(e) => updateChoice(pIdx, cIdx, { label_hi: e.target.value })}
                         className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
                       />
@@ -2860,7 +2872,7 @@ function FestivalNominationSettingsSection({
         },
       );
       if (!res.ok) {
-        setError(res.error || t("saveError"));
+        setError(t("saveError"));
         return;
       }
       setNotice(t("saved"));

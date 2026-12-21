@@ -1514,6 +1514,8 @@ def test_us3_intake_responses_propagation_and_privacy() -> None:
             "label": "Topic",
             "label_hi": "विषय",
             "value": "Public Essay Title",
+            "value_label": "",
+            "value_label_hi": "",
         }
     ]
     assert "TOP-SECRET-SCHOOL" not in str(pub_sheet.data)

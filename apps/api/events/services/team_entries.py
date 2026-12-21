@@ -302,6 +302,7 @@ def change_entry_squad(
     _write_squad(entry_team, lasting, rows)
     registration.version += 1
     registration.save(update_fields=["version", "updated_at"])
+    reclaim_withdrawn_payments([registration])
     record(
         actor,
         "team.entry_squad",

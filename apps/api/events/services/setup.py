@@ -20,6 +20,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.library import module_values
+from events.services.payment_receipts import has_kept_payments
 from events.services.winners import category_podium
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -43,12 +44,15 @@ def _group_is_empty(category: EventCategory) -> bool:
 
 
 def _module_is_empty(module: ActivityModule) -> bool:
-    return all(_group_is_empty(c) for c in module.categories.all())
+    # A payment for the whole game stays after the person's entry is removed.
+    return all(_group_is_empty(c) for c in module.categories.all()) and not has_kept_payments(
+        module
+    )
 
 
 def set_activities(festival: Festival, activity_ids: list[Any]) -> dict[str, Any]:
     """Make the event's library activities the ticked ones. Unticked activities go only when
-    nothing is in them yet (no entries, matches or performances); the others are kept."""
+    nothing is in them yet (no entries, matches, performances or payments); the others are kept."""
     wanted = list(ActivityType.objects.filter(pk__in=activity_ids))
     wanted_ids = {a.pk for a in wanted}
     have = {m.activity_type_id: m for m in festival.modules.filter(activity_type__isnull=False)}

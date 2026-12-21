@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { ParticipantPrintView } from "@/components/domain/events/participant-print-view";
+import { printMessages } from "@/i18n/print-messages";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
 
 export async function generateMetadata({
@@ -23,5 +24,5 @@ export default async function PublicParticipantPrintPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return <ParticipantPrintView festivalSlug={slug} mode="public" />;
+  return <ParticipantPrintView festivalSlug={slug} mode="public" messages={printMessages} />;
 }

@@ -3329,6 +3329,8 @@ export interface components {
             review_note: string;
             /** @default false */
             override_cap: boolean;
+            /** @default false */
+            confirm_payment: boolean;
         };
         ApproveRequest: {
             base_version?: number | null;
@@ -5411,6 +5413,8 @@ export interface components {
             review_note: string;
             /** @default false */
             override_cap: boolean;
+            /** @default false */
+            confirm_payment: boolean;
         };
         ModuleLiveStatusRequest: {
             live_status: components["schemas"]["ActivityLiveStatusEnum"];
@@ -6487,6 +6491,8 @@ export interface components {
             label: string;
             label_hi: string;
             value: string;
+            value_label: string;
+            value_label_hi: string;
         };
         PublicTeam: {
             slug: string;
@@ -7224,6 +7230,8 @@ export interface components {
             label: string;
             label_hi: string;
             value: string;
+            value_label: string;
+            value_label_hi: string;
             is_public: boolean;
         };
         StandingsRow: {
@@ -7596,6 +7604,13 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        UndoRequest: {
+            base_version?: number | null;
+            /** @default  */
+            review_note: string;
+            /** @default false */
+            confirm_payment: boolean;
+        };
         UnpublishWinnersResponse: {
             winners_published: boolean;
         };
@@ -12420,9 +12435,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["RejectUndoRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["RejectUndoRequest"];
-                "multipart/form-data": components["schemas"]["RejectUndoRequest"];
+                "application/json": components["schemas"]["UndoRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["UndoRequest"];
+                "multipart/form-data": components["schemas"]["UndoRequest"];
             };
         };
         responses: {

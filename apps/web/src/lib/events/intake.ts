@@ -3,7 +3,7 @@
  * eligibility guidance, and privacy-safe WhatsApp share messages.
  */
 
-import { pickField } from "../pick.ts";
+import { pick, pickField } from "../pick.ts";
 
 export type IntakeEligibilityWarning =
   | "missing_dob"
@@ -374,6 +374,14 @@ export function readableIntakeAnswers(
       };
     })
     .filter((answer) => answer.value !== "");
+}
+
+/** One saved answer as people read it: the chosen option's name, else the answer as it was stored. */
+export function answerValue(
+  locale: string,
+  answer: { value: string; value_label?: string; value_label_hi?: string },
+): string {
+  return pick(locale, answer.value_label, answer.value_label_hi) || answer.value;
 }
 
 /** True when a date and time is set and has passed. */

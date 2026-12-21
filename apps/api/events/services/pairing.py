@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -72,6 +72,45 @@ def answer_text(module: ActivityModule, key: str, value: str) -> str:
                 value = str(choice.get("label") or value)
         return f"{prompt.get('label') or key}: {value}"
     return f"{key}: {value}"
+
+
+def carry_from_repeated(repeated: EventRegistration, kept: EventRegistration, name: str) -> None:
+    """Before a repeated entry is removed, give its answers and rules acceptance to ``kept``.
+
+    The kept entry's own answers win; what its fields cannot hold goes to the staff-only notes.
+    """
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    answers: dict[str, Any] = dict(kept.custom_intake_responses or {})
+    lines: list[str] = []
+    for key, value in (repeated.custom_intake_responses or {}).items():
+        if value in (None, ""):
+            continue
+        if answers.get(key) in (None, ""):
+            answers[key] = value
+        elif answers[key] != value:
+            lines.append(f"{name} – {answer_text(repeated.category.module, key, str(value))}")
+    accepted = repeated.rules_declaration_accepted_at
+    if accepted is not None and kept.rules_declaration_accepted_at is None:
+        if kept.team_id is None:
+            kept.rules_declaration_accepted_at = accepted
+        else:  # One person cannot accept the rules for a whole pair or team.
+            lines.append(f"Rules accepted by {name}")
+    kept.custom_intake_responses = answers
+    new_lines = [line for line in lines if line not in (kept.notes or "")]
+    if new_lines:
+        kept.notes = "\n".join([part for part in (kept.notes, *new_lines) if part])
+        kept.field_updated_at = {**(kept.field_updated_at or {}), "notes": now_iso}
+    kept.version += 1
+    kept.save(
+        update_fields=[
+            "custom_intake_responses",
+            "rules_declaration_accepted_at",
+            "notes",
+            "field_updated_at",
+            "version",
+            "updated_at",
+        ]
+    )
 
 
 def carry_into_pair(

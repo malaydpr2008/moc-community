@@ -628,9 +628,15 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 "payment_status": p_status,
                 "fee_due": fee_due,
                 "payment_note": p_note,
-                "custom_intake_responses": project_custom_intake_responses(
-                    mod, reg.custom_intake_responses, public_only=False
-                ),
+                # A pair or team holds one set of answers, and nobody can tell whose each one is:
+                # everybody on it sees only what the public sheet shows.
+                "custom_intake_responses": [
+                    answer
+                    for answer in project_custom_intake_responses(
+                        mod, reg.custom_intake_responses, public_only=False
+                    )
+                    if reg.team_id is None or answer["is_public"]
+                ],
                 "rules_declaration_accepted_at": (
                     reg.rules_declaration_accepted_at.isoformat()
                     if reg.rules_declaration_accepted_at is not None

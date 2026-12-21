@@ -464,9 +464,18 @@ export function IntakeRequestsTab({
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
   const [pendingLocalIds, setPendingLocalIds] = useState<Set<string>>(new Set());
   const [localSyncErrors, setLocalSyncErrors] = useState<Map<string, string>>(new Map());
+  // Set when an action would remove an entry that has a payment: staff say yes first.
+  const [paymentGuard, setPaymentGuard] = useState<{
+    name: string;
+    confirm: () => void;
+  } | null>(null);
   const activeModalRef = useRef<HTMLDivElement | null>(null);
+  // Opens on top of the undo or merge dialog, which keeps `activeModalRef`.
+  const paymentModalRef = useRef<HTMLDivElement | null>(null);
   const activeModalKey = lockedModalOpen
     ? "locked"
+    : paymentGuard
+      ? "payment"
     : mergeTarget
       ? "merge"
       : rejectTarget
@@ -480,21 +489,23 @@ export function IntakeRequestsTab({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (lockedModalOpen) setLockedModalOpen(false);
+      else if (paymentGuard) setPaymentGuard(null);
       else if (mergeTarget) setMergeTarget(null);
       else if (rejectTarget) setRejectTarget(null);
       else if (undoTarget) setUndoTarget(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lockedModalOpen, mergeTarget, rejectTarget, undoTarget]);
+  }, [lockedModalOpen, paymentGuard, mergeTarget, rejectTarget, undoTarget]);
 
   // Initial focus, Tab focus trap, and focus restoration for custom dialogs
   useEffect(() => {
     if (!activeModalKey) return;
+    const modalRef = activeModalKey === "payment" ? paymentModalRef : activeModalRef;
     const prevFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const raf = window.requestAnimationFrame(() => {
-      const target = activeModalRef.current;
+      const target = modalRef.current;
       if (!target) return;
       const focusables = Array.from(
         target.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
@@ -504,7 +515,7 @@ export function IntakeRequestsTab({
     });
     const onTrap = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
-      const target = activeModalRef.current;
+      const target = modalRef.current;
       if (!target) return;
       const focusables = Array.from(
         target.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
@@ -930,9 +941,26 @@ export function IntakeRequestsTab({
       partnerLinks?: Record<string, string>;
       allowNonNew?: boolean;
       overrideCap?: boolean;
+      confirmPayment?: boolean;
     },
   ) => {
     const note = opts?.note ?? "";
+    const askAboutPayment = (name: string) =>
+      setPaymentGuard({
+        name,
+        confirm: () => void runAction(req, action, { ...opts, confirmPayment: true }),
+      });
+    setPaymentGuard(null);
+    // Offline, the phone only knows about a payment when the server refused this action before.
+    if (
+      action === "undo" &&
+      !isOnline &&
+      !opts?.confirmPayment &&
+      localSyncErrors.get(req.id) === "payment_exists"
+    ) {
+      askAboutPayment(req.full_name);
+      return;
+    }
     setBusyId(req.id);
     setError(null);
     setNotice(null);
@@ -947,6 +975,7 @@ export function IntakeRequestsTab({
           ...(action === "approve" && opts?.partnerLinks ? { partner_links: opts.partnerLinks } : {}),
           ...(action === "approve" && opts?.allowNonNew ? { allow_non_new: true } : {}),
           ...(action === "approve" && opts?.overrideCap ? { override_cap: true } : {}),
+          ...(opts?.confirmPayment ? { confirm_payment: true } : {}),
         },
         optimisticStatus:
           action === "approve" ? "APPROVED" : action === "reject" ? "REJECTED" : "UNDONE",
@@ -977,9 +1006,17 @@ export function IntakeRequestsTab({
           })
         : action === "reject"
           ? await rejectRequest(req.id, { base_version: req.version, review_note: note })
-          : await undoAutoAddedRequest(req.id, { base_version: req.version, review_note: note });
+          : await undoAutoAddedRequest(req.id, {
+              base_version: req.version,
+              review_note: note,
+              ...(opts?.confirmPayment ? { confirm_payment: true } : {}),
+            });
     setBusyId(null);
     if (!res.ok) {
+      if (res.error === "payment_exists") {
+        askAboutPayment(String(res.errorBody?.entry_name || req.full_name));
+        return;
+      }
       if (res.status === 409 && res.error === "entry_limit_exceeded") {
         setCapConflictByReq((prev) => ({ ...prev, [req.id]: parseCapErrorBody(res.errorBody) }));
         setError(formatConflictError(res.status, res.error, res.errorBody));
@@ -1014,9 +1051,16 @@ export function IntakeRequestsTab({
       })
     : [];
 
-  const submitMerge = async () => {
+  const submitMerge = async (confirmPayment = false) => {
     if (!mergeTarget || unresolvedConflicts.length > 0) return;
     const { req, member, mode } = mergeTarget;
+    const askAboutPayment = (name: string) =>
+      setPaymentGuard({ name, confirm: () => void submitMerge(true) });
+    setPaymentGuard(null);
+    if (!isOnline && !confirmPayment && localSyncErrors.get(req.id) === "payment_exists") {
+      askAboutPayment(req.full_name);
+      return;
+    }
     setBusyId(req.id);
     setError(null);
     if (!isOnline) {
@@ -1033,6 +1077,7 @@ export function IntakeRequestsTab({
                 remove_registration_ids: mergeRemoveRegIds,
                 review_note: mergeNote.trim(),
                 ...(mergeOverrideCap ? { override_cap: true } : {}),
+                ...(confirmPayment ? { confirm_payment: true } : {}),
               }
             : {
                 target_member_id: member.id,
@@ -1040,6 +1085,7 @@ export function IntakeRequestsTab({
                 add_items: mergeAddItems,
                 review_note: mergeNote.trim(),
                 ...(mergeOverrideCap ? { override_cap: true } : {}),
+                ...(confirmPayment ? { confirm_payment: true } : {}),
               },
         optimisticStatus: mode === "correction" ? "APPROVED" : "MERGED",
         summary: `${mode}: ${req.full_name}`,
@@ -1062,6 +1108,7 @@ export function IntakeRequestsTab({
             remove_registration_ids: mergeRemoveRegIds,
             review_note: mergeNote.trim(),
             ...(mergeOverrideCap ? { override_cap: true } : {}),
+            ...(confirmPayment ? { confirm_payment: true } : {}),
           })
         : await mergeRequest(req.id, {
             base_version: req.version,
@@ -1070,9 +1117,14 @@ export function IntakeRequestsTab({
             add_items: mergeAddItems,
             review_note: mergeNote.trim(),
             ...(mergeOverrideCap ? { override_cap: true } : {}),
+            ...(confirmPayment ? { confirm_payment: true } : {}),
           });
     setBusyId(null);
     if (!res.ok) {
+      if (res.error === "payment_exists") {
+        askAboutPayment(String(res.errorBody?.entry_name || req.full_name));
+        return;
+      }
       if (res.status === 409 && res.error === "entry_limit_exceeded") {
         setCapConflictByReq((prev) => ({ ...prev, [req.id]: parseCapErrorBody(res.errorBody) }));
         setError(formatConflictError(res.status, res.error, res.errorBody));
@@ -1109,6 +1161,7 @@ export function IntakeRequestsTab({
         clean === "entry_limit_exceeded" ||
         clean === "already_reviewed" ||
         clean === "bracket_locked" ||
+        clean === "payment_exists" ||
         clean === "already_entered" ||
         clean === "override_cap_forbidden" ||
         clean === "invalid_registration_transition" ||
@@ -2249,6 +2302,47 @@ export function IntakeRequestsTab({
               <button
                 type="button"
                 onClick={() => setUndoTarget(null)}
+                className="min-h-12 rounded-lg border border-border px-4 text-base font-semibold"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* The entry to remove has a payment */}
+      {paymentGuard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payment-modal-title"
+          onClick={() => setPaymentGuard(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div
+            ref={paymentModalRef}
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 focus:outline-none"
+          >
+            <h3 id="payment-modal-title" className="font-heading text-lg font-bold">
+              {t("paymentGuardTitle")}
+            </h3>
+            <p className="break-words text-base text-muted-foreground">
+              {t("paymentGuardBody", { name: paymentGuard.name })}
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={paymentGuard.confirm}
+                className="min-h-12 rounded-lg bg-rose-600 px-4 text-base font-semibold text-white"
+              >
+                {t("paymentGuardConfirm")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentGuard(null)}
                 className="min-h-12 rounded-lg border border-border px-4 text-base font-semibold"
               >
                 {t("cancel")}

@@ -27,6 +27,7 @@ from events.models import (
 )
 from events.permissions import (
     can_edit_match,
+    can_enter_people,
     can_judge_module,
     can_manage_festival,
     can_score_module,
@@ -70,6 +71,7 @@ MATCH_UPDATE_FIELDS = {
 REGISTRATION_UPDATE_FIELDS = {
     "status",
     "seed_number",
+    "notes",
 }
 
 
@@ -376,6 +378,7 @@ class EventRegistrationSyncHandler:
             "team_id": str(instance.team_id) if instance.team_id else None,
             "status": instance.status,
             "seed_number": instance.seed_number,
+            "notes": instance.notes,
         }
 
     def check_permission(
@@ -396,15 +399,16 @@ class EventRegistrationSyncHandler:
                 category = None
             if category is None:
                 return
-            if not can_score_module(actor, category.module):
+            if not can_enter_people(actor, category.module):
                 raise ForbiddenSyncError(
-                    "Only Organizers or scoped Scorers can sync offline walk-in registrations."
+                    "Only Organizers, scoped Scorers, or global Member Managers "
+                    "can sync offline walk-in registrations."
                 )
             if override_cap and not can_manage_festival(actor, category.module.festival_id):
                 raise ForbiddenSyncError("override_cap_forbidden")
             return
 
-        if not can_score_module(actor, instance.category.module):
+        if not can_enter_people(actor, instance.category.module):
             raise ForbiddenSyncError("You do not have permission to update this registration.")
         if override_cap and not can_manage_festival(actor, instance.category.module.festival_id):
             raise ForbiddenSyncError("override_cap_forbidden")
@@ -429,6 +433,16 @@ class EventRegistrationSyncHandler:
                     if seed < 1 or seed > 256:
                         raise InvalidSyncPayloadError("seed_number must be between 1 and 256.")
                     cleaned[key] = seed
+            elif key == "notes":
+                if value is None:
+                    cleaned[key] = ""
+                elif not isinstance(value, str):
+                    raise InvalidSyncPayloadError("notes must be a string.")
+                else:
+                    note_text = value.strip()
+                    if len(note_text) > 500:
+                        raise InvalidSyncPayloadError("notes must be at most 500 characters.")
+                    cleaned[key] = note_text
         return cleaned
 
     def create_instance(
@@ -469,6 +483,7 @@ class EventRegistrationSyncHandler:
                 member=member,
                 status=new_status,
                 seed_number=cleaned.get("seed_number"),
+                notes=cleaned.get("notes", ""),
                 registered_by=actor,
                 version=1,
                 field_updated_at=dict(field_timestamps),
@@ -968,7 +983,10 @@ class RegistrationRequestSyncHandler:
         if instance is None:
             raise ForbiddenSyncError("RegistrationRequest cannot be created through staff sync.")
         is_global_mm = RoleAssignment.objects.filter(
-            member=actor, role=RoleAssignment.Role.MEMBER_MANAGER
+            member=actor,
+            role=RoleAssignment.Role.MEMBER_MANAGER,
+            scope_festival_id__isnull=True,
+            scope_module_id__isnull=True,
         ).exists()
         if not (can_manage_festival(actor, instance.festival_id) or is_global_mm):
             raise ForbiddenSyncError(

@@ -468,6 +468,8 @@ class EventRegistration(models.Model):
     # Spec 023: explicit "Looking for a partner" flag on unpaired DOUBLES entries (member set).
     needs_partner = models.BooleanField(default=False)
     requested_partner_name = models.CharField(max_length=150, blank=True, default="")
+    # Spec 025: staff-only operational remarks (never exposed in public APIs or public exports).
+    notes = models.TextField(blank=True, default="")
     registered_by = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -1095,6 +1097,11 @@ class CategoryModule(models.Model):
     age_min = models.PositiveIntegerField(null=True, blank=True)
     age_max = models.PositiveIntegerField(null=True, blank=True)
     is_default_neutral = models.BooleanField(default=False)
+    # Spec 025: optional bilingual display overrides for GROUP blocks.
+    youth_name = models.CharField(max_length=120, blank=True, default="")
+    youth_name_hi = models.CharField(max_length=120, blank=True, default="")
+    doubles_name = models.CharField(max_length=120, blank=True, default="")
+    doubles_name_hi = models.CharField(max_length=120, blank=True, default="")
     active = models.BooleanField(default=True)
     display_order = models.PositiveIntegerField(default=100)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1112,6 +1119,18 @@ class CategoryModule(models.Model):
     def clean(self) -> None:
         if not (self.name or "").strip() and not (self.name_hi or "").strip():
             raise ValidationError({"name": "Fill at least one: English or Hindi."})
+        has_group_labels = any(
+            (getattr(self, field) or "").strip()
+            for field in ("youth_name", "youth_name_hi", "doubles_name", "doubles_name_hi")
+        )
+        if self.dimension != self.Dimension.GROUP and has_group_labels:
+            raise ValidationError(
+                "Youth and doubles display labels are allowed only on Group building blocks."
+            )
+        if self.dimension != self.Dimension.AGE_TIER and self.is_default_neutral:
+            raise ValidationError(
+                {"is_default_neutral": "Default neutral flag is allowed only on Age tier blocks."}
+            )
         if self.dimension == self.Dimension.FORMAT:
             if not self.entry_type:
                 raise ValidationError({"entry_type": "Play format requires an entry style."})

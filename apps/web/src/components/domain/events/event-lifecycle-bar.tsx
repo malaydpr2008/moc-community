@@ -5,7 +5,10 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Download,
+  FileSpreadsheet,
   GitBranch,
+  Loader2,
   Lock,
   Unlock,
 } from "lucide-react";
@@ -14,7 +17,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchVerificationSummary } from "@/lib/events/intake-api";
-import { setFestivalRegistrationState } from "@/lib/events/ops-api";
+import {
+  downloadRegistrationsExcel,
+  downloadRegistrationTemplate,
+  setFestivalRegistrationState,
+  type ExcelDownloadResult,
+} from "@/lib/events/ops-api";
 import { localDb } from "@/lib/offline/db";
 import { enqueueFestivalUpdate } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
@@ -71,6 +79,7 @@ export function EventLifecycleBar({
   onJumpTab,
 }: EventLifecycleBarProps) {
   const t = useTranslations("lifecycle");
+  const tRegExcel = useTranslations("registrationExcel");
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
 
@@ -82,6 +91,9 @@ export function EventLifecycleBar({
   const stageIdx = resolveStageIndex(festival);
 
   const [busy, setBusy] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState<"template" | "public" | "staff" | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
@@ -278,6 +290,38 @@ export function EventLifecycleBar({
     }
   };
 
+  const mapDownloadError = (res: ExcelDownloadResult): string => {
+    if (res.errorKind === "unauthorized" || res.status === 401) {
+      return tRegExcel("downloadUnauthorized");
+    }
+    if (res.errorKind === "forbidden" || res.status === 403) {
+      return tRegExcel("downloadForbidden");
+    }
+    return tRegExcel("downloadFailed");
+  };
+
+  const handleDownload = async (kind: "template" | "public" | "staff") => {
+    if (!slug) return;
+    setDownloadBusy(kind);
+    setDownloadError(null);
+    setDownloadNotice(null);
+    try {
+      const res =
+        kind === "template"
+          ? await downloadRegistrationTemplate(slug)
+          : await downloadRegistrationsExcel(slug, kind);
+      if (!res.ok) {
+        setDownloadError(mapDownloadError(res));
+        return;
+      }
+      setDownloadNotice(tRegExcel("downloadDone"));
+    } catch {
+      setDownloadError(tRegExcel("downloadFailed"));
+    } finally {
+      setDownloadBusy(null);
+    }
+  };
+
   const showOpenButton = !isOpen && (status === "DRAFT" || status === "REGISTRATION_CLOSED" || (!status && !isOpen));
   const showCloseButton = isOpen;
 
@@ -383,6 +427,76 @@ export function EventLifecycleBar({
           </div>
         )}
       </div>
+
+      {/* Spec 025 (T032, T058): Authenticated template & Excel export downloads */}
+      {slug && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={downloadBusy !== null}
+              onClick={() => void handleDownload("template")}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-primary bg-primary/10 px-4 text-base font-bold text-primary hover:bg-primary/15 disabled:opacity-60"
+            >
+              {downloadBusy === "template" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              {downloadBusy === "template"
+                ? tRegExcel("downloading")
+                : tRegExcel("downloadTemplate")}
+            </button>
+            <button
+              type="button"
+              disabled={downloadBusy !== null}
+              onClick={() => void handleDownload("public")}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold hover:border-primary disabled:opacity-60"
+            >
+              {downloadBusy === "public" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              {downloadBusy === "public"
+                ? tRegExcel("downloading")
+                : tRegExcel("exportPublic")}
+            </button>
+            <button
+              type="button"
+              disabled={downloadBusy !== null}
+              onClick={() => void handleDownload("staff")}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold hover:border-primary disabled:opacity-60"
+            >
+              {downloadBusy === "staff" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              {downloadBusy === "staff"
+                ? tRegExcel("downloading")
+                : tRegExcel("exportStaff")}
+            </button>
+          </div>
+          {downloadError && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-base font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100"
+            >
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{downloadError}</span>
+            </p>
+          )}
+          {downloadNotice && (
+            <p
+              role="status"
+              className="rounded-xl bg-emerald-100 px-3 py-2 text-base font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+            >
+              {downloadNotice}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Prominent Next step: Create Brackets callout when REGISTRATION_CLOSED */}
       {isClosed && (

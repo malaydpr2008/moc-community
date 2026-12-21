@@ -16,6 +16,10 @@ export interface CategoryModuleLite {
   age_min: number | null;
   age_max: number | null;
   is_default_neutral: boolean;
+  youth_name?: string;
+  youth_name_hi?: string;
+  doubles_name?: string;
+  doubles_name_hi?: string;
   active?: boolean;
   display_order?: number;
 }
@@ -45,19 +49,50 @@ export function buildModuleSignature(
   return parts.sort().join("|");
 }
 
-/** Build plain bilingual names in order [Age tier] [Group] [Play format], omitting neutral defaults when combined. */
+function resolveModuleLabels(
+  mod: CategoryModuleLite,
+  isGroup: boolean,
+  formatMod: CategoryModuleLite | null,
+  ageMod: CategoryModuleLite | null,
+): { en: string; hi: string } {
+  if (isGroup) {
+    const youthEn = (mod.youth_name ?? "").trim();
+    const youthHi = (mod.youth_name_hi ?? "").trim();
+    if (ageMod?.age_max != null && ageMod.age_max <= 18 && (youthEn || youthHi)) {
+      return { en: youthEn || youthHi, hi: youthHi || youthEn };
+    }
+    const doublesEn = (mod.doubles_name ?? "").trim();
+    const doublesHi = (mod.doubles_name_hi ?? "").trim();
+    if (formatMod?.entry_type === "DOUBLES" && (doublesEn || doublesHi)) {
+      return { en: doublesEn || doublesHi, hi: doublesHi || doublesEn };
+    }
+  }
+  const baseEn = (mod.name ?? "").trim();
+  const baseHi = (mod.name_hi ?? "").trim();
+  return { en: baseEn || baseHi, hi: baseHi || baseEn };
+}
+
+/** Build plain bilingual names in order [Group] [Age tier] [Play format], omitting neutral defaults when combined. */
 export function combineModuleNames(
   formatMod: CategoryModuleLite | null,
   groupMod: CategoryModuleLite | null,
   ageMod: CategoryModuleLite | null,
 ): { name: string; nameHi: string } {
-  const ordered = [ageMod, groupMod, formatMod].filter((m): m is CategoryModuleLite => Boolean(m));
+  const ordered = [
+    groupMod ? { mod: groupMod, isGroup: true, isAge: false } : null,
+    ageMod ? { mod: ageMod, isGroup: false, isAge: true } : null,
+    formatMod ? { mod: formatMod, isGroup: false, isAge: false } : null,
+  ].filter(
+    (entry): entry is { mod: CategoryModuleLite; isGroup: boolean; isAge: boolean } =>
+      Boolean(entry),
+  );
   if (ordered.length === 0) return { name: "", nameHi: "" };
-  const nonNeutral = ordered.filter((m) => !m.is_default_neutral);
+  const nonNeutral = ordered.filter((entry) => !(entry.isAge && entry.mod.is_default_neutral));
   const chosen = nonNeutral.length > 0 ? nonNeutral : ordered;
 
-  const enParts = chosen.map((m) => (m.name || m.name_hi).trim()).filter(Boolean);
-  const hiParts = chosen.map((m) => (m.name_hi || m.name).trim()).filter(Boolean);
+  const resolved = chosen.map((entry) => resolveModuleLabels(entry.mod, entry.isGroup, formatMod, ageMod));
+  const enParts = resolved.map((r) => r.en).filter(Boolean);
+  const hiParts = resolved.map((r) => r.hi).filter(Boolean);
   return {
     name: enParts.join(" ").slice(0, 120),
     nameHi: hiParts.join(" ").slice(0, 120),

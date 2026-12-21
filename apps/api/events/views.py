@@ -10,7 +10,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -74,6 +74,7 @@ from events.serializers import (
     EventNoticeWriteSerializer,
     EventRegistrationCreateSerializer,
     EventRegistrationPublicSerializer,
+    EventRegistrationStaffSerializer,
     EventRegistrationUpdateSerializer,
     FestivalDetailSerializer,
     FestivalListSerializer,
@@ -249,7 +250,14 @@ class FestivalDetailView(APIView):
     )
     def get(self, request: Request, slug: str) -> Response:
         festival = get_object_or_404(
-            Festival.objects.prefetch_related("modules__categories"),
+            Festival.objects.prefetch_related(
+                Prefetch(
+                    "modules",
+                    queryset=ActivityModule.objects.select_related(
+                        "activity_type"
+                    ).prefetch_related("categories"),
+                )
+            ),
             slug=slug,
         )
         if not can_view_festival(_request_profile(request), festival):
@@ -350,7 +358,9 @@ class FestivalOfflineBundleView(APIView):
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        modules = list(festival.modules.prefetch_related("categories").all())
+        modules = list(
+            festival.modules.select_related("activity_type").prefetch_related("categories").all()
+        )
         categories = list(EventCategory.objects.filter(module__festival=festival))
         registrations = list(
             EventRegistration.objects.filter(category__module__festival=festival)
@@ -478,7 +488,7 @@ class FestivalModuleDetailView(APIView):
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         module = get_object_or_404(
-            ActivityModule.objects.prefetch_related("categories"),
+            ActivityModule.objects.select_related("activity_type").prefetch_related("categories"),
             festival=festival,
             slug=module_slug,
         )
@@ -611,29 +621,35 @@ class CategoryRegistrationListCreateView(APIView):
 
     @extend_schema(
         operation_id="listCategoryRegistrations",
-        summary="List privacy-safe participant/team registrations in a category",
+        summary="List participant/team registrations in a category (staff also receive notes)",
         tags=["Events"],
-        responses={200: EventRegistrationPublicSerializer(many=True)},
+        responses={200: EventRegistrationStaffSerializer(many=True)},
     )
     def get(self, request: Request, category_id: str) -> Response:
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
-        if not can_view_festival(_request_profile(request), category.module.festival):
+        profile = _request_profile(request)
+        if not can_view_festival(profile, category.module.festival):
             return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
-        qs = category.registrations.select_related("member", "team").prefetch_related(
-            "team__members__member"
+        qs = list(
+            category.registrations.select_related("member", "team").prefetch_related(
+                "team__members__member"
+            )
         )
-        return Response(
-            EventRegistrationPublicSerializer(qs, many=True, context={"request": request}).data
-        )
+        data = EventRegistrationPublicSerializer(qs, many=True, context={"request": request}).data
+        if profile is not None and can_enter_people(profile, category.module):
+            return Response(
+                [{**item, "notes": reg.notes} for item, reg in zip(data, qs, strict=True)]
+            )
+        return Response(data)
 
     @extend_schema(
         operation_id="createCategoryRegistration",
         summary="Register a Member (Solo) or Team (Doubles/Team) in a category",
         tags=["Events"],
         request=EventRegistrationCreateSerializer,
-        responses={201: EventRegistrationPublicSerializer},
+        responses={201: EventRegistrationStaffSerializer},
     )
     def post(self, request: Request, category_id: str) -> Response:
         profile = _request_profile(request)
@@ -644,7 +660,7 @@ class CategoryRegistrationListCreateView(APIView):
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
-        is_staff_scorer = can_score_module(profile, category.module)
+        is_staff_scorer = can_enter_people(profile, category.module)
 
         if not is_staff_scorer:
             if not category.module.festival.is_published:
@@ -698,8 +714,11 @@ class CategoryRegistrationListCreateView(APIView):
             )
         override_cap = bool(data.get("override_cap", False)) and can_override_cap
         performance_title = str(data.get("performance_title") or "").strip()[:200]
+        notes = str(data.get("notes") or "").strip()[:500] if is_staff_scorer else ""
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        initial_ts = {"status": now_iso, **({"notes": now_iso} if notes else {})}
         overridden_entries: list[dict[str, Any]] = []
+        warnings: list[dict[str, Any]] = []
 
         try:
             with transaction.atomic():
@@ -781,9 +800,10 @@ class CategoryRegistrationListCreateView(APIView):
                         requested_partner_name=str(
                             data.get("requested_partner_name") or ""
                         ).strip()[:150],
+                        notes=notes,
                         registered_by=profile,
                         version=1,
-                        field_updated_at={"status": now_iso},
+                        field_updated_at=initial_ts,
                     )
                 else:
                     team_name = str(data.get("team_name") or "").strip()
@@ -895,10 +915,23 @@ class CategoryRegistrationListCreateView(APIView):
                         status=reg_status,
                         seed_number=seed_number,
                         performance_title=performance_title,
+                        notes=notes,
                         registered_by=profile,
                         version=1,
-                        field_updated_at={"status": now_iso},
+                        field_updated_at=initial_ts,
                     )
+                    if is_staff_scorer:
+                        distinct_members: dict[uuid.UUID, MemberProfile] = {}
+                        for tm_member, _, _ in resolved_teammates:
+                            if tm_member is not None and tm_member.id not in distinct_members:
+                                distinct_members[tm_member.id] = tm_member
+                        if len(distinct_members) == 2:
+                            member_a, member_b = distinct_members.values()
+                            warning = eligibility.check_mixed_doubles_warning(
+                                category, member_a, member_b
+                            )
+                            if warning is not None:
+                                warnings.append(warning)
                 if overridden_entries:
                     record(
                         profile,
@@ -921,10 +954,13 @@ class CategoryRegistrationListCreateView(APIView):
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response(
-            EventRegistrationPublicSerializer(registration, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
+        payload = dict(
+            EventRegistrationPublicSerializer(registration, context={"request": request}).data
         )
+        if is_staff_scorer:
+            payload["notes"] = registration.notes
+        payload["warnings"] = warnings
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class RegistrationUpdateView(APIView):
@@ -935,7 +971,7 @@ class RegistrationUpdateView(APIView):
         summary="Update registration status, seed number, or team roster",
         tags=["Events"],
         request=EventRegistrationUpdateSerializer,
-        responses={200: EventRegistrationPublicSerializer},
+        responses={200: EventRegistrationStaffSerializer},
     )
     def patch(self, request: Request, registration_id: str) -> Response:
         registration = get_object_or_404(
@@ -945,7 +981,7 @@ class RegistrationUpdateView(APIView):
             pk=registration_id,
         )
         profile = _request_profile(request)
-        is_staff_scorer = can_score_module(profile, registration.category.module)
+        is_staff_scorer = can_enter_people(profile, registration.category.module)
         is_self = registration.member_id == (profile.id if profile else None) or (
             profile is not None
             and registration.team is not None
@@ -1073,6 +1109,9 @@ class RegistrationUpdateView(APIView):
         if "performance_title" in data:
             registration.performance_title = str(data["performance_title"] or "").strip()[:200]
             timestamps["performance_title"] = now_iso
+        if is_staff_scorer and "notes" in data:
+            registration.notes = str(data["notes"] or "").strip()[:500]
+            timestamps["notes"] = now_iso
 
         with transaction.atomic():
             if registration.team is not None and is_staff_scorer:
@@ -1108,9 +1147,27 @@ class RegistrationUpdateView(APIView):
                         "violations": overridden_entries,
                     },
                 )
-        return Response(
+        warnings: list[dict[str, Any]] = []
+        if is_staff_scorer and registration.team is not None and resolved_teammates is not None:
+            distinct_members: dict[uuid.UUID, MemberProfile] = {}
+            for tm_member, _, _ in resolved_teammates:
+                if tm_member is not None and tm_member.id not in distinct_members:
+                    distinct_members[tm_member.id] = tm_member
+            if len(distinct_members) == 2:
+                member_a, member_b = distinct_members.values()
+                warning = eligibility.check_mixed_doubles_warning(
+                    registration.category, member_a, member_b
+                )
+                if warning is not None:
+                    warnings.append(warning)
+        payload = dict(
             EventRegistrationPublicSerializer(registration, context={"request": request}).data
         )
+        if is_staff_scorer:
+            payload["notes"] = registration.notes
+        if warnings:
+            payload["warnings"] = warnings
+        return Response(payload)
 
     @extend_schema(
         operation_id="deleteEventRegistration",
@@ -1293,6 +1350,7 @@ class CategoryPairCreateView(APIView):
                         registration, context={"request": request}
                     ).data,
                     "misfits": misfits,
+                    "warnings": [],
                 },
                 status=status.HTTP_201_CREATED,
             )
@@ -1359,12 +1417,19 @@ class CategoryPairCreateView(APIView):
                     }
                 )
 
+        warnings: list[dict[str, Any]] = []
+        if mem_a is not None and mem_b is not None:
+            warning = eligibility.check_mixed_doubles_warning(category, mem_a, mem_b)
+            if warning is not None:
+                warnings.append(warning)
+
         return Response(
             {
                 "registration": EventRegistrationPublicSerializer(
                     registration, context={"request": request}
                 ).data,
                 "misfits": misfits,
+                "warnings": warnings,
             },
             status=status.HTTP_201_CREATED,
         )

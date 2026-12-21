@@ -10,7 +10,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook, load_workbook
 
 from accounts.models import MemberProfile, RoleAssignment
-from accounts.services.member_import import match_header
+from accounts.services.member_import import (
+    _same_identity_with_namesake_isolation,
+    is_sensitive_ignored_header,
+    match_header,
+)
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 
@@ -106,7 +110,7 @@ def test_existing_members_update_or_skip_and_sheet_repeats():
         b"Name,Phone,Email,Address,Occupation\n"
         b"Ram,098765 43210,,,Teacher\n"
         b"Shyam,9876543211,shyam@x.test,Here,\n"
-        b"Shyam again,9876543211,,,\n"
+        b"Shyam,9876543211,,,\n"
         b"Gita,,shyam@x.test,,\n"
     )
     data = _upload(manager, csv, name="list.csv").json()
@@ -122,8 +126,121 @@ def test_existing_members_update_or_skip_and_sheet_repeats():
     _upload(manager, csv, name="list.csv", mode="import")
     card.refresh_from_db()
     assert (card.address, card.work_occupation, card.version) == ("Old", "Teacher", 2)
-    assert MemberProfile.objects.filter(full_name="Shyam").exists()
+    assert MemberProfile.objects.filter(full_name="Shyam").count() == 1
     assert not MemberProfile.objects.filter(full_name="Gita").exists()
+
+
+@pytest.mark.django_db
+def test_shared_family_phone_imports_cleanly_and_namesakes_warn():
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    existing_father = MemberProfile.objects.create(
+        full_name="Ramesh Patel",
+        father_or_spouse_name="Mohan Patel",
+        village_unit="Rampur",
+        phone="+919876500111",
+        is_guest_profile=True,
+    )
+    existing_namesake = MemberProfile.objects.create(
+        full_name="Kiran Shah",
+        father_or_spouse_name="Suresh Shah",
+        village_unit="East Unit",
+        phone="+919876500222",
+        is_guest_profile=True,
+    )
+    csv = (
+        b"Name,Phone,Father,Village,Occupation\n"
+        # Matches existing (phone + same name) -> update cleanly
+        b"Ramesh Patel,098765 00111,Mohan Patel,Rampur,Farmer\n"
+        # Family member sharing the exact same phone with a different name -> new, zero errors
+        b"Priya Patel,9876500111,Ramesh Patel,Rampur,Teacher\n"
+        # Two brand-new family members sharing a phone -> both new, zero same_phone errors
+        b"Amit Joshi,9876500333,Dinesh Joshi,West Unit,\n"
+        b"Neha Joshi,9876500333,Dinesh Joshi,West Unit,\n"
+        # Duplicate (same phone + same name) in the same sheet -> still rejected with same_phone
+        b"Amit Joshi,9876500333,Dinesh Joshi,West Unit,\n"
+        # Same name with insufficient details -> kept new with non-blocking possible_duplicate
+        b"Kiran Shah,9876500444,,,\n"
+        # Same name + matching father & village but different phone -> updates with phone_conflict
+        b"Kiran Shah,9876500555,Suresh Shah,East Unit,Doctor\n"
+    )
+    preview = _upload(manager, csv, name="family.csv").json()
+    rows = {r["row"]: r for r in preview["rows"]}
+    assert preview["saved"] is False
+
+    assert rows[2]["status"] == "update"
+    assert rows[2]["changes"] == ["work_occupation"]
+    assert rows[2]["problems"] == []
+
+    assert rows[3]["status"] == "new"
+    assert rows[3]["problems"] == []
+
+    assert rows[4]["status"] == "new"
+    assert rows[4]["problems"] == []
+
+    assert rows[5]["status"] == "new"
+    assert rows[5]["problems"] == []
+
+    assert rows[6]["status"] == "problem"
+    assert rows[6]["problems"] == [{"code": "same_phone", "row": 4}]
+
+    assert rows[7]["status"] == "new"
+    assert rows[7]["problems"] == []
+    assert any(w["code"] == "possible_duplicate" for w in rows[7]["warnings"])
+
+    assert rows[8]["status"] == "update"
+    assert rows[8]["existing_id"] == str(existing_namesake.id)
+    assert any(w["code"] == "phone_conflict" for w in rows[8]["warnings"])
+    assert "phone" not in rows[8]["changes"]
+
+    saved = _upload(manager, csv, name="family.csv", mode="import").json()
+    assert saved["saved"] is True
+    existing_father.refresh_from_db()
+    assert existing_father.work_occupation == "Farmer"
+    assert MemberProfile.objects.filter(full_name="Priya Patel", phone="+919876500111").exists()
+    assert MemberProfile.objects.filter(full_name="Amit Joshi", phone="+919876500333").count() == 1
+    assert MemberProfile.objects.filter(full_name="Neha Joshi", phone="+919876500333").exists()
+    assert MemberProfile.objects.filter(full_name="Kiran Shah").count() == 2
+    existing_namesake.refresh_from_db()
+    assert existing_namesake.work_occupation == "Doctor"
+    assert existing_namesake.phone == "+919876500222"
+
+
+@pytest.mark.django_db
+def test_shared_family_phone_cap_isolation():
+    from events.models import ActivityModule, EventCategory, Festival
+
+    manager, _ = _person("mm-cap@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    fest = Festival.objects.create(
+        title="Family Meet", slug="family-meet", max_sports_per_person=2, is_published=True
+    )
+    for idx, name in enumerate(("Alpha", "Beta", "Gamma")):
+        mod = ActivityModule.objects.create(
+            festival=fest, name=name, kind=ActivityModule.Kind.GAME, display_order=idx
+        )
+        EventCategory.objects.create(
+            module=mod, name="Open Solo", entry_type=EventCategory.EntryType.SOLO
+        )
+
+    csv = (
+        b"Name,Phone,Entries\n"
+        b"Father One,9876500777,Alpha - Open Solo; Beta - Open Solo\n"
+        b"Son One,9876500777,Gamma - Open Solo\n"
+    )
+    res = manager.post(
+        "/api/v1/admin/members/import/",
+        {
+            "file": SimpleUploadedFile("fam_cap.csv", csv),
+            "mode": "preview",
+            "festival": fest.slug,
+        },
+        format="multipart",
+    )
+    assert res.status_code == 200, res.content
+    rows = {r["row"]: r for r in res.json()["rows"]}
+    assert rows[2]["problems"] == []
+    assert rows[3]["problems"] == []
+    assert not any(w["code"] == "entry_limit_exceeded" for w in rows[2]["warnings"])
+    assert not any(w["code"] == "entry_limit_exceeded" for w in rows[3]["warnings"])
 
 
 @pytest.mark.django_db
@@ -143,3 +260,181 @@ def test_file_problems_and_rights_and_sample():
     data = _upload(manager, res.content).json()
     assert data["counts"]["new"] == 1
     assert editor.get("/api/v1/admin/members/import/sample/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_sensitive_hindi_and_english_headers_are_ignored():
+    manager, _ = _person("mm-sens@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    sensitive_headers = [
+        "पैन",
+        "पैन नंबर",
+        "पैन नम्बर",
+        "पैन कार्ड",
+        "पासपोर्ट",
+        "पासपोर्ट नंबर",
+        "पासपोर्ट नम्बर",
+        "पासपोर्ट संख्या",
+        "यूआईडी",
+        "आधार नं.",
+        "आधार नं",
+        "UID No",
+        "UID Number",
+        "PAN ID",
+    ]
+    for hdr in sensitive_headers:
+        assert is_sensitive_ignored_header(hdr) is True, hdr
+
+    header_row = ["Name", *sensitive_headers]
+    content = _xlsx([header_row, ["Test Player", *["secret"] * len(sensitive_headers)]])
+    res = _upload(manager, content)
+    assert res.status_code == 200, res.content
+    cols = res.json()["columns"]
+    assert cols["unknown"] == []
+    assert cols["ignored_sensitive"] == sensitive_headers
+
+
+@pytest.mark.django_db
+def test_same_village_different_father_namesakes_do_not_pool_waiting_caps():
+    from events.models import ActivityModule, EventCategory, Festival, RegistrationRequest
+
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "mohan", "rampur", "", "ram kumar", "sohan", "rampur", ""
+        )
+        is False
+    )
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "mohan", "rampur", "", "ram kumar", "mohan", "sitapur", ""
+        )
+        is False
+    )
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "mohan", "rampur", "", "ram kumar", "mohan", "rampur", ""
+        )
+        is True
+    )
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "", "rampur", "", "ram kumar", "mohan", "rampur", ""
+        )
+        is True
+    )
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "", "", "+919876500111", "ram kumar", "", "", "+919876500111"
+        )
+        is True
+    )
+    assert (
+        _same_identity_with_namesake_isolation(
+            "ram kumar", "", "", "+919876500111", "shyam kumar", "", "", "+919876500111"
+        )
+        is False
+    )
+
+    manager, _ = _person("mm-ns@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    fest = Festival.objects.create(
+        title="Namesake Meet", slug="namesake-meet", max_sports_per_person=1, is_published=True
+    )
+    mod_a = ActivityModule.objects.create(
+        festival=fest, name="Carrom", kind=ActivityModule.Kind.GAME, display_order=0
+    )
+    mod_b = ActivityModule.objects.create(
+        festival=fest, name="Chess", kind=ActivityModule.Kind.GAME, display_order=1
+    )
+    cat_a = EventCategory.objects.create(
+        module=mod_a, name="Open Solo", entry_type=EventCategory.EntryType.SOLO
+    )
+    EventCategory.objects.create(
+        module=mod_b, name="Open Solo", entry_type=EventCategory.EntryType.SOLO
+    )
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-NS001",
+        full_name="Ram Kumar",
+        father_or_spouse_name="Mohan",
+        village_unit="Rampur",
+        status=RegistrationRequest.Status.WAITING,
+        items=[{"category_id": str(cat_a.id)}],
+    )
+
+    csv = (
+        b"Name,Father Name,Village,Entries\n"
+        b"Ram Kumar,Sohan,Rampur,Chess - Open Solo\n"
+        b"Ram Kumar,Mohan,Rampur,Chess - Open Solo\n"
+    )
+    res = manager.post(
+        "/api/v1/admin/members/import/",
+        {
+            "file": SimpleUploadedFile("namesake.csv", csv),
+            "mode": "preview",
+            "festival": fest.slug,
+        },
+        format="multipart",
+    )
+    assert res.status_code == 200, res.content
+    payload = res.json()
+    assert "father_or_spouse_name" in payload["columns"]["matched"]
+    rows = {r["row"]: r for r in payload["rows"]}
+    assert not any(w["code"] == "entry_limit_exceeded" for w in rows[2]["warnings"])
+    assert any(w["code"] == "entry_limit_exceeded" for w in rows[3]["warnings"])
+
+
+@pytest.mark.django_db
+def test_scoped_member_manager_cannot_import_entries_into_other_festival():
+    """T077: Festival-A-scoped MEMBER_MANAGER cannot import entries into Festival B."""
+    from rest_framework.test import APIClient
+
+    from accounts.models import User
+    from events.models import ActivityModule, EventCategory, EventRegistration, Festival
+
+    fest_a = Festival.objects.create(title="Import Fest A", slug="import-fest-a", is_published=True)
+    fest_b = Festival.objects.create(title="Import Fest B", slug="import-fest-b", is_published=True)
+    mod_b = ActivityModule.objects.create(festival=fest_b, name="Carrom")
+    EventCategory.objects.create(
+        module=mod_b, name="Open Solo", entry_type=EventCategory.EntryType.SOLO
+    )
+
+    scoped_u = User.objects.create_user(email="scoped-mm-import@samaj.test")
+    scoped_p = MemberProfile.objects.create(user=scoped_u, full_name="Scoped MM")
+    RoleAssignment.objects.create(
+        member=scoped_p,
+        role=RoleAssignment.Role.MEMBER_MANAGER,
+        scope_festival_id=fest_a.id,
+    )
+    scoped_client = APIClient()
+    scoped_client.force_authenticate(user=scoped_u)
+
+    csv = b"Name,Entries\nScoped Target,Carrom - Open Solo\n"
+    scoped_res = scoped_client.post(
+        "/api/v1/admin/members/import/",
+        {
+            "file": SimpleUploadedFile("scoped.csv", csv),
+            "mode": "import",
+            "festival": fest_b.slug,
+        },
+        format="multipart",
+    )
+    assert scoped_res.status_code == 200, scoped_res.content
+    scoped_data = scoped_res.json()
+    assert scoped_data["counts"]["entries_new"] == 0
+    assert scoped_data["rows"][0]["entries"][0]["status"] == "not_allowed"
+    assert EventRegistration.objects.filter(category__module__festival=fest_b).count() == 0
+
+    global_manager, _ = _person(
+        "global-mm-import@samaj.test", "Global MM", RoleAssignment.Role.MEMBER_MANAGER
+    )
+    global_res = global_manager.post(
+        "/api/v1/admin/members/import/",
+        {
+            "file": SimpleUploadedFile("global.csv", csv),
+            "mode": "preview",
+            "festival": fest_b.slug,
+        },
+        format="multipart",
+    )
+    assert global_res.status_code == 200, global_res.content
+    assert global_res.json()["counts"]["entries_new"] == 1
+    assert global_res.json()["rows"][0]["entries"][0]["status"] == "new"

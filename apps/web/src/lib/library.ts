@@ -41,6 +41,10 @@ export interface CategoryModuleItem {
   age_min: number | null;
   age_max: number | null;
   is_default_neutral: boolean;
+  youth_name?: string;
+  youth_name_hi?: string;
+  doubles_name?: string;
+  doubles_name_hi?: string;
   active: boolean;
   display_order: number;
   uses: number;

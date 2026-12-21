@@ -56,7 +56,6 @@ from accounts.services.guests import (
 from accounts.services.phones import normalize_phone
 from accounts.services.roles import (
     assign_role,
-    member_has_any_role,
     member_has_workspace_access,
     member_is_global_admin,
     revoke_role,
@@ -603,9 +602,16 @@ def _import_event(request: Request, slug: Any) -> tuple[Any, bool]:
     if festival is None:
         return None, False
     profile = _profile(request)
-    allowed = can_manage_festival(profile, festival.id) or member_has_any_role(
-        profile, {RoleAssignment.Role.MEMBER_MANAGER}
+    is_global_mm = (
+        profile is not None
+        and RoleAssignment.objects.filter(
+            member=profile,
+            role=RoleAssignment.Role.MEMBER_MANAGER,
+            scope_festival_id__isnull=True,
+            scope_module_id__isnull=True,
+        ).exists()
     )
+    allowed = can_manage_festival(profile, festival.id) or is_global_mm
     return festival, allowed
 
 

@@ -10,6 +10,10 @@ import {
   type FestivalDetail,
   type components,
 } from "@moc-community/api-client";
+import {
+  festivalRegistrationsExportUrl,
+  festivalRegistrationTemplateUrl,
+} from "@/lib/events/api";
 
 export type RegistrationStateAction = components["schemas"]["FestivalRegistrationActionEnum"];
 export type RegistrationStateResponse = components["schemas"]["RegistrationStateResponse"];
@@ -81,16 +85,19 @@ function parseFilenameFromHeader(header: string | null, fallback: string): strin
   return candidate || safeFallback;
 }
 
+export type ExcelDownloadErrorKind = "unauthorized" | "forbidden" | "failed";
+
 export interface ExcelDownloadResult {
   ok: boolean;
   status: number;
   filename?: string;
   error?: string;
+  errorKind?: ExcelDownloadErrorKind;
   code?: string;
   reason?: string;
 }
 
-async function downloadExcelBlob(
+export async function downloadExcelBlob(
   url: string,
   fallbackFilename: string,
 ): Promise<ExcelDownloadResult> {
@@ -101,10 +108,12 @@ async function downloadExcelBlob(
       credentials: "include",
     });
   } catch {
-    return { ok: false, status: 0, error: "Network error" };
+    return { ok: false, status: 0, error: "Network error", errorKind: "failed" };
   }
 
   if (!res.ok) {
+    const errorKind: ExcelDownloadErrorKind =
+      res.status === 401 ? "unauthorized" : res.status === 403 ? "forbidden" : "failed";
     let error = `Download failed (${res.status})`;
     let code: string | undefined;
     let reason: string | undefined;
@@ -121,7 +130,7 @@ async function downloadExcelBlob(
     } catch {
       // Keep status-based fallback message.
     }
-    return { ok: false, status: res.status, error, code, reason };
+    return { ok: false, status: res.status, error, errorKind, code, reason };
   }
 
   const filename = parseFilenameFromHeader(res.headers.get("Content-Disposition"), fallbackFilename);
@@ -148,11 +157,18 @@ export function downloadRegistrationsExcel(
   slug: string,
   mode: RegistrationsExportMode = "public",
   categoryId?: string,
+  moduleId?: string,
 ) {
-  const qs = new URLSearchParams({ mode });
-  if (categoryId) qs.set("category_id", categoryId);
-  const url = `/api/v1/festivals/${encodeURIComponent(slug)}/exports/registrations.xlsx?${qs.toString()}`;
+  const url = festivalRegistrationsExportUrl(slug, mode, { categoryId, moduleId });
   return downloadExcelBlob(url, `${slug}-registrations-${mode}.xlsx`);
+}
+
+export function downloadRegistrationTemplate(slug: string, moduleId?: string) {
+  const url = festivalRegistrationTemplateUrl(slug, moduleId);
+  const fallback = moduleId
+    ? `${slug}-${moduleId}-registrations-template.xlsx`
+    : `${slug}-registrations-template.xlsx`;
+  return downloadExcelBlob(url, fallback);
 }
 
 export function downloadBracketsExcel(slug: string) {

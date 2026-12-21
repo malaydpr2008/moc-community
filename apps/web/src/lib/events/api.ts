@@ -254,6 +254,7 @@ export async function createCategoryRegistration(
     seed_number?: number | null;
     performance_title?: string;
     status?: string;
+    notes?: string;
   },
 ) {
   return apiFetch<EventRegistrationPublic>(`/api/v1/categories/${categoryId}/registrations/`, {
@@ -404,6 +405,7 @@ export async function updateRegistration(
     performance_title?: string;
     team_name?: string;
     teammates?: Array<{ member_id?: string | null; guest_name?: string; role_label?: string }>;
+    notes?: string;
   },
 ) {
   return apiFetch<EventRegistrationPublic>(`/api/v1/registrations/${registrationId}/`, {
@@ -910,5 +912,154 @@ export async function enterTeam(categoryId: string, teamId: string, memberIds?: 
 }
 export async function setEntrySquad(registrationId: string, players: Array<{ member_id: string; roles: string[] }>) {
   return apiFetch<EntryTeam>(`/api/v1/registrations/${registrationId}/squad/`, json("PUT", { players }));
+}
+
+// --- Spec 025: Festival Registration Excel Export, Template & Forgiving Import ----------------
+
+export interface RegistrationImportWarning {
+  code: string;
+  detail: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface RegistrationImportProblem {
+  code: string;
+  detail: string;
+}
+
+export interface RegistrationImportMissingCategory {
+  key: string;
+  module_id: string;
+  module_name: string;
+  format_id: string;
+  group_id: string;
+  age_tier_id: string | null;
+  proposed_name: string;
+  proposed_name_hi: string;
+  row_count: number;
+}
+
+export interface RegistrationImportRow {
+  row_key: string;
+  source_row: number;
+  player_name: string;
+  partner_name: string | null;
+  split_from: string | null;
+  activity_name: string;
+  category_name: string;
+  category_id: string | null;
+  missing_category_key: string | null;
+  member_action: "new" | "update" | "same" | "skip" | "problem";
+  registration_action:
+    | "new"
+    | "update"
+    | "same"
+    | "looking_for_partner"
+    | "pair_linked"
+    | "skip"
+    | "problem";
+  status_target: string;
+  parsed_age: number | null;
+  parsed_dob: string | null;
+  warnings: RegistrationImportWarning[];
+  problems: RegistrationImportProblem[];
+}
+
+export interface RegistrationImportResult {
+  columns: {
+    matched: string[];
+    tick_formats: string[];
+    unknown: string[];
+    ignored_sensitive: string[];
+  };
+  counts: {
+    source_rows: number;
+    expanded_entries: number;
+    members_new: number;
+    members_update: number;
+    registrations_new: number;
+    registrations_update: number;
+    registrations_same: number;
+    looking_for_partner: number;
+    pairs_linked: number;
+    warnings: number;
+    problems: number;
+  };
+  missing_categories: RegistrationImportMissingCategory[];
+  rows: RegistrationImportRow[];
+  saved?: boolean;
+  created_categories?: Array<{ id: string; name: string; name_hi: string }>;
+}
+
+export function festivalRegistrationsExportUrl(
+  slug: string,
+  mode: "public" | "staff",
+  opts?: { categoryId?: string; moduleId?: string },
+): string {
+  const qs = new URLSearchParams({ mode });
+  if (opts?.categoryId) qs.set("category", opts.categoryId);
+  if (opts?.moduleId) qs.set("module", opts.moduleId);
+  return `/api/v1/festivals/${encodeURIComponent(slug)}/exports/registrations.xlsx?${qs.toString()}`;
+}
+
+export function festivalRegistrationTemplateUrl(slug: string, moduleId?: string): string {
+  const qs = new URLSearchParams();
+  if (moduleId) qs.set("module", moduleId);
+  const tail = qs.toString() ? `?${qs.toString()}` : "";
+  return `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/template.xlsx${tail}`;
+}
+
+export async function previewFestivalRegistrationImport(
+  slug: string,
+  file: File,
+  opts?: { moduleId?: string; onMatch?: "update" | "skip"; skipRowKeys?: string[] },
+) {
+  const form = new FormData();
+  form.append("file", file);
+  if (opts?.moduleId) form.append("module_id", opts.moduleId);
+  if (opts?.onMatch) form.append("on_match", opts.onMatch);
+  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
+    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
+  }
+  return apiFetch<RegistrationImportResult>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/preview/`,
+    {
+      method: "POST",
+      body: form,
+    },
+  );
+}
+
+export async function commitFestivalRegistrationImport(
+  slug: string,
+  file: File,
+  opts?: {
+    moduleId?: string;
+    onMatch?: "update" | "skip";
+    createMissingCategories?: boolean;
+    overrideCap?: boolean;
+    skipRowKeys?: string[];
+  },
+) {
+  const form = new FormData();
+  form.append("file", file);
+  if (opts?.moduleId) form.append("module_id", opts.moduleId);
+  if (opts?.onMatch) form.append("on_match", opts.onMatch);
+  if (opts?.createMissingCategories !== undefined) {
+    form.append("create_missing_categories", opts.createMissingCategories ? "true" : "false");
+  }
+  if (opts?.overrideCap !== undefined) {
+    form.append("override_cap", opts.overrideCap ? "true" : "false");
+  }
+  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
+    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
+  }
+  return apiFetch<RegistrationImportResult>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/commit/`,
+    {
+      method: "POST",
+      body: form,
+    },
+  );
 }
 

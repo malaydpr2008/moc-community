@@ -2,7 +2,7 @@
 
 import { Plus, Search, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   Sheet,
@@ -14,6 +14,20 @@ import {
 import { createCategoryPair } from "@/lib/events/api";
 import type { EntryPerson } from "@/lib/entries";
 import { cn } from "@/lib/utils";
+
+type RegistrationWarning = { code: string; genders?: string[] };
+
+function hasMixedDoublesSameGenderWarning(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const warnings = (data as { warnings?: unknown }).warnings;
+  if (!Array.isArray(warnings)) return false;
+  return warnings.some(
+    (w): w is RegistrationWarning =>
+      typeof w === "object" &&
+      w !== null &&
+      (w as { code?: unknown }).code === "mixed_doubles_same_gender",
+  );
+}
 
 /**
  * Spec 022 US2: add a Doubles pair in two fast ways on one sheet:
@@ -38,6 +52,7 @@ export function PairEntrySheet({
   onDone: () => void | Promise<void>;
 }) {
   const t = useTranslations("pairEntry");
+  const tListBuilder = useTranslations("listBuilder");
   const [mode, setMode] = useState<"pick" | "quick" | "looking">("pick");
   const [searchA, setSearchA] = useState("");
   const [searchB, setSearchB] = useState("");
@@ -50,6 +65,7 @@ export function PairEntrySheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  const [sameGenderWarning, setSameGenderWarning] = useState(false);
 
   const available = useMemo(
     () => people.filter((p) => !enteredMemberIds.has(p.id)),
@@ -85,7 +101,13 @@ export function PairEntrySheet({
   const selectedA = available.find((p) => p.id === memberAId) ?? null;
   const selectedB = available.find((p) => p.id === memberBId) ?? null;
 
-  const reset = () => {
+  const clearMessages = useCallback(() => {
+    setError(null);
+    setWarning(null);
+    setSameGenderWarning(false);
+  }, []);
+
+  const reset = useCallback(() => {
     setSearchA("");
     setSearchB("");
     setMemberAId("");
@@ -95,6 +117,19 @@ export function PairEntrySheet({
     setPairName("");
     setRequestedPartnerName("");
     setError(null);
+  }, []);
+
+  useEffect(() => {
+    clearMessages();
+    reset();
+  }, [categoryId, clearMessages, reset]);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      clearMessages();
+      reset();
+    }
+    onOpenChange(next);
   };
 
   const canSubmit =
@@ -109,6 +144,7 @@ export function PairEntrySheet({
     setBusy(true);
     setError(null);
     setWarning(null);
+    setSameGenderWarning(false);
     const payload =
       mode === "quick"
         ? { pair_name: pairName.trim() }
@@ -134,12 +170,13 @@ export function PairEntrySheet({
     if (res.data.misfits.length > 0) {
       setWarning(t("misfitNote", { count: res.data.misfits.length }));
     }
+    setSameGenderWarning(hasMixedDoublesSameGenderWarning(res.data));
     reset();
     await onDone();
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
@@ -157,7 +194,7 @@ export function PairEntrySheet({
               aria-selected={mode === "pick"}
               onClick={() => {
                 setMode("pick");
-                setError(null);
+                clearMessages();
               }}
               className={cn(
                 "min-h-12 rounded-lg px-2 text-sm font-semibold",
@@ -172,7 +209,7 @@ export function PairEntrySheet({
               aria-selected={mode === "quick"}
               onClick={() => {
                 setMode("quick");
-                setError(null);
+                clearMessages();
               }}
               className={cn(
                 "min-h-12 rounded-lg px-2 text-sm font-semibold",
@@ -187,7 +224,7 @@ export function PairEntrySheet({
               aria-selected={mode === "looking"}
               onClick={() => {
                 setMode("looking");
-                setError(null);
+                clearMessages();
               }}
               className={cn(
                 "min-h-12 rounded-lg px-2 text-sm font-semibold",
@@ -243,7 +280,7 @@ export function PairEntrySheet({
               />
 
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("optionalPairName")}</span>
+                <span className="text-base font-semibold">{t("optionalPairName")}</span>
                 <input
                   value={pairName}
                   onChange={(e) => setPairName(e.target.value)}
@@ -254,7 +291,7 @@ export function PairEntrySheet({
             </div>
           ) : mode === "looking" ? (
             <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">{t("lookingHint")}</p>
+              <p className="text-base text-muted-foreground">{t("lookingHint")}</p>
               <PartnerPicker
                 label={t("partnerOne")}
                 searchPlaceholder={t("searchMember")}
@@ -274,7 +311,7 @@ export function PairEntrySheet({
                 choices={listA}
               />
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("requestedPartnerLabel")}</span>
+                <span className="text-base font-semibold">{t("requestedPartnerLabel")}</span>
                 <input
                   value={requestedPartnerName}
                   onChange={(e) => setRequestedPartnerName(e.target.value)}
@@ -286,7 +323,7 @@ export function PairEntrySheet({
             </div>
           ) : (
             <label className="block space-y-1">
-              <span className="text-sm font-semibold">{t("quickPairLabel")}</span>
+              <span className="text-base font-semibold">{t("quickPairLabel")}</span>
               <input
                 value={pairName}
                 onChange={(e) => setPairName(e.target.value)}
@@ -297,13 +334,21 @@ export function PairEntrySheet({
           )}
 
           {error && (
-            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
               {error}
             </p>
           )}
           {warning && (
-            <p role="status" className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">
+            <p role="status" className="rounded-lg bg-amber-100 px-3 py-2 text-base text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">
               {warning}
+            </p>
+          )}
+          {sameGenderWarning && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-300 bg-amber-100 px-3 py-2.5 text-base font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100"
+            >
+              {tListBuilder("mixedDoublesSameGenderWarning")}
             </p>
           )}
 
@@ -319,7 +364,7 @@ export function PairEntrySheet({
             </button>
             <button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               className="inline-flex min-h-12 items-center justify-center rounded-lg border border-border bg-card px-4 text-base font-semibold"
             >
               {t("done")}
@@ -362,13 +407,13 @@ function PartnerPicker({
 }) {
   return (
     <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
-      <p className="text-sm font-bold">{label}</p>
+      <p className="text-base font-bold">{label}</p>
       {selected ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-primary bg-primary/5 px-3 py-2">
           <span className="text-base font-semibold">
             {selected.full_name}
             {selected.village_unit ? (
-              <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+              <span className="ml-1.5 text-base font-normal text-muted-foreground">
                 ({selected.village_unit})
               </span>
             ) : null}
@@ -376,7 +421,7 @@ function PartnerPicker({
           <button
             type="button"
             onClick={onClear}
-            className="min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/10"
+            className="min-h-12 rounded-lg px-3 text-base font-semibold text-primary hover:bg-primary/10"
           >
             {clearLabel}
           </button>
@@ -399,7 +444,7 @@ function PartnerPicker({
                   key={p.id}
                   type="button"
                   onClick={() => onSelect(p.id)}
-                  className="min-h-11 rounded-full border border-border bg-card px-3 text-sm font-semibold hover:border-primary"
+                  className="min-h-12 rounded-full border border-border bg-card px-3 text-base font-semibold hover:border-primary"
                 >
                   {p.full_name}
                   {p.village_unit ? ` · ${p.village_unit}` : ""}

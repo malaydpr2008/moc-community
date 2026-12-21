@@ -53,19 +53,33 @@ SENSITIVE_IGNORED_HEADERS = {
     "aadhar card",
     "aadhar id",
     "uid",
+    "uid no",
+    "uid number",
     "uidai",
     "आधार",
+    "आधार नं.",
+    "आधार नं",
     "आधार नंबर",
     "आधार नम्बर",
     "आधार संख्या",
     "आधार कार्ड",
     "pan",
+    "pan id",
     "pan no",
     "pan number",
     "pan card",
+    "पैन",
+    "पैन नंबर",
+    "पैन नम्बर",
+    "पैन कार्ड",
     "passport",
     "passport no",
     "passport number",
+    "पासपोर्ट",
+    "पासपोर्ट नंबर",
+    "पासपोर्ट नम्बर",
+    "पासपोर्ट संख्या",
+    "यूआईडी",
 }
 
 LOOKING_FOR_PARTNER_MARKERS = (
@@ -443,13 +457,19 @@ def preview(
 
     # T067: load active profiles so Unicode NFC/case/whitespace matching works reliably.
     existing = list(MemberProfile.objects.filter(deleted_at__isnull=True))
-    by_phone = {m.phone: m for m in existing if m.phone}
-    by_email = {m.email.lower(): m for m in existing if m.email}
+    by_phone_name: dict[tuple[str, str], MemberProfile] = {}
+    by_email: dict[str, list[MemberProfile]] = {}
     by_name_key: dict[str, list[MemberProfile]] = {}
     for m in existing:
-        by_name_key.setdefault(_key(m.full_name), []).append(m)
+        m_name_k = _key(m.full_name)
+        if m.phone and m_name_k:
+            by_phone_name.setdefault((m.phone, m_name_k), m)
+        if m.email:
+            by_email.setdefault(m.email.lower(), []).append(m)
+        if m_name_k:
+            by_name_key.setdefault(m_name_k, []).append(m)
 
-    seen_phone: dict[str, int] = {}
+    seen_phone_name: dict[tuple[str, str], int] = {}
     seen_email: dict[str, int] = {}
     seen_name: dict[str, int] = {}
     for row in parsed:
@@ -457,14 +477,16 @@ def preview(
         name_k = _key(row.values["full_name"])
         father_k = _key(row.values["father_or_spouse_name"])
         village_k = _key(row.values["village_unit"])
-        if phone and phone in seen_phone:
-            row.problems.append({"code": "same_phone", "row": seen_phone[phone]})
+        # Spec 025: family members sharing one mobile number with different names are allowed;
+        # only reject when BOTH normalized phone AND normalized full_name repeat in the same sheet.
+        if phone and name_k and (phone, name_k) in seen_phone_name:
+            row.problems.append({"code": "same_phone", "row": seen_phone_name[(phone, name_k)]})
         if email and email in seen_email:
             row.problems.append({"code": "same_email", "row": seen_email[email]})
         if name_k and name_k in seen_name:
             row.warnings.append({"code": "possible_duplicate_row", "row": seen_name[name_k]})
-        if phone:
-            seen_phone.setdefault(phone, row.number)
+        if phone and name_k:
+            seen_phone_name.setdefault((phone, name_k), row.number)
         if email:
             seen_email.setdefault(email, row.number)
         if name_k:
@@ -472,39 +494,64 @@ def preview(
         if row.problems:
             row.status = "problem"
             continue
-        row.existing = by_phone.get(phone) if phone else None
+        # Match order (family-safe, shared phones allowed):
+        # 1) Exact (normalized_phone, normalized_full_name)
+        row.existing = by_phone_name.get((phone, name_k)) if phone and name_k else None
         matched_by_email = False
+        matched_by_identity = False
+        # 2) Exact email (when full_name matches or no conflicting different name)
         if row.existing is None and email:
-            row.existing = by_email.get(email.lower())
-            matched_by_email = row.existing is not None
-        if row.existing is None:
-            # Flag phone conflicts & possible duplicates on same-name records (no auto-overwrite).
+            email_cands = by_email.get(email.lower(), [])
+            if len(email_cands) == 1:
+                cand = email_cands[0]
+                cand_name_k = _key(cand.full_name)
+                if not name_k or not cand_name_k or cand_name_k == name_k:
+                    row.existing = cand
+                    matched_by_email = True
+        # 3) Exact (normalized_full_name, normalized_father_or_spouse_name, normalized_village_unit)
+        #    when at least one of father or village is non-empty and matches without conflict.
+        if row.existing is None and name_k:
+            identity_matches: list[MemberProfile] = []
             for cand in by_name_key.get(name_k, []):
-                same_father = bool(father_k and _key(cand.father_or_spouse_name) == father_k)
-                same_village = bool(village_k and _key(cand.village_unit) == village_k)
-                if (same_father or same_village) and phone and cand.phone and cand.phone != phone:
-                    row.warnings.append(
-                        {
-                            "code": "phone_conflict",
-                            "existing_name": cand.full_name,
-                            "existing_village": cand.village_unit,
-                            "existing_father": cand.father_or_spouse_name,
-                        }
-                    )
-                else:
-                    row.warnings.append(
-                        {
-                            "code": "possible_duplicate",
-                            "existing_name": cand.full_name,
-                            "existing_village": cand.village_unit,
-                            "existing_father": cand.father_or_spouse_name,
-                        }
-                    )
+                cand_father_k = _key(cand.father_or_spouse_name)
+                cand_village_k = _key(cand.village_unit)
+                father_matches = bool(father_k and cand_father_k and cand_father_k == father_k)
+                village_matches = bool(village_k and cand_village_k and cand_village_k == village_k)
+                father_conflicts = bool(father_k and cand_father_k and cand_father_k != father_k)
+                village_conflicts = bool(
+                    village_k and cand_village_k and cand_village_k != village_k
+                )
+                if (
+                    (father_matches or village_matches)
+                    and not father_conflicts
+                    and not village_conflicts
+                ):
+                    identity_matches.append(cand)
+            if len(identity_matches) == 1:
+                row.existing = identity_matches[0]
+                matched_by_identity = True
+        # 4) Same normalized_full_name with insufficient/differing details -> keep new + warn.
+        if row.existing is None:
+            for cand in by_name_key.get(name_k, []):
+                row.warnings.append(
+                    {
+                        "code": "possible_duplicate",
+                        "existing_name": cand.full_name,
+                        "existing_village": cand.village_unit,
+                        "existing_father": cand.father_or_spouse_name,
+                    }
+                )
             row.status = "new"
             continue
         row.changes = _changes(row.existing, row.values)
-        # T055/T097: email-matched rows with differing phone emit phone_conflict & keep stored.
-        if matched_by_email and phone and row.existing.phone and row.existing.phone != phone:
+        # T055/T097/Spec 025: email- or identity-matched rows with differing phone emit
+        # phone_conflict and keep the stored phone.
+        if (
+            (matched_by_email or matched_by_identity)
+            and phone
+            and row.existing.phone
+            and row.existing.phone != phone
+        ):
             row.warnings.append(
                 {
                     "code": "phone_conflict",
@@ -574,18 +621,13 @@ def _same_identity_with_namesake_isolation(
     b_village: str,
     b_phone: str,
 ) -> bool:
-    """Match two participant identities while keeping distinct namesakes isolated."""
-    if a_phone and b_phone and a_phone == b_phone:
+    """Match two identities while keeping distinct namesakes and family phones isolated."""
+    if a_phone and b_phone and a_phone == b_phone and a_name and b_name and a_name == b_name:
         return True
     if not a_name or not b_name or a_name != b_name:
         return False
-    if (
-        a_father
-        and b_father
-        and a_father != b_father
-        and a_village
-        and b_village
-        and a_village != b_village
+    if (a_father and b_father and a_father != b_father) or (
+        a_village and b_village and a_village != b_village
     ):
         return False
     return True

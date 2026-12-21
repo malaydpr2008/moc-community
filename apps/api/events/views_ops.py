@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -38,6 +39,9 @@ from events.serializers_ops import (
     FestivalScheduleResponseSerializer,
     ModuleLiveStatusRequestSerializer,
     ModuleLiveStatusResponseSerializer,
+    RegistrationImportCommitSerializer,
+    RegistrationImportResultSerializer,
+    RegistrationImportUploadSerializer,
     RegistrationStateRequestSerializer,
     RegistrationStateResponseSerializer,
     ScheduleActionRequestSerializer,
@@ -60,6 +64,12 @@ from events.services.excel_io import (
     preview_draw_import,
 )
 from events.services.live_guard import LiveGuardError, set_module_live_status
+from events.services.registration_excel import (
+    RegistrationImportError,
+    commit_festival_registration_import,
+    export_registration_template_xlsx,
+    preview_festival_registration_import,
+)
 from events.services.schedule import (
     ScheduleError,
     apply_schedule_action,
@@ -207,10 +217,22 @@ class FestivalExportRegistrationsView(APIView):
                 description="Export mode: 'public' (no PII) or 'staff' (full staff columns).",
             ),
             OpenApiParameter(
+                name="category",
+                type=str,
+                required=False,
+                description="Optional category UUID to export a single group (preferred).",
+            ),
+            OpenApiParameter(
                 name="category_id",
                 type=str,
                 required=False,
-                description="Optional category UUID to export a single group.",
+                description="Legacy alias for 'category' UUID query parameter.",
+            ),
+            OpenApiParameter(
+                name="module",
+                type=str,
+                required=False,
+                description="Optional activity module UUID to export a single activity.",
             ),
         ],
         responses={(200, XLSX_CONTENT_TYPE): bytes},
@@ -228,7 +250,9 @@ class FestivalExportRegistrationsView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        raw_category_id = (request.query_params.get("category_id") or "").strip()
+        raw_category_id = (
+            request.query_params.get("category_id") or request.query_params.get("category") or ""
+        ).strip()
         category_id: UUID | None = None
         if raw_category_id:
             try:
@@ -240,12 +264,240 @@ class FestivalExportRegistrationsView(APIView):
                 )
             get_object_or_404(EventCategory, id=category_id, module__festival=festival)
 
-        payload = export_registrations_xlsx(festival, mode=mode, category_id=category_id)
+        raw_module_id = (
+            request.query_params.get("module") or request.query_params.get("module_id") or ""
+        ).strip()
+        module_id: UUID | None = None
+        if raw_module_id:
+            try:
+                module_id = UUID(raw_module_id)
+            except ValueError:
+                return Response(
+                    {"code": "invalid_module_id", "detail": "module must be a valid UUID."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            get_object_or_404(ActivityModule, id=module_id, festival=festival)
+
+        payload = export_registrations_xlsx(
+            festival, mode=mode, category_id=category_id, module_id=module_id
+        )
         response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
         response["Content-Disposition"] = (
             f'attachment; filename="{festival.slug}-registrations-{mode}.xlsx"'
         )
         return response
+
+
+def _parse_bool_flag(raw: object) -> bool:
+    return str(raw or "").strip().lower() in ("true", "1", "yes", "on")
+
+
+def _parse_optional_module_id(
+    festival: Festival, raw_module_id: str | None
+) -> tuple[UUID | None, Response | None]:
+    cleaned = (raw_module_id or "").strip()
+    if not cleaned:
+        return None, None
+    try:
+        mid = UUID(cleaned)
+    except ValueError:
+        return None, Response(
+            {"code": "invalid_module_id", "detail": "module_id must be a valid UUID."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    get_object_or_404(ActivityModule, id=mid, festival=festival)
+    return mid, None
+
+
+def _parse_skip_row_keys(raw: object) -> tuple[set[str], Response | None]:
+    if raw is None or raw == "":
+        return set(), None
+    if isinstance(raw, (list, tuple, set)):
+        return {str(k) for k in raw if str(k).strip()}, None
+    text = str(raw).strip()
+    if not text:
+        return set(), None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return set(), Response(
+            {"code": "bad_file", "detail": "skip_row_keys must be a JSON array."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not isinstance(parsed, list):
+        return set(), Response(
+            {"code": "bad_file", "detail": "skip_row_keys must be a JSON array."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return {str(k) for k in parsed if str(k).strip()}, None
+
+
+class FestivalRegistrationTemplateView(APIView):
+    """Download a guided 2-sheet Excel registration import template with dropdown validations."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="downloadFestivalRegistrationTemplate",
+        summary="Download guided registration import .xlsx template with Reference dropdowns",
+        tags=["Events Operations"],
+        parameters=[
+            OpenApiParameter(
+                name="module",
+                type=str,
+                required=False,
+                description="Optional activity module UUID to pre-fill sample rows.",
+            ),
+        ],
+        responses={(200, XLSX_CONTENT_TYPE): bytes},
+    )
+    def get(self, request: Request, slug: str) -> HttpResponse | Response:
+        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
+        profile = _request_profile(request)
+        if not _can_export_registrations(profile, festival):
+            raise PermissionDenied("You do not have permission to download this template.")
+
+        module_id, err = _parse_optional_module_id(
+            festival,
+            request.query_params.get("module") or request.query_params.get("module_id"),
+        )
+        if err is not None:
+            return err
+
+        payload = export_registration_template_xlsx(festival, module_id=module_id)
+        response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = (
+            f'attachment; filename="{festival.slug}-registration-template.xlsx"'
+        )
+        return response
+
+
+class FestivalRegistrationImportPreviewView(APIView):
+    """Preview and validate a forgiving .xlsx/.csv registration upload without saving."""
+
+    permission_classes = [IsAuthenticatedMember]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        operation_id="previewFestivalRegistrationImport",
+        summary="Preview a forgiving registration Excel/CSV upload without saving",
+        tags=["Events Operations"],
+        request=RegistrationImportUploadSerializer,
+        responses={200: RegistrationImportResultSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
+        profile = _request_profile(request)
+        if not _can_export_registrations(profile, festival):
+            raise PermissionDenied("You do not have permission to import registrations.")
+
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"code": "bad_file", "detail": "Upload an .xlsx or .csv file in the 'file' field."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        module_id, err = _parse_optional_module_id(
+            festival,
+            str(request.data.get("module_id") or request.data.get("module") or ""),
+        )
+        if err is not None:
+            return err
+
+        skip_row_keys, skip_err = _parse_skip_row_keys(request.data.get("skip_row_keys"))
+        if skip_err is not None:
+            return skip_err
+
+        on_match = str(request.data.get("on_match") or "update").strip().lower()
+        if on_match not in ("update", "skip"):
+            on_match = "update"
+
+        try:
+            result = preview_festival_registration_import(
+                festival,
+                upload,
+                module_id=module_id,
+                on_match=on_match,
+                skip_row_keys=skip_row_keys,
+            )
+        except RegistrationImportError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(
+            RegistrationImportResultSerializer(result).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class FestivalRegistrationImportCommitView(APIView):
+    """Atomically commit a validated registration Excel/CSV upload (additive/update-only)."""
+
+    permission_classes = [IsAuthenticatedMember]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        operation_id="commitFestivalRegistrationImport",
+        summary="Atomically import a registration Excel/CSV upload (additive/update-only)",
+        tags=["Events Operations"],
+        request=RegistrationImportCommitSerializer,
+        responses={200: RegistrationImportResultSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
+        profile = _request_profile(request)
+        if not _can_export_registrations(profile, festival):
+            raise PermissionDenied("You do not have permission to import registrations.")
+
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"code": "bad_file", "detail": "Upload an .xlsx or .csv file in the 'file' field."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        module_id, err = _parse_optional_module_id(
+            festival,
+            str(request.data.get("module_id") or request.data.get("module") or ""),
+        )
+        if err is not None:
+            return err
+
+        skip_row_keys, skip_err = _parse_skip_row_keys(request.data.get("skip_row_keys"))
+        if skip_err is not None:
+            return skip_err
+
+        on_match = str(request.data.get("on_match") or "update").strip().lower()
+        if on_match not in ("update", "skip"):
+            on_match = "update"
+
+        create_missing_categories = _parse_bool_flag(request.data.get("create_missing_categories"))
+        override_cap = _parse_bool_flag(request.data.get("override_cap"))
+        if override_cap and not can_manage_festival(profile, festival.id):
+            return Response(
+                {
+                    "code": "override_cap_forbidden",
+                    "detail": "Only Festival Organizers or Admins can override entry limits.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            result = commit_festival_registration_import(
+                festival,
+                upload,
+                actor=profile,
+                module_id=module_id,
+                on_match=on_match,
+                create_missing_categories=create_missing_categories,
+                override_cap=override_cap,
+                skip_row_keys=skip_row_keys,
+            )
+        except RegistrationImportError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(
+            RegistrationImportResultSerializer(result).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 # --- Wave 2: Bracket Excel Export, Template & Validated Import -------------------------------

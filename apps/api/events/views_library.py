@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -106,6 +106,10 @@ class CategoryModuleSerializer(serializers.ModelSerializer):
             "slug",
             "name",
             "name_hi",
+            "youth_name",
+            "youth_name_hi",
+            "doubles_name",
+            "doubles_name_hi",
             "entry_type",
             "gender",
             "age_min",
@@ -118,6 +122,10 @@ class CategoryModuleSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "slug", "uses"]
         extra_kwargs = {
             "name": {"required": False, "allow_blank": True},
+            "youth_name": {"required": False, "allow_blank": True},
+            "youth_name_hi": {"required": False, "allow_blank": True},
+            "doubles_name": {"required": False, "allow_blank": True},
+            "doubles_name_hi": {"required": False, "allow_blank": True},
             "entry_type": {"required": False, "allow_blank": True},
             "gender": {"required": False, "allow_blank": True},
         }
@@ -242,6 +250,20 @@ def _clean(kind: str, data: dict[str, Any], obj: Any = None) -> dict[str, Any]:
         dim = data.get("dimension", obj.dimension if obj else "")
         if obj is not None and "dimension" in data and data["dimension"] != obj.dimension:
             raise LibraryError("bad_dimension")
+        label_fields = ("youth_name", "youth_name_hi", "doubles_name", "doubles_name_hi")
+        for key in label_fields:
+            if key in data:
+                data[key] = (data[key] or "").strip()
+        if dim != CategoryModule.Dimension.GROUP and any(data.get(key) for key in label_fields):
+            raise LibraryError(
+                "bad_fields",
+                "Youth and doubles display names are only allowed for Group modules.",
+            )
+        if dim != CategoryModule.Dimension.AGE_TIER and data.get("is_default_neutral"):
+            raise LibraryError(
+                "bad_fields",
+                "Default neutral flag is only allowed for Age tier modules.",
+            )
         if dim == CategoryModule.Dimension.FORMAT:
             entry_type = data.get("entry_type", obj.entry_type if obj else "")
             if not entry_type:
@@ -285,6 +307,25 @@ KIND_PARAM = OpenApiParameter(
 )
 
 
+LIBRARY_ITEM_SERIALIZERS = [
+    ActivityTypeSerializer,
+    DivisionSerializer,
+    EventTypeSerializer,
+    CategoryModuleSerializer,
+]
+LIBRARY_ITEM_SCHEMA = PolymorphicProxySerializer(
+    component_name="LibraryItem",
+    serializers=LIBRARY_ITEM_SERIALIZERS,
+    resource_type_field_name=None,
+)
+LIBRARY_ITEM_LIST_SCHEMA = PolymorphicProxySerializer(
+    component_name="LibraryItem",
+    serializers=LIBRARY_ITEM_SERIALIZERS,
+    resource_type_field_name=None,
+    many=True,
+)
+
+
 class LibraryListView(APIView):
     permission_classes = [AllowAny]
 
@@ -303,7 +344,7 @@ class LibraryListView(APIView):
                 description="Filter category-modules by FORMAT, GROUP, or AGE_TIER",
             ),
         ],
-        responses={200: ActivityTypeSerializer(many=True)},
+        responses={200: LIBRARY_ITEM_LIST_SCHEMA},
     )
     def get(self, request: Request, kind: str) -> Response:
         if kind not in KINDS:
@@ -322,9 +363,9 @@ class LibraryListView(APIView):
         summary="Add a library item (Admin)",
         tags=["Library"],
         parameters=[KIND_PARAM],
-        request=ActivityTypeSerializer,
+        request=LIBRARY_ITEM_SCHEMA,
         responses={
-            201: ActivityTypeSerializer,
+            201: LIBRARY_ITEM_SCHEMA,
             400: LibraryProblemSerializer,
             403: LibraryProblemSerializer,
         },
@@ -361,9 +402,9 @@ class LibraryDetailView(APIView):
         summary="Change a library item or switch it off (Admin). Past events keep their copy.",
         tags=["Library"],
         parameters=[KIND_PARAM],
-        request=ActivityTypeSerializer,
+        request=LIBRARY_ITEM_SCHEMA,
         responses={
-            200: ActivityTypeSerializer,
+            200: LIBRARY_ITEM_SCHEMA,
             400: LibraryProblemSerializer,
             403: LibraryProblemSerializer,
         },

@@ -793,7 +793,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List privacy-safe participant/team registrations in a category */
+        /** List participant/team registrations in a category (staff also receive notes) */
         get: operations["listCategoryRegistrations"];
         put?: never;
         /** Register a Member (Solo) or Team (Doubles/Team) in a category */
@@ -1305,6 +1305,66 @@ export interface paths {
          * @description One-tap open/close registration lifecycle transition for an event.
          */
         post: operations["setFestivalRegistrationState"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/import/commit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Atomically import a registration Excel/CSV upload (additive/update-only)
+         * @description Atomically commit a validated registration Excel/CSV upload (additive/update-only).
+         */
+        post: operations["commitFestivalRegistrationImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/import/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a forgiving registration Excel/CSV upload without saving
+         * @description Preview and validate a forgiving .xlsx/.csv registration upload without saving.
+         */
+        post: operations["previewFestivalRegistrationImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/template.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download guided registration import .xlsx template with Reference dropdowns
+         * @description Download a guided 2-sheet Excel registration import template with dropdown validations.
+         */
+        get: operations["downloadFestivalRegistrationTemplate"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2586,6 +2646,8 @@ export interface components {
             name_hi?: string;
             slug?: string;
             kind?: components["schemas"]["KindC41Enum"];
+            /** @description Default entry style copied from the linked library activity (default: SOLO). */
+            readonly entry_kind: string;
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -2645,7 +2707,7 @@ export interface components {
             readonly date_of_birth: string | null;
             readonly approx_age: number | null;
             readonly age_group: components["schemas"]["AgeGroupEnum"];
-            readonly gender: components["schemas"]["GenderEnum"];
+            readonly gender: components["schemas"]["GenderF4eEnum"];
             readonly father_or_spouse_name: string;
             readonly village_unit: string;
             readonly district: string;
@@ -2923,6 +2985,30 @@ export interface components {
             age_max: number | null;
             gender: string;
         };
+        CategoryModule: {
+            /** Format: uuid */
+            readonly id: string;
+            dimension: components["schemas"]["DimensionEnum"];
+            readonly slug: string;
+            name?: string;
+            name_hi?: string;
+            youth_name?: string;
+            youth_name_hi?: string;
+            doubles_name?: string;
+            doubles_name_hi?: string;
+            entry_type?: components["schemas"]["EntryTypeEnum"] | components["schemas"]["BlankEnum"];
+            gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            is_default_neutral?: boolean;
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event game lists built using this module. */
+            readonly uses: number;
+        };
         CategoryWinners: {
             category_id: string;
             category_name: string;
@@ -3027,6 +3113,13 @@ export interface components {
          * @enum {string}
          */
         DependencyStatusEnum: "ok" | "error";
+        /**
+         * @description * `FORMAT` - Play format
+         *     * `GROUP` - Group
+         *     * `AGE_TIER` - Age tier
+         * @enum {string}
+         */
+        DimensionEnum: "FORMAT" | "GROUP" | "AGE_TIER";
         /** @description STRICT privacy Directory serializer: omits email, address, DOB, and claim_code. */
         DirectoryMember: {
             /** Format: uuid */
@@ -3040,6 +3133,23 @@ export interface components {
             readonly skills_interests: unknown;
             readonly work_occupation: string;
             readonly phone: string;
+        };
+        Division: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly slug: string;
+            name?: string;
+            name_hi?: string;
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event groups linked to it. */
+            readonly uses: number;
         };
         Draw: {
             /** Format: uuid */
@@ -3341,6 +3451,8 @@ export interface components {
             requested_partner_name: string;
             /** @default REGISTERED */
             status: components["schemas"]["RegistrationStatusEnum"];
+            /** @default  */
+            notes: string;
             /** @default false */
             override_cap: boolean;
         };
@@ -3382,6 +3494,104 @@ export interface components {
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        /** @description Staff registration response schema (adds optional staff-only notes and warnings). */
+        EventRegistrationStaff: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            /** Format: uuid */
+            readonly member_id: string | null;
+            /** Format: uuid */
+            readonly team_id: string | null;
+            readonly display_name: string;
+            readonly age_group: string;
+            readonly avatar_url: string | null;
+            readonly village_unit: string;
+            needs_partner?: boolean;
+            readonly is_guest: boolean;
+            readonly team_members: {
+                [key: string]: unknown;
+            }[];
+            /** @description Spec 017: the team game's roles. */
+            readonly team_roles: {
+                [key: string]: unknown;
+            }[];
+            /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
+            readonly lineup_size: number | null;
+            /** @description Spec 017: the lasting team. */
+            readonly lasting_team_id: string | null;
+            status?: components["schemas"]["RegistrationStatusEnum"];
+            /** Format: int64 */
+            seed_number?: number | null;
+            performance_title?: string;
+            readonly performance_summary: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly notes?: string;
+            readonly warnings?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description Public registration shape plus non-blocking pairing warnings (never includes notes). */
+        EventRegistrationWithWarnings: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            /** Format: uuid */
+            readonly member_id: string | null;
+            /** Format: uuid */
+            readonly team_id: string | null;
+            readonly display_name: string;
+            readonly age_group: string;
+            readonly avatar_url: string | null;
+            readonly village_unit: string;
+            needs_partner?: boolean;
+            readonly is_guest: boolean;
+            readonly team_members: {
+                [key: string]: unknown;
+            }[];
+            /** @description Spec 017: the team game's roles. */
+            readonly team_roles: {
+                [key: string]: unknown;
+            }[];
+            /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
+            readonly lineup_size: number | null;
+            /** @description Spec 017: the lasting team. */
+            readonly lasting_team_id: string | null;
+            status?: components["schemas"]["RegistrationStatusEnum"];
+            /** Format: int64 */
+            seed_number?: number | null;
+            performance_title?: string;
+            readonly performance_summary: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly warnings: {
+                [key: string]: unknown;
+            }[];
+        };
+        EventType: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly slug: string;
+            name?: string;
+            name_hi?: string;
+            icon?: string;
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Events of this type. */
+            readonly uses: number;
         };
         FestivalActivity: {
             slug: string;
@@ -3554,13 +3764,20 @@ export interface components {
             rows: components["schemas"]["RankingRow"][];
         };
         /**
+         * @description * `` - Anyone
+         *     * `MALE` - Male
+         *     * `FEMALE` - Female
+         * @enum {string}
+         */
+        GenderE47Enum: "MALE" | "FEMALE";
+        /**
          * @description * `MALE` - Male
          *     * `FEMALE` - Female
          *     * `OTHER` - Other
          *     * `PREFER_NOT_TO_SAY` - Prefer not to say
          * @enum {string}
          */
-        GenderEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+        GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
@@ -3603,7 +3820,7 @@ export interface components {
             /** @default  */
             age_group: components["schemas"]["AgeGroupEnum"] | components["schemas"]["BlankEnum"];
             /** @default  */
-            gender: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            gender: components["schemas"]["GenderF4eEnum"] | components["schemas"]["BlankEnum"];
         };
         GuestMerge: {
             /** Format: uuid */
@@ -3905,7 +4122,7 @@ export interface components {
             /** @default  */
             father_or_spouse_name: string;
             /** @default  */
-            gender: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            gender: components["schemas"]["GenderF4eEnum"] | components["schemas"]["BlankEnum"];
             date_of_birth?: string | null;
             approx_age?: number | null;
             /** @default  */
@@ -4068,6 +4285,7 @@ export interface components {
             name: string;
             value: string;
         };
+        LibraryItem: components["schemas"]["ActivityType"] | components["schemas"]["Division"] | components["schemas"]["EventType"] | components["schemas"]["CategoryModule"];
         LibraryProblem: {
             /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
             detail: string;
@@ -4362,6 +4580,12 @@ export interface components {
             judge_scores: components["schemas"]["JudgeScore"][];
         };
         /**
+         * @description * `update` - Update existing
+         *     * `skip` - Skip existing
+         * @enum {string}
+         */
+        OnMatchEnum: "update" | "skip";
+        /**
          * @description * `UPSERT` - UPSERT
          * @enum {string}
          */
@@ -4420,6 +4644,9 @@ export interface components {
         PairEntryResult: {
             registration: components["schemas"]["EventRegistrationPublic"];
             misfits: components["schemas"]["PairEntryMisfit"][];
+            readonly warnings: {
+                [key: string]: unknown;
+            }[];
         };
         PatchedActivityModule: {
             /** Format: uuid */
@@ -4430,6 +4657,8 @@ export interface components {
             name_hi?: string;
             slug?: string;
             kind?: components["schemas"]["KindC41Enum"];
+            /** @description Default entry style copied from the linked library activity (default: SOLO). */
+            readonly entry_kind?: string;
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -4487,6 +4716,47 @@ export interface components {
             groups?: number;
             advance?: number;
             round_names?: components["schemas"]["RoundName"][];
+        };
+        PatchedCategoryModule: {
+            /** Format: uuid */
+            readonly id?: string;
+            dimension?: components["schemas"]["DimensionEnum"];
+            readonly slug?: string;
+            name?: string;
+            name_hi?: string;
+            youth_name?: string;
+            youth_name_hi?: string;
+            doubles_name?: string;
+            doubles_name_hi?: string;
+            entry_type?: components["schemas"]["EntryTypeEnum"] | components["schemas"]["BlankEnum"];
+            gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            is_default_neutral?: boolean;
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event game lists built using this module. */
+            readonly uses?: number;
+        };
+        PatchedDivision: {
+            /** Format: uuid */
+            readonly id?: string;
+            readonly slug?: string;
+            name?: string;
+            name_hi?: string;
+            /** Format: int64 */
+            age_min?: number | null;
+            /** Format: int64 */
+            age_max?: number | null;
+            gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Event groups linked to it. */
+            readonly uses?: number;
         };
         PatchedDrawSave: {
             slots?: (string | null)[];
@@ -4561,10 +4831,24 @@ export interface components {
             status?: components["schemas"]["RegistrationStatusEnum"];
             seed_number?: number | null;
             performance_title?: string;
+            notes?: string;
             team_name?: string;
             teammates?: components["schemas"]["TeamRosterInput"][];
             /** @default false */
             override_cap: boolean;
+        };
+        PatchedEventType: {
+            /** Format: uuid */
+            readonly id?: string;
+            readonly slug?: string;
+            name?: string;
+            name_hi?: string;
+            icon?: string;
+            active?: boolean;
+            /** Format: int64 */
+            display_order?: number;
+            /** @description Events of this type. */
+            readonly uses?: number;
         };
         PatchedFestivalList: {
             /** Format: uuid */
@@ -4609,6 +4893,7 @@ export interface components {
             /** Format: date-time */
             readonly updated_at?: string;
         };
+        PatchedLibraryItem: components["schemas"]["PatchedActivityType"] | components["schemas"]["PatchedDivision"] | components["schemas"]["PatchedEventType"] | components["schemas"]["PatchedCategoryModule"];
         PatchedMatchUpdate: {
             score_payload?: unknown;
             status?: components["schemas"]["MatchStatusEnum"];
@@ -4693,7 +4978,7 @@ export interface components {
             date_of_birth?: string | null;
             approx_age?: number | null;
             age_group?: components["schemas"]["AgeGroupEnum"] | components["schemas"]["BlankEnum"];
-            gender?: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            gender?: components["schemas"]["GenderF4eEnum"] | components["schemas"]["BlankEnum"];
             father_or_spouse_name?: string;
             village_unit?: string;
             district?: string;
@@ -4930,6 +5215,101 @@ export interface components {
             year: number;
             years: number[];
             games: components["schemas"]["GameRanking"][];
+        };
+        RegistrationImportColumns: {
+            matched: string[];
+            tick_formats: string[];
+            unknown: string[];
+            ignored_sensitive: string[];
+        };
+        RegistrationImportCommit: {
+            /** Format: uri */
+            file: string;
+            /** Format: uuid */
+            module_id?: string | null;
+            /** @default update */
+            on_match: components["schemas"]["OnMatchEnum"];
+            /** @description Optional JSON array of row_key strings to skip. */
+            skip_row_keys?: string;
+            /** @default false */
+            create_missing_categories: boolean;
+            /** @default false */
+            override_cap: boolean;
+        };
+        RegistrationImportCounts: {
+            source_rows: number;
+            expanded_entries: number;
+            members_new: number;
+            members_update: number;
+            registrations_new: number;
+            registrations_update: number;
+            registrations_same: number;
+            looking_for_partner: number;
+            pairs_linked: number;
+            warnings: number;
+            problems: number;
+        };
+        RegistrationImportCreatedCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+        };
+        RegistrationImportMissingCategory: {
+            key: string;
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            /** Format: uuid */
+            format_id: string | null;
+            /** Format: uuid */
+            group_id: string | null;
+            /** Format: uuid */
+            age_tier_id: string | null;
+            proposed_name: string;
+            proposed_name_hi: string;
+            row_count: number;
+        };
+        RegistrationImportResult: {
+            columns: components["schemas"]["RegistrationImportColumns"];
+            counts: components["schemas"]["RegistrationImportCounts"];
+            missing_categories: components["schemas"]["RegistrationImportMissingCategory"][];
+            rows: components["schemas"]["RegistrationImportRow"][];
+            saved?: boolean;
+            created_categories?: components["schemas"]["RegistrationImportCreatedCategory"][];
+        };
+        RegistrationImportRow: {
+            row_key: string;
+            source_row: number;
+            player_name: string;
+            partner_name: string;
+            split_from: string | null;
+            activity_name: string;
+            category_name: string;
+            /** Format: uuid */
+            category_id: string | null;
+            missing_category_key: string | null;
+            member_action: string;
+            registration_action: string;
+            status_target: string;
+            parsed_age: number | null;
+            parsed_dob: string | null;
+            warnings: {
+                [key: string]: unknown;
+            }[];
+            problems: {
+                [key: string]: unknown;
+            }[];
+        };
+        RegistrationImportUpload: {
+            /** Format: uri */
+            file: string;
+            /** Format: uuid */
+            module_id?: string | null;
+            /** @default update */
+            on_match: components["schemas"]["OnMatchEnum"];
+            /** @description Optional JSON array of row_key strings to skip. */
+            skip_row_keys?: string;
         };
         RegistrationRequestStaff: {
             /** Format: uuid */
@@ -5278,7 +5658,7 @@ export interface components {
             readonly id: string;
             readonly full_name: string;
             readonly age_group: components["schemas"]["AgeGroupEnum"];
-            readonly gender: components["schemas"]["GenderEnum"];
+            readonly gender: components["schemas"]["GenderF4eEnum"];
             readonly is_guest_profile: boolean;
             readonly claim_code: string | null;
             /** Format: date-time */
@@ -5309,7 +5689,7 @@ export interface components {
             date_of_birth?: string | null;
             approx_age?: number | null;
             age_group?: components["schemas"]["AgeGroupEnum"] | components["schemas"]["BlankEnum"];
-            gender?: components["schemas"]["GenderEnum"] | components["schemas"]["BlankEnum"];
+            gender?: components["schemas"]["GenderF4eEnum"] | components["schemas"]["BlankEnum"];
             father_or_spouse_name?: string;
             village_unit?: string;
             district?: string;
@@ -7038,7 +7418,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                    "application/json": components["schemas"]["EventRegistrationWithWarnings"];
                 };
             };
         };
@@ -7223,7 +7603,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventRegistrationPublic"][];
+                    "application/json": components["schemas"]["EventRegistrationStaff"][];
                 };
             };
         };
@@ -7250,7 +7630,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                    "application/json": components["schemas"]["EventRegistrationStaff"];
                 };
             };
         };
@@ -7661,10 +8041,14 @@ export interface operations {
     exportFestivalRegistrations: {
         parameters: {
             query?: {
-                /** @description Optional category UUID to export a single group. */
+                /** @description Optional category UUID to export a single group (preferred). */
+                category?: string;
+                /** @description Legacy alias for 'category' UUID query parameter. */
                 category_id?: string;
                 /** @description Export mode: 'public' (no PII) or 'staff' (full staff columns). */
                 mode?: "public" | "staff";
+                /** @description Optional activity module UUID to export a single activity. */
+                module?: string;
             };
             header?: never;
             path: {
@@ -8111,6 +8495,82 @@ export interface operations {
             };
         };
     };
+    commitFestivalRegistrationImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RegistrationImportCommit"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegistrationImportCommit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationImportResult"];
+                };
+            };
+        };
+    };
+    previewFestivalRegistrationImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RegistrationImportUpload"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegistrationImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationImportResult"];
+                };
+            };
+        };
+    };
+    downloadFestivalRegistrationTemplate: {
+        parameters: {
+            query?: {
+                /** @description Optional activity module UUID to pre-fill sample rows. */
+                module?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     listFestivalIntakeRequests: {
         parameters: {
             query?: {
@@ -8525,7 +8985,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityType"][];
+                    "application/json": components["schemas"]["LibraryItem"][];
                 };
             };
         };
@@ -8542,9 +9002,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ActivityType"];
-                "application/x-www-form-urlencoded": components["schemas"]["ActivityType"];
-                "multipart/form-data": components["schemas"]["ActivityType"];
+                "application/json": components["schemas"]["LibraryItem"];
+                "application/x-www-form-urlencoded": components["schemas"]["LibraryItem"];
+                "multipart/form-data": components["schemas"]["LibraryItem"];
             };
         };
         responses: {
@@ -8553,7 +9013,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityType"];
+                    "application/json": components["schemas"]["LibraryItem"];
                 };
             };
             400: {
@@ -8625,9 +9085,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PatchedActivityType"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedActivityType"];
-                "multipart/form-data": components["schemas"]["PatchedActivityType"];
+                "application/json": components["schemas"]["PatchedLibraryItem"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedLibraryItem"];
+                "multipart/form-data": components["schemas"]["PatchedLibraryItem"];
             };
         };
         responses: {
@@ -8636,7 +9096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityType"];
+                    "application/json": components["schemas"]["LibraryItem"];
                 };
             };
             400: {
@@ -9404,7 +9864,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventRegistrationPublic"];
+                    "application/json": components["schemas"]["EventRegistrationStaff"];
                 };
             };
         };

@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -150,6 +151,9 @@ class EventCategorySerializer(serializers.ModelSerializer):
 
 class ActivityModuleSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
+    entry_kind = serializers.SerializerMethodField(
+        help_text="Default entry style copied from the linked library activity (default: SOLO)."
+    )
     categories = EventCategorySerializer(many=True, read_only=True)
     categories_count = serializers.SerializerMethodField()
     registrations_count = serializers.SerializerMethodField()
@@ -175,6 +179,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "name_hi",
             "slug",
             "kind",
+            "entry_kind",
             "template_type",
             "template_config",
             "rules_summary",
@@ -204,6 +209,11 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
         }
+
+    def get_entry_kind(self, obj: ActivityModule) -> str:
+        if obj.activity_type_id and obj.activity_type and obj.activity_type.entry_kind:
+            return obj.activity_type.entry_kind
+        return EventCategory.EntryType.SOLO
 
     def get_categories_count(self, obj: ActivityModule) -> int:
         return obj.categories.count()
@@ -503,6 +513,54 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
         }
 
 
+class EventRegistrationWithWarningsSerializer(EventRegistrationPublicSerializer):
+    """Public registration shape plus non-blocking pairing warnings (never includes notes)."""
+
+    warnings = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        required=False,
+        default=list,
+    )
+
+    class Meta(EventRegistrationPublicSerializer.Meta):
+        fields = [*EventRegistrationPublicSerializer.Meta.fields, "warnings"]
+
+
+class EventRegistrationStaffSerializer(EventRegistrationPublicSerializer):
+    """Staff registration response schema (adds optional staff-only notes and warnings)."""
+
+    notes = serializers.CharField(
+        read_only=True,
+        required=False,
+        allow_blank=True,
+    )
+    warnings = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        required=False,
+        default=list,
+    )
+
+    class Meta(EventRegistrationPublicSerializer.Meta):
+        fields = [*EventRegistrationPublicSerializer.Meta.fields, "notes", "warnings"]
+
+
+class _EventRegistrationStaffSchema(OpenApiSerializerExtension):
+    """Mark notes and warnings optional in OpenAPI to match conditional runtime omission."""
+
+    target_class = EventRegistrationStaffSerializer
+
+    def map_serializer(self, auto_schema: Any, direction: str) -> dict[str, Any]:
+        schema = auto_schema._map_serializer(self.target_class, direction, bypass_extensions=True)
+        required = [f for f in schema.get("required", []) if f not in ("notes", "warnings")]
+        if required:
+            schema["required"] = required
+        else:
+            schema.pop("required", None)
+        return schema
+
+
 class TeamRosterInputSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(required=False, allow_null=True)
     guest_name = serializers.CharField(required=False, allow_blank=True, max_length=120)
@@ -528,6 +586,7 @@ class EventRegistrationCreateSerializer(serializers.Serializer):
         required=False,
         default=EventRegistration.Status.REGISTERED,
     )
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
     override_cap = serializers.BooleanField(required=False, default=False)
 
 
@@ -537,6 +596,7 @@ class EventRegistrationUpdateSerializer(serializers.Serializer):
         required=False, allow_null=True, min_value=1, max_value=256
     )
     performance_title = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     team_name = serializers.CharField(required=False, allow_blank=False, max_length=120)
     teammates = TeamRosterInputSerializer(many=True, required=False)
     override_cap = serializers.BooleanField(required=False, default=False)
@@ -1723,6 +1783,12 @@ class PairEntryMisfitSerializer(serializers.Serializer):
 class PairEntryResultSerializer(serializers.Serializer):
     registration = EventRegistrationPublicSerializer()
     misfits = PairEntryMisfitSerializer(many=True)
+    warnings = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        required=False,
+        default=list,
+    )
 
 
 class BracketLockedErrorSerializer(serializers.Serializer):

@@ -1828,3 +1828,17 @@ def test_public_sheet_has_dates_and_venue_for_the_printout(seed_env: dict[str, A
     assert data["end_date"] is None
     assert (data["venue"], data["venue_hi"]) == ("Main Ground", "मुख्य मैदान")
     assert data["entries_close_at"]
+
+
+@pytest.mark.django_db
+def test_guests_on_one_network_can_send_sixty_receipts_an_hour() -> None:
+    from django.core.cache import cache
+
+    cache.clear()
+    fest = Festival.objects.create(title="Limit Meet", slug="limit-meet", is_published=True)
+    url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
+    guest = APIClient()
+    codes = [guest.post(url, {}, format="multipart").status_code for _ in range(61)]
+    cache.clear()
+    assert 429 not in codes[:60]
+    assert codes[60] == 429

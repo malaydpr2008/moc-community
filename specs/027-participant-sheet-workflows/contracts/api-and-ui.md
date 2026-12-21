@@ -152,7 +152,7 @@ Returns personal status strip data for the signed-in member:
 
 ## 4. Private Payment Receipts API (Q2: B)
 
-### 4.1 `POST /api/v1/festivals/<slug>/payment-receipts/` (`AllowAny`, `MultiPartParser`, throttled `10/hour`)
+### 4.1 `POST /api/v1/festivals/<slug>/payment-receipts/` (`AllowAny`, `MultiPartParser`, throttled `60/hour`)
 - Multipart form fields:
   - `image` (required file: JPEG/PNG/WEBP, max 5 MB; Pillow validates, transposes, strips all EXIF/GPS purely in memory via `BytesIO` → `ContentFile` before saving under `private/receipts/<festival_id>/<uuid>.jpg` so corrupt/invalid files never touch disk)
   - `registration_ids` (JSON array or repeated form field of 1..20 active `EventRegistration` UUIDs in this festival)

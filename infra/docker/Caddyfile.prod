@@ -2,6 +2,14 @@
 # Designed to sit behind the existing host reverse proxy or Cloudflare Tunnel
 # on isolated loopback port 127.0.0.1:8091 (zero port 80/443 conflict with malayonlineclasses.in).
 
+{
+    servers {
+        # The tunnel connector reaches Caddy over a private Docker network. Without this, Caddy drops the
+        # visitor's address and every guest shares one request limit (see DJANGO_NUM_PROXIES).
+        trusted_proxies static private_ranges
+    }
+}
+
 :80 {
     encode zstd gzip
 

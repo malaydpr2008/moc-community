@@ -1766,6 +1766,7 @@ class PaymentReceipt(models.Model):
         PENDING = "PENDING", "Pending"
         VERIFIED = "VERIFIED", "Verified"
         REJECTED = "REJECTED", "Rejected"
+        VOIDED = "VOIDED", "Voided / Revoked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reference_code = models.CharField(max_length=20, unique=True)
@@ -1798,6 +1799,17 @@ class PaymentReceipt(models.Model):
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
     review_note = models.CharField(max_length=300, blank=True, default="")
+    # Spec 029: verified numeric amount and auditable revocation metadata.
+    verified_amount = models.PositiveIntegerField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="voided_payment_receipts",
+    )
+    voided_at = models.DateTimeField(null=True, blank=True)
+    void_reason = models.CharField(max_length=300, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1847,6 +1859,13 @@ class PaymentReceiptTarget(models.Model):
     )
     participant_name_snapshot = models.CharField(max_length=150, blank=True, default="")
     participant_name_hi_snapshot = models.CharField(max_length=150, blank=True, default="")
+    # Spec 029: frozen itemized receipt snapshots for historical receipt accuracy.
+    module_name_snapshot = models.CharField(max_length=120, blank=True, default="")
+    module_name_hi_snapshot = models.CharField(max_length=120, blank=True, default="")
+    category_name_snapshot = models.CharField(max_length=120, blank=True, default="")
+    village_snapshot = models.CharField(max_length=120, blank=True, default="")
+    village_hi_snapshot = models.CharField(max_length=120, blank=True, default="")
+    fee_amount_snapshot = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [

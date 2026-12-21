@@ -48,6 +48,7 @@ import { CategoryListPanel } from "@/components/domain/events/category-list-pane
 import { EntrySettings } from "@/components/domain/events/entry-settings";
 import { EventLifecycleBar } from "@/components/domain/events/event-lifecycle-bar";
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
+import { PaymentReconciliationPanel } from "@/components/domain/events/payment-reconciliation-panel";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
@@ -140,6 +141,8 @@ export function EventManager({ slug }: { slug: string }) {
   const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
   const [pendingReceiptsCount, setPendingReceiptsCount] = useState(0);
   const [pendingNominationsCount, setPendingNominationsCount] = useState(0);
+  const [receiptsRefreshKey, setReceiptsRefreshKey] = useState(0);
+  const [reconciliationRefreshKey, setReconciliationRefreshKey] = useState(0);
   const [unpairedCount, setUnpairedCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
@@ -553,11 +556,27 @@ export function EventManager({ slug }: { slug: string }) {
     [],
   );
 
+  const handleReceiptMutated = useCallback(() => {
+    setReconciliationRefreshKey((k) => k + 1);
+  }, []);
+
+  const handleReconciliationMutated = useCallback(() => {
+    void refreshPendingExtraCounts();
+    setReceiptsRefreshKey((k) => k + 1);
+  }, [refreshPendingExtraCounts]);
+
   const canOverrideCap = useMemo(() => {
     if (session.is_global_admin) return true;
     const scope = manageScope(session.profile?.roles);
     return scope.all || (festival ? scope.eventIds.includes(festival.id) : false);
   }, [session.is_global_admin, session.profile?.roles, festival]);
+
+  const canReviewIntake = useMemo(() => {
+    if (canOverrideCap) return true;
+    return (session.profile?.roles ?? []).some(
+      (r) => r.role === "MEMBER_MANAGER" && !r.scope_festival_id && !r.scope_module_id,
+    );
+  }, [canOverrideCap, session.profile?.roles]);
 
   const totalRequestsBadge =
     waitingCount +
@@ -1149,6 +1168,15 @@ export function EventManager({ slug }: { slug: string }) {
                   <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {tAct("printCheckInSheet")}
                 </Link>
+                {canReviewIntake ? (
+                  <Link
+                    href={`/work/events/${slug}/print-fee-register`}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+                  >
+                    <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {tAct("printFeeVerificationRegister")}
+                  </Link>
+                ) : null}
               </div>
               <p className="text-sm text-muted-foreground">{t("exportExcelPublicHint")}</p>
             </div>
@@ -1270,7 +1298,7 @@ export function EventManager({ slug }: { slug: string }) {
 
       {/* TAB: REQUESTS (Spec 023 pre-reg + Spec 026 edits + Spec 027 claims & payment receipts) */}
       {tab === "requests" && (
-        <div className={verifyOpen ? "print:hidden" : undefined}>
+        <div className={cn("space-y-6", verifyOpen && "print:hidden")}>
           <IntakeRequestsTab
             festivalId={festival.id}
             slug={slug}
@@ -1286,7 +1314,16 @@ export function EventManager({ slug }: { slug: string }) {
             onNominationCountsChange={handleNominationCountsChange}
             onRefreshEditsCount={refreshPendingEditsCount}
             onRefreshExtraCounts={refreshPendingExtraCounts}
+            receiptsRefreshKey={receiptsRefreshKey}
+            onReceiptMutated={handleReceiptMutated}
           />
+          {canOverrideCap ? (
+            <PaymentReconciliationPanel
+              festivalSlug={slug}
+              refreshKey={reconciliationRefreshKey}
+              onMutated={handleReconciliationMutated}
+            />
+          ) : null}
         </div>
       )}
 

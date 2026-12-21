@@ -39,45 +39,47 @@ export default async function EventLayout({
     pickField(locale, festival, "description") || pickField(locale, festival, "venue") || undefined;
 
   return (
-    <div className="space-y-5">
-      <Link
-        href="/events"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("allEvents")}
-      </Link>
+    <div className="space-y-5 print:space-y-0">
+      <div className="space-y-5 print:hidden">
+        <Link
+          href="/events"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {t("allEvents")}
+        </Link>
 
-      <header className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        {cover && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={cover} alt="" className="aspect-[16/5] w-full object-cover" fetchPriority="high" />
-        )}
-        <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
-          <div className="min-w-0">
-            <EventStateBadge festival={festival} />
-            <h1 className="mt-2 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">
-              {title}
-            </h1>
-            <EventMeta festival={festival} className="mt-2 text-muted-foreground" />
+        <header className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          {cover && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={cover} alt="" className="aspect-[16/5] w-full object-cover" fetchPriority="high" />
+          )}
+          <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
+            <div className="min-w-0">
+              <EventStateBadge festival={festival} />
+              <h1 className="mt-2 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">
+                {title}
+              </h1>
+              <EventMeta festival={festival} className="mt-2 text-muted-foreground" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ShareButton
+                title={title}
+                text={shareText}
+                path={`/events/${festival.slug}`}
+              />
+              <OfflineFestivalButton slug={festival.slug ?? slug} />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ShareButton
-              title={title}
-              text={shareText}
-              path={`/events/${festival.slug}`}
-            />
-            <OfflineFestivalButton slug={festival.slug ?? slug} />
-          </div>
-        </div>
-      </header>
+        </header>
 
-      <LiveCricketBanner
-        slug={festival.slug ?? slug}
-        hasInnings={Boolean(sections?.has_innings)}
-      />
+        <LiveCricketBanner
+          slug={festival.slug ?? slug}
+          hasInnings={Boolean(sections?.has_innings)}
+        />
 
-      <EventMenu slug={festival.slug ?? slug} sections={sections} />
+        <EventMenu slug={festival.slug ?? slug} sections={sections} />
+      </div>
 
       <div>{children}</div>
     </div>

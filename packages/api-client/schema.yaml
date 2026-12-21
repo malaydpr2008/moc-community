@@ -2455,6 +2455,42 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/festivals/{slug}/exports/payment-reconciliation.xlsx:
+    get:
+      operationId: exportFestivalPaymentReconciliation
+      description: Organizer/Admin-only private accounting Excel export (2 sheets,
+        formula-safe).
+      summary: Export payment reconciliation workbook (.xlsx) for organizers and admins
+      parameters:
+      - in: query
+        name: module
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/festivals/{slug}/exports/registrations.xlsx:
     get:
       operationId: exportFestivalRegistrations
@@ -2510,6 +2546,41 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+  /api/v1/festivals/{slug}/fee-verification-register/:
+    get:
+      operationId: getFestivalFeeVerificationRegister
+      description: Staff-only (_can_review_intake) offline-ready printable Fee Verification
+        Register.
+      summary: Offline-ready printable Fee Verification Register (intake staff only)
+      parameters:
+      - in: query
+        name: group_by
+        schema:
+          type: string
+          enum:
+          - activity
+          - player
+          - village
+      - in: query
+        name: module
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeVerificationRegisterResponse'
           description: ''
   /api/v1/festivals/{slug}/feedback/:
     get:
@@ -3250,6 +3321,10 @@ paths:
         name: status
         schema:
           type: string
+      - in: query
+        name: village
+        schema:
+          type: string
       tags:
       - Participant Sheet
       security:
@@ -3309,6 +3384,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentReceiptReceipt'
+          description: ''
+  /api/v1/festivals/{slug}/payment-reconciliation/:
+    get:
+      operationId: getFestivalPaymentReconciliation
+      description: Organizer/Admin-only live payment reconciliation dashboard endpoint.
+      summary: Payment reconciliation totals, breakdowns, and receipt ledger
+      parameters:
+      - in: query
+        name: module
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReconciliationResponse'
           description: ''
   /api/v1/festivals/{slug}/registration-state/:
     post:
@@ -4871,13 +4980,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
+              $ref: '#/components/schemas/PaymentReceiptApprove'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
+              $ref: '#/components/schemas/PaymentReceiptApprove'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
+              $ref: '#/components/schemas/PaymentReceiptApprove'
       security:
       - cookieAuth: []
       responses:
@@ -4913,6 +5022,31 @@ paths:
                 type: string
                 format: binary
           description: Private EXIF-stripped JPEG payment receipt image.
+  /api/v1/payment-receipts/{receipt_id}/official/:
+    get:
+      operationId: getOfficialPaymentReceipt
+      description: Strictly permission-checked Official Payment Receipt (zero phone
+        or screenshot URL).
+      summary: Get a verified or voided Official Payment Receipt (staff, uploader,
+        or covered member only)
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfficialPaymentReceipt'
+          description: ''
   /api/v1/payment-receipts/{receipt_id}/reject/:
     post:
       operationId: rejectPaymentReceipt
@@ -4937,6 +5071,41 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/PaymentReceiptDecision'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceiptStaff'
+          description: ''
+  /api/v1/payment-receipts/{receipt_id}/void/:
+    post:
+      operationId: voidPaymentReceipt
+      description: Organizer/Admin-only auditable revocation (VERIFIED -> VOIDED).
+      summary: Revoke a verified payment receipt and recalculate entry statuses
+      parameters:
+      - in: path
+        name: receipt_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptVoid'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptVoid'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentReceiptVoid'
+        required: true
       security:
       - cookieAuth: []
       responses:
@@ -9250,6 +9419,109 @@ components:
       description: |-
         * `PER_ACTIVITY` - Per activity/game
         * `PER_ENTRY` - Per category entry
+    FeeRegisterGame:
+      type: object
+      properties:
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        category_names:
+          type: array
+          items:
+            type: string
+        entry_fee_amount:
+          type: integer
+        payment_status:
+          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
+        fee_due:
+          type: integer
+        receipt_code:
+          type: string
+      required:
+      - category_names
+      - entry_fee_amount
+      - fee_due
+      - module_id
+      - module_name
+      - module_name_hi
+      - payment_status
+      - receipt_code
+    FeeRegisterRow:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        display_name_hi:
+          type: string
+        father_or_spouse_name:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        phone:
+          type: string
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeRegisterGame'
+        total_due:
+          type: integer
+        total_verified:
+          type: integer
+      required:
+      - display_name
+      - display_name_hi
+      - father_or_spouse_name
+      - games
+      - member_id
+      - phone
+      - total_due
+      - total_verified
+      - village_unit
+      - village_unit_hi
+    FeeRegisterSummary:
+      type: object
+      properties:
+        total_participants:
+          type: integer
+        fully_paid_count:
+          type: integer
+        partial_or_unpaid_count:
+          type: integer
+        free_only_count:
+          type: integer
+      required:
+      - free_only_count
+      - fully_paid_count
+      - partial_or_unpaid_count
+      - total_participants
+    FeeVerificationRegisterResponse:
+      type: object
+      properties:
+        festival:
+          $ref: '#/components/schemas/OfficialPaymentReceiptFestival'
+        generated_at:
+          type: string
+          format: date-time
+        summary:
+          $ref: '#/components/schemas/FeeRegisterSummary'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeRegisterRow'
+      required:
+      - festival
+      - generated_at
+      - rows
+      - summary
     FeedbackStatusEnum:
       enum:
       - VISIBLE
@@ -12181,6 +12453,13 @@ components:
           $ref: '#/components/schemas/PaymentReceiptStatusEnum'
         amount_text:
           type: string
+        verified_amount:
+          type: integer
+          nullable: true
+        void_reason:
+          type: string
+        has_official_receipt:
+          type: boolean
         transaction_note:
           type: string
         review_note:
@@ -12198,12 +12477,15 @@ components:
       - amount_text
       - covered_names
       - created_at
+      - has_official_receipt
       - id
       - image_url
       - reference_code
       - review_note
       - status
       - transaction_note
+      - verified_amount
+      - void_reason
     MySheetStatusResponse:
       type: object
       properties:
@@ -12263,6 +12545,113 @@ components:
     NullEnum:
       enum:
       - null
+    OfficialPaymentReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
+        festival:
+          $ref: '#/components/schemas/OfficialPaymentReceiptFestival'
+        verified_amount:
+          type: integer
+        expected_total_fee:
+          type: integer
+        transaction_note:
+          type: string
+        verified_by_name:
+          type: string
+        verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        voided_by_name:
+          type: string
+        voided_at:
+          type: string
+          format: date-time
+          nullable: true
+        void_reason:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfficialPaymentReceiptItem'
+      required:
+      - expected_total_fee
+      - festival
+      - id
+      - items
+      - reference_code
+      - status
+      - transaction_note
+      - verified_amount
+      - verified_at
+      - verified_by_name
+      - void_reason
+      - voided_at
+      - voided_by_name
+    OfficialPaymentReceiptFestival:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+        venue_hi:
+          type: string
+      required:
+      - end_date
+      - slug
+      - start_date
+      - title
+      - title_hi
+      - venue
+      - venue_hi
+    OfficialPaymentReceiptItem:
+      type: object
+      properties:
+        participant_name:
+          type: string
+        participant_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        category_name:
+          type: string
+        fee_amount:
+          type: integer
+      required:
+      - category_name
+      - fee_amount
+      - module_name
+      - module_name_hi
+      - participant_name
+      - participant_name_hi
+      - village_unit
+      - village_unit_hi
     OfflineBundle:
       type: object
       properties:
@@ -14032,6 +14421,17 @@ components:
           maxLength: 120
         active:
           type: boolean
+    PaymentReceiptApprove:
+      type: object
+      properties:
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+        verified_amount:
+          type: integer
+          minimum: 0
+          nullable: true
     PaymentReceiptCounts:
       type: object
       properties:
@@ -14041,10 +14441,13 @@ components:
           type: integer
         rejected:
           type: integer
+        voided:
+          type: integer
       required:
       - pending
       - rejected
       - verified
+      - voided
     PaymentReceiptDecision:
       type: object
       properties:
@@ -14098,6 +14501,9 @@ components:
           $ref: '#/components/schemas/PaymentReceiptStatusEnum'
         amount_text:
           type: string
+        verified_amount:
+          type: integer
+          nullable: true
         expected_total_fee:
           type: integer
         payable_units_count:
@@ -14116,6 +14522,9 @@ components:
             $ref: '#/components/schemas/PaymentReceiptTargetStaff'
         image_url:
           type: string
+        official_receipt_url:
+          type: string
+          nullable: true
         reviewed_by_name:
           type: string
         reviewed_at:
@@ -14123,6 +14532,14 @@ components:
           format: date-time
           nullable: true
         review_note:
+          type: string
+        voided_by_name:
+          type: string
+        voided_at:
+          type: string
+          format: date-time
+          nullable: true
+        void_reason:
           type: string
         created_at:
           type: string
@@ -14133,6 +14550,7 @@ components:
       - expected_total_fee
       - id
       - image_url
+      - official_receipt_url
       - payable_units_count
       - reference_code
       - review_note
@@ -14144,16 +14562,22 @@ components:
       - targets
       - transaction_note
       - uploaded_by_member_name
+      - verified_amount
+      - void_reason
+      - voided_at
+      - voided_by_name
     PaymentReceiptStatusEnum:
       enum:
       - PENDING
       - VERIFIED
       - REJECTED
+      - VOIDED
       type: string
       description: |-
         * `PENDING` - Pending
         * `VERIFIED` - Verified
         * `REJECTED` - Rejected
+        * `VOIDED` - Voided / Revoked
     PaymentReceiptTargetStaff:
       type: object
       properties:
@@ -14179,11 +14603,15 @@ components:
           type: string
         entry_fee_amount:
           type: integer
+        fee_amount_snapshot:
+          type: integer
         name:
           type: string
         name_hi:
           type: string
         village:
+          type: string
+        village_hi:
           type: string
         activities:
           type: array
@@ -14194,6 +14622,7 @@ components:
       - category_name
       - category_name_hi
       - entry_fee_amount
+      - fee_amount_snapshot
       - member_id
       - module_id
       - module_name
@@ -14202,6 +14631,122 @@ components:
       - name_hi
       - registration_id
       - village
+      - village_hi
+    PaymentReceiptVoid:
+      type: object
+      properties:
+        void_reason:
+          type: string
+          maxLength: 300
+          minLength: 3
+      required:
+      - void_reason
+    PaymentReconciliationActivity:
+      type: object
+      properties:
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        entry_fee_amount:
+          type: integer
+        paid_units:
+          type: integer
+        pending_units:
+          type: integer
+        unpaid_units:
+          type: integer
+        expected_total:
+          type: integer
+        verified_total:
+          type: integer
+      required:
+      - entry_fee_amount
+      - expected_total
+      - module_id
+      - module_name
+      - module_name_hi
+      - paid_units
+      - pending_units
+      - unpaid_units
+      - verified_total
+    PaymentReconciliationResponse:
+      type: object
+      properties:
+        summary:
+          $ref: '#/components/schemas/PaymentReconciliationSummary'
+        by_activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentReconciliationActivity'
+        by_verifier:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentReconciliationVerifier'
+        receipts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentReceiptStaff'
+      required:
+      - by_activity
+      - by_verifier
+      - receipts
+      - summary
+    PaymentReconciliationSummary:
+      type: object
+      properties:
+        total_verified_amount:
+          type: integer
+        total_expected_fee:
+          type: integer
+        balance_remaining:
+          type: integer
+        verified_receipts_count:
+          type: integer
+        pending_receipts_count:
+          type: integer
+        rejected_receipts_count:
+          type: integer
+        voided_receipts_count:
+          type: integer
+        paid_units_count:
+          type: integer
+        pending_units_count:
+          type: integer
+        unpaid_units_count:
+          type: integer
+      required:
+      - balance_remaining
+      - paid_units_count
+      - pending_receipts_count
+      - pending_units_count
+      - rejected_receipts_count
+      - total_expected_fee
+      - total_verified_amount
+      - unpaid_units_count
+      - verified_receipts_count
+      - voided_receipts_count
+    PaymentReconciliationVerifier:
+      type: object
+      properties:
+        verifier_id:
+          type: string
+          format: uuid
+          nullable: true
+        verifier_name:
+          type: string
+        receipts_count:
+          type: integer
+        total_verified_amount:
+          type: integer
+      required:
+      - receipts_count
+      - total_verified_amount
+      - verifier_id
+      - verifier_name
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private

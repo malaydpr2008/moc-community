@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  Ban,
   Check,
   IndianRupee,
   ImageOff,
   Phone,
+  Printer,
   RefreshCw,
   Users,
   X,
@@ -13,9 +15,11 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { RevokeReceiptModal } from "@/components/domain/events/payment-reconciliation-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Link } from "@/i18n/routing";
 import {
   approvePaymentReceipt,
   fetchFestivalPaymentReceipts,
@@ -48,14 +52,21 @@ function formatDateTime(iso: string | null | undefined, locale: string): string 
 
 export function PaymentReceiptsPanel({
   festivalSlug,
+  canManageFestival = false,
+  refreshKey,
   onCountsChange,
+  onMutated,
 }: {
   festivalSlug: string;
+  canManageFestival?: boolean;
+  refreshKey?: number;
   onCountsChange?: (counts: {
     pending: number;
     verified: number;
     rejected: number;
+    voided?: number;
   }) => void;
+  onMutated?: () => void;
 }) {
   const t = useTranslations("paymentReceiptsInbox");
   const locale = useLocale();
@@ -72,11 +83,13 @@ export function PaymentReceiptsPanel({
     pending: 0,
     verified: 0,
     rejected: 0,
+    voided: 0,
   });
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   const [reviewNotes, setReviewNotes] = React.useState<Record<string, string>>({});
+  const [verifiedAmounts, setVerifiedAmounts] = React.useState<Record<string, string>>({});
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [cardErrors, setCardErrors] = React.useState<Record<string, string>>({});
   const [brokenImages, setBrokenImages] = React.useState<Record<string, boolean>>({});
@@ -84,6 +97,8 @@ export function PaymentReceiptsPanel({
     src: string;
     refCode: string;
   } | null>(null);
+  const [revokeTarget, setRevokeTarget] =
+    React.useState<PaymentReceiptStaff | null>(null);
   const lightboxRef = React.useRef<HTMLDivElement | null>(null);
   const lightboxTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
@@ -99,7 +114,12 @@ export function PaymentReceiptsPanel({
         return;
       }
       setItems(res.data.results);
-      setCounts(res.data.counts);
+      setCounts({
+        pending: res.data.counts.pending,
+        verified: res.data.counts.verified,
+        rejected: res.data.counts.rejected,
+        voided: res.data.counts.voided ?? 0,
+      });
       setBrokenImages({});
       onCountsChangeRef.current?.(res.data.counts);
     } catch {
@@ -112,6 +132,16 @@ export function PaymentReceiptsPanel({
   React.useEffect(() => {
     void loadReceipts();
   }, [loadReceipts]);
+
+  const prevRefreshKeyRef = React.useRef(refreshKey);
+  React.useEffect(() => {
+    if (refreshKey === undefined || refreshKey === prevRefreshKeyRef.current) {
+      prevRefreshKeyRef.current = refreshKey;
+      return;
+    }
+    prevRefreshKeyRef.current = refreshKey;
+    void loadReceipts();
+  }, [refreshKey, loadReceipts]);
 
   React.useEffect(() => {
     if (!zoomedItem) return;
@@ -181,9 +211,40 @@ export function PaymentReceiptsPanel({
 
     try {
       const note = (reviewNotes[item.id] ?? "").trim();
+      let verifiedAmount: number | null | undefined;
+      if (action === "approve") {
+        const rawAmount = (
+          verifiedAmounts[item.id] ?? String(item.expected_total_fee ?? 0)
+        ).trim();
+        if (rawAmount === "") {
+          verifiedAmount = null;
+        } else if (!/^\d+$/.test(rawAmount)) {
+          setCardErrors((prev) => ({
+            ...prev,
+            [item.id]: t("invalidVerifiedAmountError"),
+          }));
+          setBusyId(null);
+          return;
+        } else {
+          const parsed = Number.parseInt(rawAmount, 10);
+          if (!Number.isSafeInteger(parsed) || parsed < 0) {
+            setCardErrors((prev) => ({
+              ...prev,
+              [item.id]: t("invalidVerifiedAmountError"),
+            }));
+            setBusyId(null);
+            return;
+          }
+          verifiedAmount = parsed;
+        }
+      }
+
       const res =
         action === "approve"
-          ? await approvePaymentReceipt(item.id, { review_note: note })
+          ? await approvePaymentReceipt(item.id, {
+              review_note: note,
+              verified_amount: verifiedAmount,
+            })
           : await rejectPaymentReceipt(item.id, { review_note: note });
 
       if (!res.ok) {
@@ -191,12 +252,15 @@ export function PaymentReceiptsPanel({
         const message =
           code === "already_reviewed"
             ? t("alreadyReviewedError")
-            : res.error || t("actionError");
+            : code === "invalid_verified_amount"
+              ? t("invalidVerifiedAmountError")
+              : res.error || t("actionError");
         setCardErrors((prev) => ({ ...prev, [item.id]: message }));
         return;
       }
 
       await loadReceipts();
+      onMutated?.();
     } catch {
       setCardErrors((prev) => ({ ...prev, [item.id]: t("actionError") }));
     } finally {
@@ -212,6 +276,7 @@ export function PaymentReceiptsPanel({
     { key: "PENDING", label: t("tabPending"), count: counts.pending },
     { key: "VERIFIED", label: t("tabVerified"), count: counts.verified },
     { key: "REJECTED", label: t("tabRejected"), count: counts.rejected },
+    { key: "VOIDED", label: t("tabVoided"), count: counts.voided },
   ];
 
   return (
@@ -239,7 +304,7 @@ export function PaymentReceiptsPanel({
               <span>{tab.label}</span>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-sm font-bold",
+                  "rounded-full px-2 py-0.5 text-base font-bold",
                   statusFilter === tab.key
                     ? "bg-primary-foreground/20 text-primary-foreground"
                     : "bg-secondary text-secondary-foreground",
@@ -251,19 +316,29 @@ export function PaymentReceiptsPanel({
           ))}
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void loadReceipts()}
-          className="min-h-12 text-base"
-        >
-          <RefreshCw
-            className={cn("h-5 w-5", loading && "animate-spin")}
-            aria-hidden="true"
-          />
-          {t("refresh")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/work/events/${festivalSlug}/print-receipts`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{t("batchPrintVerified")}</span>
+          </Link>
+
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void loadReceipts()}
+            className="min-h-12 text-base"
+          >
+            <RefreshCw
+              className={cn("h-5 w-5", loading && "animate-spin")}
+              aria-hidden="true"
+            />
+            {t("refresh")}
+          </Button>
+        </div>
       </div>
 
       {error ? (
@@ -316,17 +391,23 @@ export function PaymentReceiptsPanel({
                         variant={
                           item.status === "VERIFIED"
                             ? "sports"
-                            : item.status === "REJECTED"
+                            : item.status === "VOIDED" || item.status === "REJECTED"
                               ? "outline"
                               : "preview"
                         }
-                        className="text-base"
+                        className={
+                          item.status === "VOIDED"
+                            ? "border-destructive/50 bg-destructive/10 text-base font-bold text-destructive"
+                            : "text-base"
+                        }
                       >
                         {item.status === "VERIFIED"
                           ? t("tabVerified")
-                          : item.status === "REJECTED"
-                            ? t("tabRejected")
-                            : t("tabPending")}
+                          : item.status === "VOIDED"
+                            ? t("tabVoided")
+                            : item.status === "REJECTED"
+                              ? t("tabRejected")
+                              : t("tabPending")}
                       </Badge>
                     </div>
                     <p className="text-base text-muted-foreground">
@@ -479,6 +560,11 @@ export function PaymentReceiptsPanel({
                       <ul className="space-y-2">
                         {item.targets.map((target, idx) => {
                           const name = pick(locale, target.name, target.name_hi);
+                          const village = pick(
+                            locale,
+                            target.village,
+                            target.village_hi,
+                          );
                           const moduleLabel = pick(
                             locale,
                             target.module_name,
@@ -492,7 +578,12 @@ export function PaymentReceiptsPanel({
                           const hasModuleMeta = Boolean(
                             target.module_id || moduleLabel || categoryLabel,
                           );
-                          const feeAmount = Number(target.entry_fee_amount ?? 0);
+                          const feeAmount =
+                            item.status === "VERIFIED" || item.status === "VOIDED"
+                              ? target.fee_amount_snapshot > 0
+                                ? target.fee_amount_snapshot
+                                : Number(target.entry_fee_amount ?? 0)
+                              : Number(target.entry_fee_amount ?? 0);
                           const showLegacyActivities =
                             Boolean(target.activities && target.activities.length > 0) &&
                             (!hasModuleMeta || target.activities.length > 1);
@@ -505,10 +596,10 @@ export function PaymentReceiptsPanel({
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <p className="min-w-0 break-words font-semibold text-foreground">
                                   {name}
-                                  {target.village ? (
+                                  {village ? (
                                     <span className="font-normal text-muted-foreground">
                                       {" "}
-                                      · {target.village}
+                                      · {village}
                                     </span>
                                   ) : null}
                                 </p>
@@ -584,6 +675,35 @@ export function PaymentReceiptsPanel({
                   <div className="space-y-3 border-t border-border pt-4">
                     <label className="block space-y-1.5">
                       <span className="text-base font-semibold text-foreground">
+                        {t("verifiedAmountInputLabel")}
+                      </span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        value={
+                          verifiedAmounts[item.id] ??
+                          String(item.expected_total_fee ?? 0)
+                        }
+                        onChange={(e) =>
+                          setVerifiedAmounts((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={String(item.expected_total_fee ?? 0)}
+                        className="min-h-12 text-base tabular-nums"
+                      />
+                      <span className="block text-base text-muted-foreground">
+                        {t("verifiedAmountInputHint", {
+                          amount: Number(item.expected_total_fee ?? 0),
+                        })}
+                      </span>
+                    </label>
+
+                    <label className="block space-y-1.5">
+                      <span className="text-base font-semibold text-foreground">
                         {t("reviewNoteLabel")}
                       </span>
                       <Input
@@ -632,17 +752,88 @@ export function PaymentReceiptsPanel({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-border bg-secondary/30 p-3 text-base text-muted-foreground">
-                    <p>
-                      {t("reviewedBy", {
-                        reviewer: item.reviewed_by_name || t("staffLabel"),
-                        time: formatDateTime(item.reviewed_at, locale),
-                      })}
-                    </p>
-                    {item.review_note ? (
-                      <p className="mt-1 whitespace-pre-wrap break-words text-foreground">
-                        {item.review_note}
-                      </p>
+                  <div className="space-y-3 rounded-xl border border-border bg-secondary/30 p-3 text-base text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        {item.verified_amount !== null &&
+                        item.verified_amount !== undefined &&
+                        (item.status === "VERIFIED" ||
+                          item.status === "VOIDED") ? (
+                          <p className="font-semibold tabular-nums text-foreground">
+                            {t("verifiedAmountSaved", {
+                              amount: item.verified_amount,
+                            })}
+                          </p>
+                        ) : null}
+                        <p>
+                          {t("reviewedBy", {
+                            reviewer: item.reviewed_by_name || t("staffLabel"),
+                            time: formatDateTime(item.reviewed_at, locale),
+                          })}
+                        </p>
+                        {item.review_note ? (
+                          <p className="whitespace-pre-wrap break-words text-foreground">
+                            {item.review_note}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {item.status === "VERIFIED" || item.status === "VOIDED" ? (
+                        <div className="flex flex-wrap gap-2">
+                          <Link
+                            href={`/events/${festivalSlug}/receipts/${item.id}/print`}
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Printer
+                              className="h-5 w-5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t("printReceipt")}</span>
+                          </Link>
+                          {canManageFestival && item.status === "VERIFIED" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setRevokeTarget(item)}
+                              className="min-h-12 border-destructive/50 text-base font-semibold text-destructive hover:bg-destructive/10"
+                            >
+                              <Ban
+                                className="h-5 w-5 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>{t("revokeVerification")}</span>
+                            </Button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {item.status === "VOIDED" ? (
+                      <div
+                        role="status"
+                        className="space-y-1 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-base text-destructive"
+                      >
+                        <p className="flex items-center gap-2 font-bold">
+                          <Ban className="h-5 w-5 shrink-0" aria-hidden="true" />
+                          <span>{t("voidedBannerLabel")}</span>
+                        </p>
+                        {item.void_reason ? (
+                          <p className="break-words text-foreground">
+                            <span className="font-semibold">
+                              {t("voidReasonLabel")}:{" "}
+                            </span>
+                            <span>{item.void_reason}</span>
+                          </p>
+                        ) : null}
+                        {item.voided_by_name || item.voided_at ? (
+                          <p className="text-foreground">
+                            {t("voidedBy", {
+                              reviewer: item.voided_by_name || t("staffLabel"),
+                              time: formatDateTime(item.voided_at, locale),
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 )}
@@ -692,6 +883,14 @@ export function PaymentReceiptsPanel({
           </div>
         </div>
       ) : null}
+      <RevokeReceiptModal
+        receipt={revokeTarget}
+        onClose={() => setRevokeTarget(null)}
+        onRevoked={async () => {
+          await loadReceipts();
+          onMutated?.();
+        }}
+      />
     </div>
   );
 }

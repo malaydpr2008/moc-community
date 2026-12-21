@@ -4,14 +4,17 @@ import {
   ChevronDown,
   ChevronUp,
   Lock,
+  Printer,
   ReceiptText,
   UserCheck,
 } from "lucide-react";
+import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/routing";
 import {
   type EntryPaymentDisplayStatusEnum,
   type MySheetStatusResponse,
@@ -35,17 +38,21 @@ function paymentBadgeVariant(status: EntryPaymentDisplayStatusEnum) {
 
 export function MySheetStatusStrip({
   status,
+  festivalSlug,
   feeInstructions = "",
   feeInstructionsHi = "",
   onUploadReceipt,
 }: {
   status: MySheetStatusResponse | null;
+  festivalSlug?: string;
   feeInstructions?: string;
   feeInstructionsHi?: string;
   onUploadReceipt: () => void;
 }) {
   const t = useTranslations("mySheetStatus");
   const locale = useLocale();
+  const routeParams = useParams<{ slug?: string }>();
+  const resolvedSlug = festivalSlug || String(routeParams?.slug ?? "");
   const [expanded, setExpanded] = React.useState(true);
 
   if (!status) return null;
@@ -102,6 +109,9 @@ export function MySheetStatusStrip({
 
   const rejectedReceipt = status.my_payment_receipts.find(
     (r) => r.status === "REJECTED" && r.review_note,
+  );
+  const officialReceipts = status.my_payment_receipts.filter(
+    (r) => r.has_official_receipt,
   );
   const rejectionNote =
     overallPaymentStatus === "REJECTED"
@@ -327,6 +337,77 @@ export function MySheetStatusStrip({
                   </Button>
                 ) : null}
               </div>
+
+              {officialReceipts.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-base font-bold text-foreground">
+                    {t("officialReceiptsHeading")}
+                  </p>
+                  <ul className="space-y-2">
+                    {officialReceipts.map((receipt) => {
+                      const isVoided = receipt.status === "VOIDED";
+                      return (
+                        <li
+                          key={receipt.id}
+                          className="space-y-2 rounded-xl border border-border bg-card p-3 text-base"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-base font-bold text-foreground">
+                                  {receipt.reference_code}
+                                </span>
+                                <Badge
+                                  variant={isVoided ? "outline" : "sports"}
+                                  className={
+                                    isVoided
+                                      ? "border-destructive/50 bg-destructive/10 text-base font-bold text-destructive"
+                                      : "text-base"
+                                  }
+                                >
+                                  {isVoided
+                                    ? t("paymentVoided")
+                                    : t("paymentVerified")}
+                                </Badge>
+                              </div>
+                              {receipt.verified_amount !== null &&
+                              receipt.verified_amount !== undefined ? (
+                                <p className="text-base font-semibold tabular-nums text-foreground">
+                                  {t("receiptVerifiedAmount", {
+                                    amount: receipt.verified_amount,
+                                  })}
+                                </p>
+                              ) : null}
+                            </div>
+
+                            {resolvedSlug ? (
+                              <Link
+                                href={`/events/${resolvedSlug}/receipts/${receipt.id}/print`}
+                                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <Printer
+                                  className="h-5 w-5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t("viewPrintReceipt")}</span>
+                              </Link>
+                            ) : null}
+                          </div>
+
+                          {isVoided && receipt.void_reason ? (
+                            <p className="break-words rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-base text-destructive">
+                              <span className="font-semibold">
+                                {t("voidReasonLabel")}:{" "}
+                              </span>
+                              <span>{receipt.void_reason}</span>
+                            </p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
 
               {status.my_claims.length > 0 ? (
                 <div className="space-y-2">

@@ -14,7 +14,7 @@ from typing import Any
 from django.utils import timezone
 
 from accounts.models import MemberProfile, community_today
-from events.models import EventCategory, EventRegistration, Festival
+from events.models import ActivityModule, EventCategory, EventRegistration, Festival
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 KNOWN_GENDERS = (MemberProfile.Gender.MALE, MemberProfile.Gender.FEMALE)
@@ -121,6 +121,11 @@ def fits(member: MemberProfile, category: EventCategory) -> Fit:
     return out
 
 
+def effective_entries_close_at(module: ActivityModule) -> datetime | None:
+    """Spec 028 (FR-008): the activity's own closing time, else the event's."""
+    return module.entries_close_at or module.festival.entries_close_at
+
+
 def entries_state(category: EventCategory, now: datetime | None = None) -> str:
     """open / staff_only / not_yet / closed / full, for members joining themselves."""
     festival: Festival = category.module.festival
@@ -131,7 +136,8 @@ def entries_state(category: EventCategory, now: datetime | None = None) -> str:
         return "staff_only"
     if festival.entries_open_at and now < festival.entries_open_at:
         return "not_yet"
-    if festival.entries_close_at and now > festival.entries_close_at:
+    closes_at = effective_entries_close_at(category.module)
+    if closes_at and now >= closes_at:
         return "closed"
     if category.max_participants:
         taken = category.registrations.filter(status__in=ACTIVE).count()
@@ -172,7 +178,7 @@ def join_check(member: MemberProfile | None, category: EventCategory) -> dict:
         "registration_id": None,
         "can_withdraw": False,
         "opens_at": category.module.festival.entries_open_at,
-        "closes_at": category.module.festival.entries_close_at,
+        "closes_at": effective_entries_close_at(category.module),
     }
     if member is None:
         if state == "open":

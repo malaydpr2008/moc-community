@@ -13,12 +13,12 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  type EntryPaymentDisplayStatusEnum,
   type MySheetStatusResponse,
-  type ParticipantPaymentStatusEnum,
 } from "@/lib/events/sheet-api";
 import { pick } from "@/lib/pick";
 
-function paymentBadgeVariant(status: ParticipantPaymentStatusEnum) {
+function paymentBadgeVariant(status: EntryPaymentDisplayStatusEnum) {
   switch (status) {
     case "VERIFIED":
       return "sports" as const;
@@ -26,6 +26,8 @@ function paymentBadgeVariant(status: ParticipantPaymentStatusEnum) {
       return "preview" as const;
     case "REJECTED":
       return "outline" as const;
+    case "FREE":
+      return "secondary" as const;
     default:
       return "secondary" as const;
   }
@@ -33,9 +35,13 @@ function paymentBadgeVariant(status: ParticipantPaymentStatusEnum) {
 
 export function MySheetStatusStrip({
   status,
+  feeInstructions = "",
+  feeInstructionsHi = "",
   onUploadReceipt,
 }: {
   status: MySheetStatusResponse | null;
+  feeInstructions?: string;
+  feeInstructionsHi?: string;
   onUploadReceipt: () => void;
 }) {
   const t = useTranslations("mySheetStatus");
@@ -44,17 +50,29 @@ export function MySheetStatusStrip({
 
   if (!status) return null;
 
+  const feeSummary = status.fee_summary;
+  const hasFeeTracking =
+    (feeSummary?.total_payable ?? 0) > 0 ||
+    (feeSummary?.verified_amount ?? 0) > 0 ||
+    (feeSummary?.pending_amount ?? 0) > 0;
+  const allEntriesFree =
+    status.my_entries.length > 0 &&
+    status.my_entries.every((entry) => entry.payment_status === "FREE");
+
   const hasContent =
     status.my_entries.length > 0 ||
     status.my_claims.length > 0 ||
     status.my_edit_suggestions.length > 0 ||
     status.my_payment_receipts.length > 0 ||
-    status.my_payment_status !== "UNVERIFIED";
+    status.my_payment_status !== "UNVERIFIED" ||
+    hasFeeTracking;
 
   if (!hasContent) return null;
 
-  const paymentLabel = (() => {
-    switch (status.my_payment_status) {
+  const formatPaymentLabel = (val: EntryPaymentDisplayStatusEnum): string => {
+    switch (val) {
+      case "FREE":
+        return t("paymentFree");
       case "VERIFIED":
         return t("paymentVerified");
       case "PENDING":
@@ -64,14 +82,35 @@ export function MySheetStatusStrip({
       default:
         return t("paymentUnverified");
     }
-  })();
+  };
+
+  const overallPaymentStatus: EntryPaymentDisplayStatusEnum = allEntriesFree
+    ? "FREE"
+    : hasFeeTracking
+      ? feeSummary.balance_due === 0 && feeSummary.total_payable > 0
+        ? "VERIFIED"
+        : status.my_entries.some((e) => e.payment_status === "REJECTED") &&
+            feeSummary.pending_amount === 0
+          ? "REJECTED"
+          : feeSummary.pending_amount > 0 && feeSummary.balance_due > 0
+            ? "PENDING"
+            : status.my_payment_status
+      : status.my_payment_status;
+
+  const paymentLabel = formatPaymentLabel(overallPaymentStatus);
+  const feeInstructionsText = pick(locale, feeInstructions, feeInstructionsHi);
 
   const rejectedReceipt = status.my_payment_receipts.find(
     (r) => r.status === "REJECTED" && r.review_note,
   );
   const rejectionNote =
-    status.my_payment_status === "REJECTED"
-      ? status.my_payment_note || rejectedReceipt?.review_note || ""
+    overallPaymentStatus === "REJECTED"
+      ? status.my_payment_note ||
+        status.my_entries.find(
+          (e) => e.payment_status === "REJECTED" && e.payment_note,
+        )?.payment_note ||
+        rejectedReceipt?.review_note ||
+        ""
       : "";
 
   return (
@@ -80,13 +119,13 @@ export function MySheetStatusStrip({
       className="overflow-hidden rounded-2xl border border-primary/30 bg-primary/5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <UserCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           <h2 className="break-words text-base font-bold text-foreground">
             {t("title")}
           </h2>
           <Badge
-            variant={paymentBadgeVariant(status.my_payment_status)}
+            variant={paymentBadgeVariant(overallPaymentStatus)}
             className="text-base"
           >
             {paymentLabel}
@@ -116,6 +155,15 @@ export function MySheetStatusStrip({
 
       {expanded ? (
         <div className="space-y-4 border-t border-primary/20 bg-card/80 p-4">
+          {feeInstructionsText ? (
+            <div className="space-y-1 rounded-xl border border-border bg-secondary/40 p-3 text-base text-foreground">
+              <p className="font-bold">{t("feeInstructionsHeading")}</p>
+              <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
+                {feeInstructionsText}
+              </p>
+            </div>
+          ) : null}
+
           {rejectionNote ? (
             <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-base text-destructive">
               <span className="font-semibold">{t("rejectionReason")}: </span>
@@ -137,29 +185,52 @@ export function MySheetStatusStrip({
                     const act = pick(locale, entry.activity_name, entry.activity_name_hi);
                     const cat = pick(locale, entry.category_name, entry.category_name_hi);
                     const partner = pick(locale, entry.partner_team, entry.partner_team_hi);
+                    const isFree = (entry.entry_fee_amount ?? 0) <= 0;
+                    const entryPaymentStatus: EntryPaymentDisplayStatusEnum =
+                      entry.payment_status ?? (isFree ? "FREE" : "UNVERIFIED");
                     return (
                       <li
                         key={entry.registration_id}
                         className="rounded-xl border border-border bg-card p-3 text-base"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
+                          <span className="break-words font-semibold text-foreground">
                             {act} · {cat}
                           </span>
-                          {entry.is_locked_for_draw ? (
-                            <Badge variant="secondary" className="text-base">
-                              <Lock className="h-4 w-4" aria-hidden="true" />
-                              {t("locked")}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {hasFeeTracking || !isFree ? (
+                              <Badge variant="outline" className="text-base">
+                                {isFree
+                                  ? t("entryFeeFree")
+                                  : `₹${entry.entry_fee_amount}`}
+                              </Badge>
+                            ) : null}
+                            <Badge
+                              variant={paymentBadgeVariant(entryPaymentStatus)}
+                              className="text-base"
+                            >
+                              {formatPaymentLabel(entryPaymentStatus)}
                             </Badge>
-                          ) : entry.needs_partner ? (
-                            <Badge variant="preview" className="text-base">
-                              {t("lookingForPartner")}
-                            </Badge>
-                          ) : null}
+                            {entry.is_locked_for_draw ? (
+                              <Badge variant="secondary" className="text-base">
+                                <Lock className="h-4 w-4" aria-hidden="true" />
+                                {t("locked")}
+                              </Badge>
+                            ) : entry.needs_partner ? (
+                              <Badge variant="preview" className="text-base">
+                                {t("lookingForPartner")}
+                              </Badge>
+                            ) : null}
+                          </div>
                         </div>
                         {!entry.needs_partner && partner ? (
                           <p className="mt-1 break-words text-base text-muted-foreground">
                             {partner}
+                          </p>
+                        ) : null}
+                        {entryPaymentStatus === "REJECTED" && entry.payment_note ? (
+                          <p className="mt-1 break-words text-base text-destructive">
+                            {t("rejectionReason")}: {entry.payment_note}
                           </p>
                         ) : null}
                       </li>
@@ -169,15 +240,72 @@ export function MySheetStatusStrip({
               )}
             </div>
 
-            {/* Payments, Claims & Edits */}
+            {/* Payments, Fee Summary, Claims & Edits */}
             <div className="space-y-3">
+              {hasFeeTracking && feeSummary ? (
+                <div className="space-y-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-base">
+                  <p className="font-bold text-foreground">
+                    {t("feeSummaryHeading")}
+                  </p>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                    <div>
+                      <dt className="text-base text-muted-foreground">
+                        {t("totalPayableLabel")}
+                      </dt>
+                      <dd className="font-mono text-lg font-bold text-foreground">
+                        ₹{feeSummary.total_payable}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-base text-muted-foreground">
+                        {t("verifiedAmountLabel")}
+                      </dt>
+                      <dd className="font-mono text-lg font-bold text-foreground">
+                        ₹{feeSummary.verified_amount}
+                      </dd>
+                    </div>
+                    {feeSummary.pending_amount > 0 ? (
+                      <div>
+                        <dt className="text-base text-muted-foreground">
+                          {t("pendingAmountLabel")}
+                        </dt>
+                        <dd className="font-mono text-lg font-bold text-foreground">
+                          ₹{feeSummary.pending_amount}
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div>
+                      <dt className="text-base text-muted-foreground">
+                        {t("balanceDueLabel")}
+                      </dt>
+                      <dd className="font-mono text-lg font-bold text-foreground">
+                        ₹{feeSummary.balance_due}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="flex flex-wrap gap-2 text-base text-muted-foreground">
+                    <span>
+                      {t("paidUnitsLabel", {
+                        count: feeSummary.paid_units_count,
+                      })}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {t("unpaidUnitsLabel", {
+                        count: feeSummary.unpaid_units_count,
+                      })}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
                 <div className="min-w-0 space-y-1">
                   <p className="text-base font-bold text-foreground">
                     {t("myPayments")}
                   </p>
                   <Badge
-                    variant={paymentBadgeVariant(status.my_payment_status)}
+                    variant={paymentBadgeVariant(overallPaymentStatus)}
                     className="text-base"
                   >
                     {paymentLabel}
@@ -192,7 +320,7 @@ export function MySheetStatusStrip({
                     className="min-h-12 text-base"
                   >
                     <ReceiptText className="h-5 w-5" aria-hidden="true" />
-                    {status.my_payment_status === "REJECTED" ||
+                    {overallPaymentStatus === "REJECTED" ||
                     status.my_payment_receipts.length > 0
                       ? t("uploadNewReceipt")
                       : t("uploadReceipt")}

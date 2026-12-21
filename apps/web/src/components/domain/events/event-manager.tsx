@@ -7,7 +7,12 @@ import {
   type AdminMemberProfile,
   type CategoryDetail,
   type EventCategory,
+  type FeeBillingBasisEnum,
   type FestivalDetail,
+  type IntakePromptChoiceOption,
+  type IntakePromptOption,
+  type NominationCategoryOption,
+  type TalentNominationListResponse,
 } from "@moc-community/api-client";
 import {
   ArrowLeft,
@@ -65,7 +70,7 @@ import {
 import { enqueueModuleLiveStatus } from "@/lib/offline/sync-client";
 import { Link, useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
-import type { EntryPerson } from "@/lib/entries";
+import { toLocalInput, type EntryPerson } from "@/lib/entries";
 import {
   createFestivalModule,
   deleteModule,
@@ -106,6 +111,7 @@ function isStageTemplate(templateType: string | undefined): boolean {
  */
 export function EventManager({ slug }: { slug: string }) {
   const t = useTranslations("eventManager");
+  const tAct = useTranslations("eventManager.activitySettings");
   const tExcel = useTranslations("bracketExcel");
   const tRegExcel = useTranslations("registrationExcel");
   const tLive = useTranslations("live");
@@ -133,6 +139,7 @@ export function EventManager({ slug }: { slug: string }) {
   const [pendingEditsCount, setPendingEditsCount] = useState(0);
   const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
   const [pendingReceiptsCount, setPendingReceiptsCount] = useState(0);
+  const [pendingNominationsCount, setPendingNominationsCount] = useState(0);
   const [unpairedCount, setUnpairedCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
@@ -332,6 +339,7 @@ export function EventManager({ slug }: { slug: string }) {
           entries_close_at: localFest.entries_close_at,
           max_sports_per_person: localFest.max_sports_per_person,
           max_cultural_per_person: localFest.max_cultural_per_person,
+          confirm_billing_basis_change: false,
           modules_count: localMods.length,
           activities: [],
           version: localFest.version ?? 0,
@@ -356,6 +364,7 @@ export function EventManager({ slug }: { slug: string }) {
             registrations_count: lm.registrations_count ?? 0,
             has_existing_scores: false,
             categories: [],
+            coordinators: [],
             version: lm.version ?? 0,
             updated_at: lm.updated_at ?? "",
           })),
@@ -402,9 +411,12 @@ export function EventManager({ slug }: { slug: string }) {
 
   const refreshPendingExtraCounts = useCallback(async () => {
     if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) return;
-    const [claimsRes, receiptsRes] = await Promise.all([
+    const [claimsRes, receiptsRes, nomsRes] = await Promise.all([
       fetchFestivalIdentityClaims(slug, { status: "PENDING" }).catch(() => null),
       fetchFestivalPaymentReceipts(slug, { status: "PENDING" }).catch(() => null),
+      apiFetch<TalentNominationListResponse>(
+        `/api/v1/festivals/${encodeURIComponent(slug)}/talent-nominations/?status=PENDING`,
+      ).catch(() => null),
     ]);
     if (claimsRes && claimsRes.ok && claimsRes.data) {
       const nextClaims = claimsRes.data.counts.pending;
@@ -423,6 +435,9 @@ export function EventManager({ slug }: { slug: string }) {
       } catch {
         // Ignore storage errors.
       }
+    }
+    if (nomsRes && nomsRes.ok && nomsRes.data) {
+      setPendingNominationsCount(nomsRes.data.counts.pending);
     }
   }, [isOnline, slug]);
 
@@ -525,6 +540,19 @@ export function EventManager({ slug }: { slug: string }) {
     [slug],
   );
 
+  const handleNominationCountsChange = useCallback(
+    (c: {
+      pending: number;
+      shortlisted: number;
+      approved: number;
+      rejected: number;
+      published: number;
+    }) => {
+      setPendingNominationsCount(c.pending);
+    },
+    [],
+  );
+
   const canOverrideCap = useMemo(() => {
     if (session.is_global_admin) return true;
     const scope = manageScope(session.profile?.roles);
@@ -532,7 +560,11 @@ export function EventManager({ slug }: { slug: string }) {
   }, [session.is_global_admin, session.profile?.roles, festival]);
 
   const totalRequestsBadge =
-    waitingCount + pendingEditsCount + pendingClaimsCount + pendingReceiptsCount;
+    waitingCount +
+    pendingEditsCount +
+    pendingClaimsCount +
+    pendingReceiptsCount +
+    pendingNominationsCount;
 
   const modules = useMemo(() => festival?.modules ?? [], [festival]);
   const activeModule = useMemo(
@@ -1042,6 +1074,27 @@ export function EventManager({ slug }: { slug: string }) {
               }}
             />
           </div>
+
+          <div className="border-t border-border pt-4">
+            <FestivalFeeSettingsSection
+              festival={festival}
+              slug={slug}
+              locale={locale}
+              onSaved={async () => {
+                await loadFestival();
+              }}
+            />
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <FestivalNominationSettingsSection
+              festival={festival}
+              slug={slug}
+              onSaved={async () => {
+                await loadFestival();
+              }}
+            />
+          </div>
         </div>
       )}
 
@@ -1082,6 +1135,20 @@ export function EventManager({ slug }: { slug: string }) {
                   <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {exportBusy === "staff" ? t("exportExcelDownloading") : t("exportExcelStaff")}
                 </button>
+                <Link
+                  href={`/events/${slug}/participants/print`}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+                >
+                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {tAct("printVerificationList")}
+                </Link>
+                <Link
+                  href={`/work/events/${slug}/print-checkin`}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+                >
+                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {tAct("printCheckInSheet")}
+                </Link>
               </div>
               <p className="text-sm text-muted-foreground">{t("exportExcelPublicHint")}</p>
             </div>
@@ -1211,10 +1278,12 @@ export function EventManager({ slug }: { slug: string }) {
             pendingEditsCount={pendingEditsCount}
             pendingClaimsCount={pendingClaimsCount}
             pendingReceiptsCount={pendingReceiptsCount}
+            pendingNominationsCount={pendingNominationsCount}
             onChanged={(c) => setWaitingCount(c.waiting)}
             onEditCountsChange={handleEditCountsChange}
             onClaimCountsChange={handleClaimCountsChange}
             onReceiptCountsChange={handleReceiptCountsChange}
+            onNominationCountsChange={handleNominationCountsChange}
             onRefreshEditsCount={refreshPendingEditsCount}
             onRefreshExtraCounts={refreshPendingExtraCounts}
           />
@@ -1614,5 +1683,1317 @@ export function EventManager({ slug }: { slug: string }) {
         onSaved={loadCategory}
       />
     </div>
+  );
+}
+
+type ModuleFeeDraft = {
+  amount: string;
+  override: "" | FeeBillingBasisEnum;
+};
+
+/**
+ * Spec 028 (US1 / T011): Festival fee billing basis, bilingual payment instructions,
+ * confirmation flow for 409 billing_basis_change_confirmation_required, and per-activity
+ * entry_fee_amount / fee_billing_basis_override controls.
+ */
+function FestivalFeeSettingsSection({
+  festival,
+  slug,
+  locale,
+  onSaved,
+}: {
+  festival: FestivalDetail;
+  slug: string;
+  locale: string;
+  onSaved: () => Promise<void>;
+}) {
+  const tFees = useTranslations("eventManager.fees");
+
+  const [billingBasis, setBillingBasis] = useState<FeeBillingBasisEnum>(
+    festival.fee_billing_basis ?? "PER_ACTIVITY",
+  );
+  const [instructionsEn, setInstructionsEn] = useState(
+    festival.fee_instructions ?? "",
+  );
+  const [instructionsHi, setInstructionsHi] = useState(
+    festival.fee_instructions_hi ?? "",
+  );
+  const [savingFestival, setSavingFestival] = useState(false);
+  const [festivalError, setFestivalError] = useState<string | null>(null);
+  const [festivalNotice, setFestivalNotice] = useState<string | null>(null);
+  const [confirmFestival, setConfirmFestival] = useState(false);
+  // The activity whose own billing rule is waiting for a yes (null: none).
+  const [confirmModule, setConfirmModule] = useState<ActivityModule | null>(null);
+  const confirmOpen = confirmFestival || confirmModule !== null;
+  const closeConfirm = () => {
+    setConfirmFestival(false);
+    setConfirmModule(null);
+  };
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
+  const saveButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const [moduleDrafts, setModuleDrafts] = useState<Record<string, ModuleFeeDraft>>(
+    () => {
+      const next: Record<string, ModuleFeeDraft> = {};
+      for (const mod of festival.modules ?? []) {
+        next[mod.id] = {
+          amount: String(mod.entry_fee_amount ?? 0),
+          override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
+        };
+      }
+      return next;
+    },
+  );
+  const [savingModuleId, setSavingModuleId] = useState<string | null>(null);
+  const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
+  const [moduleNotices, setModuleNotices] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setBillingBasis(festival.fee_billing_basis ?? "PER_ACTIVITY");
+    setInstructionsEn(festival.fee_instructions ?? "");
+    setInstructionsHi(festival.fee_instructions_hi ?? "");
+  }, [
+    festival.id,
+    festival.fee_billing_basis,
+    festival.fee_instructions,
+    festival.fee_instructions_hi,
+  ]);
+
+  useEffect(() => {
+    const next: Record<string, ModuleFeeDraft> = {};
+    for (const mod of festival.modules ?? []) {
+      next[mod.id] = {
+        amount: String(mod.entry_fee_amount ?? 0),
+        override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
+      };
+    }
+    setModuleDrafts(next);
+  }, [festival.modules]);
+
+  useEffect(() => {
+    if (!confirmOpen) return;
+    const prevFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : saveButtonRef.current;
+    const raf = window.requestAnimationFrame(() => {
+      const target = confirmDialogRef.current;
+      if (!target) return;
+      const focusables = target.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length > 0) focusables[0].focus();
+      else target.focus();
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setConfirmFestival(false);
+        setConfirmModule(null);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const target = confirmDialogRef.current;
+      if (!target) return;
+      const focusables = Array.from(
+        target.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !target.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !target.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      if (prevFocused && prevFocused.isConnected) prevFocused.focus();
+    };
+  }, [confirmOpen]);
+
+  const handleSaveFestivalFees = async (confirmBasisChange = false) => {
+    if (!slug || savingFestival) return;
+    setSavingFestival(true);
+    setFestivalError(null);
+    setFestivalNotice(null);
+
+    try {
+      const body: Record<string, unknown> = {
+        fee_billing_basis: billingBasis,
+        fee_instructions: instructionsEn,
+        fee_instructions_hi: instructionsHi,
+      };
+      if (confirmBasisChange) {
+        body.confirm_billing_basis_change = true;
+      }
+      const res = await apiFetch<FestivalDetail>(
+        `/api/v1/festivals/${encodeURIComponent(slug)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) {
+        const errCode = String(res.errorBody?.code ?? "");
+        if (
+          res.status === 409 &&
+          errCode === "billing_basis_change_confirmation_required"
+        ) {
+          setConfirmFestival(true);
+          return;
+        }
+        setFestivalError(res.error || tFees("festivalFeesSaveError"));
+        return;
+      }
+      setConfirmFestival(false);
+      setFestivalNotice(tFees("feeSettingsSaved"));
+      await onSaved();
+    } catch {
+      setFestivalError(tFees("festivalFeesSaveError"));
+    } finally {
+      setSavingFestival(false);
+    }
+  };
+
+  const handleSaveModuleFee = async (mod: ActivityModule, confirmBasisChange = false) => {
+    if (savingModuleId) return;
+    const draft = moduleDrafts[mod.id] ?? {
+      amount: String(mod.entry_fee_amount ?? 0),
+      override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
+    };
+    const rawAmount = draft.amount.trim();
+    if (!/^\d+$/.test(rawAmount)) {
+      setModuleErrors((prev) => ({ ...prev, [mod.id]: tFees("activityFeeInvalid") }));
+      setModuleNotices((prev) => ({ ...prev, [mod.id]: "" }));
+      return;
+    }
+
+    setSavingModuleId(mod.id);
+    setModuleErrors((prev) => ({ ...prev, [mod.id]: "" }));
+    setModuleNotices((prev) => ({ ...prev, [mod.id]: "" }));
+
+    try {
+      const res = await apiFetch<ActivityModule>(
+        `/api/v1/modules/${encodeURIComponent(mod.id)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            entry_fee_amount: Number(rawAmount),
+            fee_billing_basis_override: draft.override,
+            ...(confirmBasisChange ? { confirm_billing_basis_change: true } : {}),
+          }),
+        },
+      );
+      if (
+        res.status === 409 &&
+        String(res.errorBody?.code ?? "") === "billing_basis_change_confirmation_required"
+      ) {
+        setConfirmModule(mod);
+        return;
+      }
+      setConfirmModule(null);
+      if (!res.ok) {
+        setModuleErrors((prev) => ({
+          ...prev,
+          [mod.id]: res.error || tFees("activityFeeSaveError"),
+        }));
+        return;
+      }
+      setModuleNotices((prev) => ({
+        ...prev,
+        [mod.id]: tFees("activityFeeSaved"),
+      }));
+      await onSaved();
+    } catch {
+      setModuleErrors((prev) => ({
+        ...prev,
+        [mod.id]: tFees("activityFeeSaveError"),
+      }));
+    } finally {
+      setSavingModuleId(null);
+    }
+  };
+
+  const modules = festival.modules ?? [];
+
+  return (
+    <section className="space-y-5 rounded-xl border border-border p-4 sm:p-5">
+      <div className="space-y-1">
+        <h3 className="font-heading text-lg font-bold text-foreground">
+          {tFees("heading")}
+        </h3>
+        <p className="text-base text-muted-foreground">{tFees("description")}</p>
+      </div>
+
+      {/* Festival billing basis */}
+      <fieldset className="space-y-2.5">
+        <legend className="text-base font-semibold text-foreground">
+          {tFees("billingBasisLabel")}
+        </legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              {
+                value: "PER_ACTIVITY" as FeeBillingBasisEnum,
+                label: tFees("billingBasisPerActivity"),
+                hint: tFees("billingBasisPerActivityHint"),
+              },
+              {
+                value: "PER_ENTRY" as FeeBillingBasisEnum,
+                label: tFees("billingBasisPerEntry"),
+                hint: tFees("billingBasisPerEntryHint"),
+              },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.value}
+              className={cn(
+                "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors",
+                billingBasis === option.value
+                  ? "border-primary bg-primary/5"
+                  : "border-border bg-background hover:border-primary/60",
+              )}
+            >
+              <input
+                type="radio"
+                name={`fee-basis-${festival.id}`}
+                value={option.value}
+                checked={billingBasis === option.value}
+                onChange={() => setBillingBasis(option.value)}
+                className="mt-1 h-5 w-5 shrink-0"
+              />
+              <span className="min-w-0 space-y-0.5">
+                <span className="block text-base font-semibold text-foreground">
+                  {option.label}
+                </span>
+                <span className="block text-base text-muted-foreground">
+                  {option.hint}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {/* Bilingual fee instructions */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block space-y-1.5">
+          <span className="text-base font-semibold text-foreground">
+            {tFees("feeInstructionsEnLabel")}
+          </span>
+          <textarea
+            rows={3}
+            value={instructionsEn}
+            onChange={(e) => setInstructionsEn(e.target.value)}
+            placeholder={tFees("feeInstructionsEnPlaceholder")}
+            className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-base font-semibold text-foreground">
+            {tFees("feeInstructionsHiLabel")}
+          </span>
+          <textarea
+            rows={3}
+            value={instructionsHi}
+            onChange={(e) => setInstructionsHi(e.target.value)}
+            placeholder={tFees("feeInstructionsHiPlaceholder")}
+            className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </label>
+      </div>
+
+      {festivalError ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-base font-medium text-destructive"
+        >
+          {festivalError}
+        </p>
+      ) : null}
+
+      {festivalNotice ? (
+        <p
+          role="status"
+          className="rounded-lg bg-emerald-100 px-3 py-2 text-base font-medium text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+        >
+          {festivalNotice}
+        </p>
+      ) : null}
+
+      <button
+        ref={saveButtonRef}
+        type="button"
+        disabled={savingFestival}
+        onClick={() => void handleSaveFestivalFees(false)}
+        className="min-h-12 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-60 sm:w-auto"
+      >
+        {savingFestival ? tFees("savingFeeSettings") : tFees("saveFeeSettings")}
+      </button>
+
+      {/* Per-activity fee settings */}
+      <div className="space-y-3 border-t border-border pt-4">
+        <div className="space-y-0.5">
+          <h4 className="font-heading text-base font-bold text-foreground">
+            {tFees("activityFeesTitle")}
+          </h4>
+          <p className="text-base text-muted-foreground">
+            {tFees("activityFeesHint")}
+          </p>
+        </div>
+
+        {modules.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border p-4 text-center text-base text-muted-foreground">
+            {tFees("noActivitiesYet")}
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {modules.map((mod) => {
+              const draft = moduleDrafts[mod.id] ?? {
+                amount: String(mod.entry_fee_amount ?? 0),
+                override: (mod.fee_billing_basis_override ?? "") as
+                  | ""
+                  | FeeBillingBasisEnum,
+              };
+              const isSaving = savingModuleId === mod.id;
+              const modErr = moduleErrors[mod.id];
+              const modNotice = moduleNotices[mod.id];
+              const savedFee = Number(mod.entry_fee_amount ?? 0);
+
+              return (
+                <li
+                  key={mod.id}
+                  className="space-y-3 rounded-xl border border-border bg-background p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-base font-semibold text-foreground">
+                      {pickField(locale, mod, "name")}
+                    </span>
+                    {savedFee === 0 ? (
+                      <span className="inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-base font-medium text-secondary-foreground">
+                        {tFees("freeLabel")}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-[160px_1fr_auto] sm:items-end">
+                    <label className="block space-y-1">
+                      <span className="text-base font-medium text-foreground">
+                        {tFees("activityFeeLabel")}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        value={draft.amount}
+                        onChange={(e) =>
+                          setModuleDrafts((prev) => ({
+                            ...prev,
+                            [mod.id]: { ...draft, amount: e.target.value },
+                          }))
+                        }
+                        className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-base font-medium text-foreground">
+                        {tFees("billingBasisOverrideLabel")}
+                      </span>
+                      <select
+                        value={draft.override}
+                        onChange={(e) =>
+                          setModuleDrafts((prev) => ({
+                            ...prev,
+                            [mod.id]: {
+                              ...draft,
+                              override: e.target.value as "" | FeeBillingBasisEnum,
+                            },
+                          }))
+                        }
+                        className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <option value="">{tFees("billingBasisOverrideInherit")}</option>
+                        <option value="PER_ACTIVITY">
+                          {tFees("billingBasisPerActivity")}
+                        </option>
+                        <option value="PER_ENTRY">
+                          {tFees("billingBasisPerEntry")}
+                        </option>
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={isSaving || savingModuleId !== null}
+                      onClick={() => void handleSaveModuleFee(mod)}
+                      className="min-h-12 rounded-xl border border-border bg-secondary px-5 text-base font-semibold text-foreground hover:border-primary disabled:opacity-60"
+                    >
+                      {isSaving ? tFees("savingActivityFee") : tFees("saveActivityFee")}
+                    </button>
+                  </div>
+
+                  {modErr ? (
+                    <p
+                      role="alert"
+                      className="text-base font-medium text-destructive"
+                    >
+                      {modErr}
+                    </p>
+                  ) : null}
+                  {modNotice ? (
+                    <p
+                      role="status"
+                      className="text-base font-medium text-emerald-700 dark:text-emerald-300"
+                    >
+                      {modNotice}
+                    </p>
+                  ) : null}
+
+                  <ActivityPreEventSettingsEditor
+                    mod={mod}
+                    onSaved={onSaved}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Confirmation dialog for 409 billing_basis_change_confirmation_required */}
+      {confirmOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`billing-basis-confirm-title-${festival.id}`}
+          onClick={() => !savingFestival && !savingModuleId && closeConfirm()}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+        >
+          <div
+            ref={confirmDialogRef}
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-card p-5 shadow-xl focus:outline-none"
+          >
+            <h4
+              id={`billing-basis-confirm-title-${festival.id}`}
+              className="font-heading text-lg font-bold text-foreground"
+            >
+              {tFees("billingBasisConfirmTitle")}
+            </h4>
+            {confirmModule ? (
+              <p className="text-base font-semibold text-foreground">
+                {pickField(locale, confirmModule, "name")}
+              </p>
+            ) : null}
+            <p className="text-base text-muted-foreground">
+              {tFees("billingBasisConfirmBody")}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                disabled={savingFestival || savingModuleId !== null}
+                onClick={() =>
+                  void (confirmModule
+                    ? handleSaveModuleFee(confirmModule, true)
+                    : handleSaveFestivalFees(true))
+                }
+                className="min-h-12 flex-1 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-60"
+              >
+                {savingFestival || savingModuleId !== null
+                  ? tFees("savingFeeSettings")
+                  : tFees("billingBasisConfirmAction")}
+              </button>
+              <button
+                type="button"
+                disabled={savingFestival || savingModuleId !== null}
+                onClick={closeConfirm}
+                className="min-h-12 flex-1 rounded-xl border border-border px-4 text-base font-semibold text-foreground disabled:opacity-60"
+              >
+                {tFees("billingBasisConfirmCancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+const PROMPT_KEY_RX = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+function parsePromptsFromModule(raw: unknown): IntakePromptOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item) => ({
+      key: String(item.key ?? ""),
+      label: String(item.label ?? ""),
+      label_hi: String(item.label_hi ?? ""),
+      kind: item.kind === "choice" ? "choice" : "text",
+      choices: Array.isArray(item.choices)
+        ? item.choices
+            .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object")
+            .map((c) => ({
+              value: String(c.value ?? ""),
+              label: String(c.label ?? ""),
+              label_hi: String(c.label_hi ?? ""),
+            }))
+        : [],
+      required: Boolean(item.required),
+      is_public: Boolean(item.is_public),
+    }));
+}
+
+/**
+ * Spec 028 (US3 / T021): Collapsible per-activity deadline, cap-exemption toggle,
+ * bilingual custom intake prompts builder (is_public default off), and rules declaration.
+ */
+function ActivityPreEventSettingsEditor({
+  mod,
+  onSaved,
+}: {
+  mod: ActivityModule;
+  onSaved: () => Promise<void>;
+}) {
+  const tAct = useTranslations("eventManager.activitySettings");
+
+  const [closesAt, setClosesAt] = useState(toLocalInput(mod.entries_close_at));
+  const [countsTowardCap, setCountsTowardCap] = useState(mod.counts_toward_cap !== false);
+  const [prompts, setPrompts] = useState<IntakePromptOption[]>(() =>
+    parsePromptsFromModule(mod.intake_prompts),
+  );
+  const [rulesRequired, setRulesRequired] = useState(Boolean(mod.rules_declaration_required));
+  const [rulesTextEn, setRulesTextEn] = useState(mod.rules_declaration_text ?? "");
+  const [rulesTextHi, setRulesTextHi] = useState(mod.rules_declaration_text_hi ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setClosesAt(toLocalInput(mod.entries_close_at));
+    setCountsTowardCap(mod.counts_toward_cap !== false);
+    setPrompts(parsePromptsFromModule(mod.intake_prompts));
+    setRulesRequired(Boolean(mod.rules_declaration_required));
+    setRulesTextEn(mod.rules_declaration_text ?? "");
+    setRulesTextHi(mod.rules_declaration_text_hi ?? "");
+  }, [
+    mod.id,
+    mod.entries_close_at,
+    mod.counts_toward_cap,
+    mod.intake_prompts,
+    mod.rules_declaration_required,
+    mod.rules_declaration_text,
+    mod.rules_declaration_text_hi,
+  ]);
+
+  const updatePrompt = (idx: number, patch: Partial<IntakePromptOption>) => {
+    setPrompts((prev) => prev.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
+    setError(null);
+    setNotice(null);
+  };
+
+  const addPrompt = () => {
+    if (prompts.length >= 10) {
+      setError(tAct("maxPromptsError"));
+      return;
+    }
+    setPrompts((prev) => [
+      ...prev,
+      { key: "", label: "", label_hi: "", kind: "text", choices: [], required: false, is_public: false },
+    ]);
+    setError(null);
+    setNotice(null);
+  };
+
+  const removePrompt = (idx: number) => {
+    setPrompts((prev) => prev.filter((_, i) => i !== idx));
+    setError(null);
+  };
+
+  const updateChoice = (
+    pIdx: number,
+    cIdx: number,
+    patch: Partial<IntakePromptChoiceOption>,
+  ) => {
+    setPrompts((prev) =>
+      prev.map((p, i) => {
+        if (i !== pIdx) return p;
+        const choices = (p.choices ?? []).map((c, j) => (j === cIdx ? { ...c, ...patch } : c));
+        return { ...p, choices };
+      }),
+    );
+    setError(null);
+  };
+
+  const addChoice = (pIdx: number) => {
+    setPrompts((prev) =>
+      prev.map((p, i) => {
+        if (i !== pIdx) return p;
+        const choices = [...(p.choices ?? []), { value: "", label: "", label_hi: "" }];
+        return { ...p, choices };
+      }),
+    );
+  };
+
+  const removeChoice = (pIdx: number, cIdx: number) => {
+    setPrompts((prev) =>
+      prev.map((p, i) => {
+        if (i !== pIdx) return p;
+        return { ...p, choices: (p.choices ?? []).filter((_, j) => j !== cIdx) };
+      }),
+    );
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setError(null);
+    setNotice(null);
+
+    if (prompts.length > 10) {
+      setError(tAct("maxPromptsError"));
+      return;
+    }
+
+    const seenKeys = new Set<string>();
+    const cleanedPrompts: IntakePromptOption[] = [];
+    for (const p of prompts) {
+      const key = p.key.trim().toLowerCase();
+      const label = p.label.trim();
+      const labelHi = p.label_hi.trim();
+      if (!PROMPT_KEY_RX.test(key) || (!label && !labelHi)) {
+        setError(tAct("invalidPromptError"));
+        return;
+      }
+      if (seenKeys.has(key)) {
+        setError(tAct("duplicatePromptKeyError"));
+        return;
+      }
+      seenKeys.add(key);
+
+      let choices: IntakePromptChoiceOption[] = [];
+      if (p.kind === "choice") {
+        choices = (p.choices ?? []).map((c) => ({
+          value: c.value.trim(),
+          label: c.label.trim(),
+          label_hi: c.label_hi.trim(),
+        }));
+        if (
+          choices.length === 0 ||
+          choices.some((c) => !c.value || (!c.label && !c.label_hi))
+        ) {
+          setError(tAct("invalidPromptError"));
+          return;
+        }
+      }
+
+      cleanedPrompts.push({
+        key,
+        label,
+        label_hi: labelHi,
+        kind: p.kind,
+        ...(p.kind === "choice" ? { choices } : {}),
+        required: Boolean(p.required),
+        is_public: Boolean(p.is_public),
+      });
+    }
+
+    setSaving(true);
+    try {
+      const res = await apiFetch<ActivityModule>(
+        `/api/v1/modules/${encodeURIComponent(mod.id)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            entries_close_at: closesAt ? new Date(closesAt).toISOString() : null,
+            counts_toward_cap: countsTowardCap,
+            intake_prompts: cleanedPrompts,
+            rules_declaration_required: rulesRequired,
+            rules_declaration_text: rulesTextEn.trim(),
+            rules_declaration_text_hi: rulesTextHi.trim(),
+          }),
+        },
+      );
+      if (!res.ok) {
+        setError(res.error || tAct("activitySettingsError"));
+        return;
+      }
+      setNotice(tAct("activitySettingsSaved"));
+      await onSaved();
+    } catch {
+      setError(tAct("activitySettingsError"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <details className="group rounded-xl border border-border bg-muted/20">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-base font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{tAct("heading")}</span>
+          {mod.counts_toward_cap === false ? (
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-base font-medium text-secondary-foreground">
+              {tAct("capExemptBadge")}
+            </span>
+          ) : null}
+        </span>
+        <ChevronDown
+          className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="space-y-4 border-t border-border p-3.5">
+        <p className="text-base text-muted-foreground">{tAct("description")}</p>
+
+        {/* Per-activity deadline & cap toggle */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="text-base font-semibold text-foreground">
+              {tAct("entriesCloseAtLabel")}
+            </span>
+            <input
+              type="datetime-local"
+              value={closesAt}
+              onChange={(e) => setClosesAt(e.target.value)}
+              className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground"
+            />
+            <span className="block text-base text-muted-foreground">
+              {tAct("entriesCloseAtHint")}
+            </span>
+          </label>
+
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3">
+            <input
+              type="checkbox"
+              checked={countsTowardCap}
+              onChange={(e) => setCountsTowardCap(e.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <span className="space-y-0.5">
+              <span className="block text-base font-semibold text-foreground">
+                {tAct("countsTowardCapLabel")}
+              </span>
+              <span className="block text-base text-muted-foreground">
+                {tAct("countsTowardCapHint")}
+              </span>
+            </span>
+          </label>
+        </div>
+
+        {/* Custom intake prompts builder */}
+        <div className="space-y-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-base font-semibold text-foreground">
+                {tAct("promptsHeading")}
+              </p>
+              <p className="text-base text-muted-foreground">{tAct("promptsHint")}</p>
+            </div>
+            <button
+              type="button"
+              disabled={prompts.length >= 10}
+              onClick={addPrompt}
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-base font-semibold hover:border-primary disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {tAct("addPrompt")}
+            </button>
+          </div>
+
+          {prompts.map((p, pIdx) => (
+            <div
+              key={pIdx}
+              className="space-y-3 rounded-xl border border-border bg-background p-3.5"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="text-base font-medium text-foreground">
+                    {tAct("promptKeyLabel")}
+                  </span>
+                  <input
+                    type="text"
+                    value={p.key}
+                    onChange={(e) => updatePrompt(pIdx, { key: e.target.value })}
+                    placeholder={tAct("promptKeyPlaceholder")}
+                    className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-base font-medium text-foreground">
+                    {tAct("promptKindLabel")}
+                  </span>
+                  <select
+                    value={p.kind}
+                    onChange={(e) =>
+                      updatePrompt(pIdx, {
+                        kind: e.target.value === "choice" ? "choice" : "text",
+                      })
+                    }
+                    className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base"
+                  >
+                    <option value="text">{tAct("promptKindText")}</option>
+                    <option value="choice">{tAct("promptKindChoice")}</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-base font-medium text-foreground">
+                    {tAct("promptLabelEn")}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={p.label}
+                    onChange={(e) => updatePrompt(pIdx, { label: e.target.value })}
+                    className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-base font-medium text-foreground">
+                    {tAct("promptLabelHi")}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={p.label_hi}
+                    onChange={(e) => updatePrompt(pIdx, { label_hi: e.target.value })}
+                    className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-4">
+                <label className="flex min-h-12 cursor-pointer items-center gap-2 text-base font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(p.required)}
+                    onChange={(e) => updatePrompt(pIdx, { required: e.target.checked })}
+                    className="h-5 w-5"
+                  />
+                  <span>{tAct("promptRequired")}</span>
+                </label>
+                <label className="flex min-h-12 cursor-pointer items-start gap-2 text-base font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(p.is_public)}
+                    onChange={(e) => updatePrompt(pIdx, { is_public: e.target.checked })}
+                    className="mt-1 h-5 w-5"
+                  />
+                  <span>
+                    <span className="block">{tAct("promptIsPublic")}</span>
+                    <span className="block text-base font-normal text-muted-foreground">
+                      {tAct("promptIsPublicHint")}
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              {p.kind === "choice" ? (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-base font-semibold text-foreground">
+                      {tAct("promptChoicesLabel")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => addChoice(pIdx)}
+                      className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
+                    >
+                      {tAct("addChoice")}
+                    </button>
+                  </div>
+                  {(p.choices ?? []).map((c, cIdx) => (
+                    <div key={cIdx} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                      <input
+                        type="text"
+                        placeholder={tAct("promptChoiceValue")}
+                        value={c.value}
+                        onChange={(e) => updateChoice(pIdx, cIdx, { value: e.target.value })}
+                        className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
+                      />
+                      <input
+                        type="text"
+                        placeholder={tAct("promptChoiceLabelEn")}
+                        value={c.label}
+                        onChange={(e) => updateChoice(pIdx, cIdx, { label: e.target.value })}
+                        className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
+                      />
+                      <input
+                        type="text"
+                        placeholder={tAct("promptChoiceLabelHi")}
+                        value={c.label_hi}
+                        onChange={(e) => updateChoice(pIdx, cIdx, { label_hi: e.target.value })}
+                        className="min-h-12 rounded-lg border border-border bg-background px-3 text-base"
+                      />
+                      <button
+                        type="button"
+                        aria-label={tAct("removeChoice")}
+                        onClick={() => removeChoice(pIdx, cIdx)}
+                        className="inline-flex min-h-12 items-center justify-center rounded-lg border border-border px-3 text-base text-muted-foreground hover:border-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => removePrompt(pIdx)}
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 text-base font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {tAct("removePrompt")}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Rules declaration controls */}
+        <div className="space-y-3 border-t border-border pt-3">
+          <p className="text-base font-semibold text-foreground">
+            {tAct("rulesDeclarationHeading")}
+          </p>
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-background p-3 text-base font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={rulesRequired}
+              onChange={(e) => setRulesRequired(e.target.checked)}
+              className="h-5 w-5 shrink-0"
+            />
+            <span>{tAct("rulesDeclarationRequired")}</span>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-base font-medium text-foreground">
+                {tAct("rulesDeclarationTextEn")}
+              </span>
+              <input
+                type="text"
+                maxLength={300}
+                value={rulesTextEn}
+                onChange={(e) => setRulesTextEn(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-base font-medium text-foreground">
+                {tAct("rulesDeclarationTextHi")}
+              </span>
+              <input
+                type="text"
+                maxLength={300}
+                value={rulesTextHi}
+                onChange={(e) => setRulesTextHi(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+              />
+            </label>
+          </div>
+        </div>
+
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-base font-medium text-destructive"
+          >
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <p
+            role="status"
+            className="rounded-lg bg-emerald-100 px-3 py-2 text-base font-medium text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+          >
+            {notice}
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          className="min-h-12 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-60 sm:w-auto"
+        >
+          {saving ? tAct("savingActivitySettings") : tAct("saveActivitySettings")}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+const NOM_SLUG_RX = /^[a-z0-9][a-z0-9-]{0,59}$/;
+
+function parseNominationCategories(raw: unknown): NominationCategoryOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item) => ({
+      slug: String(item.slug ?? ""),
+      name: String(item.name ?? ""),
+      name_hi: String(item.name_hi ?? ""),
+    }));
+}
+
+/**
+ * Spec 028 (US4 / T027): Festival Talent Felicitation Nominations settings.
+ */
+function FestivalNominationSettingsSection({
+  festival,
+  slug,
+  onSaved,
+}: {
+  festival: FestivalDetail;
+  slug: string;
+  onSaved: () => Promise<void>;
+}) {
+  const t = useTranslations("nominationSettings");
+  const tNom = useTranslations("talentNominations");
+
+  const [open, setOpen] = useState(Boolean(festival.nominations_open));
+  const [closeAt, setCloseAt] = useState(toLocalInput(festival.nominations_close_at));
+  const [instrEn, setInstrEn] = useState(festival.nomination_instructions ?? "");
+  const [instrHi, setInstrHi] = useState(festival.nomination_instructions_hi ?? "");
+  const [categories, setCategories] = useState<NominationCategoryOption[]>(() =>
+    parseNominationCategories(festival.nomination_categories),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOpen(Boolean(festival.nominations_open));
+    setCloseAt(toLocalInput(festival.nominations_close_at));
+    setInstrEn(festival.nomination_instructions ?? "");
+    setInstrHi(festival.nomination_instructions_hi ?? "");
+    setCategories(parseNominationCategories(festival.nomination_categories));
+  }, [
+    festival.id,
+    festival.nominations_open,
+    festival.nominations_close_at,
+    festival.nomination_instructions,
+    festival.nomination_instructions_hi,
+    festival.nomination_categories,
+  ]);
+
+  const handleSave = async () => {
+    if (saving) return;
+    setError(null);
+    setNotice(null);
+
+    const seen = new Set<string>();
+    const cleaned: NominationCategoryOption[] = [];
+    for (const c of categories) {
+      const s = c.slug.trim().toLowerCase();
+      const name = c.name.trim();
+      const nameHi = c.name_hi.trim();
+      if (!NOM_SLUG_RX.test(s) || seen.has(s) || (!name && !nameHi)) {
+        setError(t("invalidCategoryError"));
+        return;
+      }
+      seen.add(s);
+      cleaned.push({ slug: s, name, name_hi: nameHi });
+    }
+
+    setSaving(true);
+    try {
+      const res = await apiFetch<FestivalDetail>(
+        `/api/v1/festivals/${encodeURIComponent(slug)}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            nominations_open: open,
+            nominations_close_at: closeAt ? new Date(closeAt).toISOString() : null,
+            nomination_instructions: instrEn.trim(),
+            nomination_instructions_hi: instrHi.trim(),
+            nomination_categories: cleaned,
+          }),
+        },
+      );
+      if (!res.ok) {
+        setError(res.error || t("saveError"));
+        return;
+      }
+      setNotice(t("saved"));
+      await onSaved();
+    } catch {
+      setError(t("saveError"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4 rounded-xl border border-border p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h3 className="font-heading text-lg font-bold text-foreground">
+            {t("heading")}
+          </h3>
+          <p className="text-base text-muted-foreground">{t("description")}</p>
+        </div>
+        {festival.nominations_open ? (
+          <Link
+            href={`/events/${slug}/nominations`}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-primary px-4 text-base font-semibold text-primary hover:bg-primary/5"
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {tNom("openLink")}
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-background p-3 text-base font-semibold text-foreground">
+          <input
+            type="checkbox"
+            checked={open}
+            onChange={(e) => setOpen(e.target.checked)}
+            className="h-5 w-5 shrink-0"
+          />
+          <span>{t("openToggle")}</span>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-base font-semibold text-foreground">
+            {t("closeAtLabel")}
+          </span>
+          <input
+            type="datetime-local"
+            value={closeAt}
+            onChange={(e) => setCloseAt(e.target.value)}
+            className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+          />
+        </label>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block space-y-1">
+          <span className="text-base font-semibold text-foreground">
+            {t("instructionsEnLabel")}
+          </span>
+          <textarea
+            rows={2}
+            value={instrEn}
+            onChange={(e) => setInstrEn(e.target.value)}
+            className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-base"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-base font-semibold text-foreground">
+            {t("instructionsHiLabel")}
+          </span>
+          <textarea
+            rows={2}
+            value={instrHi}
+            onChange={(e) => setInstrHi(e.target.value)}
+            className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-base"
+          />
+        </label>
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-base font-semibold text-foreground">
+              {t("categoriesHeading")}
+            </p>
+            <p className="text-base text-muted-foreground">{t("categoriesHint")}</p>
+          </div>
+          <button
+            type="button"
+            disabled={categories.length >= 30}
+            onClick={() =>
+              setCategories((prev) => [...prev, { slug: "", name: "", name_hi: "" }])
+            }
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-base font-semibold hover:border-primary disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t("addCategory")}
+          </button>
+        </div>
+
+        {categories.map((cat, idx) => (
+          <div
+            key={idx}
+            className="grid gap-2 rounded-xl border border-border bg-background p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+          >
+            <input
+              type="text"
+              placeholder={t("categorySlugLabel")}
+              value={cat.slug}
+              onChange={(e) =>
+                setCategories((prev) =>
+                  prev.map((c, i) => (i === idx ? { ...c, slug: e.target.value } : c)),
+                )
+              }
+              className="min-h-12 rounded-lg border border-border bg-card px-3 text-base"
+            />
+            <input
+              type="text"
+              placeholder={t("categoryNameEnLabel")}
+              value={cat.name}
+              onChange={(e) =>
+                setCategories((prev) =>
+                  prev.map((c, i) => (i === idx ? { ...c, name: e.target.value } : c)),
+                )
+              }
+              className="min-h-12 rounded-lg border border-border bg-card px-3 text-base"
+            />
+            <input
+              type="text"
+              placeholder={t("categoryNameHiLabel")}
+              value={cat.name_hi}
+              onChange={(e) =>
+                setCategories((prev) =>
+                  prev.map((c, i) => (i === idx ? { ...c, name_hi: e.target.value } : c)),
+                )
+              }
+              className="min-h-12 rounded-lg border border-border bg-card px-3 text-base"
+            />
+            <button
+              type="button"
+              aria-label={t("removeCategory")}
+              onClick={() => setCategories((prev) => prev.filter((_, i) => i !== idx))}
+              className="inline-flex min-h-12 items-center justify-center rounded-lg border border-border px-3 text-base text-muted-foreground hover:border-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {error ? (
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-base font-medium text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p role="status" className="rounded-lg bg-emerald-100 px-3 py-2 text-base font-medium text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
+          {notice}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void handleSave()}
+        className="min-h-12 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-60 sm:w-auto"
+      >
+        {saving ? t("saving") : t("saveButton")}
+      </button>
+    </section>
   );
 }

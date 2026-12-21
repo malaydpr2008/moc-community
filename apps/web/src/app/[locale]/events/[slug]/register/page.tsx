@@ -1,11 +1,14 @@
 "use client";
 
+import { apiFetch } from "@moc-community/api-client";
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  MessageCircle,
+  Phone,
   Search,
   Share2,
   UserPlus,
@@ -15,19 +18,21 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
+import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { Link } from "@/i18n/routing";
 import {
   buildReceiptShareText,
   checkCategoryEligibility,
   computeAgeOn,
   computeCapCounts,
+  hasPassed,
+  intakeExtrasProblem,
   isCulturalModule,
   validateDobInput,
 } from "@/lib/events/intake";
 import {
   checkIntakeDuplicate,
   fetchIntakeOptions,
-  submitIntake,
   type IntakeCategoryOption,
   type IntakeOptions,
   type IntakeReceipt,
@@ -86,6 +91,7 @@ function EventPublicRegisterContent() {
   const modeParam = search.get("mode");
   const slug = String(params?.slug ?? "");
   const t = useTranslations("intake");
+  const tCoord = useTranslations("coordinators");
   const locale = useLocale();
 
   const [options, setOptions] = useState<IntakeOptions | null | undefined>(undefined);
@@ -107,6 +113,10 @@ function EventPublicRegisterContent() {
   const [correctionNote, setCorrectionNote] = useState("");
   const [website, setWebsite] = useState("");
   const [selected, setSelected] = useState<Record<string, SelectedItemState>>({});
+  const [customResponsesByMod, setCustomResponsesByMod] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [rulesAcceptedByMod, setRulesAcceptedByMod] = useState<Record<string, boolean>>({});
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
   const [dupWarning, setDupWarning] = useState(false);
@@ -161,12 +171,38 @@ function EventPublicRegisterContent() {
 
   const capCounts = useMemo(
     () =>
-      computeCapCounts(options?.modules ?? [], Object.keys(selected), {
-        max_sports_per_person: options?.festival.max_sports_per_person ?? null,
-        max_cultural_per_person: options?.festival.max_cultural_per_person ?? null,
-      }),
+      computeCapCounts(
+        (options?.modules ?? []).filter((m) => m.counts_toward_cap !== false),
+        Object.keys(selected),
+        {
+          max_sports_per_person: options?.festival.max_sports_per_person ?? null,
+          max_cultural_per_person: options?.festival.max_cultural_per_person ?? null,
+        },
+      ),
     [options, selected],
   );
+
+  const categoryToModuleId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const mod of options?.modules ?? []) {
+      for (const cat of mod.categories) {
+        map.set(cat.id, mod.id);
+      }
+    }
+    return map;
+  }, [options?.modules]);
+
+  const formatCloseTime = (iso: string | null | undefined) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString(locale === "hi" ? "hi-IN" : "en-IN", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
 
   const toggleModule = (modId: string) => {
     setExpandedIds((prev) => {
@@ -276,6 +312,34 @@ function EventPublicRegisterContent() {
       }
     }
 
+    // Validate per-activity custom intake prompts and mandatory rules declarations
+    const selectedModuleIds = new Set<string>();
+    for (const [catId] of itemEntries) {
+      const mId = categoryToModuleId.get(catId);
+      if (mId) selectedModuleIds.add(mId);
+    }
+    if (requestType !== "CORRECTION") {
+      for (const mod of options?.modules ?? []) {
+        if (!selectedModuleIds.has(mod.id)) continue;
+        if (mod.is_registration_closed) {
+          setError(t("activityClosedError"));
+          return;
+        }
+        const problem = intakeExtrasProblem(
+          mod.intake_prompts ?? [],
+          customResponsesByMod[mod.id] ?? {},
+          {
+            required: Boolean(mod.rules_declaration_required),
+            accepted: Boolean(rulesAcceptedByMod[mod.id]),
+          },
+        );
+        if (problem) {
+          setError(t(problem));
+          return;
+        }
+      }
+    }
+
     if (!skipDupCheck) {
       setBusy(true);
       let found = false;
@@ -291,37 +355,66 @@ function EventPublicRegisterContent() {
 
     setBusy(true);
     try {
-      const res = await submitIntake(slug, {
-        idempotency_key: idempotencyKey,
-        website,
-        request_type: requestType,
-        full_name: fullName.trim(),
-        father_or_spouse_name: fatherName.trim(),
-        gender,
-        date_of_birth: dobCheck.iso,
-        approx_age: dobCheck.iso ? null : approxNum,
-        village_unit: villageUnit.trim(),
-        district: district.trim(),
-        phone: phone.trim(),
-        is_on_behalf: isOnBehalf,
-        submitted_by_name: isOnBehalf ? submittedByName.trim() : "",
-        submitted_by_phone: isOnBehalf ? submittedByPhone.trim() : "",
-        correction_note: correctionNote.trim(),
-        items: itemEntries.map(([category_id, st]) => ({
-          category_id,
-          partner_mode: st.partner_mode,
-          partner_name: st.partner_name.trim(),
-          partner_phone: st.partner_phone.trim(),
-          performance_title: st.performance_title.trim(),
-        })),
-      });
+      const res = await apiFetch<IntakeReceipt>(
+        `/api/v1/festivals/${encodeURIComponent(slug)}/intake/`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            idempotency_key: idempotencyKey,
+            website,
+            request_type: requestType,
+            full_name: fullName.trim(),
+            father_or_spouse_name: fatherName.trim(),
+            gender,
+            date_of_birth: dobCheck.iso,
+            approx_age: dobCheck.iso ? null : approxNum,
+            village_unit: villageUnit.trim(),
+            district: district.trim(),
+            phone: phone.trim(),
+            is_on_behalf: isOnBehalf,
+            submitted_by_name: isOnBehalf ? submittedByName.trim() : "",
+            submitted_by_phone: isOnBehalf ? submittedByPhone.trim() : "",
+            correction_note: correctionNote.trim(),
+            items: itemEntries.map(([category_id, st]) => {
+              const modId = categoryToModuleId.get(category_id);
+              const modAnswers = modId ? customResponsesByMod[modId] : undefined;
+              const modAccepted = modId ? Boolean(rulesAcceptedByMod[modId]) : false;
+              return {
+                category_id,
+                partner_mode: st.partner_mode,
+                partner_name: st.partner_name.trim(),
+                partner_phone: st.partner_phone.trim(),
+                performance_title: st.performance_title.trim(),
+                ...(modAnswers ? { custom_responses: modAnswers } : {}),
+                ...(modAccepted ? { rules_declaration_accepted: true } : {}),
+              };
+            }),
+          }),
+        },
+      );
 
       if (!res.ok || !res.data) {
         if (res.status === 429) {
           setError(t("error.rateLimited"));
           return;
         }
-        const code = res.error ?? "failed";
+        const code = String(res.errorBody?.code ?? res.error ?? "failed");
+        if (code === "activity_registration_closed") {
+          setError(t("activityClosedError"));
+          return;
+        }
+        if (code === "intake_prompt_required") {
+          setError(t("promptRequiredError"));
+          return;
+        }
+        if (code === "invalid_intake_prompt_value") {
+          setError(t("promptInvalidValueError"));
+          return;
+        }
+        if (code === "rules_declaration_required") {
+          setError(t("rulesDeclarationRequiredError"));
+          return;
+        }
         if (code === "entry_limit_exceeded") {
           const body = res.errorBody as Record<string, unknown> | null | undefined;
           const bucket = String(body?.bucket ?? "").toLowerCase();
@@ -364,12 +457,18 @@ function EventPublicRegisterContent() {
   }
 
   const eventTitle = pickField(locale, options.festival, "title");
+  const feeInstructions = pickField(locale, options.festival, "fee_instructions");
 
   if (!options.festival.public_intake_open) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 rounded-xl border border-border bg-card p-6 text-center">
         <h1 className="font-heading text-2xl font-bold">{eventTitle}</h1>
         <p className="text-base font-medium text-foreground">{t("closedMessage")}</p>
+        {hasPassed(options.festival.entries_close_at) && (
+          <p className="text-base font-medium text-foreground">
+            {t("closedOnLabel", { time: formatCloseTime(options.festival.entries_close_at) })}
+          </p>
+        )}
         <p className="text-base text-muted-foreground">{t("closedDescription")}</p>
         <div className="flex flex-wrap justify-center gap-3 pt-1">
           <Link
@@ -507,6 +606,8 @@ function EventPublicRegisterContent() {
               setPhone("");
               setCorrectionNote("");
               setSelected({});
+              setCustomResponsesByMod({});
+              setRulesAcceptedByMod({});
               setExpandedIds(
                 options.modules.length === 1 ? new Set([options.modules[0].id]) : new Set(),
               );
@@ -765,6 +866,12 @@ function EventPublicRegisterContent() {
         {/* Multi-event collapsible picker */}
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <h2 className="font-heading text-lg font-bold">{t("activitiesSection")}</h2>
+          {feeInstructions && (
+            <div className="space-y-1 rounded-xl border border-border bg-secondary/40 p-3.5 text-base">
+              <p className="font-bold text-foreground">{t("feeInstructionsHeading")}</p>
+              <p className="whitespace-pre-line break-words text-muted-foreground">{feeInstructions}</p>
+            </div>
+          )}
           {options.modules.length === 0 ? (
             <p className="text-base text-muted-foreground">{t("noActivities")}</p>
           ) : (
@@ -824,12 +931,21 @@ function EventPublicRegisterContent() {
                     mod.template_type === "PARTICIPATION";
                   const modSelectedCount = mod.categories.filter((c) => c.id in selected).length;
                   const modHasSelected = modSelectedCount > 0;
-                  // Q1: A — keep sibling categories inside an already-selected activity enabled.
+                  const modIsCapExempt = mod.counts_toward_cap === false;
+                  const modIsClosed = Boolean(mod.is_registration_closed);
+                  // An activity without its own deadline closes with the event.
+                  const modClosesAt = mod.entries_close_at ?? options.festival.entries_close_at;
+                  const modFee = Number(mod.entry_fee_amount ?? 0);
+                  // Q1: A — keep sibling categories inside an already-selected activity enabled;
+                  // cap-exempt modules never get blocked by the festival limit.
                   const modBlockedByCap =
+                    !modIsCapExempt &&
                     !modHasSelected &&
                     (isCultural ? capCounts.culturalFull : capCounts.sportsFull);
                   const isExpanded = expandedIds.has(mod.id);
                   const panelId = `intake-module-panel-${mod.id}`;
+                  const modPrompts = mod.intake_prompts ?? [];
+                  const modRulesText = pickField(locale, mod, "rules_declaration_text");
 
                   return (
                     <div
@@ -870,6 +986,28 @@ function EventPublicRegisterContent() {
                             >
                               {isCultural ? t("typeCultural") : t("typeSport")}
                             </span>
+                            {modIsClosed && (
+                              <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-base font-semibold text-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                                {t("activityClosedBadge")}
+                              </span>
+                            )}
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-base font-semibold tabular-nums",
+                                modFee > 0
+                                  ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                  : "bg-secondary text-secondary-foreground",
+                              )}
+                            >
+                              {modFee > 0
+                                ? t("entryFeeBadge", { amount: modFee })
+                                : t("freeBadge")}
+                            </span>
+                            {modIsCapExempt && (
+                              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-base font-medium text-secondary-foreground">
+                                {t("capExemptBadge")}
+                              </span>
+                            )}
                             {modSelectedCount > 0 && (
                               <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-bold text-primary-foreground">
                                 {t("selectedBadge", { count: modSelectedCount })}
@@ -881,10 +1019,15 @@ function EventPublicRegisterContent() {
                               </span>
                             )}
                           </div>
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-base text-muted-foreground">
                             {mod.categories.length === 0
                               ? t("noGroupsOpenYet")
                               : t("groupsCount", { count: mod.categories.length })}
+                            {modClosesAt && hasPassed(modClosesAt)
+                              ? ` · ${t("closedOnLabel", { time: formatCloseTime(modClosesAt) })}`
+                              : modClosesAt && !modIsClosed
+                                ? ` · ${t("closesAtLabel", { time: formatCloseTime(modClosesAt) })}`
+                                : ""}
                           </p>
                         </div>
                         <ChevronDown
@@ -898,6 +1041,11 @@ function EventPublicRegisterContent() {
 
                       {isExpanded && (
                         <div id={panelId} className="space-y-2 border-t border-border p-4">
+                          {modIsClosed && requestType !== "CORRECTION" && (
+                            <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2.5 text-base font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+                              {t("activityClosedHint")}
+                            </p>
+                          )}
                           {mod.categories.length === 0 ? (
                             <p className="rounded-lg bg-muted/40 px-3 py-3 text-base text-muted-foreground">
                               {t("noGroupsOpenYet")}
@@ -914,7 +1062,8 @@ function EventPublicRegisterContent() {
                                 elig.hardMismatch && !isChecked && requestType === "NEW";
                               const catBlockedByCap = !isChecked && modBlockedByCap;
                               const isClosedBlocked =
-                                !cat.registration_open && requestType === "NEW" && !isChecked;
+                                (!cat.registration_open && requestType === "NEW" && !isChecked) ||
+                                (modIsClosed && requestType !== "CORRECTION" && !isChecked);
                               const isDisabled = hardBlocked || catBlockedByCap || isClosedBlocked;
                               const st = selected[cat.id];
                               const needsAgeWarn = elig.warnings.includes("missing_dob");
@@ -1059,6 +1208,85 @@ function EventPublicRegisterContent() {
                                 </div>
                               );
                             })
+                          )}
+
+                          {modHasSelected && (
+                            <IntakeExtrasFields
+                              prompts={modPrompts}
+                              answers={customResponsesByMod[mod.id] ?? {}}
+                              onAnswer={(key, value) => {
+                                setError(null);
+                                setCustomResponsesByMod((prev) => ({
+                                  ...prev,
+                                  [mod.id]: { ...(prev[mod.id] ?? {}), [key]: value },
+                                }));
+                              }}
+                              rulesRequired={mod.rules_declaration_required}
+                              rulesText={modRulesText}
+                              rulesAccepted={Boolean(rulesAcceptedByMod[mod.id])}
+                              onRulesAccepted={(accepted) => {
+                                setError(null);
+                                setRulesAcceptedByMod((prev) => ({ ...prev, [mod.id]: accepted }));
+                              }}
+                            />
+                          )}
+
+                          {(mod.coordinators ?? []).length > 0 && (
+                            <div className="mt-3 space-y-2 rounded-xl border border-border bg-secondary/20 p-3">
+                              <p className="text-base font-bold text-foreground">
+                                {tCoord("heading")}
+                              </p>
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {(mod.coordinators ?? []).map((c, cIdx) => {
+                                  const digits =
+                                    c.show_phone && c.phone
+                                      ? c.phone.replace(/\D/g, "")
+                                      : "";
+                                  const village = pickField(locale, c, "village_unit");
+                                  return (
+                                    <div
+                                      key={`${c.name}-${cIdx}`}
+                                      className="space-y-1.5 rounded-lg border border-border bg-background p-2.5 text-base"
+                                    >
+                                      <p className="font-semibold text-foreground">
+                                        {pickField(locale, c, "name")}
+                                        {pickField(locale, c, "role") ? (
+                                          <span className="font-normal text-muted-foreground">
+                                            {" "}
+                                            · {pickField(locale, c, "role")}
+                                          </span>
+                                        ) : null}
+                                      </p>
+                                      {village ? (
+                                        <p className="text-base text-muted-foreground">{village}</p>
+                                      ) : null}
+                                      {c.show_phone && c.phone ? (
+                                        <div className="flex flex-wrap gap-2">
+                                          <a
+                                            href={`tel:${c.phone}`}
+                                            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 text-base font-semibold hover:border-primary"
+                                          >
+                                            <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            {tCoord("callButton")}
+                                          </a>
+                                          {digits.length >= 10 ? (
+                                            <a
+                                              href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 text-base font-semibold hover:border-primary"
+                                            >
+                                              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                              {tCoord("whatsappButton")}
+                                            </a>
+                                          ) : null}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           )}
                         </div>
                       )}

@@ -259,6 +259,8 @@ export async function createCategoryRegistration(
     performance_title?: string;
     status?: string;
     notes?: string;
+    custom_responses?: Record<string, string>;
+    rules_declaration_accepted?: boolean;
   },
 ) {
   return apiFetch<EventRegistrationPublic>(`/api/v1/categories/${categoryId}/registrations/`, {
@@ -371,7 +373,7 @@ export async function fetchEventAwards(slug: string) {
   return apiFetch<EventAwardsPage>(`/api/v1/festivals/${encodeURIComponent(slug)}/awards/`);
 }
 
-export type AwardInput = Partial<Omit<EventAward, "id" | "winner_name">>;
+export type AwardInput = Partial<Omit<EventAward, "id" | "winner_name" | "winner_name_hi">>;
 
 export async function createEventAward(slug: string, body: AwardInput) {
   return apiFetch<EventAward>(`/api/v1/festivals/${encodeURIComponent(slug)}/awards/`, {
@@ -908,10 +910,15 @@ export async function bringBackTeamPlayer(id: string, playerId: string) {
 export async function fetchTeamEntries(categoryId: string) {
   return apiFetch<TeamEntryState>(`/api/v1/categories/${categoryId}/team-entry/`);
 }
-export async function enterTeam(categoryId: string, teamId: string, memberIds?: string[]) {
+export async function enterTeam(
+  categoryId: string,
+  teamId: string,
+  memberIds?: string[],
+  extras: { custom_responses?: Record<string, string>; rules_declaration_accepted?: boolean } = {},
+) {
   return apiFetch<EntryTeam>(
     `/api/v1/categories/${categoryId}/team-entry/`,
-    json("POST", { team_id: teamId, member_ids: memberIds }),
+    json("POST", { team_id: teamId, member_ids: memberIds, ...extras }),
   );
 }
 export async function setEntrySquad(registrationId: string, players: Array<{ member_id: string; roles: string[] }>) {

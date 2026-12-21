@@ -24,6 +24,10 @@ class Festival(models.Model):
         COMPLETED = "COMPLETED", "Completed"
         ARCHIVED = "ARCHIVED", "Archived"
 
+    class FeeBillingBasis(models.TextChoices):
+        PER_ACTIVITY = "PER_ACTIVITY", "Per activity/game"
+        PER_ENTRY = "PER_ENTRY", "Per category entry"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is
     # required (checked by the serializers), and readers see their language, else the other one.
@@ -71,6 +75,19 @@ class Festival(models.Model):
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
+    # Spec 028: fee billing configuration & talent felicitation nomination settings.
+    fee_billing_basis = models.CharField(
+        max_length=16,
+        choices=FeeBillingBasis.choices,
+        default=FeeBillingBasis.PER_ACTIVITY,
+    )
+    fee_instructions = models.TextField(blank=True, default="")
+    fee_instructions_hi = models.TextField(blank=True, default="")
+    nominations_open = models.BooleanField(default=False)
+    nominations_close_at = models.DateTimeField(null=True, blank=True)
+    nomination_instructions = models.TextField(blank=True, default="")
+    nomination_instructions_hi = models.TextField(blank=True, default="")
+    nomination_categories = models.JSONField(default=list, blank=True)
     # Spec 011 Part D: the New event helper's step (1-5) to come back to; 0 = set up.
     setup_step = models.PositiveSmallIntegerField(default=0)
     # Spec 011: the kind of event, from the library (null = not chosen).
@@ -165,6 +182,20 @@ class ActivityModule(models.Model):
     rules_summary = models.TextField(blank=True)
     rules_summary_hi = models.TextField(blank=True, default="")
     display_order = models.PositiveIntegerField(default=0)
+    # Spec 028: per-activity fee, deadline, cap-exemption & custom intake declaration settings.
+    entry_fee_amount = models.PositiveIntegerField(default=0)
+    fee_billing_basis_override = models.CharField(
+        max_length=16,
+        choices=Festival.FeeBillingBasis.choices,
+        blank=True,
+        default="",
+    )
+    entries_close_at = models.DateTimeField(null=True, blank=True)
+    counts_toward_cap = models.BooleanField(default=True)
+    intake_prompts = models.JSONField(default=list, blank=True)
+    rules_declaration_required = models.BooleanField(default=False)
+    rules_declaration_text = models.CharField(max_length=300, blank=True, default="")
+    rules_declaration_text_hi = models.CharField(max_length=300, blank=True, default="")
     # Spec 024: operational "Mark Live" switch governing public spotlight & active editing.
     live_status = models.CharField(
         max_length=16, choices=LiveStatus.choices, default=LiveStatus.UPCOMING
@@ -473,6 +504,9 @@ class EventRegistration(models.Model):
     requested_partner_name = models.CharField(max_length=150, blank=True, default="")
     # Spec 025: staff-only operational remarks (never exposed in public APIs or public exports).
     notes = models.TextField(blank=True, default="")
+    # Spec 028: custom intake prompt answers (staff/owner unless prompt.is_public) & declaration.
+    custom_intake_responses = models.JSONField(default=dict, blank=True)
+    rules_declaration_accepted_at = models.DateTimeField(null=True, blank=True)
     registered_by = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -833,8 +867,12 @@ class EventNotice(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="notices")
-    text = models.CharField(max_length=500, blank=True)
-    text_hi = models.CharField(max_length=500, blank=True, default="")
+    # Spec 028: optional circular number and bilingual titles for full-length official circulars.
+    circular_number = models.CharField(max_length=40, blank=True, default="")
+    title = models.CharField(max_length=160, blank=True, default="")
+    title_hi = models.CharField(max_length=160, blank=True, default="")
+    text = models.TextField(max_length=3000, blank=True, default="")
+    text_hi = models.TextField(max_length=3000, blank=True, default="")
     important = models.BooleanField(default=False)
     module = models.ForeignKey(
         ActivityModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="notices"
@@ -1047,8 +1085,8 @@ class EventAward(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="awards")
-    title = models.CharField(max_length=120, blank=True, default="")
-    title_hi = models.CharField(max_length=120, blank=True, default="")
+    title = models.CharField(max_length=160, blank=True, default="")
+    title_hi = models.CharField(max_length=160, blank=True, default="")
     member = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -1057,7 +1095,8 @@ class EventAward(models.Model):
         related_name="+",
     )
     # Someone not in the list (e.g. a guest player): the name as written.
-    name = models.CharField(max_length=120, blank=True, default="")
+    name = models.CharField(max_length=150, blank=True, default="")
+    name_hi = models.CharField(max_length=150, blank=True, default="")
     note = models.CharField(max_length=200, blank=True, default="")
     note_hi = models.CharField(max_length=200, blank=True, default="")
     published = models.BooleanField(default=False)
@@ -1070,7 +1109,12 @@ class EventAward(models.Model):
 
     @property
     def winner_name(self) -> str:
-        return self.member.full_name if self.member else self.name
+        return self.member.full_name if self.member else (self.name or self.name_hi)
+
+    @property
+    def winner_name_hi(self) -> str:
+        """The Hindi name when there is one (empty: readers see winner_name)."""
+        return self.member.full_name_hi if self.member else self.name_hi
 
     def __str__(self) -> str:
         return f"{self.title or self.title_hi}: {self.winner_name}"
@@ -1793,15 +1837,28 @@ class PaymentReceiptTarget(models.Model):
         blank=True,
         related_name="payment_receipt_targets",
     )
+    # Spec 028: module link for multi-game receipts and payable-unit deduplication.
+    module = models.ForeignKey(
+        ActivityModule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payment_receipt_targets",
+    )
     participant_name_snapshot = models.CharField(max_length=150, blank=True, default="")
     participant_name_hi_snapshot = models.CharField(max_length=150, blank=True, default="")
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
+                fields=["receipt", "member", "registration"],
+                condition=Q(member__isnull=False, registration__isnull=False),
+                name="unique_receipt_target_member_reg",
+            ),
+            models.UniqueConstraint(
                 fields=["receipt", "member"],
-                condition=Q(member__isnull=False),
-                name="unique_receipt_target_member",
+                condition=Q(member__isnull=False, registration__isnull=True),
+                name="unique_receipt_target_member_noreg",
             ),
         ]
 
@@ -1859,3 +1916,188 @@ class ParticipantPaymentStatus(models.Model):
 
     def __str__(self) -> str:
         return f"{self.festival_id}/{self.member_id}: {self.status}"
+
+
+class EntryPaymentStatus(models.Model):
+    """Spec 028: private per-payable-unit payment verification state (staff & owner only)."""
+
+    class Status(models.TextChoices):
+        UNVERIFIED = "UNVERIFIED", "Unverified"
+        PENDING = "PENDING", "Pending"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="entry_payment_statuses",
+    )
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        related_name="entry_payment_statuses",
+    )
+    module = models.ForeignKey(
+        ActivityModule,
+        on_delete=models.CASCADE,
+        related_name="entry_payment_statuses",
+    )
+    # NULL under PER_ACTIVITY billing; populated under PER_ENTRY billing.
+    registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="entry_payment_statuses",
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.UNVERIFIED)
+    fee_amount_snapshot = models.PositiveIntegerField(default=0)
+    verified_receipt = models.ForeignKey(
+        PaymentReceipt,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    updated_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    note = models.CharField(max_length=300, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["festival", "member"],
+                name="idx_entry_pay_fest_member",
+            ),
+            models.Index(
+                fields=["festival", "module", "status"],
+                name="idx_entry_pay_fest_mod_status",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "member", "module"],
+                condition=Q(registration__isnull=True),
+                name="unique_entry_pay_per_member_module",
+            ),
+            models.UniqueConstraint(
+                fields=["festival", "member", "registration"],
+                condition=Q(registration__isnull=False),
+                name="unique_entry_pay_per_member_reg",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        unit = self.registration_id or self.module_id
+        return f"{self.festival_id}/{self.member_id}/{unit}: {self.status}"
+
+
+def private_nomination_proof_upload_to(instance: TalentNomination, filename: str) -> str:
+    """Store sanitized nomination proofs under media/private/nominations/<festival_id>/."""
+    return f"private/nominations/{instance.festival_id}/{uuid.uuid4().hex}.jpg"
+
+
+class TalentNomination(models.Model):
+    """Spec 028: community Talent Felicitation nomination (private until explicitly published)."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        SHORTLISTED = "SHORTLISTED", "Shortlisted"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference_code = models.CharField(max_length=20, unique=True)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="talent_nominations",
+    )
+    nominee_name = models.CharField(max_length=150, blank=True, default="")
+    nominee_name_hi = models.CharField(max_length=150, blank=True, default="")
+    # Strictly staff-only fields (never exposed publicly).
+    father_or_spouse_name = models.CharField(max_length=150, blank=True, default="")
+    village_unit = models.CharField(max_length=120, blank=True, default="")
+    village_unit_hi = models.CharField(max_length=120, blank=True, default="")
+    nominee_phone = models.CharField(max_length=20, blank=True, default="")
+    category_slug = models.CharField(max_length=60, blank=True, default="")
+    category_label = models.CharField(max_length=120, blank=True, default="")
+    category_label_hi = models.CharField(max_length=120, blank=True, default="")
+    achievement_title = models.CharField(max_length=160)
+    achievement_summary = models.TextField(max_length=1000, blank=True, default="")
+    # Strictly private forever (EXIF stripped before save).
+    proof_image = models.FileField(
+        upload_to=private_nomination_proof_upload_to,
+        blank=True,
+        null=True,
+    )
+    proof_image_content_type = models.CharField(max_length=40, blank=True, default="")
+    is_self_nomination = models.BooleanField(default=False)
+    nominator_name = models.CharField(max_length=150, blank=True, default="")
+    nominator_phone = models.CharField(max_length=20, blank=True, default="")
+    submitted_by_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_nominations",
+    )
+    linked_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_nominations",
+    )
+    linked_award = models.ForeignKey(
+        EventAward,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="source_nominations",
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    is_published_to_honors = models.BooleanField(default=False)
+    ceremony_order = models.PositiveIntegerField(default=0)
+    reviewed_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_nominations",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_tal_nom_fest_stat_created",
+            ),
+            models.Index(
+                fields=["festival", "status", "ceremony_order"],
+                name="idx_tal_nom_fest_stat_order",
+            ),
+        ]
+
+    @property
+    def display_nominee_name(self) -> str:
+        return self.nominee_name or self.nominee_name_hi
+
+    def __str__(self) -> str:
+        return f"{self.reference_code} — {self.display_nominee_name} ({self.status})"

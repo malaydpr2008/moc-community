@@ -55,12 +55,14 @@ from events.services.eligibility import (
     fits,
     is_coed_doubles_category,
 )
+from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.excel_io import (
     _safe_excel_cell,
     _style_header,
     contains_devanagari,
     iter_festival_translation_rows,
 )
+from events.services.pairing import carry_into_pair
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 2000
@@ -4315,11 +4317,26 @@ def commit_festival_registration_import(
                         r for r in active_list if r.id != reg.id
                     ]
 
-        def _withdraw_active_solos_for_pair(cat_id: UUID, member_ids: frozenset[UUID]) -> None:
+        def _withdraw_active_solos_for_pair(
+            cat_id: UUID, member_ids: tuple[UUID, UUID]
+        ) -> list[EventRegistration]:
+            withdrawn: list[EventRegistration] = []
             for mid in member_ids:
                 for solo_reg in list(active_solo_regs_by_cat_member.get((cat_id, mid), [])):
                     _withdraw_reg(solo_reg)
+                    withdrawn.append(solo_reg)
                 active_solo_regs_by_cat_member[(cat_id, mid)] = []
+            return withdrawn
+
+        def _carry_solos_into_pair(
+            pair_reg: EventRegistration, solo_regs: list[EventRegistration]
+        ) -> None:
+            if not solo_regs:
+                return
+            stamps_p = dict(pair_reg.field_updated_at or {})
+            carry_into_pair(pair_reg, solo_regs, stamps=stamps_p, now_iso=now_iso)
+            pair_reg.field_updated_at = stamps_p
+            pair_reg.save()
 
         def _ensure_unpaired_doubles_member(
             cat: EventCategory, draft_ref: _EntryDraft, mem: MemberProfile
@@ -4426,7 +4443,8 @@ def commit_festival_registration_import(
                     _record_team_withdrawal(existing_pair_reg)
                 elif existing_pair_reg.status in ACTIVE_STATUSES:
                     if is_reactivating:
-                        _withdraw_active_solos_for_pair(cat.id, pair_ids)
+                        solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
+                        _carry_solos_into_pair(existing_pair_reg, solo_regs)
                     paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
                     for mid in pair_ids:
                         active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
@@ -4441,7 +4459,7 @@ def commit_festival_registration_import(
                 continue
 
             # Withdraw any active solo unpaired reg for either partner in this category.
-            _withdraw_active_solos_for_pair(cat.id, pair_ids)
+            solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
 
             has_hi_pair = bool(m_a.full_name_hi or m_b.full_name_hi)
             team_hi = (
@@ -4476,6 +4494,7 @@ def commit_festival_registration_import(
                 version=1,
                 field_updated_at=stamps,
             )
+            _carry_solos_into_pair(new_pair_reg, solo_regs)
             pair_reg_by_cat_members[(cat.id, pair_ids)] = new_pair_reg
             team_reg_by_cat_team[(cat.id, team.id)] = new_pair_reg
             for mid in pair_ids:
@@ -4675,6 +4694,13 @@ def commit_festival_registration_import(
                     active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
                         created_reg
                     )
+
+        # Whoever withdrew earlier and is back keeps the payment made for this group.
+        now_active: dict[UUID, EventRegistration] = {}
+        for by_member in (active_solo_regs_by_cat_member, active_team_regs_by_cat_member):
+            for regs_here in by_member.values():
+                now_active.update({r.id: r for r in regs_here})
+        reclaim_withdrawn_payments(now_active.values())
 
         if commit_warnings_updated:
             payload["rows"] = [d.as_row_dict() for d in drafts]

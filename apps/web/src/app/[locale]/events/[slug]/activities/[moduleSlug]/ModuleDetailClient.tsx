@@ -1,7 +1,7 @@
 "use client";
 
-import { apiFetch, type DirectoryMember, type GroupStandings } from "@moc-community/api-client";
-import { ArrowLeft, Plus, Printer, Trash2, Users } from "lucide-react";
+import { apiFetch, type DirectoryMember, type GroupStandings, type PublicCoordinatorOption } from "@moc-community/api-client";
+import { ArrowLeft, MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +11,9 @@ import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
+import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { JoinPanel } from "@/components/domain/events/join-panel";
+import { RegistrationClosed } from "@/components/domain/events/registration-closed";
 import { ParticipantSheet } from "@/components/domain/events/participant-sheet";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
@@ -24,6 +26,7 @@ import {
   resolveDefaultActivityTab,
   type ActivityTabKey,
 } from "@/lib/events/activity-tabs";
+import { orOffline } from "@/lib/connection";
 import {
   createCategoryRegistration,
   fetchCategoryDetail,
@@ -31,6 +34,13 @@ import {
   fetchFestivalDetail,
   fetchModuleDetail,
 } from "@/lib/events/api";
+import {
+  asIntakePrompts,
+  closingTime,
+  hasPassed,
+  intakeExtrasProblem,
+  type IntakeAnswers,
+} from "@/lib/events/intake";
 import type { ParticipantSheetCounts } from "@/lib/events/sheet-api";
 import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
 import {
@@ -90,10 +100,18 @@ function ModuleDetailInner() {
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
   const tJoin = useTranslations("join");
+  const tIntake = useTranslations("intake");
+  const tCoord = useTranslations("coordinators");
   const { session } = useAuth();
 
   const [whoCanJoin, setWhoCanJoin] = useState<string>("STAFF");
   const [publicIntakeOpen, setPublicIntakeOpen] = useState(false);
+  const [festivalInfo, setFestivalInfo] = useState<{
+    fee_instructions?: string;
+    fee_instructions_hi?: string;
+    entries_close_at?: string | null;
+  }>({});
+  const [coordinators, setCoordinators] = useState<PublicCoordinatorOption[]>([]);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
@@ -120,6 +138,8 @@ function ModuleDetailInner() {
   const [teammates, setTeammates] = useState<
     Array<{ member_id: string; guest_name: string; role_label: string }>
   >([]);
+  const [intakeAnswers, setIntakeAnswers] = useState<IntakeAnswers>({});
+  const [rulesAccepted, setRulesAccepted] = useState(false);
   const [directoryMembers, setDirectoryMembers] = useState<DirectoryMember[]>([]);
   const [regMessage, setRegMessage] = useState<string | null>(null);
   const [regError, setRegError] = useState<string | null>(null);
@@ -238,7 +258,10 @@ function ModuleDetailInner() {
       const fest = await localDb.festivals.where("slug").equals(slug).first();
       let localMod: LocalModuleRecord | undefined;
       if (fest) {
-        if (active) setPublicIntakeOpen(Boolean(fest.public_intake_open));
+        if (active) {
+          setPublicIntakeOpen(Boolean(fest.public_intake_open));
+          setFestivalInfo(fest);
+        }
         const modList = await localDb.modules.where("festival_id").equals(fest.id).toArray();
         localMod = modList.find((m) => m.slug === moduleSlug);
         if (active && localMod) {
@@ -265,12 +288,14 @@ function ModuleDetailInner() {
       if (active && festRes && festRes.ok && festRes.data) {
         setWhoCanJoin(festRes.data.who_can_join ?? "STAFF");
         setPublicIntakeOpen(Boolean(festRes.data.public_intake_open));
+        setFestivalInfo(festRes.data);
       }
       if (active && res.ok && res.data) {
         const modRec = res.data as unknown as LocalModuleRecord;
         const catRecs = (res.data.categories ?? []) as unknown as LocalCategoryRecord[];
         setModuleData(modRec);
         setCategories(catRecs);
+        setCoordinators(res.data.coordinators ?? []);
         await localDb.modules.put(modRec).catch(() => {});
         if (catRecs.length) await localDb.categories.bulkPut(catRecs).catch(() => {});
         if (catRecs[0] && !userPickedCatRef.current) {
@@ -323,19 +348,36 @@ function ModuleDetailInner() {
     }
   };
 
+  const intakePrompts = asIntakePrompts(moduleData?.intake_prompts);
+  const rulesRequired = Boolean(moduleData?.rules_declaration_required);
+
   const handleSelfRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCategory || !moduleData) return;
-    setSubmittingReg(true);
     setRegError(null);
     setRegMessage(null);
+    const problem = intakeExtrasProblem(intakePrompts, intakeAnswers, {
+      required: rulesRequired,
+      accepted: rulesAccepted,
+    });
+    if (problem) {
+      setRegError(tIntake(problem));
+      return;
+    }
+    setSubmittingReg(true);
 
+    const extras = {
+      ...(intakePrompts.length > 0 ? { custom_responses: intakeAnswers } : {}),
+      ...(rulesRequired ? { rules_declaration_accepted: rulesAccepted } : {}),
+    };
     const payload =
       activeCategory.entry_type === "SOLO"
         ? {
+            ...extras,
             ...(performanceTitle.trim() ? { performance_title: performanceTitle.trim() } : {}),
           }
         : {
+            ...extras,
             team_name: teamName.trim(),
             ...(performanceTitle.trim() ? { performance_title: performanceTitle.trim() } : {}),
             teammates: teammates
@@ -347,11 +389,12 @@ function ModuleDetailInner() {
               })),
           };
 
-    const res = await createCategoryRegistration(activeCategory.id, payload);
+    const res = await orOffline(createCategoryRegistration(activeCategory.id, payload));
     setSubmittingReg(false);
     if (!res.ok) {
+      const code = String(res.errorBody?.code ?? res.error ?? "");
       setRegError(
-        tJoin.has(`error.${res.error}`) ? tJoin(`error.${res.error}`) : res.error || t("registrationFailed"),
+        tJoin.has(`error.${code}`) ? tJoin(`error.${code}`) : res.error || t("registrationFailed"),
       );
       return;
     }
@@ -369,6 +412,10 @@ function ModuleDetailInner() {
   }
 
   const isCulturalModule = isCulturalModuleRecord(moduleData);
+  const entryFee = moduleData.entry_fee_amount;
+  const closesAt = closingTime(moduleData, festivalInfo);
+  const entriesClosed = hasPassed(closesAt);
+  const feeInstructions = pickField(locale, festivalInfo, "fee_instructions");
 
   const tabOrder: ModuleTabKey[] = isCulturalModule
     ? ["participants", "lineup"]
@@ -419,12 +466,78 @@ function ModuleDetailInner() {
                 {pickField(locale, moduleData, "rules_summary")}
               </p>
             )}
+            {entryFee !== undefined && (
+              <p className="mt-2 text-base font-bold text-foreground tabular-nums">
+                {entryFee > 0 ? t("entryFeeLine", { amount: entryFee }) : t("freeEntry")}
+              </p>
+            )}
+            {entryFee !== undefined && entryFee > 0 && feeInstructions && (
+              <p className="mt-1 whitespace-pre-line break-words text-base text-muted-foreground">
+                {feeInstructions}
+              </p>
+            )}
+            <RegistrationClosed closesAt={closesAt} />
           </div>
           <ShareButton
             title={pickField(locale, moduleData, "name")}
             text={pickField(locale, moduleData, "rules_summary") || undefined}
           />
         </div>
+
+        {coordinators.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-border pt-4">
+            <h2 className="text-base font-bold text-foreground">{tCoord("heading")}</h2>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {coordinators.map((c, idx) => {
+                const digits = c.show_phone && c.phone ? c.phone.replace(/\D/g, "") : "";
+                const village = pickField(locale, c, "village_unit");
+                return (
+                  <div
+                    key={`${c.name}-${idx}`}
+                    className="space-y-2 rounded-xl border border-border bg-background p-3"
+                  >
+                    <div>
+                      <p className="text-base font-semibold text-foreground">
+                        {pickField(locale, c, "name")}
+                        {pickField(locale, c, "role") ? (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            · {pickField(locale, c, "role")}
+                          </span>
+                        ) : null}
+                      </p>
+                      {village ? (
+                        <p className="text-base text-muted-foreground">{village}</p>
+                      ) : null}
+                    </div>
+                    {c.show_phone && c.phone ? (
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={`tel:${c.phone}`}
+                          className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                        >
+                          <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {tCoord("callButton")}
+                        </a>
+                        {digits.length >= 10 ? (
+                          <a
+                            href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                          >
+                            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {tCoord("whatsappButton")}
+                          </a>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Category Selector Pills */}
@@ -469,7 +582,12 @@ function ModuleDetailInner() {
           {whoCanJoin === "MEMBERS" && (
             <JoinPanel
               group={activeCategory}
-              needsForm={activeCategory.entry_type !== "SOLO" || isCulturalModule}
+              needsForm={
+                activeCategory.entry_type !== "SOLO" ||
+                isCulturalModule ||
+                intakePrompts.length > 0 ||
+                rulesRequired
+              }
               onJoinForm={() => setShowRegForm(true)}
               onChanged={() => loadCategoryData(activeCategory, moduleData)}
               refreshKey={joinKey}
@@ -477,12 +595,12 @@ function ModuleDetailInner() {
           )}
 
           {regMessage && (
-            <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-base font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
               {regMessage}
             </div>
           )}
           {regError && (
-            <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+            <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-base font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
               {regError}
             </div>
           )}
@@ -501,7 +619,7 @@ function ModuleDetailInner() {
               {activeCategory.entry_type === "TEAM" && (
                 <Link
                   href={`/work/teams/enter/${activeCategory.id}`}
-                  className="flex min-h-12 items-center gap-2 rounded-lg border border-primary/40 bg-card px-3 text-sm font-semibold text-primary hover:bg-primary/5"
+                  className="flex min-h-12 items-center gap-2 rounded-lg border border-primary/40 bg-card px-3 text-base font-semibold text-primary hover:bg-primary/5"
                 >
                   <Users className="h-4 w-4" />
                   {tTeams("haveTeam")}
@@ -511,21 +629,22 @@ function ModuleDetailInner() {
               {activeCategory.entry_type !== "SOLO" && (
                 <div className="space-y-3">
                   <div>
-                    <label className="text-sm font-semibold text-muted-foreground uppercase">
+                    <label htmlFor="join-team-name" className="text-base font-semibold text-muted-foreground">
                       {t("teamName")}
                     </label>
                     <input
+                      id="join-team-name"
                       type="text"
                       required
                       value={teamName}
                       onChange={(e) => setTeamName(e.target.value)}
-                      className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
                     />
                   </div>
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-muted-foreground uppercase">
+                      <span className="text-base font-semibold text-muted-foreground">
                         {t("teammatesLabel")}
                       </span>
                       <button
@@ -536,9 +655,9 @@ function ModuleDetailInner() {
                             { member_id: "", guest_name: "", role_label: "" },
                           ])
                         }
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-primary"
+                        className="inline-flex min-h-12 items-center gap-1 px-2 text-base font-semibold text-primary"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-5 w-5" />
                         {t("addTeammate")}
                       </button>
                     </div>
@@ -553,7 +672,7 @@ function ModuleDetailInner() {
                               ),
                             )
                           }
-                          className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-sm"
+                          className="min-h-12 min-w-0 rounded-lg border border-border bg-card px-2.5 text-base"
                         >
                           <option value="">{t("typeTeammateNameOption")}</option>
                           {directoryMembers.map((dm) => (
@@ -574,7 +693,7 @@ function ModuleDetailInner() {
                                 ),
                               )
                             }
-                            className="min-h-10 rounded-lg border border-border bg-card px-2.5 text-sm"
+                            className="min-h-12 min-w-0 rounded-lg border border-border bg-card px-2.5 text-base"
                           />
                         )}
                         <div className="flex items-center gap-2">
@@ -589,16 +708,17 @@ function ModuleDetailInner() {
                                 ),
                               )
                             }
-                            className="min-h-10 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm"
+                            className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-base"
                           />
                           <button
                             type="button"
                             onClick={() =>
                               setTeammates((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="p-2 text-muted-foreground hover:text-rose-600"
+                            aria-label={t("removeTeammate")}
+                            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-5 w-5" />
                           </button>
                         </div>
                       </div>
@@ -609,24 +729,35 @@ function ModuleDetailInner() {
 
               {isCulturalModule && (
                 <div>
-                  <label className="text-sm font-semibold text-muted-foreground uppercase">
+                  <label htmlFor="join-performance-title" className="text-base font-semibold text-muted-foreground">
                     {tCultural("performanceTitleOptional")}
                   </label>
                   <input
+                    id="join-performance-title"
                     type="text"
                     value={performanceTitle}
                     onChange={(e) => setPerformanceTitle(e.target.value)}
                     placeholder={tCultural("titleOrTopicPlaceholder")}
                     maxLength={200}
-                    className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
+                    className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
                   />
                 </div>
               )}
 
+              <IntakeExtrasFields
+                prompts={intakePrompts}
+                answers={intakeAnswers}
+                onAnswer={(key, value) => setIntakeAnswers((prev) => ({ ...prev, [key]: value }))}
+                rulesRequired={rulesRequired}
+                rulesText={pickField(locale, moduleData, "rules_declaration_text")}
+                rulesAccepted={rulesAccepted}
+                onRulesAccepted={setRulesAccepted}
+              />
+
               <button
                 type="submit"
                 disabled={submittingReg}
-                className="min-h-11 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground"
+                className="min-h-12 rounded-lg bg-primary px-5 py-2 text-base font-semibold text-primary-foreground"
               >
                 {submittingReg ? t("submitting") : t("submitRegistration")}
               </button>
@@ -818,7 +949,7 @@ function ModuleDetailInner() {
                     : "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
                 }`}
               >
-                <div className="flex min-w-0 flex-1 items-start gap-2">
+                <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
                   <div className="min-w-0 space-y-1">
                     <h2 className="font-heading text-base font-bold text-foreground">
                       {isCategoryLocked
@@ -828,7 +959,9 @@ function ModuleDetailInner() {
                     <p className="text-base text-muted-foreground">
                       {isCategoryLocked
                         ? t("participantsFirst.lockedBody")
-                        : t("participantsFirst.openBody")}
+                        : entriesClosed
+                          ? t("participantsFirst.closedBody")
+                          : t("participantsFirst.openBody")}
                     </p>
                   </div>
                   <InfoTip
@@ -840,10 +973,10 @@ function ModuleDetailInner() {
                 </div>
                 {publicIntakeOpen && (
                   <Link
-                    href={`/events/${slug}/register?mode=add_events`}
+                    href={`/events/${slug}/register?mode=${entriesClosed ? "correction" : "add_events"}`}
                     className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border border-primary bg-background px-4 text-base font-semibold text-primary hover:bg-primary/10"
                   >
-                    {t("addEventOrFix")}
+                    {entriesClosed ? t("fixDetails") : t("addEventOrFix")}
                   </Link>
                 )}
               </div>

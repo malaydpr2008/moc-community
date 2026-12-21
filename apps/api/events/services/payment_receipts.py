@@ -12,6 +12,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -19,6 +20,8 @@ from accounts.services.guests import CLAIM_ALPHABET
 from accounts.services.phones import normalize_phone
 from core.history import record
 from events.models import (
+    ActivityModule,
+    EntryPaymentStatus,
     EventRegistration,
     Festival,
     ParticipantPaymentStatus,
@@ -26,13 +29,22 @@ from events.models import (
     PaymentReceiptTarget,
 )
 from events.permissions import can_manage_festival
-from events.services.intake import ACTIVE_STATUSES
+from events.services.caps import ACTIVE_STATUSES
 
 MAX_RECEIPT_BYTES = 5 * 1024 * 1024
 MAX_RECEIPT_DIM = 2000
 MAX_RECEIPT_REGISTRATIONS = 20
 ALLOWED_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
 VALID_RECEIPT_FILTERS = ("PENDING", "VERIFIED", "REJECTED", "ALL")
+
+DISPLAY_STATUS_FREE = "FREE"
+DISPLAY_PAYMENT_STATUS_CHOICES = [
+    (DISPLAY_STATUS_FREE, "Free"),
+    (EntryPaymentStatus.Status.UNVERIFIED, "Unverified"),
+    (EntryPaymentStatus.Status.PENDING, "Pending"),
+    (EntryPaymentStatus.Status.VERIFIED, "Verified"),
+    (EntryPaymentStatus.Status.REJECTED, "Rejected"),
+]
 
 
 class PaymentReceiptError(Exception):
@@ -100,7 +112,7 @@ def can_view_payment_receipt(actor: MemberProfile | None, receipt: PaymentReceip
     return PaymentReceiptTarget.objects.filter(receipt=receipt, member=actor).exists()
 
 
-def sanitize_receipt_image(uploaded_file: Any) -> ContentFile:
+def sanitize_private_image(uploaded_file: Any) -> ContentFile:
     """Validate, EXIF-transpose, downscale, and strip all metadata purely in memory."""
     if uploaded_file is None:
         raise PaymentReceiptError("image_required", http_status=400)
@@ -151,6 +163,341 @@ def sanitize_receipt_image(uploaded_file: Any) -> ContentFile:
     return ContentFile(out.getvalue(), name=f"{uuid.uuid4().hex}.jpg")
 
 
+def sanitize_receipt_image(uploaded_file: Any) -> ContentFile:
+    """Backward-compatible alias for the shared private image sanitizer."""
+    return sanitize_private_image(uploaded_file)
+
+
+def effective_fee_billing_basis(festival: Festival, module: ActivityModule) -> str:
+    """Resolve effective billing basis (PER_ACTIVITY default unless overridden)."""
+    override = (module.fee_billing_basis_override or "").strip()
+    if override in Festival.FeeBillingBasis.values:
+        return override
+    basis = (festival.fee_billing_basis or "").strip()
+    if basis in Festival.FeeBillingBasis.values:
+        return basis
+    return Festival.FeeBillingBasis.PER_ACTIVITY
+
+
+def festival_has_configured_fees(festival: Festival) -> bool:
+    """True when at least one activity module in the festival configures a positive fee."""
+    return ActivityModule.objects.filter(festival=festival, entry_fee_amount__gt=0).exists()
+
+
+def _uses_entry_payment_tracking(festival: Festival) -> bool:
+    """False only for legacy pre-028 zero-fee festivals with zero EntryPaymentStatus rows."""
+    return (
+        festival_has_configured_fees(festival)
+        or EntryPaymentStatus.objects.filter(festival=festival).exists()
+    )
+
+
+def override_changes_paid_basis(module: ActivityModule, new_override: str | None) -> bool:
+    """True when a new override changes how this activity is billed although people have paid."""
+    if new_override is None:
+        return False
+    current = effective_fee_billing_basis(module.festival, module)
+    proposed = effective_fee_billing_basis(
+        module.festival, ActivityModule(fee_billing_basis_override=new_override)
+    )
+    return (
+        current != proposed
+        and EntryPaymentStatus.objects.filter(
+            module=module, status=EntryPaymentStatus.Status.VERIFIED
+        ).exists()
+    )
+
+
+def _status_time(ps: ParticipantPaymentStatus) -> datetime:
+    """When the per-person payment status was last set."""
+    raw = (ps.field_updated_at or {}).get("status")
+    parsed = parse_datetime(raw) if isinstance(raw, str) else None
+    if parsed is None:
+        return ps.updated_at
+    return parsed if timezone.is_aware(parsed) else timezone.make_aware(parsed)
+
+
+def carry_over_before_first_fee(
+    festival: Festival, new_fee: int | None, *, actor: MemberProfile | None
+) -> int:
+    """Spec 028 (FR-002): keep Spec 027 payments when an event gets its first activity fee.
+
+    Until then payment is one status per person. Each status is copied to the entries that person
+    already had when it was set, so nobody who paid is asked again, and games entered later are
+    not marked paid. Waiting receipts from before Spec 028, which kept only one entry per person,
+    are widened to the entries that existed when they were sent. Runs once, before the fee is
+    saved; returns the number of payment statuses copied.
+    """
+    if not new_fee or int(new_fee) <= 0:
+        return 0
+    with transaction.atomic():
+        Festival.objects.select_for_update().get(pk=festival.pk)
+        if _uses_entry_payment_tracking(festival):
+            return 0
+        legacy = list(
+            ParticipantPaymentStatus.objects.filter(festival=festival).exclude(
+                status=ParticipantPaymentStatus.Status.UNVERIFIED
+            )
+        )
+        pending_targets = list(
+            PaymentReceiptTarget.objects.filter(
+                receipt__festival=festival,
+                receipt__status=PaymentReceipt.Status.PENDING,
+                member__isnull=False,
+            ).select_related("receipt", "registration__category__module", "module")
+        )
+        member_ids = {ps.member_id for ps in legacy} | {t.member_id for t in pending_targets}
+        if not member_ids:
+            return 0
+
+        regs_by_member: dict[uuid.UUID, list[EventRegistration]] = {}
+        regs = (
+            EventRegistration.objects.filter(
+                category__module__festival=festival, status__in=ACTIVE_STATUSES
+            )
+            .select_related("category__module", "team")
+            .prefetch_related("team__members")
+            .order_by("created_at")
+        )
+        for reg in regs:
+            people = {reg.member_id}
+            if reg.team is not None:
+                people |= {tm.member_id for tm in reg.team.members.all()}
+            for mid in people & member_ids:
+                regs_by_member.setdefault(mid, []).append(reg)
+
+        rows: dict[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None], EntryPaymentStatus] = {}
+        for ps in legacy:
+            cutoff = _status_time(ps)
+            for reg in regs_by_member.get(ps.member_id, []):
+                if reg.created_at > cutoff:
+                    continue
+                module = reg.category.module
+                key = _payable_unit_key(festival, module, ps.member_id, reg.id)
+                if key in rows:
+                    continue
+                rows[key] = EntryPaymentStatus(
+                    festival=festival,
+                    member_id=ps.member_id,
+                    module=module,
+                    registration_id=key[2],
+                    status=ps.status,
+                    fee_amount_snapshot=0,
+                    verified_receipt_id=ps.verified_receipt_id,
+                    updated_by_id=ps.updated_by_id,
+                    note=ps.note,
+                    field_updated_at=dict(ps.field_updated_at or {}),
+                )
+        EntryPaymentStatus.objects.bulk_create(rows.values())
+
+        now_iso = _now_iso()
+        known = {(t.receipt_id, t.member_id, t.registration_id) for t in pending_targets}
+        for target in list(pending_targets):
+            if target.module_id is not None or target.registration is None:
+                continue  # Spec 028 receipts already name every activity they cover.
+            target.module = target.registration.category.module
+            target.save(update_fields=["module"])
+            for reg in regs_by_member.get(target.member_id, []):
+                key3 = (target.receipt_id, target.member_id, reg.id)
+                if key3 in known or reg.created_at > target.receipt.created_at:
+                    continue
+                known.add(key3)
+                pending_targets.append(
+                    PaymentReceiptTarget.objects.create(
+                        receipt=target.receipt,
+                        member_id=target.member_id,
+                        module=reg.category.module,
+                        registration=reg,
+                        participant_name_snapshot=target.participant_name_snapshot,
+                        participant_name_hi_snapshot=target.participant_name_hi_snapshot,
+                    )
+                )
+        for target in pending_targets:
+            if target.module is None or target.registration_id is None:
+                continue
+            unit = _payable_unit_key(
+                festival, target.module, target.member_id, target.registration_id
+            )
+            _upsert_pending_entry_status(
+                festival, target.member_id, target.module, unit[2], now_iso=now_iso
+            )
+
+        record(
+            actor,
+            "event.payments.carried_over",
+            "festival",
+            festival.pk,
+            festival.title or festival.title_hi,
+            {"carried_over_count": len(rows)},
+        )
+        return len(rows)
+
+
+def _payable_unit_key(
+    festival: Festival,
+    module: ActivityModule,
+    member_id: uuid.UUID,
+    registration_id: uuid.UUID,
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID | None]:
+    basis = effective_fee_billing_basis(festival, module)
+    if basis == Festival.FeeBillingBasis.PER_ENTRY:
+        return (member_id, module.id, registration_id)
+    return (member_id, module.id, None)
+
+
+def index_entry_payment_statuses(
+    statuses: list[EntryPaymentStatus],
+) -> tuple[
+    dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+]:
+    """Split EntryPaymentStatus rows into PER_ACTIVITY and PER_ENTRY lookup maps."""
+    by_member_module: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus] = {}
+    by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus] = {}
+    for row in statuses:
+        if row.registration_id is None:
+            by_member_module[(row.member_id, row.module_id)] = row
+        else:
+            by_member_reg[(row.member_id, row.registration_id)] = row
+    return by_member_module, by_member_reg
+
+
+def resolve_entry_payment_display(
+    festival: Festival,
+    module: ActivityModule,
+    member_id: uuid.UUID | None,
+    registration_id: uuid.UUID,
+    *,
+    by_member_module: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
+    legacy_fallback: bool = False,
+    legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] | None = None,
+) -> tuple[str, int, str]:
+    """Return (display_status, fee_due, payment_note) for one member's entry."""
+    fee = int(module.entry_fee_amount or 0)
+    basis = effective_fee_billing_basis(festival, module)
+    eps = None
+    if member_id is not None:
+        eps = (
+            by_member_reg.get((member_id, registration_id))
+            if basis == Festival.FeeBillingBasis.PER_ENTRY
+            else by_member_module.get((member_id, module.id))
+        )
+    if legacy_fallback:
+        if member_id is None or not legacy_by_member_id:
+            return ParticipantPaymentStatus.Status.UNVERIFIED, 0, ""
+        ps = legacy_by_member_id.get(member_id)
+        if ps is None:
+            return ParticipantPaymentStatus.Status.UNVERIFIED, 0, ""
+        return ps.status, 0, ps.note or ""
+
+    if fee == 0:
+        # A note can say what the person paid for the game they moved from.
+        return DISPLAY_STATUS_FREE, 0, (eps.note or "") if eps is not None else ""
+
+    if eps is None:
+        return EntryPaymentStatus.Status.UNVERIFIED, fee, ""
+    due = 0 if eps.status == EntryPaymentStatus.Status.VERIFIED else fee
+    return eps.status, due, eps.note or ""
+
+
+def compute_expected_receipt_fee(
+    festival: Festival,
+    targets: list[PaymentReceiptTarget],
+) -> tuple[int, int]:
+    """Return (expected_total_fee, payable_units_count) deduplicated by payable unit."""
+    seen_units: set[tuple[Any, uuid.UUID, uuid.UUID | None]] = set()
+    total = 0
+    for t in targets:
+        reg = t.registration
+        mod = t.module or (reg.category.module if reg is not None else None)
+        if mod is None:
+            continue
+        fee = int(mod.entry_fee_amount or 0)
+        if fee <= 0:
+            continue
+        basis = effective_fee_billing_basis(festival, mod)
+        reg_id = reg.id if reg is not None else None
+        subject_key: Any = t.member_id if t.member_id is not None else ("anon", reg_id or t.id)
+        unit_key = (
+            subject_key,
+            mod.id,
+            reg_id if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+        )
+        if unit_key in seen_units:
+            continue
+        seen_units.add(unit_key)
+        total += fee
+    return total, len(seen_units)
+
+
+def compute_member_fee_summary(
+    festival: Festival,
+    member: MemberProfile,
+    *,
+    entry_regs: list[EventRegistration] | None = None,
+    entry_statuses: list[EntryPaymentStatus] | None = None,
+) -> dict[str, int]:
+    """Compute a member's private fee summary deduplicated by payable unit."""
+    if entry_regs is None:
+        entry_regs = list(
+            EventRegistration.objects.filter(
+                category__module__festival=festival,
+                status__in=ACTIVE_STATUSES,
+            )
+            .filter(Q(member=member) | Q(team__members__member=member))
+            .select_related("category__module")
+            .distinct()
+        )
+    if entry_statuses is None:
+        entry_statuses = list(EntryPaymentStatus.objects.filter(festival=festival, member=member))
+    by_member_module, by_member_reg = index_entry_payment_statuses(entry_statuses)
+
+    units: dict[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None], tuple[int, str]] = {}
+    for reg in entry_regs:
+        mod = reg.category.module
+        fee = int(mod.entry_fee_amount or 0)
+        if fee <= 0:
+            continue
+        unit_key = _payable_unit_key(festival, mod, member.id, reg.id)
+        if unit_key in units:
+            continue
+        status_val, _due, _note = resolve_entry_payment_display(
+            festival,
+            mod,
+            member.id,
+            reg.id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=False,
+        )
+        units[unit_key] = (fee, status_val)
+
+    total_payable = 0
+    verified_amount = 0
+    pending_amount = 0
+    paid_units_count = 0
+    unpaid_units_count = 0
+    for fee, status_val in units.values():
+        total_payable += fee
+        if status_val == EntryPaymentStatus.Status.VERIFIED:
+            verified_amount += fee
+            paid_units_count += 1
+        else:
+            unpaid_units_count += 1
+            if status_val == EntryPaymentStatus.Status.PENDING:
+                pending_amount += fee
+
+    return {
+        "total_payable": total_payable,
+        "verified_amount": verified_amount,
+        "pending_amount": pending_amount,
+        "balance_due": total_payable - verified_amount,
+        "paid_units_count": paid_units_count,
+        "unpaid_units_count": unpaid_units_count,
+    }
+
+
 def _upsert_pending_status(
     festival: Festival,
     member: MemberProfile,
@@ -186,6 +533,63 @@ def _upsert_pending_status(
         existing.save(update_fields=["status", "note", "version", "field_updated_at", "updated_at"])
 
 
+def _upsert_pending_entry_status(
+    festival: Festival,
+    member_id: uuid.UUID,
+    module: ActivityModule,
+    registration_id: uuid.UUID | None,
+    *,
+    now_iso: str,
+) -> None:
+    existing = (
+        EntryPaymentStatus.objects.select_for_update()
+        .filter(
+            festival=festival,
+            member_id=member_id,
+            module=module,
+            registration_id=registration_id,
+        )
+        .first()
+    )
+    fee_snapshot = int(module.entry_fee_amount or 0)
+    if existing is None:
+        EntryPaymentStatus.objects.create(
+            festival=festival,
+            member_id=member_id,
+            module=module,
+            registration_id=registration_id,
+            status=EntryPaymentStatus.Status.PENDING,
+            fee_amount_snapshot=fee_snapshot,
+            note="",
+            version=1,
+            field_updated_at={"status": now_iso},
+        )
+        return
+    if existing.status in (
+        EntryPaymentStatus.Status.UNVERIFIED,
+        EntryPaymentStatus.Status.REJECTED,
+    ):
+        stamps = dict(existing.field_updated_at or {})
+        stamps["status"] = now_iso
+        if existing.status == EntryPaymentStatus.Status.REJECTED:
+            stamps["note"] = now_iso
+            existing.note = ""  # The reason for the rejection no longer applies.
+        existing.status = EntryPaymentStatus.Status.PENDING
+        existing.fee_amount_snapshot = fee_snapshot
+        existing.version += 1
+        existing.field_updated_at = stamps
+        existing.save(
+            update_fields=[
+                "status",
+                "fee_amount_snapshot",
+                "note",
+                "version",
+                "field_updated_at",
+                "updated_at",
+            ]
+        )
+
+
 def submit_payment_receipt(
     festival: Festival,
     *,
@@ -218,7 +622,7 @@ def submit_payment_receipt(
             category__module__festival=festival,
             status__in=ACTIVE_STATUSES,
         )
-        .select_related("member", "team")
+        .select_related("member", "team", "category__module")
         .prefetch_related("team__members__member")
     )
     if len(regs) != len(parsed_reg_ids):
@@ -226,69 +630,82 @@ def submit_payment_receipt(
     reg_by_id = {r.id: r for r in regs}
     ordered_regs = [reg_by_id[rid] for rid in parsed_reg_ids]
 
-    # Map eligible members across the supplied registrations.
-    member_to_reg: dict[uuid.UUID, tuple[MemberProfile, EventRegistration]] = {}
+    # Build eligible member IDs across the supplied registrations.
+    eligible_member_ids: set[uuid.UUID] = set()
     for reg in ordered_regs:
         if reg.member is not None:
-            member_to_reg.setdefault(reg.member.id, (reg.member, reg))
+            eligible_member_ids.add(reg.member.id)
         elif reg.team is not None:
             for tm in reg.team.members.all():
                 if tm.member is not None:
-                    member_to_reg.setdefault(tm.member.id, (tm.member, reg))
+                    eligible_member_ids.add(tm.member.id)
 
     targets_spec: list[tuple[MemberProfile | None, EventRegistration, str, str]] = []
+    seen_target_keys: set[tuple[uuid.UUID | None, uuid.UUID]] = set()
+
+    def _add_target(mem: MemberProfile | None, reg: EventRegistration, en: str, hi: str) -> None:
+        key = (mem.id if mem is not None else None, reg.id)
+        if key in seen_target_keys:
+            return
+        seen_target_keys.add(key)
+        targets_spec.append((mem, reg, en[:150], hi[:150]))
+
     if member_ids:
-        parsed_member_ids: list[uuid.UUID] = []
+        requested_member_ids: set[uuid.UUID] = set()
         for raw_mid in member_ids:
             uid = _try_parse_uuid(raw_mid)
             if uid is None:
                 raise PaymentReceiptError("invalid_members", http_status=400)
-            if uid not in parsed_member_ids:
-                parsed_member_ids.append(uid)
-        for mid in parsed_member_ids:
-            entry = member_to_reg.get(mid)
-            if entry is None:
+            if uid not in eligible_member_ids:
                 raise PaymentReceiptError("invalid_members", http_status=400)
-            mem, reg = entry
-            targets_spec.append(
-                (mem, reg, (mem.full_name or "")[:150], (mem.full_name_hi or "")[:150])
-            )
-    else:
-        seen_member_ids: set[uuid.UUID] = set()
+            requested_member_ids.add(uid)
         for reg in ordered_regs:
             if reg.member is not None:
-                mem = reg.member
-                if mem.id not in seen_member_ids:
-                    seen_member_ids.add(mem.id)
-                    targets_spec.append(
-                        (mem, reg, (mem.full_name or "")[:150], (mem.full_name_hi or "")[:150])
+                if reg.member.id in requested_member_ids:
+                    _add_target(
+                        reg.member, reg, reg.member.full_name or "", reg.member.full_name_hi or ""
                     )
+            elif reg.team is not None:
+                for tm in reg.team.members.all():
+                    if tm.member is not None and tm.member.id in requested_member_ids:
+                        _add_target(
+                            tm.member,
+                            reg,
+                            tm.member.full_name or "",
+                            tm.member.full_name_hi or "",
+                        )
+    else:
+        for reg in ordered_regs:
+            if reg.member is not None:
+                _add_target(
+                    reg.member,
+                    reg,
+                    reg.member.full_name or "",
+                    reg.member.full_name_hi or "",
+                )
             elif reg.team is not None:
                 linked = [tm.member for tm in reg.team.members.all() if tm.member is not None]
                 if linked:
                     for mem in linked:
-                        if mem.id not in seen_member_ids:
-                            seen_member_ids.add(mem.id)
-                            targets_spec.append(
-                                (
-                                    mem,
-                                    reg,
-                                    (mem.full_name or "")[:150],
-                                    (mem.full_name_hi or "")[:150],
-                                )
-                            )
+                        _add_target(mem, reg, mem.full_name or "", mem.full_name_hi or "")
                 else:
-                    targets_spec.append(
-                        (
-                            None,
-                            reg,
-                            (reg.display_name or "")[:150],
-                            (reg.team.name_hi or "")[:150],
-                        )
+                    _add_target(
+                        None,
+                        reg,
+                        reg.display_name or "",
+                        reg.team.name_hi or "",
                     )
 
     if not targets_spec:
         raise PaymentReceiptError("invalid_registrations", http_status=400)
+
+    has_fees = festival_has_configured_fees(festival)
+    if has_fees and not any(
+        int(reg.category.module.entry_fee_amount or 0) > 0 for _, reg, _, _ in targets_spec
+    ):
+        raise PaymentReceiptError("no_payable_entries_selected", http_status=400)
+
+    use_entry_tracking = has_fees or EntryPaymentStatus.objects.filter(festival=festival).exists()
 
     cleaned_amount = (amount_text or "").strip()[:40]
     cleaned_note = (transaction_note or "").strip()[:300]
@@ -305,7 +722,7 @@ def submit_payment_receipt(
         cleaned_phone = norm[:20]
 
     # Sanitize strictly in memory BEFORE creating any DB rows or touching disk.
-    sanitized_file = sanitize_receipt_image(image_file)
+    sanitized_file = sanitize_private_image(image_file)
     now_iso = _now_iso()
 
     with transaction.atomic():
@@ -321,15 +738,34 @@ def submit_payment_receipt(
             submitter_phone=cleaned_phone,
             status=PaymentReceipt.Status.PENDING,
         )
+        seen_entry_units: set[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None]] = set()
+        seen_legacy_members: set[uuid.UUID] = set()
         for mem, reg, snap_en, snap_hi in targets_spec:
+            mod = reg.category.module
             PaymentReceiptTarget.objects.create(
                 receipt=receipt,
                 member=mem,
+                module=mod,
                 registration=reg,
                 participant_name_snapshot=snap_en,
                 participant_name_hi_snapshot=snap_hi,
             )
-            if mem is not None:
+            if mem is None:
+                continue
+            if use_entry_tracking:
+                if int(mod.entry_fee_amount or 0) <= 0:
+                    continue
+                basis = effective_fee_billing_basis(festival, mod)
+                unit_reg_id = reg.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+                unit_key = (mem.id, mod.id, unit_reg_id)
+                if unit_key in seen_entry_units:
+                    continue
+                seen_entry_units.add(unit_key)
+                _upsert_pending_entry_status(festival, mem.id, mod, unit_reg_id, now_iso=now_iso)
+            else:
+                if mem.id in seen_legacy_members:
+                    continue
+                seen_legacy_members.add(mem.id)
                 _upsert_pending_status(festival, mem, now_iso=now_iso)
 
     return receipt, len(targets_spec)
@@ -390,10 +826,17 @@ def _serialize_receipt_staff_item(
     receipt: PaymentReceipt,
     activities_map: dict[uuid.UUID, list[dict[str, str]]],
 ) -> dict[str, Any]:
+    targets = list(receipt.targets.all())
+    expected_total_fee, payable_units_count = compute_expected_receipt_fee(
+        receipt.festival, targets
+    )
     targets_out: list[dict[str, Any]] = []
-    for t in receipt.targets.all():
+    for t in targets:
         mem = t.member
         reg = t.registration
+        mod = t.module or (reg.category.module if reg is not None else None)
+        # After a move, the entry's group belongs to another game than the one paid for.
+        cat = reg.category if reg is not None and not _entry_changed_game(t) else None
         if mem is not None:
             activities = activities_map.get(mem.id, [])
             name = mem.full_name or t.participant_name_snapshot
@@ -407,11 +850,11 @@ def _serialize_receipt_staff_item(
                 [
                     {
                         "registration_id": str(reg.id),
-                        "module_slug": reg.category.module.slug,
-                        "activity_name": reg.category.module.display_name,
-                        "activity_name_hi": reg.category.module.name_hi,
-                        "category_name": reg.category.display_name,
-                        "category_name_hi": reg.category.name_hi,
+                        "module_slug": mod.slug if mod is not None else "",
+                        "activity_name": mod.display_name if mod is not None else "",
+                        "activity_name_hi": mod.name_hi if mod is not None else "",
+                        "category_name": cat.display_name if cat is not None else "",
+                        "category_name_hi": cat.name_hi if cat is not None else "",
                     }
                 ]
                 if reg is not None
@@ -421,6 +864,12 @@ def _serialize_receipt_staff_item(
             {
                 "member_id": str(mem.id) if mem is not None else None,
                 "registration_id": str(reg.id) if reg is not None else None,
+                "module_id": str(mod.id) if mod is not None else None,
+                "module_name": mod.display_name if mod is not None else "",
+                "module_name_hi": mod.name_hi if mod is not None else "",
+                "category_name": cat.display_name if cat is not None else "",
+                "category_name_hi": cat.name_hi if cat is not None else "",
+                "entry_fee_amount": int(mod.entry_fee_amount or 0) if mod is not None else 0,
                 "name": name,
                 "name_hi": name_hi,
                 "village": village,
@@ -432,6 +881,8 @@ def _serialize_receipt_staff_item(
         "reference_code": receipt.reference_code,
         "status": receipt.status,
         "amount_text": receipt.amount_text,
+        "expected_total_fee": expected_total_fee,
+        "payable_units_count": payable_units_count,
         "transaction_note": receipt.transaction_note,
         "submitter_name": receipt.submitter_name,
         "submitter_phone": receipt.submitter_phone,
@@ -450,7 +901,11 @@ def _serialize_receipt_staff_item(
 def _load_receipt_for_staff(receipt_id: uuid.UUID) -> dict[str, Any]:
     refreshed = (
         PaymentReceipt.objects.select_related("festival", "uploaded_by_member", "reviewed_by")
-        .prefetch_related("targets__member", "targets__registration__category__module")
+        .prefetch_related(
+            "targets__member",
+            "targets__module",
+            "targets__registration__category__module",
+        )
         .get(pk=receipt_id)
     )
     member_ids = {t.member_id for t in refreshed.targets.all() if t.member_id is not None}
@@ -481,8 +936,12 @@ def list_festival_payment_receipts(
 
     qs = (
         PaymentReceipt.objects.filter(festival=festival)
-        .select_related("uploaded_by_member", "reviewed_by")
-        .prefetch_related("targets__member", "targets__registration__category__module")
+        .select_related("festival", "uploaded_by_member", "reviewed_by")
+        .prefetch_related(
+            "targets__member",
+            "targets__module",
+            "targets__registration__category__module",
+        )
         .order_by("-created_at")
     )
     if normalized_status != "ALL":
@@ -497,13 +956,51 @@ def list_festival_payment_receipts(
     }
 
 
+def _entry_changed_game(target: PaymentReceiptTarget) -> bool:
+    """True when the entry has moved to another game since this receipt was sent."""
+    return (
+        target.registration is not None
+        and target.module_id is not None
+        and target.registration.category.module_id != target.module_id
+    )
+
+
+def _collect_payable_units_from_targets(
+    festival: Festival,
+    targets: list[PaymentReceiptTarget],
+) -> list[tuple[uuid.UUID, ActivityModule, uuid.UUID | None]]:
+    """Return sorted unique (member_id, module, registration_id_or_none) for paid targets."""
+    units: dict[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None], ActivityModule] = {}
+    for t in targets:
+        if t.member_id is None:
+            continue
+        reg = t.registration
+        mod = t.module or (reg.category.module if reg is not None else None)
+        if mod is None or int(mod.entry_fee_amount or 0) <= 0:
+            continue
+        basis = effective_fee_billing_basis(festival, mod)
+        if basis == Festival.FeeBillingBasis.PER_ENTRY and _entry_changed_game(t):
+            continue  # Paid for the old game; staff check the new game's fee by hand.
+        unit_reg_id = (
+            reg.id if (basis == Festival.FeeBillingBasis.PER_ENTRY and reg is not None) else None
+        )
+        key = (t.member_id, mod.id, unit_reg_id)
+        units.setdefault(key, mod)
+    return [
+        (mid, units[(mid, mod_id, reg_id)], reg_id)
+        for mid, mod_id, reg_id in sorted(
+            units.keys(), key=lambda x: (str(x[0]), str(x[1]), str(x[2] or ""))
+        )
+    ]
+
+
 def approve_payment_receipt(
     receipt_id: uuid.UUID | str,
     *,
     actor: MemberProfile,
     review_note: str = "",
 ) -> dict[str, Any]:
-    """Verify a PENDING receipt and mark all covered members VERIFIED privately."""
+    """Verify a PENDING receipt and mark strictly covered payable units VERIFIED privately."""
     parsed_id = _try_parse_uuid(receipt_id)
     if parsed_id is None:
         raise PaymentReceiptError("receipt_not_found", http_status=404)
@@ -516,7 +1013,7 @@ def approve_payment_receipt(
         receipt = (
             PaymentReceipt.objects.select_for_update(of=("self",))
             .select_related("festival")
-            .prefetch_related("targets")
+            .prefetch_related("targets__module", "targets__registration__category__module")
             .filter(pk=parsed_id)
             .first()
         )
@@ -534,47 +1031,99 @@ def approve_payment_receipt(
         )
 
         targets = list(receipt.targets.all())
-        covered_member_ids = sorted(
-            {t.member_id for t in targets if t.member_id is not None}, key=str
-        )
-        for mid in covered_member_ids:
-            ps = (
-                ParticipantPaymentStatus.objects.select_for_update()
-                .filter(festival=receipt.festival, member_id=mid)
-                .first()
+        if _uses_entry_payment_tracking(receipt.festival):
+            covered_units = _collect_payable_units_from_targets(receipt.festival, targets)
+            for mid, mod, unit_reg_id in covered_units:
+                fee_snapshot = int(mod.entry_fee_amount or 0)
+                eps = (
+                    EntryPaymentStatus.objects.select_for_update()
+                    .filter(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        module=mod,
+                        registration_id=unit_reg_id,
+                    )
+                    .first()
+                )
+                if eps is None:
+                    EntryPaymentStatus.objects.create(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        module=mod,
+                        registration_id=unit_reg_id,
+                        status=EntryPaymentStatus.Status.VERIFIED,
+                        fee_amount_snapshot=fee_snapshot,
+                        verified_receipt=receipt,
+                        updated_by=actor,
+                        note=cleaned_note,
+                        version=1,
+                        field_updated_at={"status": now_iso, "note": now_iso},
+                    )
+                else:
+                    stamps = dict(eps.field_updated_at or {})
+                    stamps["status"] = now_iso
+                    stamps["note"] = now_iso
+                    eps.status = EntryPaymentStatus.Status.VERIFIED
+                    eps.fee_amount_snapshot = fee_snapshot
+                    eps.verified_receipt = receipt
+                    eps.updated_by = actor
+                    eps.note = cleaned_note
+                    eps.version += 1
+                    eps.field_updated_at = stamps
+                    eps.save(
+                        update_fields=[
+                            "status",
+                            "fee_amount_snapshot",
+                            "verified_receipt",
+                            "updated_by",
+                            "note",
+                            "version",
+                            "field_updated_at",
+                            "updated_at",
+                        ]
+                    )
+        else:
+            covered_member_ids = sorted(
+                {t.member_id for t in targets if t.member_id is not None}, key=str
             )
-            if ps is None:
-                ParticipantPaymentStatus.objects.create(
-                    festival=receipt.festival,
-                    member_id=mid,
-                    status=ParticipantPaymentStatus.Status.VERIFIED,
-                    verified_receipt=receipt,
-                    updated_by=actor,
-                    note=cleaned_note,
-                    version=1,
-                    field_updated_at={"status": now_iso, "note": now_iso},
+            for mid in covered_member_ids:
+                ps = (
+                    ParticipantPaymentStatus.objects.select_for_update()
+                    .filter(festival=receipt.festival, member_id=mid)
+                    .first()
                 )
-            else:
-                stamps = dict(ps.field_updated_at or {})
-                stamps["status"] = now_iso
-                stamps["note"] = now_iso
-                ps.status = ParticipantPaymentStatus.Status.VERIFIED
-                ps.verified_receipt = receipt
-                ps.updated_by = actor
-                ps.note = cleaned_note
-                ps.version += 1
-                ps.field_updated_at = stamps
-                ps.save(
-                    update_fields=[
-                        "status",
-                        "verified_receipt",
-                        "updated_by",
-                        "note",
-                        "version",
-                        "field_updated_at",
-                        "updated_at",
-                    ]
-                )
+                if ps is None:
+                    ParticipantPaymentStatus.objects.create(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        status=ParticipantPaymentStatus.Status.VERIFIED,
+                        verified_receipt=receipt,
+                        updated_by=actor,
+                        note=cleaned_note,
+                        version=1,
+                        field_updated_at={"status": now_iso, "note": now_iso},
+                    )
+                else:
+                    stamps = dict(ps.field_updated_at or {})
+                    stamps["status"] = now_iso
+                    stamps["note"] = now_iso
+                    ps.status = ParticipantPaymentStatus.Status.VERIFIED
+                    ps.verified_receipt = receipt
+                    ps.updated_by = actor
+                    ps.note = cleaned_note
+                    ps.version += 1
+                    ps.field_updated_at = stamps
+                    ps.save(
+                        update_fields=[
+                            "status",
+                            "verified_receipt",
+                            "updated_by",
+                            "note",
+                            "version",
+                            "field_updated_at",
+                            "updated_at",
+                        ]
+                    )
 
         record(
             actor,
@@ -598,7 +1147,7 @@ def reject_payment_receipt(
     actor: MemberProfile,
     review_note: str = "",
 ) -> dict[str, Any]:
-    """Reject a PENDING receipt without downgrading already-VERIFIED members."""
+    """Reject a PENDING receipt without downgrading already-VERIFIED payable units."""
     parsed_id = _try_parse_uuid(receipt_id)
     if parsed_id is None:
         raise PaymentReceiptError("receipt_not_found", http_status=404)
@@ -611,7 +1160,7 @@ def reject_payment_receipt(
         receipt = (
             PaymentReceipt.objects.select_for_update(of=("self",))
             .select_related("festival")
-            .prefetch_related("targets")
+            .prefetch_related("targets__module", "targets__registration__category__module")
             .filter(pk=parsed_id)
             .first()
         )
@@ -629,63 +1178,135 @@ def reject_payment_receipt(
         )
 
         targets = list(receipt.targets.all())
-        covered_member_ids = sorted(
-            {t.member_id for t in targets if t.member_id is not None}, key=str
-        )
-        other_pending_member_ids = set(
-            PaymentReceiptTarget.objects.filter(
-                receipt__festival=receipt.festival,
-                receipt__status=PaymentReceipt.Status.PENDING,
-                member_id__in=covered_member_ids,
-            )
-            .exclude(receipt_id=receipt.id)
-            .values_list("member_id", flat=True)
-        )
-        for mid in covered_member_ids:
-            ps = (
-                ParticipantPaymentStatus.objects.select_for_update()
-                .filter(festival=receipt.festival, member_id=mid)
-                .first()
-            )
-            if ps is not None and ps.status == ParticipantPaymentStatus.Status.VERIFIED:
-                continue
-            next_status = (
-                ParticipantPaymentStatus.Status.PENDING
-                if mid in other_pending_member_ids
-                else ParticipantPaymentStatus.Status.REJECTED
-            )
-            next_note = (
-                "" if next_status == ParticipantPaymentStatus.Status.PENDING else cleaned_note
-            )
-            if ps is None:
-                ParticipantPaymentStatus.objects.create(
-                    festival=receipt.festival,
+        if _uses_entry_payment_tracking(receipt.festival):
+            covered_units = _collect_payable_units_from_targets(receipt.festival, targets)
+            for mid, mod, unit_reg_id in covered_units:
+                eps = (
+                    EntryPaymentStatus.objects.select_for_update()
+                    .filter(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        module=mod,
+                        registration_id=unit_reg_id,
+                    )
+                    .first()
+                )
+                if eps is not None and eps.status == EntryPaymentStatus.Status.VERIFIED:
+                    continue
+                other_pending_q = PaymentReceiptTarget.objects.filter(
+                    receipt__festival=receipt.festival,
+                    receipt__status=PaymentReceipt.Status.PENDING,
                     member_id=mid,
-                    status=next_status,
-                    updated_by=actor,
-                    note=next_note,
-                    version=1,
-                    field_updated_at={"status": now_iso, "note": now_iso},
+                ).exclude(receipt_id=receipt.id)
+                if unit_reg_id is not None:
+                    has_other_pending = other_pending_q.filter(
+                        Q(module_id=mod.id) | Q(module__isnull=True),
+                        registration_id=unit_reg_id,
+                    ).exists()
+                else:
+                    has_other_pending = other_pending_q.filter(
+                        Q(module_id=mod.id)
+                        | Q(module__isnull=True, registration__category__module_id=mod.id)
+                    ).exists()
+                next_status = (
+                    EntryPaymentStatus.Status.PENDING
+                    if has_other_pending
+                    else EntryPaymentStatus.Status.REJECTED
                 )
-            else:
-                stamps = dict(ps.field_updated_at or {})
-                stamps["status"] = now_iso
-                stamps["note"] = now_iso
-                ps.status = next_status
-                ps.updated_by = actor
-                ps.note = next_note
-                ps.version += 1
-                ps.field_updated_at = stamps
-                ps.save(
-                    update_fields=[
-                        "status",
-                        "updated_by",
-                        "note",
-                        "version",
-                        "field_updated_at",
-                        "updated_at",
-                    ]
+                next_note = "" if next_status == EntryPaymentStatus.Status.PENDING else cleaned_note
+                fee_snapshot = int(mod.entry_fee_amount or 0)
+                if eps is None:
+                    EntryPaymentStatus.objects.create(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        module=mod,
+                        registration_id=unit_reg_id,
+                        status=next_status,
+                        fee_amount_snapshot=fee_snapshot,
+                        updated_by=actor,
+                        note=next_note,
+                        version=1,
+                        field_updated_at={"status": now_iso, "note": now_iso},
+                    )
+                else:
+                    stamps = dict(eps.field_updated_at or {})
+                    stamps["status"] = now_iso
+                    stamps["note"] = now_iso
+                    eps.status = next_status
+                    eps.fee_amount_snapshot = fee_snapshot
+                    eps.updated_by = actor
+                    eps.note = next_note
+                    eps.version += 1
+                    eps.field_updated_at = stamps
+                    eps.save(
+                        update_fields=[
+                            "status",
+                            "fee_amount_snapshot",
+                            "updated_by",
+                            "note",
+                            "version",
+                            "field_updated_at",
+                            "updated_at",
+                        ]
+                    )
+        else:
+            covered_member_ids = sorted(
+                {t.member_id for t in targets if t.member_id is not None}, key=str
+            )
+            other_pending_member_ids = set(
+                PaymentReceiptTarget.objects.filter(
+                    receipt__festival=receipt.festival,
+                    receipt__status=PaymentReceipt.Status.PENDING,
+                    member_id__in=covered_member_ids,
                 )
+                .exclude(receipt_id=receipt.id)
+                .values_list("member_id", flat=True)
+            )
+            for mid in covered_member_ids:
+                ps = (
+                    ParticipantPaymentStatus.objects.select_for_update()
+                    .filter(festival=receipt.festival, member_id=mid)
+                    .first()
+                )
+                if ps is not None and ps.status == ParticipantPaymentStatus.Status.VERIFIED:
+                    continue
+                next_status = (
+                    ParticipantPaymentStatus.Status.PENDING
+                    if mid in other_pending_member_ids
+                    else ParticipantPaymentStatus.Status.REJECTED
+                )
+                next_note = (
+                    "" if next_status == ParticipantPaymentStatus.Status.PENDING else cleaned_note
+                )
+                if ps is None:
+                    ParticipantPaymentStatus.objects.create(
+                        festival=receipt.festival,
+                        member_id=mid,
+                        status=next_status,
+                        updated_by=actor,
+                        note=next_note,
+                        version=1,
+                        field_updated_at={"status": now_iso, "note": now_iso},
+                    )
+                else:
+                    stamps = dict(ps.field_updated_at or {})
+                    stamps["status"] = now_iso
+                    stamps["note"] = now_iso
+                    ps.status = next_status
+                    ps.updated_by = actor
+                    ps.note = next_note
+                    ps.version += 1
+                    ps.field_updated_at = stamps
+                    ps.save(
+                        update_fields=[
+                            "status",
+                            "updated_by",
+                            "note",
+                            "version",
+                            "field_updated_at",
+                            "updated_at",
+                        ]
+                    )
 
         record(
             actor,
@@ -701,6 +1322,84 @@ def reject_payment_receipt(
             },
         )
         return _load_receipt_for_staff(receipt.id)
+
+
+def set_entry_payment_status_direct(
+    festival: Festival,
+    member: MemberProfile,
+    module: ActivityModule,
+    registration: EventRegistration | None = None,
+    *,
+    status_value: str | None = None,
+    note: str | None = None,
+    actor: MemberProfile | None = None,
+) -> EntryPaymentStatus:
+    """Entry-scoped direct upsert helper for Site Admin edits (strictly private, versioned)."""
+    if status_value is not None and status_value not in EntryPaymentStatus.Status.values:
+        raise PaymentReceiptError("invalid_payment_status", http_status=400)
+
+    basis = effective_fee_billing_basis(festival, module)
+    unit_reg = registration if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+    if basis == Festival.FeeBillingBasis.PER_ENTRY and unit_reg is None:
+        raise PaymentReceiptError("registration_required_for_per_entry", http_status=400)
+
+    fee_snapshot = int(module.entry_fee_amount or 0)
+    now_iso = _now_iso()
+    with transaction.atomic():
+        eps = (
+            EntryPaymentStatus.objects.select_for_update()
+            .filter(
+                festival=festival,
+                member=member,
+                module=module,
+                registration=unit_reg,
+            )
+            .first()
+        )
+        if eps is None:
+            initial_status = status_value or EntryPaymentStatus.Status.UNVERIFIED
+            initial_note = (note or "").strip()[:300]
+            return EntryPaymentStatus.objects.create(
+                festival=festival,
+                member=member,
+                module=module,
+                registration=unit_reg,
+                status=initial_status,
+                fee_amount_snapshot=fee_snapshot,
+                updated_by=actor,
+                note=initial_note,
+                version=1,
+                field_updated_at={"status": now_iso, "note": now_iso},
+            )
+
+        stamps = dict(eps.field_updated_at or {})
+        update_fields: list[str] = []
+        if status_value is not None and eps.status != status_value:
+            eps.status = status_value
+            stamps["status"] = now_iso
+            update_fields.append("status")
+        if note is not None:
+            cleaned_note = note.strip()[:300]
+            if eps.note != cleaned_note:
+                eps.note = cleaned_note
+                stamps["note"] = now_iso
+                update_fields.append("note")
+        if update_fields:
+            eps.fee_amount_snapshot = fee_snapshot
+            eps.updated_by = actor
+            eps.version += 1
+            eps.field_updated_at = stamps
+            eps.save(
+                update_fields=[
+                    *update_fields,
+                    "fee_amount_snapshot",
+                    "updated_by",
+                    "version",
+                    "field_updated_at",
+                    "updated_at",
+                ]
+            )
+        return eps
 
 
 def set_member_payment_status_direct(

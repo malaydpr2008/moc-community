@@ -138,6 +138,7 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
 
     # Transfer Slice 03 & 04 EventRegistrations, Teams, TeamMembers, Matches, Performances & Scores
     from events.models import (
+        EntryPaymentStatus,
         EventAward,
         EventFeedbackNote,
         EventRegistration,
@@ -151,9 +152,48 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         PerformanceEntry,
         RegistrationEditSuggestion,
         RegistrationRequest,
+        TalentNomination,
         Team,
         TeamMember,
     )
+
+    payment_status_rank = {
+        ParticipantPaymentStatus.Status.VERIFIED: 4,
+        ParticipantPaymentStatus.Status.PENDING: 3,
+        ParticipantPaymentStatus.Status.REJECTED: 2,
+        ParticipantPaymentStatus.Status.UNVERIFIED: 1,
+    }
+
+    def _merge_entry_payment_row(source: EntryPaymentStatus, dest: EntryPaymentStatus) -> None:
+        update_fields: list[str] = []
+        if payment_status_rank.get(source.status, 0) > payment_status_rank.get(dest.status, 0):
+            dest.status = source.status
+            dest.verified_receipt = source.verified_receipt or dest.verified_receipt
+            dest.note = source.note or dest.note
+            dest.fee_amount_snapshot = source.fee_amount_snapshot or dest.fee_amount_snapshot
+            dest.updated_by = source.updated_by or dest.updated_by
+            dest.version += 1
+            dest.field_updated_at = {**(dest.field_updated_at or {}), "status": now_iso}
+            update_fields = [
+                "status",
+                "verified_receipt",
+                "note",
+                "fee_amount_snapshot",
+                "updated_by",
+                "version",
+                "field_updated_at",
+                "updated_at",
+            ]
+        elif (
+            dest.status == EntryPaymentStatus.Status.VERIFIED
+            and not dest.verified_receipt_id
+            and source.verified_receipt_id
+        ):
+            dest.verified_receipt_id = source.verified_receipt_id
+            update_fields = ["verified_receipt", "updated_at"]
+        if update_fields:
+            dest.save(update_fields=update_fields)
+        source.delete()
 
     for reg in EventRegistration.objects.filter(member=guest_locked):
         duplicate = EventRegistration.objects.filter(
@@ -186,6 +226,37 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
                 registration=duplicate
             )
             PaymentReceiptTarget.objects.filter(registration=reg).update(registration=duplicate)
+            # Transfer PER_ENTRY payment statuses before deleting duplicate registration.
+            for g_eps in EntryPaymentStatus.objects.filter(registration=reg):
+                dest_member_id = (
+                    target_locked.id if g_eps.member_id == guest_locked.id else g_eps.member_id
+                )
+                t_eps = EntryPaymentStatus.objects.filter(
+                    festival_id=g_eps.festival_id,
+                    member_id=dest_member_id,
+                    registration=duplicate,
+                ).first()
+                if t_eps is None:
+                    g_eps.member_id = dest_member_id
+                    g_eps.registration = duplicate
+                    g_eps.save(update_fields=["member", "registration"])
+                else:
+                    _merge_entry_payment_row(g_eps, t_eps)
+            # The kept entry's own answers win; the removed entry only fills what is empty.
+            kept_answers = dict(duplicate.custom_intake_responses or {})
+            for key, value in (reg.custom_intake_responses or {}).items():
+                if kept_answers.get(key) in (None, ""):
+                    kept_answers[key] = value
+            duplicate.custom_intake_responses = kept_answers
+            if duplicate.rules_declaration_accepted_at is None:
+                duplicate.rules_declaration_accepted_at = reg.rules_declaration_accepted_at
+            duplicate.save(
+                update_fields=[
+                    "custom_intake_responses",
+                    "rules_declaration_accepted_at",
+                    "updated_at",
+                ]
+            )
             reg.delete()
         else:
             reg.member = target_locked
@@ -217,6 +288,10 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     )
     EventFeedbackNote.objects.filter(author=guest_locked).update(author=target_locked)
     EventAward.objects.filter(member=guest_locked).update(member=target_locked)
+    TalentNomination.objects.filter(linked_member=guest_locked).update(linked_member=target_locked)
+    TalentNomination.objects.filter(submitted_by_member=guest_locked).update(
+        submitted_by_member=target_locked
+    )
     PaymentReceipt.objects.filter(uploaded_by_member=guest_locked).update(
         uploaded_by_member=target_locked
     )
@@ -234,20 +309,44 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             ltp.save(update_fields=["member"])
 
     for prt in PaymentReceiptTarget.objects.filter(member=guest_locked):
-        if not PaymentReceiptTarget.objects.filter(
-            receipt_id=prt.receipt_id, member=target_locked
-        ).exists():
+        if prt.registration_id is not None:
+            exists = PaymentReceiptTarget.objects.filter(
+                receipt_id=prt.receipt_id,
+                member=target_locked,
+                registration_id=prt.registration_id,
+            ).exists()
+        else:
+            exists = PaymentReceiptTarget.objects.filter(
+                receipt_id=prt.receipt_id,
+                member=target_locked,
+                registration__isnull=True,
+            ).exists()
+        if not exists:
             prt.member = target_locked
             prt.save(update_fields=["member"])
         else:
             prt.delete()
 
-    status_rank = {
-        ParticipantPaymentStatus.Status.VERIFIED: 4,
-        ParticipantPaymentStatus.Status.PENDING: 3,
-        ParticipantPaymentStatus.Status.REJECTED: 2,
-        ParticipantPaymentStatus.Status.UNVERIFIED: 1,
-    }
+    for g_eps in EntryPaymentStatus.objects.filter(member=guest_locked):
+        if g_eps.registration_id is None:
+            t_eps = EntryPaymentStatus.objects.filter(
+                festival_id=g_eps.festival_id,
+                member=target_locked,
+                module_id=g_eps.module_id,
+                registration__isnull=True,
+            ).first()
+        else:
+            t_eps = EntryPaymentStatus.objects.filter(
+                festival_id=g_eps.festival_id,
+                member=target_locked,
+                registration_id=g_eps.registration_id,
+            ).first()
+        if t_eps is None:
+            g_eps.member = target_locked
+            g_eps.save(update_fields=["member"])
+        else:
+            _merge_entry_payment_row(g_eps, t_eps)
+
     for g_ps in ParticipantPaymentStatus.objects.filter(member=guest_locked):
         t_ps = ParticipantPaymentStatus.objects.filter(
             festival_id=g_ps.festival_id, member=target_locked
@@ -256,7 +355,7 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             g_ps.member = target_locked
             g_ps.save(update_fields=["member"])
         else:
-            if status_rank.get(g_ps.status, 0) > status_rank.get(t_ps.status, 0):
+            if payment_status_rank.get(g_ps.status, 0) > payment_status_rank.get(t_ps.status, 0):
                 t_ps.status = g_ps.status
                 t_ps.verified_receipt = g_ps.verified_receipt or t_ps.verified_receipt
                 t_ps.note = g_ps.note or t_ps.note

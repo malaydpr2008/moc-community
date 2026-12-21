@@ -62,6 +62,7 @@ export function AdminDirectEditSheet({
   onSaved: () => void;
 }) {
   const t = useTranslations("adminDirectEdit");
+  const tFees = useTranslations("eventManager.fees");
   const locale = useLocale();
 
   const [selectedMemberIdx, setSelectedMemberIdx] = React.useState(0);
@@ -88,6 +89,7 @@ export function AdminDirectEditSheet({
   const [district, setDistrict] = React.useState("");
   const [email, setEmail] = React.useState("");
 
+  const [isFreeEntry, setIsFreeEntry] = React.useState(false);
   const [paymentStatus, setPaymentStatus] =
     React.useState<ParticipantPaymentStatusEnum>("UNVERIFIED");
   const [paymentNote, setPaymentNote] = React.useState("");
@@ -142,11 +144,17 @@ export function AdminDirectEditSheet({
       setFatherOrSpouseName(staffMember?.father_or_spouse_name ?? "");
       setDistrict(staffMember?.district ?? "");
       setEmail(staffMember?.email ?? "");
-      setPaymentStatus(
+      const rawPaymentStatus =
         staffMember?.payment_status ??
-          targetRow.staff_fields?.payment_status ??
-          "UNVERIFIED",
-      );
+        targetRow.staff_fields?.payment_status ??
+        "UNVERIFIED";
+      if (rawPaymentStatus === "FREE") {
+        setIsFreeEntry(true);
+        setPaymentStatus("UNVERIFIED");
+      } else {
+        setIsFreeEntry(false);
+        setPaymentStatus(rawPaymentStatus);
+      }
       setPaymentNote(
         staffMember?.payment_note ?? targetRow.staff_fields?.payment_note ?? "",
       );
@@ -192,6 +200,10 @@ export function AdminDirectEditSheet({
       (categoryId !== row.category_id ||
         status !== row.status ||
         Boolean(partnerRegId)),
+  );
+  const moduleOf = (id: string) => categories.find((cat) => cat.id === id)?.module_id;
+  const isOtherActivity = Boolean(
+    row && categoryId !== row.category_id && moduleOf(categoryId) !== moduleOf(row.category_id),
   );
   const needsLockedConfirm = Boolean(
     row?.is_locked_for_draw && isStructuralChange,
@@ -271,8 +283,10 @@ export function AdminDirectEditSheet({
       payload.father_or_spouse_name = fatherOrSpouseName.trim();
       payload.district = district.trim();
       payload.email = email.trim();
-      payload.payment_status = paymentStatus;
-      payload.payment_note = paymentNote.trim();
+      if (!isFreeEntry) {
+        payload.payment_status = paymentStatus;
+        payload.payment_note = paymentNote.trim();
+      }
     }
 
     if (isTeamRow) {
@@ -489,6 +503,11 @@ export function AdminDirectEditSheet({
                     </option>
                   ))}
                 </select>
+                {isOtherActivity ? (
+                  <p role="status" className="text-base text-foreground">
+                    {t("otherActivityHint")}
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="admin-edit-seed" className="text-base">
@@ -693,38 +712,46 @@ export function AdminDirectEditSheet({
               <p className="text-base font-bold text-foreground">
                 {t("paymentHeading")}
               </p>
-              <div className="space-y-2">
-                <Label htmlFor="admin-edit-payment-status" className="text-base">
-                  {t("paymentStatusLabel")}
-                </Label>
-                <select
-                  id="admin-edit-payment-status"
-                  value={paymentStatus}
-                  onChange={(e) =>
-                    setPaymentStatus(
-                      e.target.value as ParticipantPaymentStatusEnum,
-                    )
-                  }
-                  className="flex min-h-12 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="UNVERIFIED">{t("paymentUnverified")}</option>
-                  <option value="PENDING">{t("paymentPending")}</option>
-                  <option value="VERIFIED">{t("paymentVerified")}</option>
-                  <option value="REJECTED">{t("paymentRejected")}</option>
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="admin-edit-payment-note" className="text-base">
-                  {t("paymentNoteLabel")}
-                </Label>
-                <Input
-                  id="admin-edit-payment-note"
-                  value={paymentNote}
-                  onChange={(e) => setPaymentNote(e.target.value)}
-                  maxLength={300}
-                  className="min-h-12 bg-card text-base"
-                />
-              </div>
+              {isFreeEntry ? (
+                <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-base font-semibold text-foreground">
+                  {tFees("freeLabel")}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="admin-edit-payment-status" className="text-base">
+                      {t("paymentStatusLabel")}
+                    </Label>
+                    <select
+                      id="admin-edit-payment-status"
+                      value={paymentStatus}
+                      onChange={(e) =>
+                        setPaymentStatus(
+                          e.target.value as ParticipantPaymentStatusEnum,
+                        )
+                      }
+                      className="flex min-h-12 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="UNVERIFIED">{t("paymentUnverified")}</option>
+                      <option value="PENDING">{t("paymentPending")}</option>
+                      <option value="VERIFIED">{t("paymentVerified")}</option>
+                      <option value="REJECTED">{t("paymentRejected")}</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="admin-edit-payment-note" className="text-base">
+                      {t("paymentNoteLabel")}
+                    </Label>
+                    <Input
+                      id="admin-edit-payment-note"
+                      value={paymentNote}
+                      onChange={(e) => setPaymentNote(e.target.value)}
+                      maxLength={300}
+                      className="min-h-12 bg-card text-base"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {needsLockedConfirm ? (

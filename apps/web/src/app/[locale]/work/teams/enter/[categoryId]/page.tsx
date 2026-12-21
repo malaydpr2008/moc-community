@@ -7,10 +7,14 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
+import { RegistrationClosed } from "@/components/domain/events/registration-closed";
 import { Face } from "@/components/domain/teams/person-picker";
 import { btn, input, primary, TeamBadge } from "@/components/domain/teams/team-bits";
 import { Link, useRouter } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { enterTeam, fetchTeamEntries, setEntrySquad, updateCategory } from "@/lib/events/api";
+import { asIntakePrompts, intakeExtrasProblem, type IntakeAnswers } from "@/lib/events/intake";
 import { sideName } from "@/lib/draw";
 import { pickField } from "@/lib/pick";
 import { entryPick, roleLabel } from "@/lib/teams";
@@ -30,7 +34,8 @@ export default function TeamEntryPage() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetchTeamEntries(categoryId);
+    const res = await orOffline(fetchTeamEntries(categoryId));
+    if (res.error === "offline") setError(te("problem.offline"));
     if (res.ok && res.data) {
       setState(res.data);
       setLimits({
@@ -39,7 +44,7 @@ export default function TeamEntryPage() {
         playing: res.data.limits.playing ? String(res.data.limits.playing) : "",
       });
     }
-  }, [categoryId]);
+  }, [categoryId, te]);
 
   useEffect(() => {
     if (!isLoading && !session.authenticated) router.replace(`/auth/login?next=/work/teams/enter/${categoryId}`);
@@ -48,15 +53,17 @@ export default function TeamEntryPage() {
 
   const saveLimits = async () => {
     const num = (v: string) => (v.trim() ? Number(v) : null);
-    const res = await updateCategory(categoryId, {
-      squad_min: num(limits.squad_min),
-      squad_max: num(limits.squad_max),
-      playing: num(limits.playing),
-    });
+    const res = await orOffline(
+      updateCategory(categoryId, {
+        squad_min: num(limits.squad_min),
+        squad_max: num(limits.squad_max),
+        playing: num(limits.playing),
+      }),
+    );
     if (res.ok) {
       setNotice(t("saved"));
       void load();
-    } else setError(te("problem.other"));
+    } else setError(te(res.error === "offline" ? "problem.offline" : "problem.other"));
   };
 
   if (isLoading || !session.authenticated) return null;
@@ -80,6 +87,7 @@ export default function TeamEntryPage() {
           {state.runs_event ? te("closedStaff") : te("closed")}
         </p>
       )}
+      <RegistrationClosed closesAt={state?.closes_at} />
       {error && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
           {error}
@@ -135,6 +143,7 @@ export default function TeamEntryPage() {
           team={team}
           categoryId={categoryId}
           canAct={state.entries_open || state.runs_event}
+          activity={state}
           onDone={(next, text) => {
             setState((s) => (s ? { ...s, teams: s.teams.map((x) => (x.id === next.id ? next : x)) } : s));
             setNotice(text);
@@ -154,22 +163,34 @@ function TeamCard({
   team,
   categoryId,
   canAct,
+  activity,
   onDone,
   onError,
 }: {
   team: EntryTeam;
   categoryId: string;
   canAct: boolean;
+  /** Spec 028: the activity's own questions and rules, asked when a team is entered. */
+  activity: TeamEntryState;
   onDone: (team: EntryTeam, text: string) => void;
   onError: (text: string) => void;
 }) {
   const t = useTranslations("teams");
   const te = useTranslations("teams.entry");
   const tl = useTranslations("teams.lineup");
+  const tIntake = useTranslations("intake");
   const locale = useLocale();
   const entered = Boolean(team.registration_id);
   const [picked, setPicked] = useState<Set<string>>(() => entryPick(team.players, team.limits.squad_max, entered));
   const [busy, setBusy] = useState(false);
+  const [answers, setAnswers] = useState<IntakeAnswers>({});
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [extrasError, setExtrasError] = useState<string | null>(null);
+  // Organizers may enter a team without the answers, so nothing is marked as required for them.
+  const prompts = asIntakePrompts(activity.intake_prompts).map((p) =>
+    activity.runs_event ? { ...p, required: false } : p,
+  );
+  const rulesAsked = activity.rules_declaration_required;
 
   useEffect(() => {
     setPicked(entryPick(team.players, team.limits.squad_max, Boolean(team.registration_id)));
@@ -196,16 +217,32 @@ function TeamCard({
     });
 
   const submit = async () => {
+    setExtrasError(null);
+    if (!entered) {
+      const wrong = intakeExtrasProblem(prompts, answers, {
+        required: rulesAsked && !activity.runs_event,
+        accepted: rulesAccepted,
+      });
+      if (wrong) {
+        setExtrasError(tIntake(wrong));
+        return;
+      }
+    }
     setBusy(true);
     const ids = team.players.filter((p) => picked.has(p.member_id)).map((p) => p.member_id);
-    const res = entered
-      ? await setEntrySquad(
+    const request = entered
+      ? setEntrySquad(
           team.registration_id as string,
           team.players.filter((p) => picked.has(p.member_id)).map((p) => ({ member_id: p.member_id, roles: p.roles })),
         )
-      : await enterTeam(categoryId, team.id, ids);
+      : enterTeam(categoryId, team.id, ids, {
+          ...(prompts.length > 0 ? { custom_responses: answers } : {}),
+          ...(rulesAsked ? { rules_declaration_accepted: rulesAccepted } : {}),
+        });
+    const res = await orOffline(request);
     setBusy(false);
     if (res.ok && res.data) onDone(res.data, entered ? te("squadSaved") : te("entered", { name: team.name }));
+    else if (res.error === "offline") setExtrasError(problem(res.error)); // Beside the button.
     else onError(problem(res.error));
   };
 
@@ -292,6 +329,22 @@ function TeamCard({
             </Link>
           ))}
         </div>
+      )}
+      {canAct && !entered && (
+        <IntakeExtrasFields
+          prompts={prompts}
+          answers={answers}
+          onAnswer={(key, value) => setAnswers((prev) => ({ ...prev, [key]: value }))}
+          rulesRequired={rulesAsked}
+          rulesText={pickField(locale, activity, "rules_declaration_text")}
+          rulesAccepted={rulesAccepted}
+          onRulesAccepted={setRulesAccepted}
+        />
+      )}
+      {extrasError && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
+          {extrasError}
+        </p>
       )}
       {canAct && (
         <button

@@ -15,7 +15,9 @@ from events.models import (
     ParticipantPaymentStatus,
     PaymentReceipt,
     RegistrationEditSuggestion,
+    TalentNomination,
 )
+from events.services.payment_receipts import DISPLAY_PAYMENT_STATUS_CHOICES
 
 
 class ParticipantSheetFestivalSerializer(serializers.Serializer):
@@ -24,7 +26,17 @@ class ParticipantSheetFestivalSerializer(serializers.Serializer):
     title = serializers.CharField()
     title_hi = serializers.CharField()
     status = serializers.ChoiceField(choices=Festival.Status.choices)
+    start_date = serializers.DateField(allow_null=True)
+    end_date = serializers.DateField(allow_null=True)
+    venue = serializers.CharField(allow_blank=True)
+    venue_hi = serializers.CharField(allow_blank=True)
+    entries_close_at = serializers.DateTimeField(allow_null=True)
     public_intake_open = serializers.BooleanField()
+    fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
+    fee_instructions = serializers.CharField(allow_blank=True)
+    fee_instructions_hi = serializers.CharField(allow_blank=True)
+    nominations_open = serializers.BooleanField()
+    nominations_close_at = serializers.DateTimeField(allow_null=True)
 
 
 class ParticipantSheetCountsSerializer(serializers.Serializer):
@@ -74,6 +86,21 @@ class ParticipantSheetMemberPublicSerializer(serializers.Serializer):
     has_my_pending_claim = serializers.BooleanField()
 
 
+class PublicIntakeResponseSerializer(serializers.Serializer):
+    """Strictly public-safe answer for an intake prompt marked is_public=True."""
+
+    key = serializers.CharField()
+    label = serializers.CharField(allow_blank=True)
+    label_hi = serializers.CharField(allow_blank=True)
+    value = serializers.CharField(allow_blank=True)
+
+
+class StaffIntakeResponseSerializer(PublicIntakeResponseSerializer):
+    """Full intake response visible strictly to authorized staff and the entry owner."""
+
+    is_public = serializers.BooleanField()
+
+
 class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
     gender = serializers.CharField(allow_blank=True)
     age = serializers.IntegerField(allow_null=True)
@@ -83,8 +110,11 @@ class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
     district = serializers.CharField(allow_blank=True)
     email = serializers.CharField(allow_blank=True)
     notes = serializers.CharField(allow_blank=True)
-    payment_status = serializers.ChoiceField(choices=ParticipantPaymentStatus.Status.choices)
+    payment_status = serializers.ChoiceField(choices=DISPLAY_PAYMENT_STATUS_CHOICES)
+    fee_due = serializers.IntegerField()
     payment_note = serializers.CharField(allow_blank=True)
+    custom_intake_responses = StaffIntakeResponseSerializer(many=True)
+    rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
 
 
 class ParticipantSheetStaffMemberSerializer(ParticipantSheetStaffFieldsSerializer):
@@ -117,6 +147,9 @@ class ParticipantSheetRowSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
     status_label = serializers.CharField()
     seed_number = serializers.IntegerField(allow_null=True)
+    entry_fee_amount = serializers.IntegerField()
+    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
+    public_intake_responses = PublicIntakeResponseSerializer(many=True)
     needs_partner = serializers.BooleanField()
     is_locked_for_draw = serializers.BooleanField()
     pending_edits_count = serializers.IntegerField()
@@ -309,6 +342,7 @@ class EventFeedbackModerateSerializer(serializers.Serializer):
 
 class MySheetEntrySerializer(serializers.Serializer):
     registration_id = serializers.UUIDField()
+    module_id = serializers.UUIDField()
     module_slug = serializers.CharField()
     activity_name = serializers.CharField()
     activity_name_hi = serializers.CharField()
@@ -318,6 +352,22 @@ class MySheetEntrySerializer(serializers.Serializer):
     partner_team_hi = serializers.CharField(allow_blank=True)
     needs_partner = serializers.BooleanField()
     is_locked_for_draw = serializers.BooleanField()
+    entry_fee_amount = serializers.IntegerField()
+    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
+    payment_status = serializers.ChoiceField(choices=DISPLAY_PAYMENT_STATUS_CHOICES)
+    fee_due = serializers.IntegerField()
+    payment_note = serializers.CharField(allow_blank=True)
+    custom_intake_responses = StaffIntakeResponseSerializer(many=True)
+    rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
+
+
+class MemberFeeSummarySerializer(serializers.Serializer):
+    total_payable = serializers.IntegerField()
+    verified_amount = serializers.IntegerField()
+    pending_amount = serializers.IntegerField()
+    balance_due = serializers.IntegerField()
+    paid_units_count = serializers.IntegerField()
+    unpaid_units_count = serializers.IntegerField()
 
 
 class MySheetClaimSerializer(serializers.Serializer):
@@ -363,6 +413,7 @@ class MySheetStatusResponseSerializer(serializers.Serializer):
     my_payment_status = serializers.ChoiceField(choices=ParticipantPaymentStatus.Status.choices)
     my_payment_note = serializers.CharField(allow_blank=True)
     my_payment_receipts = MySheetPaymentReceiptSerializer(many=True)
+    fee_summary = MemberFeeSummarySerializer()
 
 
 class IdentityClaimCreateSerializer(serializers.Serializer):
@@ -448,6 +499,12 @@ class PaymentReceiptReceiptSerializer(serializers.Serializer):
 class PaymentReceiptTargetStaffSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(allow_null=True)
     registration_id = serializers.UUIDField(allow_null=True)
+    module_id = serializers.UUIDField(allow_null=True)
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    category_name = serializers.CharField(allow_blank=True)
+    category_name_hi = serializers.CharField(allow_blank=True)
+    entry_fee_amount = serializers.IntegerField()
     name = serializers.CharField(allow_blank=True)
     name_hi = serializers.CharField(allow_blank=True)
     village = serializers.CharField(allow_blank=True)
@@ -459,6 +516,8 @@ class PaymentReceiptStaffSerializer(serializers.Serializer):
     reference_code = serializers.CharField()
     status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
     amount_text = serializers.CharField(allow_blank=True)
+    expected_total_fee = serializers.IntegerField()
+    payable_units_count = serializers.IntegerField()
     transaction_note = serializers.CharField(allow_blank=True)
     submitter_name = serializers.CharField(allow_blank=True)
     submitter_phone = serializers.CharField(allow_blank=True)
@@ -527,3 +586,129 @@ class AdminDirectEditResponseSerializer(serializers.Serializer):
     category_id = serializers.UUIDField()
     status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
     updated = serializers.BooleanField()
+
+
+# Spec 028 (US4): Community Talent Felicitation Nominations
+
+
+class NominationCategoryOptionSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+
+
+class TalentNominationOptionsSerializer(serializers.Serializer):
+    nominations_open = serializers.BooleanField()
+    nominations_close_at = serializers.DateTimeField(allow_null=True)
+    is_closed = serializers.BooleanField()
+    instructions = serializers.CharField(allow_blank=True)
+    instructions_hi = serializers.CharField(allow_blank=True)
+    categories = NominationCategoryOptionSerializer(many=True)
+
+
+class TalentNominationSubmitSerializer(serializers.Serializer):
+    nominee_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    nominee_name_hi = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    father_or_spouse_name = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=150
+    )
+    village_unit = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=120
+    )
+    village_unit_hi = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=120
+    )
+    nominee_phone = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=40
+    )
+    category_slug = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=60
+    )
+    achievement_title = serializers.CharField(max_length=160)
+    achievement_summary = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=1000
+    )
+    is_self_nomination = serializers.BooleanField(required=False, default=False)
+    nominator_name = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=150
+    )
+    nominator_phone = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=40
+    )
+
+
+class TalentNominationReceiptSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=TalentNomination.Status.choices)
+    created_at = serializers.DateTimeField()
+
+
+class TalentNominationCountsSerializer(serializers.Serializer):
+    pending = serializers.IntegerField()
+    shortlisted = serializers.IntegerField()
+    approved = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+    published = serializers.IntegerField()
+
+
+class TalentNominationStaffItemSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    nominee_name = serializers.CharField(allow_blank=True)
+    nominee_name_hi = serializers.CharField(allow_blank=True)
+    father_or_spouse_name = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    nominee_phone = serializers.CharField(allow_blank=True)
+    category_slug = serializers.CharField(allow_blank=True)
+    category_label = serializers.CharField(allow_blank=True)
+    category_label_hi = serializers.CharField(allow_blank=True)
+    achievement_title = serializers.CharField()
+    achievement_summary = serializers.CharField(allow_blank=True)
+    has_proof_image = serializers.BooleanField()
+    proof_image_url = serializers.CharField(allow_null=True)
+    is_self_nomination = serializers.BooleanField()
+    nominator_name = serializers.CharField(allow_blank=True)
+    nominator_phone = serializers.CharField(allow_blank=True)
+    submitted_by_member_id = serializers.UUIDField(allow_null=True)
+    linked_member_id = serializers.UUIDField(allow_null=True)
+    linked_member_name = serializers.CharField(allow_blank=True)
+    linked_award_id = serializers.UUIDField(allow_null=True)
+    status = serializers.ChoiceField(choices=TalentNomination.Status.choices)
+    is_published_to_honors = serializers.BooleanField()
+    ceremony_order = serializers.IntegerField()
+    possible_duplicate_ids = serializers.ListField(child=serializers.UUIDField())
+    reviewed_by_name = serializers.CharField(allow_blank=True)
+    reviewed_at = serializers.DateTimeField(allow_null=True)
+    review_note = serializers.CharField(allow_blank=True)
+    created_at = serializers.DateTimeField()
+
+
+class TalentNominationListResponseSerializer(serializers.Serializer):
+    counts = TalentNominationCountsSerializer()
+    results = TalentNominationStaffItemSerializer(many=True)
+
+
+class TalentNominationReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            TalentNomination.Status.SHORTLISTED,
+            TalentNomination.Status.APPROVED,
+            TalentNomination.Status.REJECTED,
+        ]
+    )
+    review_note = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=300
+    )
+    ceremony_order = serializers.IntegerField(required=False, min_value=0)
+    linked_member_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class TalentNominationPublishResponseSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reference_code = serializers.CharField()
+    status = serializers.ChoiceField(choices=TalentNomination.Status.choices)
+    is_published_to_honors = serializers.BooleanField()
+    linked_award_id = serializers.UUIDField(allow_null=True)
+    item = TalentNominationStaffItemSerializer()

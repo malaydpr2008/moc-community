@@ -68,6 +68,8 @@ def _split_distinct_modules(
     for module in modules:
         if module is None or module.festival_id != festival.id:
             continue
+        if not getattr(module, "counts_toward_cap", True):
+            continue
         buckets[_bucket_for_module(module)].add(module.id)
     return buckets
 

@@ -7,6 +7,7 @@ import {
   Lock,
   Pencil,
   PencilLine,
+  Printer,
   ReceiptText,
   Search,
   Table2,
@@ -34,8 +35,8 @@ import { Link } from "@/i18n/routing";
 import {
   fetchMySheetStatus,
   fetchParticipantSheet,
+  type EntryPaymentDisplayStatusEnum,
   type MySheetStatusResponse,
-  type ParticipantPaymentStatusEnum,
   type ParticipantSheetCounts,
   type ParticipantSheetFilters,
   type ParticipantSheetResponse,
@@ -43,7 +44,7 @@ import {
 } from "@/lib/events/sheet-api";
 import { localDb } from "@/lib/offline/db";
 import { getMeta, setMeta } from "@/lib/offline/sync-client";
-import { pickField } from "@/lib/pick";
+import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
@@ -61,9 +62,27 @@ function sheetCacheKey(
 function toPublicOfflineSnapshot(
   response: ParticipantSheetResponse,
 ): ParticipantSheetResponse {
-  // Strictly strip all staff-only / private / per-user fields before persisting in IndexedDB.
+  // Strictly strip all staff-only / private / per-user / payment status fields
+  // before persisting in IndexedDB (only public activity fee rules are kept).
   return {
-    festival: response.festival,
+    festival: {
+      id: response.festival.id,
+      slug: response.festival.slug,
+      title: response.festival.title,
+      title_hi: response.festival.title_hi,
+      status: response.festival.status,
+      start_date: response.festival.start_date ?? null,
+      end_date: response.festival.end_date ?? null,
+      venue: response.festival.venue ?? "",
+      venue_hi: response.festival.venue_hi ?? "",
+      entries_close_at: response.festival.entries_close_at ?? null,
+      public_intake_open: response.festival.public_intake_open,
+      fee_billing_basis: response.festival.fee_billing_basis,
+      fee_instructions: response.festival.fee_instructions,
+      fee_instructions_hi: response.festival.fee_instructions_hi,
+      nominations_open: Boolean(response.festival.nominations_open),
+      nominations_close_at: response.festival.nominations_close_at ?? null,
+    },
     is_staff_view: false,
     can_direct_edit: false,
     counts: response.counts,
@@ -95,9 +114,22 @@ function toPublicOfflineSnapshot(
       status: row.status,
       status_label: row.status_label,
       seed_number: row.seed_number,
+      entry_fee_amount: row.entry_fee_amount ?? 0,
+      effective_fee_billing_basis:
+        row.effective_fee_billing_basis ??
+        response.festival.fee_billing_basis ??
+        "PER_ACTIVITY",
       needs_partner: row.needs_partner,
       is_locked_for_draw: row.is_locked_for_draw,
       pending_edits_count: row.pending_edits_count,
+      public_intake_responses: Array.isArray(row.public_intake_responses)
+        ? row.public_intake_responses.map((item) => ({
+            key: item.key,
+            label: item.label,
+            label_hi: item.label_hi,
+            value: item.value,
+          }))
+        : [],
       members: row.members.map((m) => ({
         member_id: m.member_id,
         display_name: m.display_name,
@@ -122,7 +154,11 @@ async function loadPublicOfflineSheet(
     null,
   );
   if (cached && Array.isArray(cached.rows)) {
-    return { ...cached, is_staff_view: false, can_direct_edit: false };
+    return toPublicOfflineSnapshot({
+      ...cached,
+      is_staff_view: false,
+      can_direct_edit: false,
+    });
   }
 
   const festival = await localDb.festivals.where("slug").equals(festivalSlug).first();
@@ -189,9 +225,12 @@ async function loadPublicOfflineSheet(
       status: reg.status as ParticipantSheetRow["status"],
       status_label: reg.status,
       seed_number: reg.seed_number ?? null,
+      entry_fee_amount: 0,
+      effective_fee_billing_basis: "PER_ACTIVITY",
       needs_partner: Boolean(reg.needs_partner),
       is_locked_for_draw: locked,
       pending_edits_count: 0,
+      public_intake_responses: [],
       members:
         teamMembers.length > 0
           ? teamMembers.map((tm) => ({
@@ -261,7 +300,17 @@ async function loadPublicOfflineSheet(
       title: festival.title,
       title_hi: festival.title_hi ?? "",
       status: festival.status as ParticipantSheetResponse["festival"]["status"],
+      start_date: festival.start_date ?? null,
+      end_date: festival.end_date ?? null,
+      venue: festival.venue ?? "",
+      venue_hi: festival.venue_hi ?? "",
+      entries_close_at: festival.entries_close_at ?? null,
       public_intake_open: Boolean(festival.public_intake_open),
+      fee_billing_basis: "PER_ACTIVITY",
+      fee_instructions: "",
+      fee_instructions_hi: "",
+      nominations_open: false,
+      nominations_close_at: null,
     },
     is_staff_view: false,
     can_direct_edit: false,
@@ -400,6 +449,15 @@ export function ParticipantSheet({
       setLoading(false);
     }
   }, [festivalSlug, moduleSlug, categoryId, includeWithdrawn, t]);
+
+  /** Only the signed-in member's own entries, so the receipt form can skip what they have paid. */
+  const ownPaymentStatuses = React.useMemo(
+    () =>
+      Object.fromEntries(
+        (myStatus?.my_entries ?? []).map((e) => [e.registration_id, e.payment_status as string]),
+      ),
+    [myStatus],
+  );
 
   const loadMyStatus = React.useCallback(async () => {
     if (!isSignedIn) {
@@ -617,9 +675,11 @@ export function ParticipantSheet({
   };
 
   const formatPaymentStatus = (
-    statusVal: ParticipantPaymentStatusEnum | undefined,
+    statusVal: EntryPaymentDisplayStatusEnum | undefined,
   ): string => {
     switch (statusVal) {
+      case "FREE":
+        return t("paymentFree");
       case "VERIFIED":
         return t("paymentVerified");
       case "PENDING":
@@ -629,6 +689,11 @@ export function ParticipantSheet({
       default:
         return t("paymentUnverified");
     }
+  };
+
+  const formatFeeAmount = (amount: number | undefined): string => {
+    if (!amount || amount <= 0) return t("freeBadge");
+    return t("feeAmountLabel", { amount });
   };
 
   const formatStatusLabel = (status: string): string => {
@@ -650,6 +715,16 @@ export function ParticipantSheet({
 
   const isStaffView = Boolean(data?.is_staff_view && !isOfflineData);
   const canDirectEdit = Boolean(data?.can_direct_edit && !isOfflineData);
+  const hasAnyPaidFee = Boolean(
+    data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0),
+  );
+  const feeInstructionsText = data
+    ? pick(
+        locale,
+        data.festival.fee_instructions,
+        data.festival.fee_instructions_hi,
+      )
+    : "";
   const counts = data?.counts ?? {
     total_rows: 0,
     unlocked_rows: 0,
@@ -767,10 +842,29 @@ export function ParticipantSheet({
         </div>
       ) : null}
 
+      {/* Festival bilingual entry fee instructions banner (public config only) */}
+      {feeInstructionsText ? (
+        <div className="space-y-1 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-base text-foreground">
+          <p className="font-bold">{t("feeInstructionsHeading")}</p>
+          <p className="whitespace-pre-wrap break-words leading-relaxed">
+            {feeInstructionsText}
+          </p>
+          {hasAnyPaidFee ? (
+            <p className="text-base text-muted-foreground">
+              {data.festival.fee_billing_basis === "PER_ENTRY"
+                ? t("billingBasisPerEntry")
+                : t("billingBasisPerActivity")}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Personal "My Entries & Status" strip (signed-in users only, never cached publicly) */}
       {isSignedIn && !isOfflineData ? (
         <MySheetStatusStrip
           status={myStatus}
+          feeInstructions={data.festival.fee_instructions}
+          feeInstructionsHi={data.festival.fee_instructions_hi}
           onUploadReceipt={() => {
             const firstMyRegId = myStatus?.my_entries[0]?.registration_id;
             const matchedRow = firstMyRegId
@@ -963,16 +1057,44 @@ export function ParticipantSheet({
               total: data.rows.length,
             })}
           </span>
-          {hasActiveFilters ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={clearFilters}
+                className="min-h-12 text-base"
+              >
+                {t("clearFilters")}
+              </Button>
+            ) : null}
             <Button
-              type="button"
-              variant="ghost"
-              onClick={clearFilters}
+              asChild
+              variant="outline"
               className="min-h-12 text-base"
             >
-              {t("clearFilters")}
+              <Link
+                href={`/events/${encodeURIComponent(festivalSlug)}/participants/print`}
+              >
+                <Printer className="h-5 w-5" aria-hidden="true" />
+                {t("printVerificationList")}
+              </Link>
             </Button>
-          ) : null}
+            {isStaffView ? (
+              <Button
+                asChild
+                variant="outline"
+                className="min-h-12 text-base"
+              >
+                <Link
+                  href={`/work/events/${encodeURIComponent(festivalSlug)}/print-checkin`}
+                >
+                  <Printer className="h-5 w-5" aria-hidden="true" />
+                  {t("printCheckInSheet")}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -1177,7 +1299,38 @@ export function ParticipantSheet({
                           {formatStatusLabel(row.status)}
                         </dd>
                       </div>
+                      {hasAnyPaidFee ? (
+                        <div>
+                          <dt className="text-base font-semibold text-muted-foreground">
+                            {t("colEntryFee")}
+                          </dt>
+                          <dd className="break-words text-foreground">
+                            {formatFeeAmount(row.entry_fee_amount)}
+                          </dd>
+                        </div>
+                      ) : null}
                     </dl>
+
+                    {Array.isArray(row.public_intake_responses) &&
+                    row.public_intake_responses.length > 0 ? (
+                      <div className="space-y-1.5 rounded-xl border border-border bg-card p-3">
+                        <p className="text-base font-bold text-foreground">
+                          {t("publicIntakeResponsesHeading")}
+                        </p>
+                        <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-base min-[420px]:grid-cols-2">
+                          {row.public_intake_responses.map((item) => (
+                            <div key={item.key}>
+                              <dt className="text-base font-semibold text-muted-foreground">
+                                {pick(locale, item.label, item.label_hi)}
+                              </dt>
+                              <dd className="break-words text-foreground">
+                                {displayValue(item.value)}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    ) : null}
 
                     {isStaffView && row.staff_fields ? (
                       <div className="space-y-3 rounded-xl border border-primary/25 bg-card p-3">
@@ -1249,6 +1402,18 @@ export function ParticipantSheet({
                               {formatPaymentStatus(row.staff_fields.payment_status)}
                             </dd>
                           </div>
+                          <div>
+                            <dt className="text-base font-semibold text-muted-foreground">
+                              {t("colFeeDue")}
+                            </dt>
+                            <dd className="break-words text-foreground">
+                              {row.staff_fields.payment_status === "FREE"
+                                ? t("freeBadge")
+                                : t("feeAmountLabel", {
+                                    amount: row.staff_fields.fee_due ?? 0,
+                                  })}
+                            </dd>
+                          </div>
                           <div className="min-[420px]:col-span-2">
                             <dt className="text-sm font-semibold text-muted-foreground">
                               {t("colPaymentNote")}
@@ -1265,7 +1430,38 @@ export function ParticipantSheet({
                               {displayValue(row.staff_fields.notes)}
                             </dd>
                           </div>
+                          {row.staff_fields.rules_declaration_accepted_at ? (
+                            <div className="min-[420px]:col-span-2">
+                              <dt className="text-base font-semibold text-muted-foreground">
+                                {t("rulesDeclarationAccepted")}
+                              </dt>
+                              <dd className="text-foreground">
+                                {t("yesLabel")}
+                              </dd>
+                            </div>
+                          ) : null}
                         </dl>
+
+                        {Array.isArray(row.staff_fields.custom_intake_responses) &&
+                        row.staff_fields.custom_intake_responses.length > 0 ? (
+                          <div className="space-y-2 border-t border-border pt-3">
+                            <p className="text-base font-bold text-primary">
+                              {t("staffIntakeResponsesHeading")}
+                            </p>
+                            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-base min-[420px]:grid-cols-2">
+                              {row.staff_fields.custom_intake_responses.map((item) => (
+                                <div key={item.key}>
+                                  <dt className="text-base font-semibold text-muted-foreground">
+                                    {pick(locale, item.label, item.label_hi)}
+                                  </dt>
+                                  <dd className="break-words text-foreground">
+                                    {displayValue(item.value)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        ) : null}
 
                         {row.staff_members && row.staff_members.length > 1 ? (
                           <div className="space-y-2 border-t border-border pt-3">
@@ -1294,6 +1490,13 @@ export function ParticipantSheet({
                                       member.district,
                                       member.email,
                                       `${t("colPaymentStatus")}: ${formatPaymentStatus(member.payment_status)}`,
+                                      `${t("colFeeDue")}: ${
+                                        member.payment_status === "FREE"
+                                          ? t("freeBadge")
+                                          : t("feeAmountLabel", {
+                                              amount: member.fee_due ?? 0,
+                                            })
+                                      }`,
                                       member.payment_note
                                         ? `${t("colPaymentNote")}: ${member.payment_note}`
                                         : "",
@@ -1435,6 +1638,11 @@ export function ParticipantSheet({
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
                     {t("colStatus")}
                   </th>
+                  {hasAnyPaidFee ? (
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
+                      {t("colEntryFee")}
+                    </th>
+                  ) : null}
                   {isStaffView ? (
                     <>
                       <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
@@ -1465,6 +1673,9 @@ export function ParticipantSheet({
                         {t("colPaymentStatus")}
                       </th>
                       <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
+                        {t("colFeeDue")}
+                      </th>
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
                         {t("colPaymentNote")}
                       </th>
                     </>
@@ -1485,7 +1696,7 @@ export function ParticipantSheet({
                     isStaffView &&
                     Boolean(row.staff_members && row.staff_members.length > 1);
                   const staffExpanded = Boolean(expandedStaffRows[row.registration_id]);
-                  const totalCols = isStaffView ? 20 : 10;
+                  const totalCols = (isStaffView ? 21 : 10) + (hasAnyPaidFee ? 1 : 0);
 
                   return (
                     <React.Fragment key={row.registration_id}>
@@ -1579,6 +1790,11 @@ export function ParticipantSheet({
                             ) : null}
                           </div>
                         </td>
+                        {hasAnyPaidFee ? (
+                          <td className="whitespace-nowrap px-4 py-3 text-foreground">
+                            {formatFeeAmount(row.entry_fee_amount)}
+                          </td>
+                        ) : null}
                         {isStaffView ? (
                           <>
                             <td className="whitespace-nowrap px-4 py-3 text-foreground">
@@ -1607,6 +1823,13 @@ export function ParticipantSheet({
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-foreground">
                               {formatPaymentStatus(row.staff_fields?.payment_status)}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-foreground">
+                              {row.staff_fields?.payment_status === "FREE"
+                                ? t("freeBadge")
+                                : t("feeAmountLabel", {
+                                    amount: row.staff_fields?.fee_due ?? 0,
+                                  })}
                             </td>
                             <td className="max-w-[220px] whitespace-pre-wrap break-words px-4 py-3 text-foreground">
                               {displayValue(row.staff_fields?.payment_note)}
@@ -1733,6 +1956,14 @@ export function ParticipantSheet({
                                       <dd className="break-words text-foreground">{displayValue(member.email)}</dd>
                                       <dt className="text-muted-foreground">{t("colPaymentStatus")}</dt>
                                       <dd className="break-words text-foreground">{formatPaymentStatus(member.payment_status)}</dd>
+                                      <dt className="text-muted-foreground">{t("colFeeDue")}</dt>
+                                      <dd className="break-words text-foreground">
+                                        {member.payment_status === "FREE"
+                                          ? t("freeBadge")
+                                          : t("feeAmountLabel", {
+                                              amount: member.fee_due ?? 0,
+                                            })}
+                                      </dd>
                                       <dt className="text-muted-foreground">{t("colPaymentNote")}</dt>
                                       <dd className="whitespace-pre-wrap break-words text-foreground">{displayValue(member.payment_note)}</dd>
                                     </dl>
@@ -1798,6 +2029,10 @@ export function ParticipantSheet({
         initialRow={receiptRow}
         availableRows={data.rows}
         isSignedIn={isSignedIn}
+        festivalBillingBasis={data.festival.fee_billing_basis}
+        feeInstructions={data.festival.fee_instructions}
+        feeInstructionsHi={data.festival.fee_instructions_hi}
+        ownStatuses={ownPaymentStatuses}
         onSubmitted={() => {
           void loadMyStatus();
           if (isStaffView) void loadSheet();

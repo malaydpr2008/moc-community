@@ -416,11 +416,13 @@ def test_payment_receipts_exif_strip_privacy_and_verification(seed_env: dict[str
             assert org_img.status_code == 200
             assert org_img["Cache-Control"] == "private, no-store"
             assert org_img["X-Content-Type-Options"] == "nosniff"
-            org_img.close()
+            # Read body instead of calling close() (close() fires Django's
+            # request_finished signal, closing psycopg connections under Postgres).
+            assert org_img.getvalue()
             # Covered family member can view their receipt image too
             fam_img = fam1_c.get(img_url)
             assert fam_img.status_code == 200
-            fam_img.close()
+            assert fam_img.getvalue()
 
             # Approve receipt -> marks BOTH covered family members VERIFIED
             app_res = org_c.post(

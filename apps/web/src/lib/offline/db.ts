@@ -52,6 +52,11 @@ export interface LocalFestivalRecord {
   cover_url?: string | null;
   status: string;
   modules_count?: number;
+  /** Spec 028: how to pay, and whether people can be nominated for an honour. */
+  fee_instructions?: string;
+  fee_instructions_hi?: string;
+  nominations_open?: boolean;
+  nominations_close_at?: string | null;
   version?: number;
   updated_at?: string;
 }
@@ -72,6 +77,14 @@ export interface LocalModuleRecord {
   live_status?: "UPCOMING" | "LIVE" | "COMPLETED";
   live_started_at?: string | null;
   live_ended_at?: string | null;
+  /** Spec 028: the entry fee, and what people answer or agree to when they enter. */
+  entry_fee_amount?: number;
+  /** Its own closing time; empty when it closes with the event. */
+  entries_close_at?: string | null;
+  intake_prompts?: unknown;
+  rules_declaration_required?: boolean;
+  rules_declaration_text?: string;
+  rules_declaration_text_hi?: string;
   categories_count?: number;
   registrations_count?: number;
   version?: number;

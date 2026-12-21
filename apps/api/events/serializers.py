@@ -25,6 +25,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival
+from events.serializers_intake import PublicCoordinatorOptionSerializer
 from events.services.templates import normalize_template_config
 
 ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
@@ -158,6 +159,8 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     categories_count = serializers.SerializerMethodField()
     registrations_count = serializers.SerializerMethodField()
     has_existing_scores = serializers.SerializerMethodField()
+    coordinators = serializers.SerializerMethodField()
+    confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
     preset_key = serializers.CharField(
         write_only=True,
         required=False,
@@ -184,6 +187,15 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "template_config",
             "rules_summary",
             "rules_summary_hi",
+            "entry_fee_amount",
+            "fee_billing_basis_override",
+            "confirm_billing_basis_change",
+            "entries_close_at",
+            "counts_toward_cap",
+            "intake_prompts",
+            "rules_declaration_required",
+            "rules_declaration_text",
+            "rules_declaration_text_hi",
             "display_order",
             "live_status",
             "live_started_at",
@@ -191,6 +203,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "categories_count",
             "registrations_count",
             "has_existing_scores",
+            "coordinators",
             "categories",
             "preset_key",
             "activity_type_id",
@@ -208,6 +221,18 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
+            "entry_fee_amount": {"required": False, "min_value": 0},
+            "fee_billing_basis_override": {"required": False, "allow_blank": True},
+            "entries_close_at": {"required": False, "allow_null": True},
+            "counts_toward_cap": {"required": False},
+            "intake_prompts": {"required": False},
+            "rules_declaration_required": {"required": False},
+            "rules_declaration_text": {"required": False, "allow_blank": True, "max_length": 300},
+            "rules_declaration_text_hi": {
+                "required": False,
+                "allow_blank": True,
+                "max_length": 300,
+            },
         }
 
     def get_entry_kind(self, obj: ActivityModule) -> str:
@@ -231,6 +256,109 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         if obj.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
             return False
         return JudgeScore.objects.filter(entry__category__module=obj).exists()
+
+    @extend_schema_field(PublicCoordinatorOptionSerializer(many=True))
+    def get_coordinators(self, obj: ActivityModule) -> list[dict[str, Any]]:
+        """Public-safe coordinators for this activity (phone stripped unless show_phone=True)."""
+        from events.services.intake import public_coordinators_for_module
+
+        info = getattr(obj.festival, "info", None)
+        contacts = info.contacts if info is not None and isinstance(info.contacts, list) else []
+        return public_coordinators_for_module(contacts, obj.id)
+
+    def validate_intake_prompts(self, value: Any) -> list[dict[str, Any]]:
+        import re
+
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError("intake_prompts must be a list.")
+        if len(value) > 10:
+            raise serializers.ValidationError("At most 10 custom intake prompts are allowed.")
+
+        key_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+        seen_keys: set[str] = set()
+        normalized: list[dict[str, Any]] = []
+        for idx, raw_item in enumerate(value):
+            if not isinstance(raw_item, dict):
+                raise serializers.ValidationError(f"Prompt #{idx + 1} must be an object.")
+            key = str(raw_item.get("key") or "").strip().lower()
+            if not key or not key_re.match(key):
+                raise serializers.ValidationError(
+                    f"Prompt #{idx + 1} key must be 1-40 chars (lowercase letters, digits, _ or -)."
+                )
+            if key in seen_keys:
+                raise serializers.ValidationError(f"Duplicate prompt key: {key}.")
+            seen_keys.add(key)
+
+            label = str(raw_item.get("label") or "").strip()
+            label_hi = str(raw_item.get("label_hi") or "").strip()
+            if not label and not label_hi:
+                raise serializers.ValidationError(
+                    f"Prompt '{key}' requires at least one of label or label_hi."
+                )
+            if len(label) > 160 or len(label_hi) > 160:
+                raise serializers.ValidationError(
+                    f"Prompt '{key}' label must be 160 characters or fewer."
+                )
+
+            kind = str(raw_item.get("kind") or "").strip().lower()
+            if kind not in ("text", "choice"):
+                raise serializers.ValidationError(
+                    f"Prompt '{key}' kind must be 'text' or 'choice'."
+                )
+
+            choices_out: list[dict[str, str]] = []
+            if kind == "choice":
+                raw_choices = raw_item.get("choices")
+                if not isinstance(raw_choices, list) or not raw_choices:
+                    raise serializers.ValidationError(
+                        f"Choice prompt '{key}' requires a non-empty choices list."
+                    )
+                if len(raw_choices) > 20:
+                    raise serializers.ValidationError(
+                        f"Choice prompt '{key}' supports at most 20 choices."
+                    )
+                seen_choice_vals: set[str] = set()
+                for c_idx, raw_choice in enumerate(raw_choices):
+                    if not isinstance(raw_choice, dict):
+                        raise serializers.ValidationError(
+                            f"Prompt '{key}' choice #{c_idx + 1} must be an object."
+                        )
+                    c_val = str(raw_choice.get("value") or "").strip()
+                    c_label = str(raw_choice.get("label") or "").strip()
+                    c_label_hi = str(raw_choice.get("label_hi") or "").strip()
+                    if not c_val or len(c_val) > 60:
+                        raise serializers.ValidationError(
+                            f"Prompt '{key}' choice #{c_idx + 1} requires value (1-60 chars)."
+                        )
+                    if c_val in seen_choice_vals:
+                        raise serializers.ValidationError(
+                            f"Prompt '{key}' has duplicate choice value: {c_val}."
+                        )
+                    seen_choice_vals.add(c_val)
+                    if not c_label and not c_label_hi:
+                        raise serializers.ValidationError(
+                            f"Prompt '{key}' choice '{c_val}' requires label or label_hi."
+                        )
+                    if len(c_label) > 120 or len(c_label_hi) > 120:
+                        raise serializers.ValidationError(
+                            f"Prompt '{key}' choice '{c_val}' label max 120 chars."
+                        )
+                    choices_out.append({"value": c_val, "label": c_label, "label_hi": c_label_hi})
+
+            normalized.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "label_hi": label_hi,
+                    "kind": kind,
+                    "choices": choices_out,
+                    "required": bool(raw_item.get("required", False)),
+                    "is_public": bool(raw_item.get("is_public", False)),
+                }
+            )
+        return normalized
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require_one_of(attrs, self.instance, "name", "name_hi")
@@ -272,6 +400,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
+    confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
 
     class Meta:
         model = Festival
@@ -303,6 +432,15 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "entries_close_at",
             "max_sports_per_person",
             "max_cultural_per_person",
+            "fee_billing_basis",
+            "fee_instructions",
+            "fee_instructions_hi",
+            "confirm_billing_basis_change",
+            "nominations_open",
+            "nominations_close_at",
+            "nomination_instructions",
+            "nomination_instructions_hi",
+            "nomination_categories",
             "setup_step",
             "modules_count",
             "activities",
@@ -355,6 +493,40 @@ class FestivalListSerializer(serializers.ModelSerializer):
         if value is not None and value.size > 5 * 1024 * 1024:
             raise serializers.ValidationError("The picture must be 5 MB or smaller.")
         return value
+
+    def validate_nomination_categories(self, value: Any) -> list[dict[str, str]]:
+        import re
+
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError("nomination_categories must be a list.")
+        if len(value) > 30:
+            raise serializers.ValidationError("At most 30 nomination categories are allowed.")
+        slug_re = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
+        seen_slugs: set[str] = set()
+        out: list[dict[str, str]] = []
+        for idx, raw in enumerate(value):
+            if not isinstance(raw, dict):
+                raise serializers.ValidationError(f"Category #{idx + 1} must be an object.")
+            slug = str(raw.get("slug") or "").strip().lower()
+            if not slug or not slug_re.match(slug):
+                raise serializers.ValidationError(
+                    f"Category #{idx + 1} slug must be 1-60 chars ([a-z0-9-])."
+                )
+            if slug in seen_slugs:
+                raise serializers.ValidationError(f"Duplicate category slug: {slug}.")
+            seen_slugs.add(slug)
+            name = str(raw.get("name") or "").strip()
+            name_hi = str(raw.get("name_hi") or "").strip()
+            if not name and not name_hi:
+                raise serializers.ValidationError(f"Category '{slug}' requires name or name_hi.")
+            if len(name) > 120 or len(name_hi) > 120:
+                raise serializers.ValidationError(
+                    f"Category '{slug}' name must be 120 characters or fewer."
+                )
+            out.append({"slug": slug, "name": name, "name_hi": name_hi})
+        return out
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require_one_of(attrs, self.instance, "title", "title_hi")
@@ -588,6 +760,13 @@ class EventRegistrationCreateSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
     override_cap = serializers.BooleanField(required=False, default=False)
+    custom_responses = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, allow_null=True),
+        required=False,
+        default=dict,
+        help_text="A member joining: answers to the activity's own questions, by question key.",
+    )
+    rules_declaration_accepted = serializers.BooleanField(required=False, default=False)
 
 
 class EventRegistrationUpdateSerializer(serializers.Serializer):
@@ -1283,6 +1462,9 @@ class LiveItemSerializer(serializers.Serializer):
 
 class EventNoticeSerializer(serializers.Serializer):
     id = serializers.CharField()
+    circular_number = serializers.CharField(allow_blank=True, required=False, default="")
+    title = serializers.CharField(allow_blank=True, required=False, default="")
+    title_hi = serializers.CharField(allow_blank=True, required=False, default="")
     text = serializers.CharField()
     text_hi = serializers.CharField()
     important = serializers.BooleanField()
@@ -1294,8 +1476,11 @@ class EventNoticeSerializer(serializers.Serializer):
 
 
 class EventNoticeWriteSerializer(serializers.Serializer):
-    text = serializers.CharField(max_length=500, required=False, allow_blank=True)
-    text_hi = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    circular_number = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    title = serializers.CharField(max_length=160, required=False, allow_blank=True)
+    title_hi = serializers.CharField(max_length=160, required=False, allow_blank=True)
+    text = serializers.CharField(max_length=3000, required=False, allow_blank=True)
+    text_hi = serializers.CharField(max_length=3000, required=False, allow_blank=True)
     important = serializers.BooleanField(required=False)
     module_id = serializers.UUIDField(required=False, allow_null=True)
 
@@ -1352,10 +1537,20 @@ class InfoQaSerializer(serializers.Serializer):
 
 class InfoContactSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120)
+    name_hi = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
     role = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
     role_hi = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
+    village_unit = serializers.CharField(
+        max_length=120, allow_blank=True, required=False, default=""
+    )
+    village_unit_hi = serializers.CharField(
+        max_length=120, allow_blank=True, required=False, default=""
+    )
     phone = serializers.CharField(max_length=20, allow_blank=True, required=False, default="")
     show_phone = serializers.BooleanField(required=False, default=False)
+    module_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list, max_length=50
+    )
 
 
 def _info_text() -> serializers.CharField:
@@ -1384,7 +1579,28 @@ class EventInfoSerializer(serializers.Serializer):
         return [x for x in value if (x.get("q") or x.get("q_hi") or "").strip()][:50]
 
     def validate_contacts(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return value[:20]
+        festival = self.context.get("festival")
+        valid_module_ids: set[str] | None = None
+        if festival is not None:
+            valid_module_ids = {str(mid) for mid in festival.modules.values_list("id", flat=True)}
+        out: list[dict[str, Any]] = []
+        for idx, contact in enumerate(value[:20]):
+            item = dict(contact)
+            raw_ids = item.get("module_ids") or []
+            norm_ids: list[str] = []
+            seen: set[str] = set()
+            for mid in raw_ids:
+                mid_str = str(mid)
+                if valid_module_ids is not None and mid_str not in valid_module_ids:
+                    raise serializers.ValidationError(
+                        f"Contact #{idx + 1} references unknown module_id {mid_str}."
+                    )
+                if mid_str not in seen:
+                    seen.add(mid_str)
+                    norm_ids.append(mid_str)
+            item["module_ids"] = norm_ids
+            out.append(item)
+        return out
 
 
 class PushKeySerializer(serializers.Serializer):
@@ -1659,6 +1875,7 @@ class EventAwardSerializer(serializers.ModelSerializer):
         required=False,
     )
     winner_name = serializers.CharField(read_only=True)
+    winner_name_hi = serializers.CharField(read_only=True)
 
     class Meta:
         model = EventAward
@@ -1668,13 +1885,15 @@ class EventAwardSerializer(serializers.ModelSerializer):
             "title_hi",
             "member_id",
             "name",
+            "name_hi",
             "winner_name",
+            "winner_name_hi",
             "note",
             "note_hi",
             "published",
             "order",
         ]
-        read_only_fields = ["id", "winner_name"]
+        read_only_fields = ["id", "winner_name", "winner_name_hi"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         title = attrs.get("title", getattr(self.instance, "title", ""))
@@ -1683,7 +1902,8 @@ class EventAwardSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"title": "Give the award a name."})
         member = attrs.get("member", getattr(self.instance, "member", None))
         name = attrs.get("name", getattr(self.instance, "name", ""))
-        if member is None and not (name or "").strip():
+        name_hi = attrs.get("name_hi", getattr(self.instance, "name_hi", ""))
+        if member is None and not (name or "").strip() and not (name_hi or "").strip():
             raise serializers.ValidationError({"member_id": "Choose who gets the award."})
         return attrs
 

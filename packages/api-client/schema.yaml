@@ -3714,6 +3714,115 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalSections'
           description: ''
+  /api/v1/festivals/{slug}/talent-nominations/:
+    get:
+      operationId: listFestivalTalentNominations
+      description: AllowAny throttled multipart POST for nominations; staff-only GET
+        review inbox.
+      summary: List Talent Felicitation nominations for staff review
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Talent Nominations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationListResponse'
+          description: ''
+    post:
+      operationId: submitTalentNomination
+      description: AllowAny throttled multipart POST for nominations; staff-only GET
+        review inbox.
+      summary: Submit a private Talent Felicitation nomination with optional proof
+        photo
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Talent Nominations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                nominee_name:
+                  type: string
+                nominee_name_hi:
+                  type: string
+                father_or_spouse_name:
+                  type: string
+                village_unit:
+                  type: string
+                village_unit_hi:
+                  type: string
+                nominee_phone:
+                  type: string
+                category_slug:
+                  type: string
+                achievement_title:
+                  type: string
+                achievement_summary:
+                  type: string
+                proof_image:
+                  type: string
+                  format: binary
+                is_self_nomination:
+                  type: boolean
+                nominator_name:
+                  type: string
+                nominator_phone:
+                  type: string
+              required:
+              - achievement_title
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationReceipt'
+          description: ''
+  /api/v1/festivals/{slug}/talent-nominations/options/:
+    get:
+      operationId: getTalentNominationOptions
+      description: Public form configuration for Talent Felicitation nominations.
+      summary: Public Talent Felicitation nomination form options for an event
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Talent Nominations
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationOptions'
+          description: ''
   /api/v1/festivals/{slug}/verification-summary/:
     get:
       operationId: getFestivalVerificationSummary
@@ -5601,6 +5710,111 @@ paths:
               schema:
                 $ref: '#/components/schemas/SyncPushResponse'
           description: ''
+  /api/v1/talent-nominations/{nomination_id}/proof/:
+    get:
+      operationId: getTalentNominationProof
+      description: Strictly permission-checked streaming endpoint for EXIF-stripped
+        nomination proofs.
+      summary: Stream a private talent nomination proof image (staff or submitter
+        only)
+      parameters:
+      - in: path
+        name: nomination_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Talent Nominations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: Private EXIF-stripped JPEG nomination proof image.
+  /api/v1/talent-nominations/{nomination_id}/publish/:
+    post:
+      operationId: publishTalentNomination
+      summary: Explicitly publish an APPROVED talent nomination to Honors (public-safe
+        fields)
+      parameters:
+      - in: path
+        name: nomination_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Talent Nominations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationPublishResponse'
+          description: ''
+  /api/v1/talent-nominations/{nomination_id}/review/:
+    post:
+      operationId: reviewTalentNomination
+      summary: Shortlist, approve (kept private), or reject a talent nomination
+      parameters:
+      - in: path
+        name: nomination_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Talent Nominations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TalentNominationReview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TalentNominationReview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TalentNominationReview'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationStaffItem'
+          description: ''
+  /api/v1/talent-nominations/{nomination_id}/unpublish/:
+    post:
+      operationId: unpublishTalentNomination
+      summary: Unpublish a talent nomination from Honors (keeps nomination APPROVED)
+      parameters:
+      - in: path
+        name: nomination_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Talent Nominations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TalentNominationPublishResponse'
+          description: ''
   /api/v1/team-games/:
     get:
       operationId: listTeamGames
@@ -6262,6 +6476,33 @@ components:
           type: string
         rules_summary_hi:
           type: string
+        entry_fee_amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        fee_billing_basis_override:
+          oneOf:
+          - $ref: '#/components/schemas/FeeBillingBasisEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        confirm_billing_basis_change:
+          type: boolean
+          writeOnly: true
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        counts_toward_cap:
+          type: boolean
+        intake_prompts: {}
+        rules_declaration_required:
+          type: boolean
+        rules_declaration_text:
+          type: string
+          maxLength: 300
+        rules_declaration_text_hi:
+          type: string
+          maxLength: 300
         display_order:
           type: integer
           maximum: 9223372036854775807
@@ -6290,6 +6531,11 @@ components:
         has_existing_scores:
           type: boolean
           readOnly: true
+        coordinators:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCoordinatorOption'
+          readOnly: true
         categories:
           type: array
           items:
@@ -6315,6 +6561,7 @@ components:
       required:
       - categories
       - categories_count
+      - coordinators
       - entry_kind
       - festival_id
       - has_existing_scores
@@ -7937,6 +8184,20 @@ components:
       - round_label_hi
       - scheduled_at
       - status
+    EntryPaymentDisplayStatusEnum:
+      enum:
+      - FREE
+      - UNVERIFIED
+      - PENDING
+      - VERIFIED
+      - REJECTED
+      type: string
+      description: |-
+        * `FREE` - Free
+        * `UNVERIFIED` - Unverified
+        * `PENDING` - Pending
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
     EntryPlayer:
       type: object
       properties:
@@ -8072,18 +8333,24 @@ components:
           readOnly: true
         title:
           type: string
-          maxLength: 120
+          maxLength: 160
         title_hi:
           type: string
-          maxLength: 120
+          maxLength: 160
         member_id:
           type: string
           format: uuid
           nullable: true
         name:
           type: string
-          maxLength: 120
+          maxLength: 150
+        name_hi:
+          type: string
+          maxLength: 150
         winner_name:
+          type: string
+          readOnly: true
+        winner_name_hi:
           type: string
           readOnly: true
         note:
@@ -8102,6 +8369,7 @@ components:
       required:
       - id
       - winner_name
+      - winner_name_hi
     EventAwardsPage:
       type: object
       properties:
@@ -8479,6 +8747,15 @@ components:
       properties:
         id:
           type: string
+        circular_number:
+          type: string
+          default: ''
+        title:
+          type: string
+          default: ''
+        title_hi:
+          type: string
+          default: ''
         text:
           type: string
         text_hi:
@@ -8522,12 +8799,21 @@ components:
     EventNoticeWrite:
       type: object
       properties:
+        circular_number:
+          type: string
+          maxLength: 40
+        title:
+          type: string
+          maxLength: 160
+        title_hi:
+          type: string
+          maxLength: 160
         text:
           type: string
-          maxLength: 500
+          maxLength: 3000
         text_hi:
           type: string
-          maxLength: 500
+          maxLength: 3000
         important:
           type: boolean
         module_id:
@@ -8573,6 +8859,16 @@ components:
           default: ''
           maxLength: 500
         override_cap:
+          type: boolean
+          default: false
+        custom_responses:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: 'A member joining: answers to the activity''s own questions,
+            by question key.'
+        rules_declaration_accepted:
           type: boolean
           default: false
     EventRegistrationPublic:
@@ -8944,6 +9240,14 @@ components:
       - id
       - slug
       - uses
+    FeeBillingBasisEnum:
+      enum:
+      - PER_ACTIVITY
+      - PER_ENTRY
+      type: string
+      description: |-
+        * `PER_ACTIVITY` - Per activity/game
+        * `PER_ENTRY` - Per category entry
     FeedbackStatusEnum:
       enum:
       - VISIBLE
@@ -9071,6 +9375,26 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
+        fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+        confirm_billing_basis_change:
+          type: boolean
+          writeOnly: true
+        nominations_open:
+          type: boolean
+        nominations_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        nomination_instructions:
+          type: string
+        nomination_instructions_hi:
+          type: string
+        nomination_categories: {}
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -9218,6 +9542,26 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
+        fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+        confirm_billing_basis_change:
+          type: boolean
+          writeOnly: true
+        nominations_open:
+          type: boolean
+        nominations_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        nomination_instructions:
+          type: string
+        nomination_instructions_hi:
+          type: string
+        nomination_categories: {}
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -9989,11 +10333,23 @@ components:
         name:
           type: string
           maxLength: 120
+        name_hi:
+          type: string
+          default: ''
+          maxLength: 120
         role:
           type: string
           default: ''
           maxLength: 120
         role_hi:
+          type: string
+          default: ''
+          maxLength: 120
+        village_unit:
+          type: string
+          default: ''
+          maxLength: 120
+        village_unit_hi:
           type: string
           default: ''
           maxLength: 120
@@ -10004,6 +10360,12 @@ components:
         show_phone:
           type: boolean
           default: false
+        module_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
       required:
       - name
     InfoPlace:
@@ -10288,8 +10650,22 @@ components:
         max_cultural_per_person:
           type: integer
           nullable: true
+        fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
       required:
       - end_date
+      - entries_close_at
+      - fee_billing_basis
+      - fee_instructions
+      - fee_instructions_hi
       - id
       - max_cultural_per_person
       - max_sports_per_person
@@ -10318,18 +10694,54 @@ components:
           type: boolean
         live_status:
           type: string
+        entry_fee_amount:
+          type: integer
+        effective_fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_registration_closed:
+          type: boolean
+        counts_toward_cap:
+          type: boolean
+        intake_prompts:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakePromptOption'
+        rules_declaration_required:
+          type: boolean
+        rules_declaration_text:
+          type: string
+        rules_declaration_text_hi:
+          type: string
+        coordinators:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCoordinatorOption'
         categories:
           type: array
           items:
             $ref: '#/components/schemas/IntakeCategoryOption'
       required:
       - categories
+      - coordinators
+      - counts_toward_cap
+      - effective_fee_billing_basis
+      - entries_close_at
+      - entry_fee_amount
       - id
+      - intake_prompts
       - is_cultural
+      - is_registration_closed
       - kind
       - live_status
       - name
       - name_hi
+      - rules_declaration_required
+      - rules_declaration_text
+      - rules_declaration_text_hi
       - template_type
     IntakeOptions:
       type: object
@@ -10357,6 +10769,53 @@ components:
         * `NONE` - None
         * `NAMED` - I have a partner
         * `LOOKING` - Looking for a partner
+    IntakePromptChoiceOption:
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        label_hi:
+          type: string
+      required:
+      - label
+      - label_hi
+      - value
+    IntakePromptOption:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        label_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/IntakePromptOptionKindEnum'
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakePromptChoiceOption'
+        required:
+          type: boolean
+        is_public:
+          type: boolean
+          default: false
+      required:
+      - key
+      - kind
+      - label
+      - label_hi
+      - required
+    IntakePromptOptionKindEnum:
+      enum:
+      - text
+      - choice
+      type: string
+      description: |-
+        * `text` - Text
+        * `choice` - Choice
     IntakeReceipt:
       type: object
       description: Strictly non-private receipt/status view (never exposes phone,
@@ -10505,6 +10964,14 @@ components:
           type: string
           default: ''
           maxLength: 200
+        custom_responses:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+        rules_declaration_accepted:
+          type: boolean
+          default: false
       required:
       - category_id
     JoinCheck:
@@ -11337,6 +11804,28 @@ components:
       - rank
       - team_name
       - year
+    MemberFeeSummary:
+      type: object
+      properties:
+        total_payable:
+          type: integer
+        verified_amount:
+          type: integer
+        pending_amount:
+          type: integer
+        balance_due:
+          type: integer
+        paid_units_count:
+          type: integer
+        unpaid_units_count:
+          type: integer
+      required:
+      - balance_due
+      - paid_units_count
+      - pending_amount
+      - total_payable
+      - unpaid_units_count
+      - verified_amount
     MemberImportResult:
       type: object
       properties:
@@ -11620,6 +12109,9 @@ components:
         registration_id:
           type: string
           format: uuid
+        module_id:
+          type: string
+          format: uuid
         module_slug:
           type: string
         activity_name:
@@ -11638,17 +12130,43 @@ components:
           type: boolean
         is_locked_for_draw:
           type: boolean
+        entry_fee_amount:
+          type: integer
+        effective_fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        payment_status:
+          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
+        fee_due:
+          type: integer
+        payment_note:
+          type: string
+        custom_intake_responses:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffIntakeResponse'
+        rules_declaration_accepted_at:
+          type: string
+          format: date-time
+          nullable: true
       required:
       - activity_name
       - activity_name_hi
       - category_name
       - category_name_hi
+      - custom_intake_responses
+      - effective_fee_billing_basis
+      - entry_fee_amount
+      - fee_due
       - is_locked_for_draw
+      - module_id
       - module_slug
       - needs_partner
       - partner_team
       - partner_team_hi
+      - payment_note
+      - payment_status
       - registration_id
+      - rules_declaration_accepted_at
     MySheetPaymentReceipt:
       type: object
       properties:
@@ -11714,9 +12232,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MySheetPaymentReceipt'
+        fee_summary:
+          $ref: '#/components/schemas/MemberFeeSummary'
       required:
       - display_name
       - display_name_hi
+      - fee_summary
       - member_id
       - my_claims
       - my_edit_suggestions
@@ -11724,6 +12245,19 @@ components:
       - my_payment_note
       - my_payment_receipts
       - my_payment_status
+    NominationCategoryOption:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - slug
     NullEnum:
       enum:
       - null
@@ -11997,15 +12531,53 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/FestivalStatusEnum'
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+        venue_hi:
+          type: string
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
         public_intake_open:
           type: boolean
+        fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+        nominations_open:
+          type: boolean
+        nominations_close_at:
+          type: string
+          format: date-time
+          nullable: true
       required:
+      - end_date
+      - entries_close_at
+      - fee_billing_basis
+      - fee_instructions
+      - fee_instructions_hi
       - id
+      - nominations_close_at
+      - nominations_open
       - public_intake_open
       - slug
+      - start_date
       - status
       - title
       - title_hi
+      - venue
+      - venue_hi
     ParticipantSheetFilters:
       type: object
       properties:
@@ -12133,6 +12705,14 @@ components:
         seed_number:
           type: integer
           nullable: true
+        entry_fee_amount:
+          type: integer
+        effective_fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        public_intake_responses:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicIntakeResponse'
         needs_partner:
           type: boolean
         is_locked_for_draw:
@@ -12156,6 +12736,8 @@ components:
       - category_id
       - category_name
       - category_name_hi
+      - effective_fee_billing_basis
+      - entry_fee_amount
       - entry_type
       - group_label
       - is_locked_for_draw
@@ -12169,6 +12751,7 @@ components:
       - play_format
       - player_name
       - player_name_hi
+      - public_intake_responses
       - registration_id
       - seed_number
       - status
@@ -12196,20 +12779,33 @@ components:
         notes:
           type: string
         payment_status:
-          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
+        fee_due:
+          type: integer
         payment_note:
           type: string
+        custom_intake_responses:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffIntakeResponse'
+        rules_declaration_accepted_at:
+          type: string
+          format: date-time
+          nullable: true
       required:
       - age
+      - custom_intake_responses
       - date_of_birth
       - district
       - email
       - father_or_spouse_name
+      - fee_due
       - gender
       - notes
       - payment_note
       - payment_status
       - phone
+      - rules_declaration_accepted_at
     ParticipantSheetStaffMember:
       type: object
       properties:
@@ -12231,9 +12827,19 @@ components:
         notes:
           type: string
         payment_status:
-          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
+          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
+        fee_due:
+          type: integer
         payment_note:
           type: string
+        custom_intake_responses:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffIntakeResponse'
+        rules_declaration_accepted_at:
+          type: string
+          format: date-time
+          nullable: true
         member_id:
           type: string
           format: uuid
@@ -12248,18 +12854,21 @@ components:
           type: string
       required:
       - age
+      - custom_intake_responses
       - date_of_birth
       - display_name
       - display_name_hi
       - district
       - email
       - father_or_spouse_name
+      - fee_due
       - gender
       - member_id
       - notes
       - payment_note
       - payment_status
       - phone
+      - rules_declaration_accepted_at
       - village_unit
       - village_unit_hi
     ParticipantSheetVillageOption:
@@ -12330,6 +12939,33 @@ components:
           type: string
         rules_summary_hi:
           type: string
+        entry_fee_amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        fee_billing_basis_override:
+          oneOf:
+          - $ref: '#/components/schemas/FeeBillingBasisEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        confirm_billing_basis_change:
+          type: boolean
+          writeOnly: true
+        entries_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        counts_toward_cap:
+          type: boolean
+        intake_prompts: {}
+        rules_declaration_required:
+          type: boolean
+        rules_declaration_text:
+          type: string
+          maxLength: 300
+        rules_declaration_text_hi:
+          type: string
+          maxLength: 300
         display_order:
           type: integer
           maximum: 9223372036854775807
@@ -12357,6 +12993,11 @@ components:
           readOnly: true
         has_existing_scores:
           type: boolean
+          readOnly: true
+        coordinators:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCoordinatorOption'
           readOnly: true
         categories:
           type: array
@@ -12658,18 +13299,24 @@ components:
           readOnly: true
         title:
           type: string
-          maxLength: 120
+          maxLength: 160
         title_hi:
           type: string
-          maxLength: 120
+          maxLength: 160
         member_id:
           type: string
           format: uuid
           nullable: true
         name:
           type: string
-          maxLength: 120
+          maxLength: 150
+        name_hi:
+          type: string
+          maxLength: 150
         winner_name:
+          type: string
+          readOnly: true
+        winner_name_hi:
           type: string
           readOnly: true
         note:
@@ -12803,12 +13450,21 @@ components:
     PatchedEventNoticeWrite:
       type: object
       properties:
+        circular_number:
+          type: string
+          maxLength: 40
+        title:
+          type: string
+          maxLength: 160
+        title_hi:
+          type: string
+          maxLength: 160
         text:
           type: string
-          maxLength: 500
+          maxLength: 3000
         text_hi:
           type: string
-          maxLength: 500
+          maxLength: 3000
         important:
           type: boolean
         module_id:
@@ -12966,6 +13622,26 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
+        fee_billing_basis:
+          $ref: '#/components/schemas/FeeBillingBasisEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+        confirm_billing_basis_change:
+          type: boolean
+          writeOnly: true
+        nominations_open:
+          type: boolean
+        nominations_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        nomination_instructions:
+          type: string
+        nomination_instructions_hi:
+          type: string
+        nomination_categories: {}
         setup_step:
           type: integer
           maximum: 9223372036854775807
@@ -13409,6 +14085,10 @@ components:
           $ref: '#/components/schemas/PaymentReceiptStatusEnum'
         amount_text:
           type: string
+        expected_total_fee:
+          type: integer
+        payable_units_count:
+          type: integer
         transaction_note:
           type: string
         submitter_name:
@@ -13437,8 +14117,10 @@ components:
       required:
       - amount_text
       - created_at
+      - expected_total_fee
       - id
       - image_url
+      - payable_units_count
       - reference_code
       - review_note
       - reviewed_at
@@ -13470,6 +14152,20 @@ components:
           type: string
           format: uuid
           nullable: true
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        entry_fee_amount:
+          type: integer
         name:
           type: string
         name_hi:
@@ -13482,7 +14178,13 @@ components:
             $ref: '#/components/schemas/ClaimActivity'
       required:
       - activities
+      - category_name
+      - category_name_hi
+      - entry_fee_amount
       - member_id
+      - module_id
+      - module_name
+      - module_name_hi
       - name
       - name_hi
       - registration_id
@@ -13661,6 +14363,51 @@ components:
       description: |-
         * `en` - English
         * `hi` - Hindi
+    PublicCoordinatorOption:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        role:
+          type: string
+        role_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        phone:
+          type: string
+        show_phone:
+          type: boolean
+      required:
+      - name
+      - name_hi
+      - phone
+      - role
+      - role_hi
+      - show_phone
+      - village_unit
+      - village_unit_hi
+    PublicIntakeResponse:
+      type: object
+      description: Strictly public-safe answer for an intake prompt marked is_public=True.
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        label_hi:
+          type: string
+        value:
+          type: string
+      required:
+      - key
+      - label
+      - label_hi
+      - value
     PublicTeam:
       type: object
       properties:
@@ -14561,6 +15308,16 @@ components:
         performance_title:
           type: string
           default: ''
+        custom_responses:
+          type: object
+          additionalProperties:
+            type: string
+        rules_declaration_accepted:
+          type: boolean
+          default: false
+        rules_declaration_accepted_at:
+          type: string
+          nullable: true
         warnings:
           type: array
           items:
@@ -15460,6 +16217,27 @@ components:
       - left_at
       - member_id
       - roles
+    StaffIntakeResponse:
+      type: object
+      description: Full intake response visible strictly to authorized staff and the
+        entry owner.
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        label_hi:
+          type: string
+        value:
+          type: string
+        is_public:
+          type: boolean
+      required:
+      - is_public
+      - key
+      - label
+      - label_hi
+      - value
     StandingsRow:
       type: object
       properties:
@@ -15808,6 +16586,254 @@ components:
             $ref: '#/components/schemas/SyncMutationResult'
       required:
       - results
+    TalentNominationCounts:
+      type: object
+      properties:
+        pending:
+          type: integer
+        shortlisted:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+        published:
+          type: integer
+      required:
+      - approved
+      - pending
+      - published
+      - rejected
+      - shortlisted
+    TalentNominationListResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/TalentNominationCounts'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TalentNominationStaffItem'
+      required:
+      - counts
+      - results
+    TalentNominationOptions:
+      type: object
+      properties:
+        nominations_open:
+          type: boolean
+        nominations_close_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_closed:
+          type: boolean
+        instructions:
+          type: string
+        instructions_hi:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/NominationCategoryOption'
+      required:
+      - categories
+      - instructions
+      - instructions_hi
+      - is_closed
+      - nominations_close_at
+      - nominations_open
+    TalentNominationPublishResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/TalentNominationStatusEnum'
+        is_published_to_honors:
+          type: boolean
+        linked_award_id:
+          type: string
+          format: uuid
+          nullable: true
+        item:
+          $ref: '#/components/schemas/TalentNominationStaffItem'
+      required:
+      - id
+      - is_published_to_honors
+      - item
+      - linked_award_id
+      - reference_code
+      - status
+    TalentNominationReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/TalentNominationStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - reference_code
+      - status
+    TalentNominationReview:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/TalentNominationReviewStatusEnum'
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+        ceremony_order:
+          type: integer
+          minimum: 0
+        linked_member_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - status
+    TalentNominationReviewStatusEnum:
+      enum:
+      - SHORTLISTED
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `SHORTLISTED` - SHORTLISTED
+        * `APPROVED` - APPROVED
+        * `REJECTED` - REJECTED
+    TalentNominationStaffItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        nominee_name:
+          type: string
+        nominee_name_hi:
+          type: string
+        father_or_spouse_name:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        nominee_phone:
+          type: string
+        category_slug:
+          type: string
+        category_label:
+          type: string
+        category_label_hi:
+          type: string
+        achievement_title:
+          type: string
+        achievement_summary:
+          type: string
+        has_proof_image:
+          type: boolean
+        proof_image_url:
+          type: string
+          nullable: true
+        is_self_nomination:
+          type: boolean
+        nominator_name:
+          type: string
+        nominator_phone:
+          type: string
+        submitted_by_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        linked_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        linked_member_name:
+          type: string
+        linked_award_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TalentNominationStatusEnum'
+        is_published_to_honors:
+          type: boolean
+        ceremony_order:
+          type: integer
+        possible_duplicate_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reviewed_by_name:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - achievement_summary
+      - achievement_title
+      - category_label
+      - category_label_hi
+      - category_slug
+      - ceremony_order
+      - created_at
+      - father_or_spouse_name
+      - has_proof_image
+      - id
+      - is_published_to_honors
+      - is_self_nomination
+      - linked_award_id
+      - linked_member_id
+      - linked_member_name
+      - nominator_name
+      - nominator_phone
+      - nominee_name
+      - nominee_name_hi
+      - nominee_phone
+      - possible_duplicate_ids
+      - proof_image_url
+      - reference_code
+      - review_note
+      - reviewed_at
+      - reviewed_by_name
+      - status
+      - submitted_by_member_id
+      - village_unit
+      - village_unit_hi
+    TalentNominationStatusEnum:
+      enum:
+      - PENDING
+      - SHORTLISTED
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `SHORTLISTED` - Shortlisted
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
     TeamEntryInput:
       type: object
       properties:
@@ -15822,6 +16848,15 @@ components:
         override_cap:
           type: boolean
           default: false
+        custom_responses:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+          description: Answers to the activity's own questions, by question key.
+        rules_declaration_accepted:
+          type: boolean
+          default: false
       required:
       - team_id
     TeamEntryState:
@@ -15832,6 +16867,11 @@ components:
           format: uuid
         entries_open:
           type: boolean
+        closes_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The activity's own closing time, else the event's.
         runs_event:
           type: boolean
           description: 'An Organizer of this event: may enter any team.'
@@ -15841,16 +16881,31 @@ components:
           type: string
         gender_filter:
           type: string
+        intake_prompts:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakePromptOption'
+        rules_declaration_required:
+          type: boolean
+        rules_declaration_text:
+          type: string
+        rules_declaration_text_hi:
+          type: string
         teams:
           type: array
           items:
             $ref: '#/components/schemas/EntryTeam'
       required:
       - age_group_filter
+      - closes_at
       - entries_open
       - gender_filter
       - group_id
+      - intake_prompts
       - limits
+      - rules_declaration_required
+      - rules_declaration_text
+      - rules_declaration_text_hi
       - runs_event
       - teams
     TeamGame:

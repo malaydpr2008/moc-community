@@ -2,6 +2,7 @@
 
 import {
   Check,
+  IndianRupee,
   ImageOff,
   Phone,
   RefreshCw,
@@ -25,6 +26,13 @@ import {
 import { pick } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+
+function parseEnteredAmount(amountText: string): number | null {
+  const cleaned = amountText.replace(/[₹,\s]/g, "").trim();
+  if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 function formatDateTime(iso: string | null | undefined, locale: string): string {
   if (!iso) return "";
@@ -386,16 +394,69 @@ export function PaymentReceiptsPanel({
 
                   {/* Receipt metadata & covered participants */}
                   <div className="min-w-0 space-y-3">
-                    {item.amount_text ? (
-                      <div className="rounded-xl border border-border bg-background p-3 text-base">
-                        <span className="font-semibold text-muted-foreground">
-                          {t("amountLabel")}:
-                        </span>{" "}
-                        <span className="font-bold text-foreground">
-                          {item.amount_text}
-                        </span>
-                      </div>
-                    ) : null}
+                    {(() => {
+                      const expectedFee = Number(item.expected_total_fee ?? 0);
+                      const unitsCount = Number(item.payable_units_count ?? 0);
+                      const enteredAmount = item.amount_text
+                        ? parseEnteredAmount(item.amount_text)
+                        : null;
+                      const showMismatch =
+                        expectedFee > 0 &&
+                        enteredAmount !== null &&
+                        Math.abs(enteredAmount - expectedFee) > 0.001;
+
+                      if (expectedFee <= 0 && unitsCount <= 0 && !item.amount_text) {
+                        return null;
+                      }
+
+                      return (
+                        <div className="space-y-2 rounded-xl border border-border bg-background p-3 text-base">
+                          {expectedFee > 0 || unitsCount > 0 ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 font-semibold text-muted-foreground">
+                                <IndianRupee
+                                  className="h-4 w-4 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t("expectedTotalLabel")}:</span>
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-base font-bold tabular-nums text-foreground">
+                                  {expectedFee > 0
+                                    ? t("entryFeeAmount", { amount: expectedFee })
+                                    : t("freeLabel")}
+                                </span>
+                                {unitsCount > 0 ? (
+                                  <Badge variant="outline" className="text-base font-medium">
+                                    {t("unitsCountLabel", { count: unitsCount })}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {item.amount_text ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                              <span className="font-semibold text-muted-foreground">
+                                {t("amountLabel")}:
+                              </span>
+                              <span className="font-bold text-foreground">
+                                {item.amount_text}
+                              </span>
+                            </div>
+                          ) : null}
+
+                          {showMismatch ? (
+                            <p
+                              role="status"
+                              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-base font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+                            >
+                              {t("feeMismatchHint")}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
 
                     {item.transaction_note ? (
                       <div className="rounded-xl border border-border bg-background p-3 text-base">
@@ -418,27 +479,80 @@ export function PaymentReceiptsPanel({
                       <ul className="space-y-2">
                         {item.targets.map((target, idx) => {
                           const name = pick(locale, target.name, target.name_hi);
+                          const moduleLabel = pick(
+                            locale,
+                            target.module_name,
+                            target.module_name_hi,
+                          );
+                          const categoryLabel = pick(
+                            locale,
+                            target.category_name,
+                            target.category_name_hi,
+                          );
+                          const hasModuleMeta = Boolean(
+                            target.module_id || moduleLabel || categoryLabel,
+                          );
+                          const feeAmount = Number(target.entry_fee_amount ?? 0);
+                          const showLegacyActivities =
+                            Boolean(target.activities && target.activities.length > 0) &&
+                            (!hasModuleMeta || target.activities.length > 1);
+
                           return (
                             <li
                               key={`${item.id}-t-${target.member_id ?? target.registration_id ?? idx}`}
-                              className="space-y-1 rounded-lg border border-border/70 bg-secondary/30 p-2.5 text-base"
+                              className="space-y-1.5 rounded-lg border border-border/70 bg-secondary/30 p-3 text-base"
                             >
-                              <p className="break-words font-semibold text-foreground">
-                                {name}
-                                {target.village ? (
-                                  <span className="font-normal text-muted-foreground">
-                                    {" "}
-                                    · {target.village}
-                                  </span>
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <p className="min-w-0 break-words font-semibold text-foreground">
+                                  {name}
+                                  {target.village ? (
+                                    <span className="font-normal text-muted-foreground">
+                                      {" "}
+                                      · {target.village}
+                                    </span>
+                                  ) : null}
+                                </p>
+                                {hasModuleMeta ? (
+                                  <Badge
+                                    variant={feeAmount > 0 ? "secondary" : "outline"}
+                                    className="shrink-0 text-base font-semibold tabular-nums"
+                                  >
+                                    {feeAmount > 0
+                                      ? t("entryFeeAmount", { amount: feeAmount })
+                                      : t("freeLabel")}
+                                  </Badge>
                                 ) : null}
-                              </p>
-                              {target.activities && target.activities.length > 0 ? (
+                              </div>
+
+                              {hasModuleMeta && (moduleLabel || categoryLabel) ? (
+                                <p className="break-words text-base text-muted-foreground">
+                                  {moduleLabel ? (
+                                    <span>
+                                      <span className="font-medium text-foreground">
+                                        {t("activityLabel")}:
+                                      </span>{" "}
+                                      {moduleLabel}
+                                    </span>
+                                  ) : null}
+                                  {moduleLabel && categoryLabel ? " · " : null}
+                                  {categoryLabel ? (
+                                    <span>
+                                      <span className="font-medium text-foreground">
+                                        {t("categoryLabel")}:
+                                      </span>{" "}
+                                      {categoryLabel}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              ) : null}
+
+                              {showLegacyActivities ? (
                                 <div className="flex flex-wrap gap-1.5">
                                   {target.activities.map((act) => (
                                     <Badge
                                       key={act.registration_id}
                                       variant="outline"
-                                      className="text-sm font-medium"
+                                      className="text-base font-medium"
                                     >
                                       {[
                                         pick(

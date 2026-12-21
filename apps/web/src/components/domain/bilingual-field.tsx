@@ -41,12 +41,12 @@ export function BilingualField({
   ];
   return (
     <fieldset className={cn("space-y-1.5", className)}>
-      <legend className="text-sm font-medium leading-none">{label}</legend>
-      <p className="text-xs text-muted-foreground">{hint ?? t("hint")}</p>
+      <legend className="text-base font-medium leading-snug">{label}</legend>
+      <p className="text-base text-muted-foreground">{hint ?? t("hint")}</p>
       <div className={cn("grid gap-2", !multiline && "sm:grid-cols-2")}>
         {boxes.map((box) => (
           <div key={box.key} className="space-y-1">
-            <Label htmlFor={`${id}-${box.key}`} className="text-xs text-muted-foreground">
+            <Label htmlFor={`${id}-${box.key}`} className="text-base text-muted-foreground">
               {box.text}
             </Label>
             {multiline ? (
@@ -54,6 +54,7 @@ export function BilingualField({
                 id={`${id}-${box.key}`}
                 lang={box.lang}
                 rows={3}
+                className="text-base"
                 maxLength={maxLength}
                 value={box.value}
                 onChange={(e) => box.onChange(e.target.value)}
@@ -62,6 +63,7 @@ export function BilingualField({
               <Input
                 id={`${id}-${box.key}`}
                 lang={box.lang}
+                className="min-h-12 text-base"
                 maxLength={maxLength}
                 value={box.value}
                 onChange={(e) => box.onChange(e.target.value)}

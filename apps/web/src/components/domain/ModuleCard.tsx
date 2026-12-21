@@ -3,6 +3,7 @@
 import { ChevronRight, Mic2, Sparkles, Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { RegistrationClosed } from "@/components/domain/events/registration-closed";
 import { Link } from "@/i18n/routing";
 import type { LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
@@ -10,9 +11,11 @@ import { pickField } from "@/lib/pick";
 interface ModuleCardProps {
   festivalSlug: string;
   module: LocalModuleRecord;
+  /** When entries close for it: its own time, else the event's. */
+  closesAt?: string | null;
 }
 
-export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
+export function ModuleCard({ festivalSlug, module, closesAt }: ModuleCardProps) {
   const t = useTranslations("events");
   const locale = useLocale();
   const rules = pickField(locale, module, "rules_summary");
@@ -69,6 +72,7 @@ export function ModuleCard({ festivalSlug, module }: ModuleCardProps) {
             {rules}
           </p>
         )}
+        <RegistrationClosed closesAt={closesAt} />
       </div>
 
       <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs font-semibold text-primary">

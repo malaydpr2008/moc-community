@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Calendar, CalendarClock, ClipboardList, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
+import { ArrowLeft, Award, Calendar, CalendarClock, ClipboardList, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton
 import { ShareButton } from "@/components/domain/ShareButton";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail } from "@/lib/events/api";
+import { closingTime, hasPassed } from "@/lib/events/intake";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { LiveCricketBanner } from "@/components/domain/event-site/live-cricket-banner";
@@ -20,6 +21,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
   const slug = String(params?.slug ?? "");
   const t = useTranslations("events");
   const tLive = useTranslations("live");
+  const tNominate = useTranslations("talentNominations");
   const locale = useLocale();
 
   const [festival, setFestival] = useState<LocalFestivalRecord | null>(null);
@@ -92,6 +94,16 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
 
   const hasInnings = modules.some((m) => m.template_type === "CRICKET_INNINGS");
   const liveModules = modules.filter((m) => m.live_status === "LIVE");
+  const nominateLink =
+    festival.nominations_open && !hasPassed(festival.nominations_close_at) ? (
+      <Link
+        href={`/events/${festival.slug}/nominations`}
+        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold text-foreground hover:border-primary"
+      >
+        <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {tNominate("openLink")}
+      </Link>
+    ) : null;
 
   return (
     <div className="space-y-6">
@@ -153,6 +165,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               <CalendarClock className="h-4 w-4" />
               {tLive("openSchedule")}
             </Link>
+            {nominateLink}
             {festival.public_intake_open && (
               <Link
                 href={`/events/${festival.slug}/register`}
@@ -179,6 +192,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
             <CalendarClock className="h-4 w-4" />
             {tLive("openSchedule")}
           </Link>
+          {nominateLink}
           {festival.public_intake_open && (
             <Link
               href={`/events/${festival.slug}/register`}
@@ -274,10 +288,10 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                         <Radio className="h-3.5 w-3.5 animate-pulse" />
                         {tLive("liveNowBadge")}
                       </div>
-                      <ModuleCard festivalSlug={festival.slug} module={mod} />
+                      <ModuleCard festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
                     </div>
                   ) : (
-                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
                   ),
                 )}
               </div>
@@ -304,10 +318,10 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                         <Radio className="h-3.5 w-3.5 animate-pulse" />
                         {tLive("liveNowBadge")}
                       </div>
-                      <ModuleCard festivalSlug={festival.slug} module={mod} />
+                      <ModuleCard festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
                     </div>
                   ) : (
-                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} />
+                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
                   ),
                 )}
               </div>

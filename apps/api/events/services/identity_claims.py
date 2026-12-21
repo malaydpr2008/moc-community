@@ -16,6 +16,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     Draw,
+    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
@@ -25,6 +26,14 @@ from events.models import (
     RegistrationEditSuggestion,
 )
 from events.services.intake import ACTIVE_STATUSES
+from events.services.participant_sheet import project_custom_intake_responses
+from events.services.payment_receipts import (
+    compute_member_fee_summary,
+    effective_fee_billing_basis,
+    festival_has_configured_fees,
+    index_entry_payment_statuses,
+    resolve_entry_payment_display,
+)
 
 AUTO_REJECT_AFTER_MERGE_NOTE = "Already claimed and verified"
 VALID_CLAIM_FILTERS = ("PENDING", "APPROVED", "REJECTED", "ALL")
@@ -535,7 +544,7 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
     """Build the signed-in member's private 'My Entries & Status' strip for one festival."""
     locked_cat_ids = _locked_category_ids(festival)
 
-    entry_regs = (
+    entry_regs = list(
         EventRegistration.objects.filter(
             category__module__festival=festival,
             status__in=ACTIVE_STATUSES,
@@ -551,6 +560,19 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             "category__name",
         )
     )
+    entry_status_rows = list(EntryPaymentStatus.objects.filter(festival=festival, member=actor))
+    by_member_module, by_member_reg = index_entry_payment_statuses(entry_status_rows)
+    has_fees = festival_has_configured_fees(festival)
+    legacy_fallback = (not has_fees) and (not entry_status_rows)
+    legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] = {}
+    pay_status = None
+    if legacy_fallback:
+        pay_status = ParticipantPaymentStatus.objects.filter(
+            festival=festival, member=actor
+        ).first()
+        if pay_status is not None:
+            legacy_by_member_id[actor.id] = pay_status
+
     my_entries: list[dict[str, Any]] = []
     for reg in entry_regs:
         cat = reg.category
@@ -578,9 +600,20 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 or member_names_hi
                 or partner_team
             )
+        p_status, fee_due, p_note = resolve_entry_payment_display(
+            festival,
+            mod,
+            actor.id,
+            reg.id,
+            by_member_module=by_member_module,
+            by_member_reg=by_member_reg,
+            legacy_fallback=legacy_fallback,
+            legacy_by_member_id=legacy_by_member_id,
+        )
         my_entries.append(
             {
                 "registration_id": str(reg.id),
+                "module_id": str(mod.id),
                 "module_slug": mod.slug,
                 "activity_name": mod.display_name,
                 "activity_name_hi": mod.name_hi,
@@ -590,6 +623,19 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 "partner_team_hi": partner_team_hi,
                 "needs_partner": bool(reg.needs_partner),
                 "is_locked_for_draw": cat.id in locked_cat_ids,
+                "entry_fee_amount": int(mod.entry_fee_amount or 0),
+                "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
+                "payment_status": p_status,
+                "fee_due": fee_due,
+                "payment_note": p_note,
+                "custom_intake_responses": project_custom_intake_responses(
+                    mod, reg.custom_intake_responses, public_only=False
+                ),
+                "rules_declaration_accepted_at": (
+                    reg.rules_declaration_accepted_at.isoformat()
+                    if reg.rules_declaration_accepted_at is not None
+                    else None
+                ),
             }
         )
 
@@ -651,11 +697,33 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             }
         )
 
-    pay_status = ParticipantPaymentStatus.objects.filter(festival=festival, member=actor).first()
-    my_payment_status = (
-        pay_status.status if pay_status is not None else ParticipantPaymentStatus.Status.UNVERIFIED
+    fee_summary = compute_member_fee_summary(
+        festival,
+        actor,
+        entry_regs=entry_regs,
+        entry_statuses=entry_status_rows,
     )
-    my_payment_note = pay_status.note if pay_status is not None else ""
+    if legacy_fallback:
+        my_payment_status = (
+            pay_status.status
+            if pay_status is not None
+            else ParticipantPaymentStatus.Status.UNVERIFIED
+        )
+        my_payment_note = pay_status.note if pay_status is not None else ""
+    else:
+        entry_statuses_display = [e["payment_status"] for e in my_entries]
+        if fee_summary["unpaid_units_count"] == 0 and fee_summary["paid_units_count"] > 0:
+            my_payment_status = ParticipantPaymentStatus.Status.VERIFIED
+        elif fee_summary["pending_amount"] > 0:
+            my_payment_status = ParticipantPaymentStatus.Status.PENDING
+        elif EntryPaymentStatus.Status.REJECTED in entry_statuses_display:
+            my_payment_status = ParticipantPaymentStatus.Status.REJECTED
+        else:
+            my_payment_status = ParticipantPaymentStatus.Status.UNVERIFIED
+        my_payment_note = next(
+            (e["payment_note"] for e in my_entries if e["payment_note"]),
+            "",
+        )
 
     receipts = (
         PaymentReceipt.objects.filter(festival=festival)
@@ -693,4 +761,5 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
         "my_payment_status": my_payment_status,
         "my_payment_note": my_payment_note,
         "my_payment_receipts": my_payment_receipts,
+        "fee_summary": fee_summary,
     }

@@ -2,10 +2,13 @@
 
 import importlib
 import sys
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
+from rest_framework.throttling import BaseThrottle
 
 from accounts.models import MemberProfile, User
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival
@@ -200,3 +203,24 @@ def test_public_metadata_endpoints_exclude_drafts_and_pii():
         "1995-04-12",
     ]:
         assert pii not in combined
+
+
+def test_guests_behind_the_tunnel_have_their_own_request_limits() -> None:
+    """The live proxy keeps each visitor's address, so guests never share one upload limit."""
+    docker = Path(__file__).resolve().parents[4] / "infra" / "docker"
+    caddy = (docker / "Caddyfile.prod").read_text(encoding="utf-8")
+    assert "trusted_proxies static private_ranges" in caddy.split("\n:80 {")[0]
+    assert 'DJANGO_NUM_PROXIES: "2"' in (docker / "compose.prod.yml").read_text(encoding="utf-8")
+
+    class LiveSettings:
+        NUM_PROXIES = 2
+
+    def sender(forwarded: str) -> str:
+        with patch("rest_framework.throttling.api_settings", LiveSettings):
+            request = APIRequestFactory().post("/", HTTP_X_FORWARDED_FOR=forwarded)
+            return BaseThrottle().get_ident(request)
+
+    assert sender("203.0.113.5, 172.24.0.1") == "203.0.113.5"
+    assert sender("198.51.100.7, 172.24.0.1") == "198.51.100.7"
+    # Sending a made-up address does not get a guest around the limit.
+    assert sender("9.9.9.9, 203.0.113.5, 172.24.0.1") == "203.0.113.5"

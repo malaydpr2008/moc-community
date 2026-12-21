@@ -43,6 +43,8 @@ services:
       - ${MOC_COMMUNITY_ENV_FILE:-/etc/moc-community/prod.env}
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
+      # Always the tunnel connector and Caddy here; request limits use it to find the visitor's address.
+      DJANGO_NUM_PROXIES: "2"
       APP_VERSION: ${MOC_TAG}
       REDIS_HOST: redis
       REDIS_PORT: "6379"

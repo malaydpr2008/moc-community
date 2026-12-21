@@ -297,3 +297,13 @@ description: "Actionable, dependency-ordered tasks for Spec 024: Registration Ca
 - [X] T109 Record `outbox_prev:<mutation_id>` snapshots in `sync_meta` (or enqueue via `enqueue*Mutation`) on override retries in `apps/web/src/app/[locale]/work/lineup/[matchId]/page.tsx:269-297` and `apps/web/src/app/[locale]/work/judge/[categoryId]/page.tsx:278-286` per T069 / T053 / FR-010 (partial)
 - [X] T110 Bump sub-48 px controls (`h-11 w-11`, `h-11 w-16`, `h-9`, sticky buttons `py-2.5` without `min-h-12`) to `min-h-12`/`h-12` and `text-xs` error/toast copy (`:495,500`) to `text-base` in `apps/web/src/components/domain/JudgeRubricSheet.tsx:419-531` per FR-012 / Constitution V / T069 (partial)
 - [X] T111 Fix remaining line/status doc drift in `specs/024-registration-caps-live-ops/validation.md:60,108` (`copyRegisterLink` is at `entry-settings.tsx:210-216`, and update line 108 note since `T048`–`T089` are checked `[X]`) per T089 / `validation.md` (contradicts)
+
+---
+
+## Phase 12: Convergence
+
+**Purpose**: Close the final 3 verified findings from the Pass 3 `/speckit-converge` read-only swarm audit at commit `3e6c9bd` (0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW; 1 contradicts, 0 missing, 2 partial, 0 unrequested). Leave `T047` unchecked until manual walkthrough and `just migrate-prod`.
+
+- [X] T112 Default missing `actual_started_at`/`actual_resumed_at` to `timezone.now()` when HTTP break `POST`/`PATCH` transitions `state` to `ACTIVE`/`RESUMED` in `apps/api/events/views_ops.py:871-888,920-951` (matching `ScheduleBreakSyncHandler` and `apply_schedule_action` so `project_festival_schedule()` never drifts `ACTIVE` break end or ignores `RESUMED` breaks) and assert both timestamps in `test_t106` (`apps/api/events/tests/test_schedule_and_live.py:1572-1607`) per FR-008 / T106 (partial)
+- [X] T113 Add `min-h-12` to the performer-strip `<button>` in `apps/web/src/components/domain/JudgeRubricSheet.tsx:290-303` so mobile touch targets meet the 48 px requirement per T110 / FR-012 / Constitution V (partial)
+- [X] T114 Remove stale `"and checking off T090–T111 in tasks.md"` phrase at `specs/024-registration-caps-live-ops/validation.md:151` (and nudge `:60` line ref `210-216` → `209-215`) since `T090`–`T111` are all `[X]` per T111 / `validation.md` (contradicts)

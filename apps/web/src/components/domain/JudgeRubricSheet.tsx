@@ -295,7 +295,7 @@ export function JudgeRubricSheet({
                     setErrorMsg(null);
                     setToast(null);
                   }}
-                  className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition lg:w-full ${
+                  className={`flex min-h-12 shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition lg:w-full ${
                     isSelected
                       ? "border-indigo-600 bg-indigo-50 text-indigo-950 shadow-sm dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-100"
                       : "border-stone-200 bg-white text-stone-800 hover:border-indigo-300 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200"

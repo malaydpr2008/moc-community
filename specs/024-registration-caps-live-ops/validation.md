@@ -57,7 +57,7 @@
 - **Touch targets & typography (Constitution V):** New/revived Wave 1 & Wave 2 interactive controls use `min-h-12` (≥ 48 px; accordion headers `min-h-14`) and `text-base` (16 px) body text. Zero `min-h-9`/`10`/`11` found in `bracket-excel-dialog.tsx`, `schedule-live-tab.tsx`, `schedule/page.tsx`, or `tv/page.tsx`.
 - **Minor non-blocking notes:**
   - Pre-existing `apps/web/src/components/domain/CulturalLineupManager.tsx` is unmounted dead code in `apps/web/src` (backend cultural lineup endpoints are guarded by `assert_activity_editable()`).
-  - Pre-existing `copyRegisterLink` button inside [`apps/web/src/components/domain/events/entry-settings.tsx`](../../apps/web/src/components/domain/events/entry-settings.tsx) (lines 210–216) inside the collapsed Advanced disclosure already uses `min-h-12` (≥ 48 px).
+  - Pre-existing `copyRegisterLink` button inside [`apps/web/src/components/domain/events/entry-settings.tsx`](../../apps/web/src/components/domain/events/entry-settings.tsx) (lines 209–215) inside the collapsed Advanced disclosure already uses `min-h-12` (≥ 48 px).
 
 ## Live Dev Walkthrough Verification (`T047` — Local Dev Stack)
 
@@ -148,4 +148,4 @@
 - **Diff & privacy scan**: Clean across all 28 modified files; zero debug logs (`console.log`/`breakpoint`/`debugger`), zero PII fields added to `apps/web` or public API payloads (added `father_or_spouse_name`/`phone` lines are strictly server-side namesake-isolation lookups inside `member_import.py` and `caps.py`).
 - **Minor pre-existing note**: Older test `test_t051_member_import_multirow_accumulation_and_waiting_check` uses header `"Father"` instead of `"Father Name"` (`HEADERS["father_or_spouse_name"]`), whereas `test_t097` uses `"Father Name"` so father/village isolation is strictly verified.
 - **Outside Spec 024 scope**: Pre-existing adjacent finding `B-12` (`apps/api/sync_engine/services.py` `is_admin_or_org` for non-schedule entities & `open_conflicts_count`) remains tracked separately.
-- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`), and checking off `T090`–`T111` in `tasks.md`.
+- **Pending manual follow-up**: Signed-in browser walkthrough + `just migrate-prod` (`T047`).

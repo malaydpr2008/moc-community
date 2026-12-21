@@ -867,7 +867,18 @@ class ScheduleBreakListCreateView(APIView):
         serializer = ScheduleBreakWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        now = timezone.now()
         now_iso = _now_iso()
+        state = data.get("state", ScheduleBreak.State.PLANNED)
+        actual_started_at = data.get("actual_started_at")
+        actual_resumed_at = data.get("actual_resumed_at")
+        stamps = {"state": now_iso}
+        if state == ScheduleBreak.State.ACTIVE and actual_started_at is None:
+            actual_started_at = now
+            stamps["actual_started_at"] = now_iso
+        elif state == ScheduleBreak.State.RESUMED and actual_resumed_at is None:
+            actual_resumed_at = now
+            stamps["actual_resumed_at"] = now_iso
         with transaction.atomic():
             brk = ScheduleBreak.objects.create(
                 festival=festival,
@@ -875,12 +886,12 @@ class ScheduleBreakListCreateView(APIView):
                 title=(data.get("title") or "Lunch Break").strip(),
                 title_hi=(data["title_hi"].strip() if "title_hi" in data else "भोजन अवकाश"),
                 planned_duration_minutes=data.get("planned_duration_minutes", 60),
-                state=data.get("state", ScheduleBreak.State.PLANNED),
-                actual_started_at=data.get("actual_started_at"),
-                actual_resumed_at=data.get("actual_resumed_at"),
+                state=state,
+                actual_started_at=actual_started_at,
+                actual_resumed_at=actual_resumed_at,
                 display_order=data.get("display_order", 0),
                 version=1,
-                field_updated_at={"state": now_iso},
+                field_updated_at=stamps,
             )
             if brk.state in (ScheduleBreak.State.ACTIVE, ScheduleBreak.State.RESUMED):
                 sync_tracks_for_break_transition(
@@ -918,6 +929,7 @@ class ScheduleBreakDetailView(APIView):
             data = serializer.validated_data
             prev_state = brk.state
             stamps = dict(brk.field_updated_at or {})
+            now = timezone.now()
             now_iso = _now_iso()
             changed: list[str] = []
             for field_name in (
@@ -934,6 +946,24 @@ class ScheduleBreakDetailView(APIView):
                     setattr(brk, field_name, data[field_name])
                     stamps[field_name] = now_iso
                     changed.append(field_name)
+
+            if "state" in changed and prev_state != brk.state:
+                if (
+                    brk.state == ScheduleBreak.State.ACTIVE
+                    and "actual_started_at" not in data
+                    and brk.actual_started_at is None
+                ):
+                    brk.actual_started_at = now
+                    stamps["actual_started_at"] = now_iso
+                    changed.append("actual_started_at")
+                elif (
+                    brk.state == ScheduleBreak.State.RESUMED
+                    and "actual_resumed_at" not in data
+                    and brk.actual_resumed_at is None
+                ):
+                    brk.actual_resumed_at = now
+                    stamps["actual_resumed_at"] = now_iso
+                    changed.append("actual_resumed_at")
 
             if changed:
                 brk.field_updated_at = stamps

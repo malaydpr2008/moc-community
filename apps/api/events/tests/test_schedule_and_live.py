@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -22,6 +23,7 @@ from events.models import (
     ScheduleBreak,
     ScheduleTrack,
 )
+from events.services.schedule import project_festival_schedule
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -1556,12 +1558,21 @@ def test_t106_http_break_post_and_patch_sync_tracks():
         RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
     )
+    base_anchor = timezone.now() - timedelta(minutes=5)
     track_d1 = ScheduleTrack.objects.create(
         festival=fest,
         activity_module=env["sport_a"],
         title="Day 1 Main",
         day_number=1,
         state=ScheduleTrack.State.RUNNING,
+        anchor_started_at=base_anchor,
+    )
+    ScheduleBlock.objects.create(
+        track=track_d1,
+        title="After-break match",
+        order_index=0,
+        duration_minutes=15,
+        state=ScheduleBlock.State.QUEUED,
     )
     track_d2 = ScheduleTrack.objects.create(
         festival=fest,
@@ -1571,7 +1582,7 @@ def test_t106_http_break_post_and_patch_sync_tracks():
         state=ScheduleTrack.State.RUNNING,
     )
 
-    # POST break directly as ACTIVE pauses Day 1 RUNNING track only.
+    # POST break directly as ACTIVE pauses Day 1 RUNNING track only and sets actual_started_at.
     create_active = org_client.post(
         f"/api/v1/festivals/{fest.slug}/schedule/breaks/",
         {
@@ -1584,28 +1595,59 @@ def test_t106_http_break_post_and_patch_sync_tracks():
     )
     assert create_active.status_code == 201, create_active.content
     brk_id = create_active.json()["id"]
+    assert create_active.json()["actual_started_at"] is not None
+    assert create_active.json()["actual_resumed_at"] is None
+    brk = ScheduleBreak.objects.get(pk=brk_id)
+    assert brk.actual_started_at is not None
+    assert brk.actual_resumed_at is None
+    assert "actual_started_at" in brk.field_updated_at
+    first_started_at = brk.actual_started_at
+    proj_active = project_festival_schedule(fest, now=first_started_at)
+    assert proj_active["active_break"]["id"] == brk.id
+    assert proj_active["active_break"]["actual_started_at"] == first_started_at
+    proj_active_brk = next(b for b in proj_active["breaks"] if b["id"] == brk.id)
+    assert proj_active_brk["actual_started_at"] == first_started_at
+    assert proj_active_brk["actual_resumed_at"] is None
+    proj_d1_active = next(t for t in proj_active["tracks"] if t["id"] == track_d1.id)
+    assert proj_d1_active["blocks"][0]["projected_start_at"] == first_started_at + timedelta(
+        minutes=30
+    )
     track_d1.refresh_from_db()
     track_d2.refresh_from_db()
     assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
     assert track_d2.state == ScheduleTrack.State.RUNNING
 
-    # PATCH break to RESUMED returns Day 1 PAUSED_BREAK track to RUNNING.
+    # PATCH break to RESUMED returns Day 1 PAUSED_BREAK track to RUNNING and sets actual_resumed_at.
     res_patch = org_client.patch(
         f"/api/v1/schedule/breaks/{brk_id}/",
         {"state": ScheduleBreak.State.RESUMED},
         format="json",
     )
     assert res_patch.status_code == 200, res_patch.content
+    assert res_patch.json()["actual_started_at"] == create_active.json()["actual_started_at"]
+    assert res_patch.json()["actual_resumed_at"] is not None
+    brk.refresh_from_db()
+    assert brk.actual_started_at == first_started_at
+    assert brk.actual_resumed_at is not None
+    assert "actual_resumed_at" in brk.field_updated_at
+    proj_resumed = project_festival_schedule(fest, now=brk.actual_resumed_at)
+    assert proj_resumed["active_break"] is None
+    proj_resumed_brk = next(b for b in proj_resumed["breaks"] if b["id"] == brk.id)
+    assert proj_resumed_brk["actual_started_at"] == first_started_at
+    assert proj_resumed_brk["actual_resumed_at"] == brk.actual_resumed_at
+    proj_d1_resumed = next(t for t in proj_resumed["tracks"] if t["id"] == track_d1.id)
+    assert proj_d1_resumed["blocks"][0]["projected_start_at"] == brk.actual_resumed_at
     track_d1.refresh_from_db()
     assert track_d1.state == ScheduleTrack.State.RUNNING
 
-    # PATCH break back to ACTIVE pauses Day 1 track again.
+    # PATCH break back to ACTIVE pauses Day 1 track again and preserves actual_started_at.
     act_patch = org_client.patch(
         f"/api/v1/schedule/breaks/{brk_id}/",
         {"state": ScheduleBreak.State.ACTIVE},
         format="json",
     )
     assert act_patch.status_code == 200, act_patch.content
+    assert act_patch.json()["actual_started_at"] == create_active.json()["actual_started_at"]
     track_d1.refresh_from_db()
     assert track_d1.state == ScheduleTrack.State.PAUSED_BREAK
     assert track_d2.state == ScheduleTrack.State.RUNNING
@@ -1621,3 +1663,49 @@ def test_t106_http_break_post_and_patch_sync_tracks():
     assert noop_patch.status_code == 200
     track_d1.refresh_from_db()
     assert track_d1.state == ScheduleTrack.State.RUNNING
+
+    # PATCH PLANNED -> ACTIVE defaults actual_started_at.
+    create_planned = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/breaks/",
+        {
+            "day_number": 2,
+            "title": "Tea Break",
+            "planned_duration_minutes": 15,
+            "state": ScheduleBreak.State.PLANNED,
+        },
+        format="json",
+    )
+    assert create_planned.status_code == 201, create_planned.content
+    assert create_planned.json()["actual_started_at"] is None
+    assert create_planned.json()["actual_resumed_at"] is None
+    planned_id = create_planned.json()["id"]
+    patch_active = org_client.patch(
+        f"/api/v1/schedule/breaks/{planned_id}/",
+        {"state": ScheduleBreak.State.ACTIVE},
+        format="json",
+    )
+    assert patch_active.status_code == 200, patch_active.content
+    assert patch_active.json()["actual_started_at"] is not None
+    planned_brk = ScheduleBreak.objects.get(pk=planned_id)
+    assert planned_brk.actual_started_at is not None
+    assert "actual_started_at" in planned_brk.field_updated_at
+
+    # POST directly as RESUMED defaults actual_resumed_at and is reflected in projection.
+    create_resumed = org_client.post(
+        f"/api/v1/festivals/{fest.slug}/schedule/breaks/",
+        {
+            "day_number": 2,
+            "title": "Already Resumed Break",
+            "planned_duration_minutes": 10,
+            "state": ScheduleBreak.State.RESUMED,
+        },
+        format="json",
+    )
+    assert create_resumed.status_code == 201, create_resumed.content
+    assert create_resumed.json()["actual_resumed_at"] is not None
+    resumed_brk = ScheduleBreak.objects.get(pk=create_resumed.json()["id"])
+    assert resumed_brk.actual_resumed_at is not None
+    assert "actual_resumed_at" in resumed_brk.field_updated_at
+    proj_d2 = project_festival_schedule(fest, day_number=2, now=resumed_brk.actual_resumed_at)
+    proj_d2_brk = next(b for b in proj_d2["breaks"] if b["id"] == resumed_brk.id)
+    assert proj_d2_brk["actual_resumed_at"] == resumed_brk.actual_resumed_at

@@ -61,7 +61,6 @@ import { sideName } from "@/lib/draw";
 import type { EntryPerson } from "@/lib/entries";
 import {
   createFestivalModule,
-  deleteCategory,
   deleteModule,
   fetchCategoryDetail,
   fetchDraw,
@@ -121,7 +120,6 @@ export function EventManager({ slug }: { slug: string }) {
   const pendingScrollCatIdRef = useRef<string | null>(null);
   const [addingGameOpen, setAddingGameOpen] = useState(false);
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
-  const [confirmRemoveCategory, setConfirmRemoveCategory] = useState<EventCategory | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
   const [unpairedCount, setUnpairedCount] = useState(0);
@@ -657,26 +655,6 @@ export function EventManager({ slug }: { slug: string }) {
     await loadFestival();
   };
 
-  const handleRemoveCategory = async (cat: EventCategory) => {
-    setConfirmRemoveCategory(null);
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    const res = await deleteCategory(cat.id);
-    setBusy(false);
-    if (!res.ok) {
-      const code =
-        res.errorBody && typeof res.errorBody.code === "string" ? res.errorBody.code : "";
-      const errKey = `removeListError.${code}`;
-      setError(code && t.has(errKey) ? t(errKey) : t("removeListError.generic"));
-      return;
-    }
-    await localDb.categories.delete(cat.id).catch(() => {});
-    if (selectedCatId === cat.id) setSelectedCatId("");
-    setNotice(t("listRemoved", { name: pickField(locale, cat, "name") }));
-    await loadFestival();
-  };
-
   if (festival === undefined) {
     return <div className="h-56 animate-pulse rounded-2xl bg-muted" />;
   }
@@ -1057,15 +1035,11 @@ export function EventManager({ slug }: { slug: string }) {
                 existingNamesHi={existingNamesHi}
                 fallbackEntryType={activeModule.entry_kind || "SOLO"}
                 onCreated={loadFestival}
-                onRequestRemoveExisting={(summary) => {
-                  const found = categories.find((c) => c.id === summary.id);
-                  if (found) setConfirmRemoveCategory(found);
-                }}
               />
 
               {categories.length > 0 && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {categories.map((c) => (
                       <button
                         key={c.id}
@@ -1081,18 +1055,6 @@ export function EventManager({ slug }: { slug: string }) {
                         {pickField(locale, c, "name")} ({c.registrations_count ?? 0})
                       </button>
                     ))}
-                    {activeCategory && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmRemoveCategory(activeCategory)}
-                        aria-label={t("removeList", { name: pickField(locale, activeCategory, "name") })}
-                        className="ml-auto inline-flex min-h-12 items-center gap-1 rounded-lg border border-border px-3 text-base font-semibold text-muted-foreground hover:border-destructive hover:text-destructive disabled:opacity-50"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        {t("removeListShort")}
-                      </button>
-                    )}
                   </div>
 
                   {activeCategory && (
@@ -1453,38 +1415,6 @@ export function EventManager({ slug }: { slug: string }) {
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Confirm remove category/list modal */}
-      {confirmRemoveCategory && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
-            <p className="text-base font-semibold">
-              {t("confirmRemoveList", { name: pickField(locale, confirmRemoveCategory, "name") })}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleRemoveCategory(confirmRemoveCategory)}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-destructive px-4 text-base font-bold text-white disabled:opacity-50"
-              >
-                {t("removeListShort")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmRemoveCategory(null)}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
-              >
-                {t("cancel")}
-              </button>
-            </div>
-          </div>
         </div>
       )}
 

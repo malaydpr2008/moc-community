@@ -1,0 +1,724 @@
+"use client";
+
+import { CheckCircle2, ChevronDown, ChevronUp, Lock, WifiOff } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import * as React from "react";
+
+import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/ui/info-tip";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { validateDobInput } from "@/lib/events/intake";
+import {
+  submitRegistrationEditSuggestion,
+  type EditSuggestionProposedChanges,
+  type EditSuggestionReceipt,
+  type ParticipantSheetFilters,
+  type ParticipantSheetRow,
+} from "@/lib/events/sheet-api";
+import { pickField } from "@/lib/pick";
+
+export function SuggestEditSheet({
+  open,
+  onClose,
+  festivalSlug,
+  row,
+  categories,
+  isSignedIn,
+  onSubmitted,
+}: {
+  open: boolean;
+  onClose: () => void;
+  festivalSlug: string;
+  row: ParticipantSheetRow | null;
+  categories: ParticipantSheetFilters["categories"];
+  isSignedIn: boolean;
+  onSubmitted?: (receipt: EditSuggestionReceipt) => void;
+}) {
+  const t = useTranslations("suggestEdit");
+  const locale = useLocale();
+
+  const [selectedMemberIdx, setSelectedMemberIdx] = React.useState<number>(0);
+  const [fullName, setFullName] = React.useState("");
+  const [villageUnit, setVillageUnit] = React.useState("");
+  const [categoryId, setCategoryId] = React.useState("");
+  const [partnerName, setPartnerName] = React.useState("");
+  const [withdraw, setWithdraw] = React.useState(false);
+
+  const [showPrivate, setShowPrivate] = React.useState(false);
+  const [phone, setPhone] = React.useState("");
+  const [dateOfBirth, setDateOfBirth] = React.useState("");
+  const [approxAge, setApproxAge] = React.useState("");
+  const [gender, setGender] = React.useState("");
+  const [fatherOrSpouseName, setFatherOrSpouseName] = React.useState("");
+  const [district, setDistrict] = React.useState("");
+
+  const [reasonNote, setReasonNote] = React.useState("");
+  const [submitterName, setSubmitterName] = React.useState("");
+  const [submitterPhone, setSubmitterPhone] = React.useState("");
+
+  const [isOffline, setIsOffline] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [receipt, setReceipt] = React.useState<EditSuggestionReceipt | null>(null);
+  const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnline = () => setIsOffline(!navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!open || !row) return;
+    const firstMember = row.members[0];
+    const hasMulti = row.members.length > 1;
+    setSelectedMemberIdx(0);
+    setFullName(hasMulti ? (firstMember?.display_name ?? "") : row.player_name);
+    setVillageUnit(hasMulti ? (firstMember?.village_unit ?? row.village_unit) : row.village_unit);
+    setCategoryId(row.category_id);
+    setPartnerName(row.needs_partner ? "" : (row.partner_team ?? ""));
+    setWithdraw(false);
+
+    // Blind private fields always start completely blank (never expose existing values).
+    setShowPrivate(false);
+    setPhone("");
+    setDateOfBirth("");
+    setApproxAge("");
+    setGender("");
+    setFatherOrSpouseName("");
+    setDistrict("");
+
+    setReasonNote("");
+    setSubmitterName("");
+    setSubmitterPhone("");
+    setError(null);
+    setReceipt(null);
+    setCopied(false);
+    setSubmitting(false);
+  }, [open, row]);
+
+  const handleMemberChange = (nextIdxRaw: string) => {
+    if (!row) return;
+    const nextIdx = Number(nextIdxRaw);
+    if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= row.members.length) {
+      return;
+    }
+    setSelectedMemberIdx(nextIdx);
+    const chosen = row.members[nextIdx];
+    if (chosen) {
+      setFullName(chosen.display_name);
+      setVillageUnit(chosen.village_unit ?? row.village_unit);
+    }
+  };
+
+  const compatibleCategories = React.useMemo(() => {
+    if (!row) return [];
+    const matches = categories.filter(
+      (cat) =>
+        cat.id === row.category_id ||
+        (cat.entry_type === row.entry_type && !cat.is_locked_for_draw),
+    );
+    return matches.length > 0
+      ? matches
+      : [
+          {
+            id: row.category_id,
+            module_id: row.module_id,
+            name: row.category_name,
+            name_hi: row.category_name_hi,
+            entry_type: row.entry_type,
+            is_locked_for_draw: row.is_locked_for_draw,
+          },
+        ];
+  }, [categories, row]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!row || submitting) return;
+    setError(null);
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOffline(true);
+      setError(t("offlineNotice"));
+      return;
+    }
+
+    if (row.is_locked_for_draw) {
+      setError(t("lockedError"));
+      return;
+    }
+
+    const selectedMember =
+      row.members.length > 1
+        ? row.members[selectedMemberIdx] ?? row.members[0]
+        : row.members[0];
+    const selectedMemberId = selectedMember?.member_id ?? null;
+
+    const baselineName =
+      row.members.length > 1
+        ? (selectedMember?.display_name ?? "")
+        : row.player_name;
+    const baselineVillage =
+      row.members.length > 1
+        ? (selectedMember?.village_unit ?? row.village_unit)
+        : row.village_unit;
+    const baselinePartner = row.needs_partner ? "" : (row.partner_team ?? "").trim();
+
+    const proposed: EditSuggestionProposedChanges = {};
+
+    const cleanName = fullName.trim();
+    if (cleanName && cleanName !== baselineName.trim()) {
+      proposed.full_name = cleanName;
+    }
+
+    const cleanVillage = villageUnit.trim();
+    if (cleanVillage && cleanVillage !== baselineVillage.trim()) {
+      proposed.village_unit = cleanVillage;
+    }
+
+    if (categoryId && categoryId !== row.category_id) {
+      proposed.category_id = categoryId;
+    }
+
+    const cleanPartner = partnerName.trim();
+    if (cleanPartner && cleanPartner !== baselinePartner) {
+      proposed.partner_name = cleanPartner;
+    }
+
+    if (withdraw) {
+      proposed.withdraw = true;
+    }
+
+    const cleanPhone = phone.trim();
+    if (cleanPhone) {
+      proposed.phone = cleanPhone;
+    }
+
+    const cleanDob = dateOfBirth.trim();
+    if (cleanDob) {
+      const dobCheck = validateDobInput(cleanDob);
+      if (!dobCheck.valid || !dobCheck.iso) {
+        setError(dobCheck.error === "future_date" ? t("dobFutureError") : t("dobInvalidError"));
+        return;
+      }
+      proposed.date_of_birth = dobCheck.iso;
+    }
+
+    const cleanAge = approxAge.trim();
+    if (cleanAge) {
+      const parsedAge = Number(cleanAge);
+      if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        setError(t("ageInvalidError"));
+        return;
+      }
+      proposed.approx_age = parsedAge;
+    }
+
+    if (gender) {
+      proposed.gender = gender;
+    }
+
+    const cleanFather = fatherOrSpouseName.trim();
+    if (cleanFather) {
+      proposed.father_or_spouse_name = cleanFather;
+    }
+
+    const cleanDistrict = district.trim();
+    if (cleanDistrict) {
+      proposed.district = cleanDistrict;
+    }
+
+    const hasMemberFieldChange = Boolean(
+      proposed.full_name ||
+        proposed.village_unit ||
+        proposed.phone ||
+        proposed.date_of_birth ||
+        proposed.approx_age != null ||
+        proposed.gender ||
+        proposed.father_or_spouse_name ||
+        proposed.district,
+    );
+    if (hasMemberFieldChange && selectedMemberId === null) {
+      setError(t("memberNotEditableError"));
+      return;
+    }
+
+    const cleanReason = reasonNote.trim();
+    if (Object.keys(proposed).length === 0 && !cleanReason) {
+      setError(t("emptyError"));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await submitRegistrationEditSuggestion(festivalSlug, {
+        registration_id: row.registration_id,
+        target_member_id: selectedMemberId,
+        proposed_changes: proposed,
+        reason_note: cleanReason,
+        submitter_name: isSignedIn ? undefined : submitterName.trim(),
+        submitter_phone: isSignedIn ? undefined : submitterPhone.trim(),
+      });
+
+      if (!res.ok || !res.data) {
+        const code = String(res.errorBody?.code ?? "");
+        if (res.status === 409 && code === "registration_not_active") {
+          setError(t("registrationNotActiveError"));
+        } else if (res.status === 409 && code === "already_reviewed") {
+          setError(t("alreadyReviewedError"));
+        } else if (res.status === 409 && code === "target_member_missing") {
+          setError(t("targetMemberMissingError"));
+        } else if (res.status === 409 || code === "category_locked_for_draw") {
+          setError(t("lockedError"));
+        } else if (res.status === 429) {
+          setError(t("rateLimitError"));
+        } else if (code === "empty_suggestion") {
+          setError(t("emptyError"));
+        } else if (code === "invalid_phone") {
+          setError(t("invalidPhoneError"));
+        } else if (code === "invalid_submitter_phone") {
+          setError(t("invalidSubmitterPhoneError"));
+        } else if (code === "invalid_date_of_birth") {
+          setError(t("dobInvalidError"));
+        } else if (code === "target_member_required") {
+          setError(t("targetMemberRequiredError"));
+        } else if (code === "member_not_editable") {
+          setError(t("memberNotEditableError"));
+        } else if (code === "target_member_missing") {
+          setError(t("targetMemberMissingError"));
+        } else if (code === "entry_limit_exceeded") {
+          setError(t("entryLimitExceededError"));
+        } else if (code === "category_full") {
+          setError(t("categoryFullError"));
+        } else if (code === "override_cap_forbidden") {
+          setError(t("overrideCapForbiddenError"));
+        } else {
+          setError(res.error || t("submitError"));
+        }
+        return;
+      }
+
+      setReceipt(res.data);
+      onSubmitted?.(res.data);
+    } catch {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOffline(true);
+        setError(t("offlineNotice"));
+      } else {
+        setError(t("submitError"));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!receipt) return;
+    try {
+      await navigator.clipboard.writeText(receipt.reference_code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <SheetContent className="w-full max-w-lg overflow-y-auto p-5 sm:max-w-lg sm:p-6">
+        <SheetHeader className="pr-12">
+          <div className="flex items-center gap-1">
+            <SheetTitle className="text-xl font-bold">{t("title")}</SheetTitle>
+            <InfoTip label={t("infoLabel")} title={t("infoTitle")}>
+              <p>{t("infoBody")}</p>
+            </InfoTip>
+          </div>
+          {row ? (
+            <SheetDescription className="text-base leading-relaxed">
+              {pickField(locale, row, "activity_name")} ·{" "}
+              {pickField(locale, row, "category_name")} · {row.player_name}
+            </SheetDescription>
+          ) : null}
+        </SheetHeader>
+
+        {receipt ? (
+          <div className="mt-4 space-y-5 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold">{t("successTitle")}</h3>
+                <p className="text-base leading-relaxed">{t("successBody")}</p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-emerald-300 bg-card p-4 text-center dark:border-emerald-700">
+              <p className="text-sm font-semibold text-muted-foreground">
+                {t("referenceLabel")}
+              </p>
+              <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground">
+                {receipt.reference_code}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleCopyCode}
+                className="min-h-12 flex-1 text-base"
+              >
+                {copied ? t("copied") : t("copyCode")}
+              </Button>
+              <Button
+                type="button"
+                onClick={onClose}
+                className="min-h-12 flex-1 text-base"
+              >
+                {t("done")}
+              </Button>
+            </div>
+          </div>
+        ) : row ? (
+          <form onSubmit={handleSubmit} className="mt-2 space-y-5 pb-6">
+            {isOffline ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
+              >
+                <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{t("offlineNotice")}</span>
+              </div>
+            ) : null}
+
+            {row.is_locked_for_draw ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-border bg-secondary p-4 text-base text-foreground"
+              >
+                <Lock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{t("lockedError")}</span>
+              </div>
+            ) : null}
+
+            <div className="rounded-xl border border-border bg-secondary/40 p-4 text-base text-muted-foreground">
+              {t("reviewNotice")}
+            </div>
+
+            {row.members.length > 1 ? (
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-member" className="text-base">
+                  {t("memberSelectLabel")}
+                </Label>
+                <select
+                  id="suggest-edit-member"
+                  value={String(selectedMemberIdx)}
+                  onChange={(e) => handleMemberChange(e.target.value)}
+                  className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {row.members.map((member, idx) => (
+                    <option
+                      key={member.member_id ?? `guest-${idx}`}
+                      value={String(idx)}
+                    >
+                      {member.display_name}
+                      {member.village_unit ? ` (${member.village_unit})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <Label htmlFor="suggest-edit-name" className="text-base">
+                {t("fullNameLabel")}
+              </Label>
+              <Input
+                id="suggest-edit-name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                maxLength={150}
+                className="min-h-12 text-base"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="suggest-edit-village" className="text-base">
+                {t("villageLabel")}
+              </Label>
+              <Input
+                id="suggest-edit-village"
+                value={villageUnit}
+                onChange={(e) => setVillageUnit(e.target.value)}
+                maxLength={120}
+                className="min-h-12 text-base"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="suggest-edit-category" className="text-base">
+                {t("categoryLabel")}
+              </Label>
+              <select
+                id="suggest-edit-category"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {compatibleCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {pickField(locale, cat, "name")}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="suggest-edit-partner" className="text-base">
+                {t("partnerLabel")}
+              </Label>
+              <Input
+                id="suggest-edit-partner"
+                value={partnerName}
+                onChange={(e) => setPartnerName(e.target.value)}
+                maxLength={150}
+                placeholder={t("partnerPlaceholder")}
+                className="min-h-12 text-base"
+              />
+            </div>
+
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground">
+              <input
+                type="checkbox"
+                checked={withdraw}
+                onChange={(e) => setWithdraw(e.target.checked)}
+                className="h-5 w-5 rounded border-input accent-primary"
+              />
+              <span>{t("withdrawLabel")}</span>
+            </label>
+
+            <div className="overflow-hidden rounded-xl border border-border">
+              <button
+                type="button"
+                aria-expanded={showPrivate}
+                onClick={() => setShowPrivate((prev) => !prev)}
+                className="flex min-h-12 w-full items-center justify-between gap-2 bg-secondary/50 px-4 py-3 text-left text-base font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>{t("privateToggle")}</span>
+                {showPrivate ? (
+                  <ChevronUp className="h-5 w-5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+
+              {showPrivate ? (
+                <div className="space-y-4 border-t border-border p-4">
+                  <p className="text-base leading-relaxed text-muted-foreground">
+                    {t("privateHint")}
+                  </p>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="suggest-edit-phone" className="text-base">
+                      {t("phoneLabel")}
+                    </Label>
+                    <Input
+                      id="suggest-edit-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      maxLength={20}
+                      placeholder={t("blankPlaceholder")}
+                      className="min-h-12 text-base"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="suggest-edit-dob" className="text-base">
+                        {t("dobLabel")}
+                      </Label>
+                      <Input
+                        id="suggest-edit-dob"
+                        type="date"
+                        value={dateOfBirth}
+                        onChange={(e) => setDateOfBirth(e.target.value)}
+                        className="min-h-12 text-base"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="suggest-edit-age" className="text-base">
+                        {t("approxAgeLabel")}
+                      </Label>
+                      <Input
+                        id="suggest-edit-age"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={120}
+                        value={approxAge}
+                        onChange={(e) => setApproxAge(e.target.value)}
+                        placeholder={t("blankPlaceholder")}
+                        className="min-h-12 text-base"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="suggest-edit-gender" className="text-base">
+                      {t("genderLabel")}
+                    </Label>
+                    <select
+                      id="suggest-edit-gender"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">{t("genderUnchanged")}</option>
+                      <option value="MALE">{t("genderMale")}</option>
+                      <option value="FEMALE">{t("genderFemale")}</option>
+                      <option value="OTHER">{t("genderOther")}</option>
+                      <option value="PREFER_NOT_TO_SAY">
+                        {t("genderPreferNot")}
+                      </option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="suggest-edit-father" className="text-base">
+                      {t("fatherLabel")}
+                    </Label>
+                    <Input
+                      id="suggest-edit-father"
+                      value={fatherOrSpouseName}
+                      onChange={(e) => setFatherOrSpouseName(e.target.value)}
+                      maxLength={150}
+                      placeholder={t("blankPlaceholder")}
+                      className="min-h-12 text-base"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="suggest-edit-district" className="text-base">
+                      {t("districtLabel")}
+                    </Label>
+                    <Input
+                      id="suggest-edit-district"
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      maxLength={120}
+                      placeholder={t("blankPlaceholder")}
+                      className="min-h-12 text-base"
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="suggest-edit-reason" className="text-base">
+                  {t("reasonLabel")}
+                </Label>
+                <span className="text-sm text-muted-foreground">
+                  {reasonNote.length}/500
+                </span>
+              </div>
+              <Textarea
+                id="suggest-edit-reason"
+                value={reasonNote}
+                onChange={(e) => setReasonNote(e.target.value)}
+                maxLength={500}
+                placeholder={t("reasonPlaceholder")}
+                className="min-h-24 text-base"
+              />
+            </div>
+
+            {!isSignedIn ? (
+              <div className="space-y-4 rounded-xl border border-border bg-secondary/30 p-4">
+                <p className="text-base text-muted-foreground">
+                  {t("guestInfoHint")}
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="suggest-edit-submitter-name" className="text-base">
+                    {t("submitterNameLabel")}
+                  </Label>
+                  <Input
+                    id="suggest-edit-submitter-name"
+                    value={submitterName}
+                    onChange={(e) => setSubmitterName(e.target.value)}
+                    maxLength={150}
+                    className="min-h-12 text-base"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="suggest-edit-submitter-phone" className="text-base">
+                    {t("submitterPhoneLabel")}
+                  </Label>
+                  <Input
+                    id="suggest-edit-submitter-phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={submitterPhone}
+                    onChange={(e) => setSubmitterPhone(e.target.value)}
+                    maxLength={20}
+                    className="min-h-12 text-base"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {error ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-base font-medium text-destructive"
+              >
+                {error}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-3 sm:flex-row-reverse">
+              <Button
+                type="submit"
+                disabled={submitting || isOffline || row.is_locked_for_draw}
+                className="min-h-12 flex-1 text-base"
+              >
+                {submitting ? t("submitting") : t("submitButton")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                disabled={submitting}
+                className="min-h-12 text-base sm:w-32"
+              >
+                {t("cancel")}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}

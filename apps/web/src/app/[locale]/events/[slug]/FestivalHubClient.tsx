@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Calendar, CalendarClock, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarClock, ClipboardList, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -189,6 +189,31 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
           )}
         </div>
       )}
+
+      <section
+        aria-label={t("masterSheetBanner.title")}
+        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-5"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+            <ClipboardList className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h2 className="font-heading text-lg font-extrabold text-foreground">
+              {t("masterSheetBanner.title")}
+            </h2>
+            <p className="text-base text-muted-foreground">
+              {t("masterSheetBanner.subtitle")}
+            </p>
+          </div>
+        </div>
+        <Link
+          href={`/events/${festival.slug}/participants`}
+          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground hover:opacity-95"
+        >
+          {t("masterSheetBanner.cta")}
+        </Link>
+      </section>
 
       {liveModules.length > 0 && (
         <section

@@ -6,7 +6,7 @@ import type { FestivalSections } from "@moc-community/api-client";
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
-/** Spec 022 FR-008: simplified 3-tab public event menu (Games & Lists, Winners, Info). */
+/** Spec 026 / 022: public event menu with Participants first (Participants, Games & Lists, Winners, Info). */
 export const EVENT_SECTIONS = ["winners", "info"] as const;
 export type EventSection = (typeof EVENT_SECTIONS)[number];
 
@@ -15,6 +15,7 @@ export function EventMenu({ slug, sections }: { slug: string; sections: Festival
   const pathname = usePathname();
   const base = `/events/${slug}`;
   const items = [
+    { key: "participants", href: `${base}/participants` },
     { key: "games", href: base },
     ...EVENT_SECTIONS.filter((s) => sections?.[s]).map((s) => ({ key: s, href: `${base}/${s}` })),
   ];
@@ -26,7 +27,9 @@ export function EventMenu({ slug, sections }: { slug: string; sections: Festival
         {items.map((item) => {
           const active =
             item.key === "games"
-              ? pathname === base || pathname.startsWith(`${base}/activities/`) || pathname.startsWith(`${base}/bracket/`)
+              ? pathname === base ||
+                pathname.startsWith(`${base}/activities/`) ||
+                pathname.startsWith(`${base}/bracket/`)
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <li key={item.key}>

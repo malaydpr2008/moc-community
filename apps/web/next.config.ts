@@ -11,7 +11,8 @@ const withSerwist = withSerwistInit({
 });
 
 // Old addresses keep working (spec 015 FR-002, FR-006, FR-007), in English and under /hi.
-const EVENT_SUB_PAGES = "schedule|draws|results|winners|photos|news|info|activities|tv|register";
+const EVENT_SUB_PAGES =
+  "participants|schedule|draws|results|winners|photos|news|info|activities|tv|register";
 
 const MOVED: { source: string; destination: string }[] = [
   { source: "/directory", destination: "/members" },

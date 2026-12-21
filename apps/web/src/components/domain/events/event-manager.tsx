@@ -35,6 +35,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { FestivalSiteControls } from "@/components/domain/event-site/festival-site-controls";
 import { BracketExcelDialog } from "@/components/domain/events/bracket-excel-dialog";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
@@ -49,6 +50,8 @@ import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
+import { fetchFestivalEditSuggestions } from "@/lib/events/sheet-api";
+import { manageScope } from "@/lib/roles";
 import {
   downloadBracketsExcel,
   downloadRegistrationsExcel,
@@ -106,6 +109,7 @@ export function EventManager({ slug }: { slug: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const { isOnline, refreshLocalState } = useSync();
+  const { session } = useAuth();
   const tab = clampTab(search.get("tab"));
 
   const [festival, setFestival] = useState<FestivalDetail | null | undefined>(undefined);
@@ -122,6 +126,7 @@ export function EventManager({ slug }: { slug: string }) {
   const [confirmRemoveGame, setConfirmRemoveGame] = useState<ActivityModule | null>(null);
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [waitingCount, setWaitingCount] = useState(0);
+  const [pendingEditsCount, setPendingEditsCount] = useState(0);
   const [unpairedCount, setUnpairedCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
@@ -350,6 +355,14 @@ export function EventManager({ slug }: { slug: string }) {
           })),
         };
       });
+      try {
+        const raw = window.localStorage.getItem(`moc_pending_edits_count:${slug}`);
+        if (raw != null && /^\d+$/.test(raw)) {
+          setPendingEditsCount(Number(raw));
+        }
+      } catch {
+        // Ignore storage errors.
+      }
       setSelectedModId((prev) => {
         if (prev && localMods.some((m) => m.id === prev)) return prev;
         return prev || localMods[0]?.id || "";
@@ -358,6 +371,20 @@ export function EventManager({ slug }: { slug: string }) {
       setFestival((prev) => (prev === undefined ? null : prev));
     }
   }, [slug]);
+
+  const refreshPendingEditsCount = useCallback(async () => {
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+    const er = await fetchFestivalEditSuggestions(slug, { status: "PENDING" }).catch(() => null);
+    if (er && er.ok && er.data) {
+      const next = er.data.counts.pending;
+      setPendingEditsCount(next);
+      try {
+        window.localStorage.setItem(`moc_pending_edits_count:${slug}`, String(next));
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }, [isOnline, slug]);
 
   const loadFestival = useCallback(async () => {
     if (isOnline) {
@@ -378,6 +405,7 @@ export function EventManager({ slug }: { slug: string }) {
             }
           })
           .catch(() => {});
+        void refreshPendingEditsCount();
         setSelectedModId((prev) => {
           if (prev && res.data!.modules.some((m) => m.id === prev)) return prev;
           return res.data!.modules[0]?.id ?? "";
@@ -390,7 +418,7 @@ export function EventManager({ slug }: { slug: string }) {
       }
     }
     await applyLocalFestivalFallback();
-  }, [isOnline, slug, cacheFestivalLocal, applyLocalFestivalFallback]);
+  }, [isOnline, slug, cacheFestivalLocal, applyLocalFestivalFallback, refreshPendingEditsCount]);
 
   useEffect(() => {
     void loadFestival();
@@ -412,6 +440,26 @@ export function EventManager({ slug }: { slug: string }) {
       }
     });
   }, [loadFestival]);
+
+  const handleEditCountsChange = useCallback(
+    (c: { pending: number; approved: number; rejected: number }) => {
+      setPendingEditsCount(c.pending);
+      try {
+        window.localStorage.setItem(`moc_pending_edits_count:${slug}`, String(c.pending));
+      } catch {
+        // Ignore storage errors.
+      }
+    },
+    [slug],
+  );
+
+  const canOverrideCap = useMemo(() => {
+    if (session.is_global_admin) return true;
+    const scope = manageScope(session.profile?.roles);
+    return scope.all || (festival ? scope.eventIds.includes(festival.id) : false);
+  }, [session.is_global_admin, session.profile?.roles, festival]);
+
+  const totalRequestsBadge = waitingCount + pendingEditsCount;
 
   const modules = useMemo(() => festival?.modules ?? [], [festival]);
   const activeModule = useMemo(
@@ -869,7 +917,9 @@ export function EventManager({ slug }: { slug: string }) {
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              {k === "requests" ? `${t("tab.requests")}${waitingCount ? ` (${waitingCount})` : ""}` : t(`tab.${k}`)}
+              {k === "requests"
+                ? `${t("tab.requests")}${totalRequestsBadge ? ` (${totalRequestsBadge})` : ""}`
+                : t(`tab.${k}`)}
             </button>
           );
         })}
@@ -1078,13 +1128,17 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* TAB: REQUESTS (Spec 023 pre-registration review inbox) */}
+      {/* TAB: REQUESTS (Spec 023 pre-registration review inbox + Spec 026 edit suggestions) */}
       {tab === "requests" && (
         <div className={verifyOpen ? "print:hidden" : undefined}>
           <IntakeRequestsTab
             festivalId={festival.id}
             slug={slug}
+            canOverrideCap={canOverrideCap}
+            pendingEditsCount={pendingEditsCount}
             onChanged={(c) => setWaitingCount(c.waiting)}
+            onEditCountsChange={handleEditCountsChange}
+            onRefreshEditsCount={refreshPendingEditsCount}
           />
         </div>
       )}

@@ -1995,6 +1995,194 @@ paths:
                 items:
                   $ref: '#/components/schemas/DirectoryMember'
           description: ''
+  /api/v1/edit-suggestions/{suggestion_id}/approve/:
+    post:
+      operationId: approveRegistrationEditSuggestion
+      summary: Approve a pending edit suggestion and update the official participant
+        list
+      parameters:
+      - in: path
+        name: suggestion_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionApprove'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionApprove'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionApprove'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationEditSuggestionStaff'
+          description: ''
+  /api/v1/edit-suggestions/{suggestion_id}/reject/:
+    post:
+      operationId: rejectRegistrationEditSuggestion
+      summary: Reject a pending edit suggestion without modifying the official list
+      parameters:
+      - in: path
+        name: suggestion_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionReject'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionReject'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EditSuggestionReject'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationEditSuggestionStaff'
+          description: ''
+  /api/v1/feedback/{note_id}/:
+    patch:
+      operationId: updateFestivalFeedbackNote
+      description: Author-only edit/delete endpoint for community feedback notes.
+      summary: Edit your own community feedback note
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Feedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventFeedbackUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventFeedbackUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventFeedbackUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFeedbackNote'
+          description: ''
+    delete:
+      operationId: deleteFestivalFeedbackNote
+      description: Author-only edit/delete endpoint for community feedback notes.
+      summary: Delete your own community feedback note
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Feedback
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/feedback/{note_id}/moderate/:
+    post:
+      operationId: moderateFestivalFeedbackNote
+      description: Organizer/Admin hide/restore moderation endpoint.
+      summary: Hide or restore a community feedback note (Organizer/Admin only)
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Feedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackModerate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackModerate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackModerate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFeedbackNote'
+          description: ''
+  /api/v1/feedback/{note_id}/reply/:
+    post:
+      operationId: replyFestivalFeedbackNote
+      description: Organizer/Admin official reply endpoint.
+      summary: Post or clear an official Organizer reply on a feedback note
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Feedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackReply'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackReply'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackReply'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFeedbackNote'
+          description: ''
   /api/v1/festivals/:
     get:
       operationId: listFestivals
@@ -2181,6 +2369,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventDashboard'
           description: ''
+  /api/v1/festivals/{slug}/edit-suggestions/:
+    get:
+      operationId: listFestivalEditSuggestions
+      description: AllowAny POST (rate-limited) to suggest row edits; staff-only GET
+        review list.
+      summary: List Participant Sheet edit suggestions for staff review
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: status
+        schema:
+          type: string
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditSuggestionListResponse'
+          description: ''
+    post:
+      operationId: submitRegistrationEditSuggestion
+      description: AllowAny POST (rate-limited) to suggest row edits; staff-only GET
+        review list.
+      summary: Submit a row edit suggestion for organizer review (no login required)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationEditSuggestionCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegistrationEditSuggestionCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegistrationEditSuggestionCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationEditSuggestionReceipt'
+          description: ''
   /api/v1/festivals/{slug}/exports/brackets.xlsx:
     get:
       operationId: exportFestivalBrackets
@@ -2251,6 +2501,76 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+  /api/v1/festivals/{slug}/feedback/:
+    get:
+      operationId: listFestivalFeedbackNotes
+      description: Publicly readable community feedback board; signed-in members only
+        for POST.
+      summary: List visible community feedback notes for a festival or activity
+      parameters:
+      - in: query
+        name: include_hidden
+        schema:
+          type: string
+      - in: query
+        name: module
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: topic
+        schema:
+          type: string
+      tags:
+      - Feedback
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFeedbackListResponse'
+          description: ''
+    post:
+      operationId: createFestivalFeedbackNote
+      description: Publicly readable community feedback board; signed-in members only
+        for POST.
+      summary: Post a member feedback note, critique, question, or appreciation
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Feedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventFeedbackCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFeedbackNote'
           description: ''
   /api/v1/festivals/{slug}/follows/:
     get:
@@ -2733,6 +3053,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OfflineBundle'
+          description: ''
+  /api/v1/festivals/{slug}/participant-sheet/:
+    get:
+      operationId: getFestivalParticipantSheet
+      description: Privacy-enforced Participant Sheet for an event (9 public fields
+        vs 17 staff fields).
+      summary: Interactive Participant Sheet for a festival (public-safe or staff
+        view)
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - in: query
+        name: module
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: village
+        schema:
+          type: string
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipantSheetResponse'
           description: ''
   /api/v1/festivals/{slug}/registration-state/:
     post:
@@ -7056,6 +7417,58 @@ components:
       - reason
       - third_place
       - value
+    EditSuggestionApprove:
+      type: object
+      properties:
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+        override_cap:
+          type: boolean
+          default: false
+    EditSuggestionCounts:
+      type: object
+      properties:
+        pending:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+      required:
+      - approved
+      - pending
+      - rejected
+    EditSuggestionListResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/EditSuggestionCounts'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationEditSuggestionStaff'
+      required:
+      - counts
+      - results
+    EditSuggestionReject:
+      type: object
+      properties:
+        review_note:
+          type: string
+          default: ''
+          maxLength: 300
+    EditSuggestionStatusEnum:
+      enum:
+      - PENDING
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
     EntryKindEnum:
       enum:
       - SOLO
@@ -7448,6 +7861,138 @@ components:
       - slug
       - title
       - title_hi
+    EventFeedbackCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+        improvement:
+          type: integer
+        question:
+          type: integer
+        critique:
+          type: integer
+        appreciation:
+          type: integer
+      required:
+      - appreciation
+      - critique
+      - improvement
+      - question
+      - total
+    EventFeedbackCreate:
+      type: object
+      properties:
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        topic:
+          allOf:
+          - $ref: '#/components/schemas/FeedbackTopicEnum'
+          default: IMPROVEMENT
+        body:
+          type: string
+          maxLength: 1000
+      required:
+      - body
+    EventFeedbackListResponse:
+      type: object
+      properties:
+        counts:
+          $ref: '#/components/schemas/EventFeedbackCounts'
+        can_post:
+          type: boolean
+        can_moderate:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventFeedbackNote'
+      required:
+      - can_moderate
+      - can_post
+      - counts
+      - results
+    EventFeedbackModerate:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/FeedbackStatusEnum'
+        reason:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - status
+    EventFeedbackNote:
+      type: object
+      description: Public-safe feedback note (zero PII; moderation_reason emitted
+        only for managers).
+      properties:
+        id:
+          type: string
+          format: uuid
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        topic:
+          $ref: '#/components/schemas/FeedbackTopicEnum'
+        body:
+          type: string
+        author_name:
+          type: string
+        author_village_unit:
+          type: string
+        is_mine:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/FeedbackStatusEnum'
+        organizer_reply:
+          type: string
+        replied_by_name:
+          type: string
+        replied_at:
+          type: string
+          format: date-time
+          nullable: true
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        moderation_reason:
+          type: string
+      required:
+      - author_name
+      - author_village_unit
+      - body
+      - created_at
+      - edited_at
+      - id
+      - is_mine
+      - module_id
+      - module_name
+      - module_name_hi
+      - organizer_reply
+      - replied_at
+      - replied_by_name
+      - status
+      - topic
+    EventFeedbackReply:
+      type: object
+      properties:
+        organizer_reply:
+          type: string
+          default: ''
+          maxLength: 1000
     EventInfo:
       type: object
       description: 'Spec 019 US7. Read: a contact''s phone only when they agreed to
@@ -7982,6 +8527,26 @@ components:
       - id
       - slug
       - uses
+    FeedbackStatusEnum:
+      enum:
+      - VISIBLE
+      - HIDDEN
+      type: string
+      description: |-
+        * `VISIBLE` - Visible
+        * `HIDDEN` - Hidden
+    FeedbackTopicEnum:
+      enum:
+      - IMPROVEMENT
+      - QUESTION
+      - CRITIQUE
+      - APPRECIATION
+      type: string
+      description: |-
+        * `IMPROVEMENT` - Improvement / Idea
+        * `QUESTION` - Question
+        * `CRITIQUE` - Critique / Issue
+        * `APPRECIATION` - Appreciation
     FestivalActivity:
       type: object
       properties:
@@ -10615,6 +11180,292 @@ components:
       - misfits
       - registration
       - warnings
+    ParticipantSheetActivityFilter:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
+      - slug
+    ParticipantSheetCategoryFilter:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        module_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        is_locked_for_draw:
+          type: boolean
+      required:
+      - entry_type
+      - id
+      - is_locked_for_draw
+      - module_id
+      - name
+      - name_hi
+    ParticipantSheetCounts:
+      type: object
+      properties:
+        total_rows:
+          type: integer
+        unlocked_rows:
+          type: integer
+        locked_rows:
+          type: integer
+        looking_for_partner:
+          type: integer
+      required:
+      - locked_rows
+      - looking_for_partner
+      - total_rows
+      - unlocked_rows
+    ParticipantSheetFestival:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        status:
+          $ref: '#/components/schemas/FestivalStatusEnum'
+        public_intake_open:
+          type: boolean
+      required:
+      - id
+      - public_intake_open
+      - slug
+      - status
+      - title
+      - title_hi
+    ParticipantSheetFilters:
+      type: object
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetActivityFilter'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetCategoryFilter'
+        villages:
+          type: array
+          items:
+            type: string
+      required:
+      - activities
+      - categories
+      - villages
+    ParticipantSheetMemberPublic:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        display_name:
+          type: string
+        village_unit:
+          type: string
+      required:
+      - display_name
+      - member_id
+      - village_unit
+    ParticipantSheetResponse:
+      type: object
+      properties:
+        festival:
+          $ref: '#/components/schemas/ParticipantSheetFestival'
+        is_staff_view:
+          type: boolean
+        counts:
+          $ref: '#/components/schemas/ParticipantSheetCounts'
+        filters:
+          $ref: '#/components/schemas/ParticipantSheetFilters'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetRow'
+      required:
+      - counts
+      - festival
+      - filters
+      - is_staff_view
+      - rows
+    ParticipantSheetRow:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        module_id:
+          type: string
+          format: uuid
+        module_slug:
+          type: string
+        activity_name:
+          type: string
+        activity_name_hi:
+          type: string
+        play_format:
+          type: string
+        group_label:
+          type: string
+        age_tier:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        player_name:
+          type: string
+        partner_team:
+          type: string
+        village_unit:
+          type: string
+        status:
+          $ref: '#/components/schemas/RegistrationStatusEnum'
+        status_label:
+          type: string
+        seed_number:
+          type: integer
+          nullable: true
+        needs_partner:
+          type: boolean
+        is_locked_for_draw:
+          type: boolean
+        pending_edits_count:
+          type: integer
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetMemberPublic'
+        staff_fields:
+          $ref: '#/components/schemas/ParticipantSheetStaffFields'
+        staff_members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetStaffMember'
+      required:
+      - activity_name
+      - activity_name_hi
+      - age_tier
+      - category_id
+      - category_name
+      - category_name_hi
+      - entry_type
+      - group_label
+      - is_locked_for_draw
+      - members
+      - module_id
+      - module_slug
+      - needs_partner
+      - partner_team
+      - pending_edits_count
+      - play_format
+      - player_name
+      - registration_id
+      - seed_number
+      - status
+      - status_label
+      - village_unit
+    ParticipantSheetStaffFields:
+      type: object
+      properties:
+        gender:
+          type: string
+        age:
+          type: integer
+          nullable: true
+        date_of_birth:
+          type: string
+        father_or_spouse_name:
+          type: string
+        phone:
+          type: string
+        district:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+      required:
+      - age
+      - date_of_birth
+      - district
+      - email
+      - father_or_spouse_name
+      - gender
+      - notes
+      - phone
+    ParticipantSheetStaffMember:
+      type: object
+      properties:
+        gender:
+          type: string
+        age:
+          type: integer
+          nullable: true
+        date_of_birth:
+          type: string
+        father_or_spouse_name:
+          type: string
+        phone:
+          type: string
+        district:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        display_name:
+          type: string
+        village_unit:
+          type: string
+      required:
+      - age
+      - date_of_birth
+      - display_name
+      - district
+      - email
+      - father_or_spouse_name
+      - gender
+      - member_id
+      - notes
+      - phone
+      - village_unit
     PatchedActivityModule:
       type: object
       properties:
@@ -11032,6 +11883,14 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedEventFeedbackUpdate:
+      type: object
+      properties:
+        topic:
+          $ref: '#/components/schemas/FeedbackTopicEnum'
+        body:
+          type: string
+          maxLength: 1000
     PatchedEventNoticeWrite:
       type: object
       properties:
@@ -12056,6 +12915,158 @@ components:
       - games
       - year
       - years
+    RegistrationEditSuggestionCreate:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        target_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        proposed_changes:
+          type: object
+          additionalProperties: {}
+        reason_note:
+          type: string
+          default: ''
+          maxLength: 500
+        submitter_name:
+          type: string
+          default: ''
+          maxLength: 150
+        submitter_phone:
+          type: string
+          default: ''
+          maxLength: 40
+      required:
+      - registration_id
+    RegistrationEditSuggestionReceipt:
+      type: object
+      description: Strictly non-private receipt returned on POST /edit-suggestions/.
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        registration_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - reference_code
+      - registration_id
+      - status
+    RegistrationEditSuggestionStaff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        registration_id:
+          type: string
+          format: uuid
+        player_name:
+          type: string
+        module_id:
+          type: string
+          format: uuid
+        activity_name:
+          type: string
+        activity_name_hi:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        category_name_hi:
+          type: string
+        target_category_name:
+          type: string
+        target_category_name_hi:
+          type: string
+        target_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        target_member_name:
+          type: string
+        before_snapshot:
+          type: object
+          additionalProperties: {}
+        proposed_changes:
+          type: object
+          additionalProperties: {}
+        current_live_values:
+          type: object
+          additionalProperties: {}
+        reason_note:
+          type: string
+        submitter_name:
+          type: string
+        submitter_phone:
+          type: string
+        submitted_by_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        submitted_by_member_name:
+          type: string
+        is_locked_for_draw:
+          type: boolean
+        reviewed_by_name:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        review_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - activity_name
+      - activity_name_hi
+      - before_snapshot
+      - category_id
+      - category_name
+      - category_name_hi
+      - created_at
+      - current_live_values
+      - id
+      - is_locked_for_draw
+      - module_id
+      - player_name
+      - proposed_changes
+      - reason_note
+      - reference_code
+      - registration_id
+      - review_note
+      - reviewed_at
+      - reviewed_by_name
+      - status
+      - submitted_by_member_id
+      - submitted_by_member_name
+      - submitter_name
+      - submitter_phone
+      - target_category_name
+      - target_category_name_hi
+      - target_member_id
+      - target_member_name
     RegistrationImportColumns:
       type: object
       properties:

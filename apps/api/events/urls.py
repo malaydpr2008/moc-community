@@ -110,6 +110,16 @@ from events.views_ops import (
     ScheduleTrackDetailView,
     ScheduleTrackListCreateView,
 )
+from events.views_sheet import (
+    EditSuggestionApproveView,
+    EditSuggestionRejectView,
+    FeedbackDetailView,
+    FeedbackModerateView,
+    FeedbackReplyView,
+    FestivalEditSuggestionListCreateView,
+    FestivalFeedbackListCreateView,
+    FestivalParticipantSheetView,
+)
 from events.views_teams import (
     CategoryTeamEntryView,
     PublicTeamView,
@@ -546,5 +556,46 @@ urlpatterns = [
         "modules/<uuid:module_id>/live-status/",
         ModuleLiveStatusView.as_view(),
         name="module-live-status",
+    ),
+    # Spec 026: Public Participant Sheet, Edit Suggestions & Member Feedback
+    path(
+        "festivals/<slug:slug>/participant-sheet/",
+        FestivalParticipantSheetView.as_view(),
+        name="festival-participant-sheet",
+    ),
+    path(
+        "festivals/<slug:slug>/edit-suggestions/",
+        FestivalEditSuggestionListCreateView.as_view(),
+        name="festival-edit-suggestions",
+    ),
+    path(
+        "edit-suggestions/<uuid:suggestion_id>/approve/",
+        EditSuggestionApproveView.as_view(),
+        name="edit-suggestion-approve",
+    ),
+    path(
+        "edit-suggestions/<uuid:suggestion_id>/reject/",
+        EditSuggestionRejectView.as_view(),
+        name="edit-suggestion-reject",
+    ),
+    path(
+        "festivals/<slug:slug>/feedback/",
+        FestivalFeedbackListCreateView.as_view(),
+        name="festival-feedback",
+    ),
+    path(
+        "feedback/<uuid:note_id>/",
+        FeedbackDetailView.as_view(),
+        name="feedback-detail",
+    ),
+    path(
+        "feedback/<uuid:note_id>/reply/",
+        FeedbackReplyView.as_view(),
+        name="feedback-reply",
+    ),
+    path(
+        "feedback/<uuid:note_id>/moderate/",
+        FeedbackModerateView.as_view(),
+        name="feedback-moderate",
     ),
 ]

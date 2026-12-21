@@ -107,6 +107,39 @@ export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
 export type RegistrationRequestStaff = components["schemas"]["RegistrationRequestStaff"];
 export type FestivalRequestsResponse = components["schemas"]["FestivalRequestsResponse"];
 export type VerificationSummary = components["schemas"]["VerificationSummary"];
+// Spec 026: public participant sheet, edit suggestions, and community feedback
+export type ParticipantSheetFestival = components["schemas"]["ParticipantSheetFestival"];
+export type ParticipantSheetCounts = components["schemas"]["ParticipantSheetCounts"];
+export type ParticipantSheetActivityFilter =
+  components["schemas"]["ParticipantSheetActivityFilter"];
+export type ParticipantSheetCategoryFilter =
+  components["schemas"]["ParticipantSheetCategoryFilter"];
+export type ParticipantSheetFilters = components["schemas"]["ParticipantSheetFilters"];
+export type ParticipantSheetMemberPublic = components["schemas"]["ParticipantSheetMemberPublic"];
+export type ParticipantSheetStaffFields = components["schemas"]["ParticipantSheetStaffFields"];
+export type ParticipantSheetStaffMember = components["schemas"]["ParticipantSheetStaffMember"];
+export type ParticipantSheetRow = components["schemas"]["ParticipantSheetRow"];
+export type ParticipantSheetResponse = components["schemas"]["ParticipantSheetResponse"];
+export type EditSuggestionStatusEnum = components["schemas"]["EditSuggestionStatusEnum"];
+export type EditSuggestionCounts = components["schemas"]["EditSuggestionCounts"];
+export type EditSuggestionApprove = components["schemas"]["EditSuggestionApprove"];
+export type EditSuggestionReject = components["schemas"]["EditSuggestionReject"];
+export type RegistrationEditSuggestionCreate =
+  components["schemas"]["RegistrationEditSuggestionCreate"];
+export type RegistrationEditSuggestionReceipt =
+  components["schemas"]["RegistrationEditSuggestionReceipt"];
+export type RegistrationEditSuggestionStaff =
+  components["schemas"]["RegistrationEditSuggestionStaff"];
+export type EditSuggestionListResponse = components["schemas"]["EditSuggestionListResponse"];
+export type FeedbackTopicEnum = components["schemas"]["FeedbackTopicEnum"];
+export type FeedbackStatusEnum = components["schemas"]["FeedbackStatusEnum"];
+export type EventFeedbackCounts = components["schemas"]["EventFeedbackCounts"];
+export type EventFeedbackNote = components["schemas"]["EventFeedbackNote"];
+export type EventFeedbackListResponse = components["schemas"]["EventFeedbackListResponse"];
+export type EventFeedbackCreate = components["schemas"]["EventFeedbackCreate"];
+export type PatchedEventFeedbackUpdate = components["schemas"]["PatchedEventFeedbackUpdate"];
+export type EventFeedbackReply = components["schemas"]["EventFeedbackReply"];
+export type EventFeedbackModerate = components["schemas"]["EventFeedbackModerate"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

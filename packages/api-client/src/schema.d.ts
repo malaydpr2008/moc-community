@@ -925,6 +925,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/edit-suggestions/{suggestion_id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending edit suggestion and update the official participant list */
+        post: operations["approveRegistrationEditSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/edit-suggestions/{suggestion_id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a pending edit suggestion without modifying the official list */
+        post: operations["rejectRegistrationEditSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{note_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete your own community feedback note
+         * @description Author-only edit/delete endpoint for community feedback notes.
+         */
+        delete: operations["deleteFestivalFeedbackNote"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your own community feedback note
+         * @description Author-only edit/delete endpoint for community feedback notes.
+         */
+        patch: operations["updateFestivalFeedbackNote"];
+        trace?: never;
+    };
+    "/api/v1/feedback/{note_id}/moderate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide or restore a community feedback note (Organizer/Admin only)
+         * @description Organizer/Admin hide/restore moderation endpoint.
+         */
+        post: operations["moderateFestivalFeedbackNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{note_id}/reply/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post or clear an official Organizer reply on a feedback note
+         * @description Organizer/Admin official reply endpoint.
+         */
+        post: operations["replyFestivalFeedbackNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/": {
         parameters: {
             query?: never;
@@ -1007,6 +1105,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/edit-suggestions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Participant Sheet edit suggestions for staff review
+         * @description AllowAny POST (rate-limited) to suggest row edits; staff-only GET review list.
+         */
+        get: operations["listFestivalEditSuggestions"];
+        put?: never;
+        /**
+         * Submit a row edit suggestion for organizer review (no login required)
+         * @description AllowAny POST (rate-limited) to suggest row edits; staff-only GET review list.
+         */
+        post: operations["submitRegistrationEditSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/exports/brackets.xlsx": {
         parameters: {
             query?: never;
@@ -1041,6 +1163,30 @@ export interface paths {
         get: operations["exportFestivalRegistrations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/feedback/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List visible community feedback notes for a festival or activity
+         * @description Publicly readable community feedback board; signed-in members only for POST.
+         */
+        get: operations["listFestivalFeedbackNotes"];
+        put?: never;
+        /**
+         * Post a member feedback note, critique, question, or appreciation
+         * @description Publicly readable community feedback board; signed-in members only for POST.
+         */
+        post: operations["createFestivalFeedbackNote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1284,6 +1430,26 @@ export interface paths {
         };
         /** Download privacy-safe festival tree for offline viewing and scoring */
         get: operations["getFestivalOfflineBundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/participant-sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interactive Participant Sheet for a festival (public-safe or staff view)
+         * @description Privacy-enforced Participant Sheet for an event (9 public fields vs 17 staff fields).
+         */
+        get: operations["getFestivalParticipantSheet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3239,6 +3405,32 @@ export interface components {
             byes: number;
             matches: number;
         };
+        EditSuggestionApprove: {
+            /** @default  */
+            review_note: string;
+            /** @default false */
+            override_cap: boolean;
+        };
+        EditSuggestionCounts: {
+            pending: number;
+            approved: number;
+            rejected: number;
+        };
+        EditSuggestionListResponse: {
+            counts: components["schemas"]["EditSuggestionCounts"];
+            results: components["schemas"]["RegistrationEditSuggestionStaff"][];
+        };
+        EditSuggestionReject: {
+            /** @default  */
+            review_note: string;
+        };
+        /**
+         * @description * `PENDING` - Pending
+         *     * `APPROVED` - Approved
+         *     * `REJECTED` - Rejected
+         * @enum {string}
+         */
+        EditSuggestionStatusEnum: "PENDING" | "APPROVED" | "REJECTED";
         /**
          * @description * `SOLO` - One person
          *     * `DOUBLES` - Pair
@@ -3386,6 +3578,59 @@ export interface components {
             activities: number;
             jobs: components["schemas"]["DashboardJob"][];
             groups: components["schemas"]["DashboardGroup"][];
+        };
+        EventFeedbackCounts: {
+            total: number;
+            improvement: number;
+            question: number;
+            critique: number;
+            appreciation: number;
+        };
+        EventFeedbackCreate: {
+            /** Format: uuid */
+            module_id?: string | null;
+            /** @default IMPROVEMENT */
+            topic: components["schemas"]["FeedbackTopicEnum"];
+            body: string;
+        };
+        EventFeedbackListResponse: {
+            counts: components["schemas"]["EventFeedbackCounts"];
+            can_post: boolean;
+            can_moderate: boolean;
+            results: components["schemas"]["EventFeedbackNote"][];
+        };
+        EventFeedbackModerate: {
+            status: components["schemas"]["FeedbackStatusEnum"];
+            /** @default  */
+            reason: string;
+        };
+        /** @description Public-safe feedback note (zero PII; moderation_reason emitted only for managers). */
+        EventFeedbackNote: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            module_id: string | null;
+            module_name: string;
+            module_name_hi: string;
+            topic: components["schemas"]["FeedbackTopicEnum"];
+            body: string;
+            author_name: string;
+            author_village_unit: string;
+            is_mine: boolean;
+            status: components["schemas"]["FeedbackStatusEnum"];
+            organizer_reply: string;
+            replied_by_name: string;
+            /** Format: date-time */
+            replied_at: string | null;
+            /** Format: date-time */
+            edited_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            moderation_reason?: string;
+        };
+        EventFeedbackReply: {
+            /** @default  */
+            organizer_reply: string;
         };
         /** @description Spec 019 US7. Read: a contact's phone only when they agreed to show it. Write: Organizers. */
         EventInfo: {
@@ -3594,6 +3839,20 @@ export interface components {
             /** @description Events of this type. */
             readonly uses: number;
         };
+        /**
+         * @description * `VISIBLE` - Visible
+         *     * `HIDDEN` - Hidden
+         * @enum {string}
+         */
+        FeedbackStatusEnum: "VISIBLE" | "HIDDEN";
+        /**
+         * @description * `IMPROVEMENT` - Improvement / Idea
+         *     * `QUESTION` - Question
+         *     * `CRITIQUE` - Critique / Issue
+         *     * `APPRECIATION` - Appreciation
+         * @enum {string}
+         */
+        FeedbackTopicEnum: "IMPROVEMENT" | "QUESTION" | "CRITIQUE" | "APPRECIATION";
         FestivalActivity: {
             slug: string;
             name: string;
@@ -4649,6 +4908,109 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        ParticipantSheetActivityFilter: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_hi: string;
+        };
+        ParticipantSheetCategoryFilter: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            module_id: string;
+            name: string;
+            name_hi: string;
+            entry_type: components["schemas"]["EntryTypeEnum"];
+            is_locked_for_draw: boolean;
+        };
+        ParticipantSheetCounts: {
+            total_rows: number;
+            unlocked_rows: number;
+            locked_rows: number;
+            looking_for_partner: number;
+        };
+        ParticipantSheetFestival: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            title_hi: string;
+            status: components["schemas"]["FestivalStatusEnum"];
+            public_intake_open: boolean;
+        };
+        ParticipantSheetFilters: {
+            activities: components["schemas"]["ParticipantSheetActivityFilter"][];
+            categories: components["schemas"]["ParticipantSheetCategoryFilter"][];
+            villages: string[];
+        };
+        ParticipantSheetMemberPublic: {
+            /** Format: uuid */
+            member_id: string | null;
+            display_name: string;
+            village_unit: string;
+        };
+        ParticipantSheetResponse: {
+            festival: components["schemas"]["ParticipantSheetFestival"];
+            is_staff_view: boolean;
+            counts: components["schemas"]["ParticipantSheetCounts"];
+            filters: components["schemas"]["ParticipantSheetFilters"];
+            rows: components["schemas"]["ParticipantSheetRow"][];
+        };
+        ParticipantSheetRow: {
+            /** Format: uuid */
+            registration_id: string;
+            /** Format: uuid */
+            module_id: string;
+            module_slug: string;
+            activity_name: string;
+            activity_name_hi: string;
+            play_format: string;
+            group_label: string;
+            age_tier: string;
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            entry_type: components["schemas"]["EntryTypeEnum"];
+            player_name: string;
+            partner_team: string;
+            village_unit: string;
+            status: components["schemas"]["RegistrationStatusEnum"];
+            status_label: string;
+            seed_number: number | null;
+            needs_partner: boolean;
+            is_locked_for_draw: boolean;
+            pending_edits_count: number;
+            members: components["schemas"]["ParticipantSheetMemberPublic"][];
+            staff_fields?: components["schemas"]["ParticipantSheetStaffFields"];
+            staff_members?: components["schemas"]["ParticipantSheetStaffMember"][];
+        };
+        ParticipantSheetStaffFields: {
+            gender: string;
+            age: number | null;
+            date_of_birth: string;
+            father_or_spouse_name: string;
+            phone: string;
+            district: string;
+            email: string;
+            notes: string;
+        };
+        ParticipantSheetStaffMember: {
+            gender: string;
+            age: number | null;
+            date_of_birth: string;
+            father_or_spouse_name: string;
+            phone: string;
+            district: string;
+            email: string;
+            notes: string;
+            /** Format: uuid */
+            member_id: string | null;
+            display_name: string;
+            village_unit: string;
+        };
         PatchedActivityModule: {
             /** Format: uuid */
             readonly id?: string;
@@ -4820,6 +5182,10 @@ export interface components {
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
+        };
+        PatchedEventFeedbackUpdate: {
+            topic?: components["schemas"]["FeedbackTopicEnum"];
+            body?: string;
         };
         PatchedEventNoticeWrite: {
             text?: string;
@@ -5216,6 +5582,76 @@ export interface components {
             year: number;
             years: number[];
             games: components["schemas"]["GameRanking"][];
+        };
+        RegistrationEditSuggestionCreate: {
+            /** Format: uuid */
+            registration_id: string;
+            /** Format: uuid */
+            target_member_id?: string | null;
+            proposed_changes?: {
+                [key: string]: unknown;
+            };
+            /** @default  */
+            reason_note: string;
+            /** @default  */
+            submitter_name: string;
+            /** @default  */
+            submitter_phone: string;
+        };
+        /** @description Strictly non-private receipt returned on POST /edit-suggestions/. */
+        RegistrationEditSuggestionReceipt: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            status: components["schemas"]["EditSuggestionStatusEnum"];
+            /** Format: uuid */
+            registration_id: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        RegistrationEditSuggestionStaff: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            status: components["schemas"]["EditSuggestionStatusEnum"];
+            /** Format: uuid */
+            registration_id: string;
+            player_name: string;
+            /** Format: uuid */
+            module_id: string;
+            activity_name: string;
+            activity_name_hi: string;
+            /** Format: uuid */
+            category_id: string;
+            category_name: string;
+            category_name_hi: string;
+            target_category_name: string;
+            target_category_name_hi: string;
+            /** Format: uuid */
+            target_member_id: string | null;
+            target_member_name: string;
+            before_snapshot: {
+                [key: string]: unknown;
+            };
+            proposed_changes: {
+                [key: string]: unknown;
+            };
+            current_live_values: {
+                [key: string]: unknown;
+            };
+            reason_note: string;
+            submitter_name: string;
+            submitter_phone: string;
+            /** Format: uuid */
+            submitted_by_member_id: string | null;
+            submitted_by_member_name: string;
+            is_locked_for_draw: boolean;
+            reviewed_by_name: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            review_note: string;
+            /** Format: date-time */
+            created_at: string;
         };
         RegistrationImportColumns: {
             matched: string[];
@@ -7875,6 +8311,161 @@ export interface operations {
             };
         };
     };
+    approveRegistrationEditSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EditSuggestionApprove"];
+                "application/x-www-form-urlencoded": components["schemas"]["EditSuggestionApprove"];
+                "multipart/form-data": components["schemas"]["EditSuggestionApprove"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationEditSuggestionStaff"];
+                };
+            };
+        };
+    };
+    rejectRegistrationEditSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EditSuggestionReject"];
+                "application/x-www-form-urlencoded": components["schemas"]["EditSuggestionReject"];
+                "multipart/form-data": components["schemas"]["EditSuggestionReject"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationEditSuggestionStaff"];
+                };
+            };
+        };
+    };
+    deleteFestivalFeedbackNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateFestivalFeedbackNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEventFeedbackUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEventFeedbackUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedEventFeedbackUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedbackNote"];
+                };
+            };
+        };
+    };
+    moderateFestivalFeedbackNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventFeedbackModerate"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventFeedbackModerate"];
+                "multipart/form-data": components["schemas"]["EventFeedbackModerate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedbackNote"];
+                };
+            };
+        };
+    };
+    replyFestivalFeedbackNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventFeedbackReply"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventFeedbackReply"];
+                "multipart/form-data": components["schemas"]["EventFeedbackReply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedbackNote"];
+                };
+            };
+        };
+    };
     listFestivals: {
         parameters: {
             query?: {
@@ -8038,6 +8629,56 @@ export interface operations {
             };
         };
     };
+    listFestivalEditSuggestions: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditSuggestionListResponse"];
+                };
+            };
+        };
+    };
+    submitRegistrationEditSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationEditSuggestionCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegistrationEditSuggestionCreate"];
+                "multipart/form-data": components["schemas"]["RegistrationEditSuggestionCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationEditSuggestionReceipt"];
+                };
+            };
+        };
+    };
     exportFestivalBrackets: {
         parameters: {
             query?: never;
@@ -8085,6 +8726,58 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    listFestivalFeedbackNotes: {
+        parameters: {
+            query?: {
+                include_hidden?: string;
+                module?: string;
+                topic?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedbackListResponse"];
+                };
+            };
+        };
+    };
+    createFestivalFeedbackNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventFeedbackCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["EventFeedbackCreate"];
+                "multipart/form-data": components["schemas"]["EventFeedbackCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFeedbackNote"];
                 };
             };
         };
@@ -8485,6 +9178,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfflineBundle"];
+                };
+            };
+        };
+    };
+    getFestivalParticipantSheet: {
+        parameters: {
+            query?: {
+                category?: string;
+                module?: string;
+                q?: string;
+                village?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantSheetResponse"];
                 };
             };
         };

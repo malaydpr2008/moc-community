@@ -2,26 +2,36 @@
 
 import { apiFetch, type DirectoryMember, type GroupStandings } from "@moc-community/api-client";
 import { ArrowLeft, Plus, Printer, Trash2, Users } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
+import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
 import { JoinPanel } from "@/components/domain/events/join-panel";
+import { ParticipantSheet } from "@/components/domain/events/participant-sheet";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Link } from "@/i18n/routing";
+import {
+  orderActivityTabs,
+  resolveDefaultActivityTab,
+  type ActivityTabKey,
+} from "@/lib/events/activity-tabs";
 import {
   createCategoryRegistration,
   fetchCategoryDetail,
+  fetchDraw,
   fetchFestivalDetail,
   fetchModuleDetail,
 } from "@/lib/events/api";
+import type { ParticipantSheetCounts } from "@/lib/events/sheet-api";
 import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
 import {
   localDb,
@@ -32,15 +42,47 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { mediaPath } from "@/lib/site/shared";
 
-/** Formats whose page opens on the bracket tree (spec 012: groups then knockout too). */
-const TREE_FORMATS = new Set(["KNOCKOUT", "GROUPS_KNOCKOUT"]);
+type ModuleTabKey = ActivityTabKey | "lineup";
 
-export function ModuleDetailClient() {
+function isStageTemplate(templateType: string | undefined): boolean {
+  return templateType === "JUDGE_RUBRIC" || templateType === "PARTICIPATION";
+}
+
+function isCulturalModuleRecord(mod: LocalModuleRecord | null): boolean {
+  if (!mod) return false;
+  return (
+    mod.kind === "CULTURAL" ||
+    mod.kind === "OTHER" ||
+    mod.template_type === "JUDGE_RUBRIC" ||
+    mod.template_type === "PARTICIPATION"
+  );
+}
+
+function resolveModuleDefaultTab(opts: {
+  isCultural: boolean;
+  format?: string;
+  requestedTab?: string | null;
+  drawLocked: boolean;
+  matchesCount: number;
+  performancesCount: number;
+}): ModuleTabKey {
+  if (opts.isCultural) {
+    const req = (opts.requestedTab ?? "").trim().toLowerCase();
+    if (req === "participants") return "participants";
+    if (req === "lineup" || req === "winners") return "lineup";
+    if (!opts.drawLocked && opts.performancesCount === 0) return "participants";
+    return "lineup";
+  }
+  return resolveDefaultActivityTab(opts);
+}
+
+function ModuleDetailInner() {
   const params = useParams<{ slug: string; moduleSlug: string }>();
+  const searchParams = useSearchParams();
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
+  const requestedTab = searchParams.get("tab");
   const t = useTranslations("events");
   const tBracket = useTranslations("bracketPage");
   const tsc = useTranslations("scorecardPublic");
@@ -61,9 +103,14 @@ export function ModuleDetailClient() {
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [standings, setStandings] = useState<StandingsRowView[]>([]);
   const [groupStandings, setGroupStandings] = useState<GroupStandings[]>([]);
-  const [activeTab, setActiveTab] = useState<"bracket" | "standings" | "matches" | "participants">(
-    "matches",
-  );
+  const [drawLocked, setDrawLocked] = useState(false);
+  const [sheetCounts, setSheetCounts] = useState<ParticipantSheetCounts | null>(null);
+  const [activeTab, setActiveTab] = useState<ModuleTabKey>("participants");
+  const userPickedTabRef = useRef(false);
+  const userPickedCatRef = useRef(false);
+  const loadCatSeqRef = useRef(0);
+  const requestedTabRef = useRef<string | null>(requestedTab);
+  requestedTabRef.current = requestedTab;
 
   // Self-registration state
   const [showRegForm, setShowRegForm] = useState(false);
@@ -81,13 +128,21 @@ export function ModuleDetailClient() {
   const canScore = Boolean(session?.has_workspace_access);
 
   const loadCategoryData = useCallback(
-    async (cat: LocalCategoryRecord, mod: LocalModuleRecord) => {
+    async (
+      cat: LocalCategoryRecord,
+      mod: LocalModuleRecord,
+      opts?: { applyDefaultTab?: boolean; requestedTab?: string | null },
+    ) => {
+      const seq = ++loadCatSeqRef.current;
+      const moduleIsLocked = mod.live_status === "LIVE" || mod.live_status === "COMPLETED";
       const cachedRegs = await localDb.registrations.where("category_id").equals(cat.id).toArray();
       const cachedMatches = await localDb.matches.where("category_id").equals(cat.id).toArray();
       const cachedPerfs = await localDb.performances
         .where("category_id")
         .equals(cat.id)
         .sortBy("order_number");
+      if (seq !== loadCatSeqRef.current) return;
+      const isCultural = isCulturalModuleRecord(mod);
       if (cachedRegs.length > 0 || cachedMatches.length > 0 || cachedPerfs.length > 0) {
         setRegistrations(cachedRegs);
         setMatches(cachedMatches);
@@ -103,9 +158,31 @@ export function ModuleDetailClient() {
             ),
           );
         }
+        if (opts?.applyDefaultTab && !userPickedTabRef.current) {
+          setActiveTab(
+            resolveModuleDefaultTab({
+              isCultural,
+              format: cat.format,
+              requestedTab: opts.requestedTab,
+              drawLocked: moduleIsLocked,
+              matchesCount: cachedMatches.length,
+              performancesCount: cachedPerfs.length,
+            }),
+          );
+        }
       }
 
-      const res = await fetchCategoryDetail(cat.id);
+      const stageOnly = isStageTemplate(mod.template_type);
+      const [res, drawRes] = await Promise.all([
+        fetchCategoryDetail(cat.id),
+        stageOnly ? Promise.resolve(null) : fetchDraw(cat.id).catch(() => null),
+      ]);
+      if (seq !== loadCatSeqRef.current) return;
+      const isLocked = Boolean(
+        moduleIsLocked || (drawRes?.ok && drawRes.data?.draw?.state === "LOCKED"),
+      );
+      setDrawLocked(isLocked);
+
       if (res.ok && res.data) {
         const regs = (res.data.registrations ?? []) as unknown as LocalRegistrationRecord[];
         const ms = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
@@ -122,9 +199,32 @@ export function ModuleDetailClient() {
         } else {
           setStandings([]);
         }
+        if (opts?.applyDefaultTab && !userPickedTabRef.current) {
+          setActiveTab(
+            resolveModuleDefaultTab({
+              isCultural,
+              format: cat.format,
+              requestedTab: opts.requestedTab,
+              drawLocked: isLocked,
+              matchesCount: ms.length,
+              performancesCount: perfs.length,
+            }),
+          );
+        }
         if (regs.length) await localDb.registrations.bulkPut(regs).catch(() => {});
         if (ms.length) await localDb.matches.bulkPut(ms).catch(() => {});
         if (perfs.length) await localDb.performances.bulkPut(perfs).catch(() => {});
+      } else if (opts?.applyDefaultTab && !userPickedTabRef.current) {
+        setActiveTab(
+          resolveModuleDefaultTab({
+            isCultural,
+            format: cat.format,
+            requestedTab: opts.requestedTab,
+            drawLocked: isLocked,
+            matchesCount: cachedMatches.length,
+            performancesCount: cachedPerfs.length,
+          }),
+        );
       }
     },
     [],
@@ -132,6 +232,8 @@ export function ModuleDetailClient() {
 
   useEffect(() => {
     let active = true;
+    userPickedCatRef.current = false;
+    userPickedTabRef.current = false;
     async function load() {
       const fest = await localDb.festivals.where("slug").equals(slug).first();
       let localMod: LocalModuleRecord | undefined;
@@ -148,14 +250,10 @@ export function ModuleDetailClient() {
           setCategories(localCats);
           if (localCats[0]) {
             setSelectedCatId(localCats[0].id);
-            setActiveTab(
-              TREE_FORMATS.has(localCats[0].format ?? "")
-                ? "bracket"
-                : localCats[0].format === "ROUND_ROBIN"
-                  ? "standings"
-                  : "matches",
-            );
-            await loadCategoryData(localCats[0], localMod);
+            await loadCategoryData(localCats[0], localMod, {
+              applyDefaultTab: true,
+              requestedTab: requestedTabRef.current,
+            });
           }
         }
       }
@@ -175,16 +273,12 @@ export function ModuleDetailClient() {
         setCategories(catRecs);
         await localDb.modules.put(modRec).catch(() => {});
         if (catRecs.length) await localDb.categories.bulkPut(catRecs).catch(() => {});
-        if (catRecs[0]) {
+        if (catRecs[0] && !userPickedCatRef.current) {
           setSelectedCatId((prev) => prev || catRecs[0].id);
-          setActiveTab(
-            TREE_FORMATS.has(catRecs[0].format ?? "")
-              ? "bracket"
-              : catRecs[0].format === "ROUND_ROBIN"
-                ? "standings"
-                : "matches",
-          );
-          await loadCategoryData(catRecs[0], modRec);
+          await loadCategoryData(catRecs[0], modRec, {
+            applyDefaultTab: true,
+            requestedTab: requestedTabRef.current,
+          });
         }
       }
     }
@@ -213,18 +307,20 @@ export function ModuleDetailClient() {
   };
 
   const handleSelectCategory = (cat: LocalCategoryRecord) => {
+    userPickedCatRef.current = true;
+    userPickedTabRef.current = false;
     setSelectedCatId(cat.id);
+    setSheetCounts(null);
+    setDrawLocked(
+      Boolean(moduleData && (moduleData.live_status === "LIVE" || moduleData.live_status === "COMPLETED")),
+    );
     setRegMessage(null);
     setRegError(null);
     setShowRegForm(false);
-    setActiveTab(
-      TREE_FORMATS.has(cat.format ?? "")
-        ? "bracket"
-        : cat.format === "ROUND_ROBIN"
-          ? "standings"
-          : "matches",
-    );
-    if (moduleData) void loadCategoryData(cat, moduleData);
+    setActiveTab("participants");
+    if (moduleData) {
+      void loadCategoryData(cat, moduleData, { applyDefaultTab: true, requestedTab: null });
+    }
   };
 
   const handleSelfRegister = async (e: React.FormEvent) => {
@@ -272,11 +368,16 @@ export function ModuleDetailClient() {
     return <div className="h-56 animate-pulse rounded-xl border border-border bg-card" />;
   }
 
-  const isCulturalModule =
-    moduleData.kind === "CULTURAL" ||
-    moduleData.kind === "OTHER" ||
-    moduleData.template_type === "JUDGE_RUBRIC" ||
-    moduleData.template_type === "PARTICIPATION";
+  const isCulturalModule = isCulturalModuleRecord(moduleData);
+
+  const tabOrder: ModuleTabKey[] = isCulturalModule
+    ? ["participants", "lineup"]
+    : orderActivityTabs(activeCategory?.format);
+  const participantCount = sheetCounts?.total_rows ?? registrations.length;
+  const isCategoryLocked =
+    sheetCounts && sheetCounts.total_rows > 0
+      ? sheetCounts.locked_rows > 0 && sheetCounts.unlocked_rows === 0
+      : drawLocked;
 
   return (
     <div className="space-y-6">
@@ -334,7 +435,7 @@ export function ModuleDetailClient() {
               key={cat.id}
               type="button"
               onClick={() => handleSelectCategory(cat)}
-              className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`min-h-12 rounded-full px-4 py-2 text-base font-semibold transition-colors ${
                 cat.id === selectedCatId
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-card text-foreground hover:border-orange-300"
@@ -532,93 +633,62 @@ export function ModuleDetailClient() {
             </form>
           )}
 
-          {isCulturalModule ? (
-            <div className="space-y-4">
-              {publicIntakeOpen && (
-                <div className="flex justify-end">
-                  <Link
-                    href={`/events/${slug}/register?mode=add_events`}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/5 px-4 text-base font-semibold text-primary hover:bg-primary/10"
-                  >
-                    {t("addEventOrFix")}
-                  </Link>
-                </div>
-              )}
-              <CulturalLineupView
-                templateType={moduleData.template_type}
-                winnersPublished={Boolean(activeCategory.winners_published)}
-                performances={performances}
-                villageByRegId={Object.fromEntries(
-                  registrations.flatMap((r) => {
-                    const direct = r.village_unit?.trim();
-                    if (direct) return [[r.id, direct] as const];
-                    const teamVillages = Array.from(
-                      new Set(
-                        (r.team_members ?? [])
-                          .map((tm) => tm.village_unit?.trim())
-                          .filter((v): v is string => Boolean(v)),
-                      ),
-                    ).join(" · ");
-                    return teamVillages ? [[r.id, teamVillages] as const] : [];
-                  }),
-                )}
-              />
-            </div>
-          ) : (
-            <>
-          {/* Sub-view Tabs */}
-          <div className="flex gap-2 border-b border-border pb-2">
-            {TREE_FORMATS.has(activeCategory.format ?? "") && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("bracket")}
-                className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
-                  activeTab === "bracket"
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("tabs.bracket")}
-              </button>
-            )}
-            {activeCategory.format === "ROUND_ROBIN" && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("standings")}
-                className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
-                  activeTab === "standings"
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("tabs.standings")}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveTab("matches")}
-              className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
-                activeTab === "matches"
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("tabs.matches")} ({matches.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("participants")}
-              className={`min-h-10 rounded-lg px-4 text-sm font-semibold ${
-                activeTab === "participants"
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("tabs.participants")} ({registrations.length})
-            </button>
+          {/* Sub-view Tabs (Participants always first for both sports and cultural activities) */}
+          <div role="tablist" className="flex flex-wrap gap-2 border-b border-border pb-2">
+            {tabOrder.map((tabKey) => {
+              const label =
+                tabKey === "participants"
+                  ? `${t("tabs.participants")} (${participantCount})`
+                  : tabKey === "lineup"
+                    ? `${tCultural("tabLineup")} (${performances.length})`
+                    : tabKey === "matches"
+                      ? `${t("tabs.matches")} (${matches.length})`
+                      : t(`tabs.${tabKey}`);
+              return (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tabKey}
+                  onClick={() => {
+                    userPickedTabRef.current = true;
+                    setActiveTab(tabKey);
+                  }}
+                  className={`min-h-12 rounded-lg px-4 text-base font-semibold transition-colors ${
+                    activeTab === tabKey
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
-          {activeTab === "bracket" && (
+          {isCulturalModule && activeTab === "lineup" && (
+            <CulturalLineupView
+              templateType={moduleData.template_type}
+              winnersPublished={Boolean(activeCategory.winners_published)}
+              performances={performances}
+              villageByRegId={Object.fromEntries(
+                registrations.flatMap((r) => {
+                  const direct = r.village_unit?.trim();
+                  if (direct) return [[r.id, direct] as const];
+                  const teamVillages = Array.from(
+                    new Set(
+                      (r.team_members ?? [])
+                        .map((tm) => tm.village_unit?.trim())
+                        .filter((v): v is string => Boolean(v)),
+                    ),
+                  ).join(" · ");
+                  return teamVillages ? [[r.id, teamVillages] as const] : [];
+                }),
+              )}
+            />
+          )}
+
+          {!isCulturalModule && activeTab === "bracket" && (
             <div className="space-y-3">
               {activeCategory && matches.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -664,11 +734,11 @@ export function ModuleDetailClient() {
             </div>
           )}
 
-          {activeTab === "standings" && (
+          {!isCulturalModule && activeTab === "standings" && (
             <StandingsTable rows={standings} innings={moduleData?.template_type === "CRICKET_INNINGS"} />
           )}
 
-          {activeTab === "matches" && (
+          {!isCulturalModule && activeTab === "matches" && (
             <div className="space-y-3">
               {matches.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
@@ -741,99 +811,80 @@ export function ModuleDetailClient() {
 
           {activeTab === "participants" && (
             <div className="space-y-4">
-              {publicIntakeOpen && (
-                <div className="flex justify-end">
+              <div
+                className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${
+                  isCategoryLocked
+                    ? "border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30"
+                    : "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="font-heading text-base font-bold text-foreground">
+                      {isCategoryLocked
+                        ? t("participantsFirst.lockedTitle")
+                        : t("participantsFirst.openTitle")}
+                    </h2>
+                    <p className="text-base text-muted-foreground">
+                      {isCategoryLocked
+                        ? t("participantsFirst.lockedBody")
+                        : t("participantsFirst.openBody")}
+                    </p>
+                  </div>
+                  <InfoTip
+                    label={t("participantsFirst.infoLabel")}
+                    title={t("participantsFirst.infoTitle")}
+                  >
+                    <p>{t("participantsFirst.infoBody")}</p>
+                  </InfoTip>
+                </div>
+                {publicIntakeOpen && (
                   <Link
                     href={`/events/${slug}/register?mode=add_events`}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/5 px-4 text-base font-semibold text-primary hover:bg-primary/10"
+                    className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border border-primary bg-background px-4 text-base font-semibold text-primary hover:bg-primary/10"
                   >
                     {t("addEventOrFix")}
                   </Link>
-                </div>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {registrations.map((reg) => {
-                  const avatar = mediaPath(reg.avatar_url);
-                  const partnerAvatars = (reg.team_members ?? [])
-                    .map((tm) => ({
-                      name: tm.display_name,
-                      url: mediaPath(tm.avatar_url),
-                    }))
-                    .filter((p) => Boolean(p.url));
-                  return (
-                    <div
-                      key={reg.id}
-                      className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
-                    >
-                      {avatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={avatar}
-                          alt={reg.display_name}
-                          className="h-10 w-10 shrink-0 rounded-full object-cover border border-border"
-                        />
-                      ) : partnerAvatars.length > 0 ? (
-                        <div className="flex -space-x-2 shrink-0">
-                          {partnerAvatars.slice(0, 2).map((p, idx) => (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              key={`${reg.id}-p-${idx}`}
-                              src={p.url!}
-                              alt={p.name}
-                              className="h-9 w-9 rounded-full object-cover border-2 border-card"
-                            />
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                          <Users className="h-4 w-4" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="truncate text-base font-semibold text-foreground">
-                          {reg.seed_number ? `#${reg.seed_number} ` : ""}
-                          {reg.display_name}
-                        </div>
-                        {reg.village_unit && (
-                          <div className="truncate text-sm text-muted-foreground">
-                            {reg.village_unit}
-                          </div>
-                        )}
-                        {reg.needs_partner && (
-                          <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                            {t("lookingForPartner")}
-                          </span>
-                        )}
-                        {reg.team_members && reg.team_members.length > 0 && (
-                          <div className="mt-0.5 truncate text-sm text-muted-foreground">
-                            {reg.team_members
-                              .map((tm) =>
-                                tm.village_unit
-                                  ? `${tm.display_name} (${tm.village_unit})`
-                                  : tm.display_name,
-                              )
-                              .join(" · ")}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                )}
               </div>
+
+              <ParticipantSheet
+                festivalSlug={slug}
+                moduleSlug={moduleSlug}
+                categoryId={activeCategory.id}
+                showActivityFilter={false}
+                showCategoryFilter={false}
+                hideStatusBanner
+                onCountsChange={setSheetCounts}
+              />
             </div>
           )}
 
-          <QuickResultSheet
-            match={quickMatch}
-            allowDraw={activeCategory.format === "ROUND_ROBIN" || activeCategory.format === "MANUAL" || quickMatch?.stage === "GROUP"}
-            canClear={quickMatch ? canClearMatch(quickMatch) : true}
-            onOpenChange={(open) => !open && setQuickMatch(null)}
-            onSaved={() => moduleData && activeCategory && loadCategoryData(activeCategory, moduleData)}
-          />
-            </>
+          {!isCulturalModule && (
+            <QuickResultSheet
+              match={quickMatch}
+              allowDraw={activeCategory.format === "ROUND_ROBIN" || activeCategory.format === "MANUAL" || quickMatch?.stage === "GROUP"}
+              canClear={quickMatch ? canClearMatch(quickMatch) : true}
+              onOpenChange={(open) => !open && setQuickMatch(null)}
+              onSaved={() => moduleData && activeCategory && loadCategoryData(activeCategory, moduleData)}
+            />
           )}
         </div>
       )}
+
+      <EventFeedbackSection
+        festivalSlug={slug}
+        moduleId={moduleData.id}
+        moduleName={pickField(locale, moduleData, "name")}
+      />
     </div>
+  );
+}
+
+export function ModuleDetailClient() {
+  return (
+    <Suspense fallback={<div className="h-56 animate-pulse rounded-xl border border-border bg-card" />}>
+      <ModuleDetailInner />
+    </Suspense>
   );
 }

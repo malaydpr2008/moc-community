@@ -14,6 +14,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { EditSuggestionsPanel } from "@/components/domain/events/edit-suggestions-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchCategoryDetail } from "@/lib/events/api";
@@ -281,15 +282,39 @@ export function IntakeRequestsTab({
   festivalId,
   slug,
   onChanged,
+  canOverrideCap = false,
+  pendingEditsCount = 0,
+  onEditCountsChange,
+  onRefreshEditsCount,
 }: {
   festivalId: string;
   slug: string;
   onChanged?: (counts: FestivalRequestsResponse["counts"]) => void;
+  canOverrideCap?: boolean;
+  pendingEditsCount?: number;
+  onEditCountsChange?: (counts: { pending: number; approved: number; rejected: number }) => void;
+  onRefreshEditsCount?: () => void | Promise<void>;
 }) {
   const t = useTranslations("requests");
+  const tEdits = useTranslations("editSuggestionsInbox");
   const tWork = useTranslations("work");
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
+
+  const [inboxSection, setInboxSection] = useState<"intake" | "edits">("intake");
+  const [editPendingCount, setEditPendingCount] = useState<number>(pendingEditsCount);
+
+  useEffect(() => {
+    setEditPendingCount(pendingEditsCount);
+  }, [pendingEditsCount]);
+
+  const handleEditCountsChange = useCallback(
+    (next: { pending: number; approved: number; rejected: number }) => {
+      setEditPendingCount(next.pending);
+      onEditCountsChange?.(next);
+    },
+    [onEditCountsChange],
+  );
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("WAITING");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
@@ -1018,6 +1043,47 @@ export function IntakeRequestsTab({
 
   return (
     <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label={tEdits("toggleLabel")}
+        className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inboxSection === "intake"}
+          onClick={() => setInboxSection("intake")}
+          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
+            inboxSection === "intake"
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {tEdits("togglePreRegistrations")} ({counts.waiting})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inboxSection === "edits"}
+          onClick={() => setInboxSection("edits")}
+          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
+            inboxSection === "edits"
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {tEdits("toggleEditSuggestions")} ({editPendingCount})
+        </button>
+      </div>
+
+      {inboxSection === "edits" ? (
+        <EditSuggestionsPanel
+          festivalSlug={slug}
+          canOverrideCap={Boolean(canOverrideCap)}
+          onCountsChange={handleEditCountsChange}
+        />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           {(["WAITING", "AUTO_ADDED", "APPROVED", "MERGED", "REJECTED", "UNDONE"] as StatusFilter[]).map(
@@ -1039,7 +1105,10 @@ export function IntakeRequestsTab({
         </div>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => {
+            void load();
+            void onRefreshEditsCount?.();
+          }}
           className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
         >
           <RefreshCw className="h-4 w-4" />
@@ -2035,6 +2104,8 @@ export function IntakeRequestsTab({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

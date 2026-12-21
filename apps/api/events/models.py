@@ -1491,3 +1491,146 @@ class ScheduleBlock(models.Model):
     def __str__(self) -> str:
         label = self.title or self.title_hi or "Block"
         return f"#{self.order_index} {label} ({self.state})"
+
+
+class RegistrationEditSuggestion(models.Model):
+    """Spec 026: organizer-reviewed edit suggestion targeting an EventRegistration."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference_code = models.CharField(max_length=20, unique=True)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="edit_suggestions",
+    )
+    registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.CASCADE,
+        related_name="edit_suggestions",
+    )
+    target_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="targeted_edit_suggestions",
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    submitted_by_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_edit_suggestions",
+    )
+    submitter_name = models.CharField(max_length=150, blank=True, default="")
+    # Staff-only callback phone for guest submitters (never exposed publicly).
+    submitter_phone = models.CharField(max_length=20, blank=True, default="")
+    before_snapshot = models.JSONField(default=dict, blank=True)
+    proposed_changes = models.JSONField(default=dict, blank=True)
+    reason_note = models.TextField(max_length=500, blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_edit_suggestions",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_edit_sugg_fest_status",
+            ),
+            models.Index(
+                fields=["registration", "status"],
+                name="idx_edit_sugg_reg_status",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference_code} ({self.status})"
+
+
+class EventFeedbackNote(models.Model):
+    """Spec 026: signed-in community member comments, critiques & improvement notes."""
+
+    class Topic(models.TextChoices):
+        IMPROVEMENT = "IMPROVEMENT", "Improvement / Idea"
+        QUESTION = "QUESTION", "Question"
+        CRITIQUE = "CRITIQUE", "Critique / Issue"
+        APPRECIATION = "APPRECIATION", "Appreciation"
+
+    class Status(models.TextChoices):
+        VISIBLE = "VISIBLE", "Visible"
+        HIDDEN = "HIDDEN", "Hidden"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="feedback_notes",
+    )
+    module = models.ForeignKey(
+        ActivityModule,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="feedback_notes",
+    )
+    author = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        related_name="feedback_notes",
+    )
+    topic = models.CharField(max_length=16, choices=Topic.choices, default=Topic.IMPROVEMENT)
+    body = models.TextField(max_length=1000)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.VISIBLE)
+    organizer_reply = models.TextField(max_length=1000, blank=True, default="")
+    replied_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replied_feedback_notes",
+    )
+    replied_at = models.DateTimeField(null=True, blank=True)
+    moderated_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="moderated_feedback_notes",
+    )
+    moderated_at = models.DateTimeField(null=True, blank=True)
+    moderation_reason = models.CharField(max_length=300, blank=True, default="")
+    edited_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_feedback_fest_status",
+            ),
+            models.Index(
+                fields=["module", "status", "-created_at"],
+                name="idx_feedback_mod_status",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.topic} — {self.author.full_name} ({self.status})"

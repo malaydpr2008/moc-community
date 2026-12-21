@@ -308,9 +308,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     next_cursor = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
-    is_admin_or_org = member_has_any_role(
-        actor, {RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER}
-    )
+    from events.permissions import is_global_admin_or_organizer
+
+    is_global_admin_org = is_global_admin_or_organizer(actor)
     is_scorer_or_above = member_has_any_role(
         actor,
         {
@@ -347,7 +347,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     open_conflicts_count = (
         SyncConflict.objects.filter(resolution_status=SyncConflict.ResolutionStatus.OPEN).count()
-        if is_admin_or_org
+        if is_global_admin_org
         else 0
     )
 
@@ -382,7 +382,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     # Ensure casual bucket & default casual categories exist proactively for offline devices
     get_or_create_casual_festival()
 
-    if is_admin_or_org:
+    if is_global_admin_org:
         fest_qs = Festival.objects.all()
     else:
         scoped_fest_ids = list(
@@ -441,7 +441,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             scope_module_id__isnull=True,
         ).values_list("scope_festival_id", flat=True)
     )
-    if is_admin_or_org:
+    if is_global_admin_org:
         judge_score_qs = JudgeScore.objects.filter(
             entry__category__module__festival_id__in=visible_fest_ids
         ).select_related("entry")
@@ -461,11 +461,10 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     # Spec 023: pull RegistrationRequest only for global Admins/Organizers,
     # unscoped Member managers, or Organizers scoped to those specific festivals.
     from events.models import RegistrationRequest
-    from events.permissions import is_global_admin_or_organizer
     from events.serializers_intake import RegistrationRequestStaffSerializer
 
     has_global_intake = (
-        is_global_admin_or_organizer(actor)
+        is_global_admin_org
         or RoleAssignment.objects.filter(
             member=actor, role=RoleAssignment.Role.MEMBER_MANAGER
         ).exists()
@@ -483,7 +482,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     # Spec 024 (C4 / T049): pull non-PII schedule tables strictly for published festivals OR
     # festivals where the actor satisfies can_manage_festival (never leak unpublished drafts).
-    if is_global_admin_or_organizer(actor):
+    if is_global_admin_org:
         schedule_fest_ids = list(Festival.objects.values_list("id", flat=True))
     else:
         schedule_fest_ids = list(

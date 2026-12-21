@@ -114,3 +114,98 @@ def test_sync_pull_respects_directory_privacy() -> None:
     assert "address" not in entry
     assert "date_of_birth" not in entry
     assert "email" not in entry
+
+
+@pytest.mark.django_db
+def test_sync_pull_scoped_organizer_isolated_from_other_draft_festivals_and_global_conflicts() -> (
+    None
+):
+    from events.models import (
+        ActivityModule,
+        EventCategory,
+        EventRegistration,
+        Festival,
+        JudgeScore,
+        PerformanceEntry,
+    )
+    from sync_engine.models import SyncConflict
+
+    fest_a = Festival.objects.create(title="Draft Event A", slug="draft-a", is_published=False)
+    fest_b = Festival.objects.create(title="Draft Event B", slug="draft-b", is_published=False)
+    mod_a = ActivityModule.objects.create(
+        festival=fest_a,
+        name="Stage A",
+        kind=ActivityModule.Kind.CULTURAL,
+        template_type=ActivityModule.TemplateType.JUDGE_RUBRIC,
+    )
+    mod_b = ActivityModule.objects.create(
+        festival=fest_b,
+        name="Stage B",
+        kind=ActivityModule.Kind.CULTURAL,
+        template_type=ActivityModule.TemplateType.JUDGE_RUBRIC,
+    )
+    cat_a = EventCategory.objects.create(module=mod_a, name="Open A")
+    cat_b = EventCategory.objects.create(module=mod_b, name="Open B")
+
+    judge_u = User.objects.create_user(email="judge-b12@example.com")
+    judge_p = ensure_member_profile_for_user(judge_u, display_name="Judge B12")
+    perf_u = User.objects.create_user(email="perf-b12@example.com")
+    perf_p = ensure_member_profile_for_user(perf_u, display_name="Performer B12")
+
+    reg_a = EventRegistration.objects.create(category=cat_a, member=perf_p)
+    reg_b = EventRegistration.objects.create(category=cat_b, member=perf_p)
+    entry_a = PerformanceEntry.objects.create(category=cat_a, registration=reg_a, order_number=1)
+    entry_b = PerformanceEntry.objects.create(category=cat_b, registration=reg_b, order_number=1)
+    score_a = JudgeScore.objects.create(
+        entry=entry_a, judge_member=judge_p, criterion_scores={"tone": 8}, total_score=8
+    )
+    score_b = JudgeScore.objects.create(
+        entry=entry_b, judge_member=judge_p, criterion_scores={"tone": 9}, total_score=9
+    )
+
+    SyncConflict.objects.create(
+        entity_type="MemberProfile",
+        entity_id=perf_p.id,
+        incoming_actor=judge_p,
+        conflicting_fields=["full_name"],
+        server_snapshot={"full_name": "A"},
+        incoming_payload={"full_name": "B"},
+        merged_snapshot={"full_name": "B"},
+        resolution_status=SyncConflict.ResolutionStatus.OPEN,
+    )
+
+    scoped_u = User.objects.create_user(email="scoped-org-a@example.com")
+    scoped_p = ensure_member_profile_for_user(scoped_u, display_name="Scoped Org A")
+    RoleAssignment.objects.create(
+        member=scoped_p, role=RoleAssignment.Role.ORGANIZER, scope_festival_id=fest_a.id
+    )
+
+    admin_u = User.objects.create_user(email="global-admin-b12@example.com")
+    admin_p = ensure_member_profile_for_user(admin_u, display_name="Global Admin")
+    RoleAssignment.objects.create(member=admin_p, role=RoleAssignment.Role.ADMIN)
+
+    client = APIClient()
+    client.force_authenticate(user=scoped_u)
+    scoped_res = client.get("/api/v1/sync/pull/")
+    assert scoped_res.status_code == 200
+    scoped_data = scoped_res.json()
+
+    pulled_fest_ids = {f["id"] for f in scoped_data["festivals"]}
+    pulled_score_ids = {s["id"] for s in scoped_data["judge_scores"]}
+    assert str(fest_a.id) in pulled_fest_ids
+    assert str(fest_b.id) not in pulled_fest_ids
+    assert str(score_a.id) in pulled_score_ids
+    assert str(score_b.id) not in pulled_score_ids
+    assert scoped_data["open_conflicts_count"] == 0
+
+    client.force_authenticate(user=admin_u)
+    admin_res = client.get("/api/v1/sync/pull/")
+    assert admin_res.status_code == 200
+    admin_data = admin_res.json()
+    admin_fest_ids = {f["id"] for f in admin_data["festivals"]}
+    admin_score_ids = {s["id"] for s in admin_data["judge_scores"]}
+    assert str(fest_a.id) in admin_fest_ids
+    assert str(fest_b.id) in admin_fest_ids
+    assert str(score_a.id) in admin_score_ids
+    assert str(score_b.id) in admin_score_ids
+    assert admin_data["open_conflicts_count"] == 1

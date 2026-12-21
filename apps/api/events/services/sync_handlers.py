@@ -15,6 +15,7 @@ from accounts.models import MemberProfile
 from core.history import diff, record
 from events.models import (
     ActivityModule,
+    DirectPodiumHeat,
     EventCategory,
     EventRegistration,
     Festival,
@@ -659,10 +660,19 @@ class PerformanceEntrySyncHandler:
                 raise ForbiddenSyncError(exc.code) from exc
             return
 
-        if not can_manage_festival(actor, instance.category.module.festival_id):
-            raise ForbiddenSyncError(
-                "Only Festival Organizers or Admins can edit performance entries."
-            )
+        # Spec 030: scoped Scorers may sync status-only backstage updates (incl. UP_NEXT);
+        # structural fields remain restricted to Festival Organizers / Admins.
+        is_manager = can_manage_festival(actor, instance.category.module.festival_id)
+        if not is_manager:
+            if not can_score_module(actor, instance.category.module):
+                raise ForbiddenSyncError(
+                    "Only Festival Organizers, Admins, or scoped Scorers can update stage status."
+                )
+            editable_keys = {k for k in payload.keys() if k in PERFORMANCE_UPDATE_FIELDS}
+            if editable_keys != {"status"}:
+                raise ForbiddenSyncError(
+                    "Scoped Scorers may only sync stage status updates on performance entries."
+                )
         try:
             assert_activity_editable(
                 actor,
@@ -2043,4 +2053,386 @@ class ScheduleBreakSyncHandler:
         instance.field_updated_at = updated_timestamps
         instance.save()
         sync_tracks_for_break_transition(instance, prev_state=prev_state, now_iso=now_iso)
+        return instance
+
+
+DIRECT_PODIUM_HEAT_UPDATE_FIELDS = {
+    "label",
+    "is_final",
+    "status",
+    "participant_registration_ids",
+    "qualifier_registration_ids",
+    "notes",
+}
+
+CATEGORY_PODIUM_UPDATE_FIELDS = {
+    "podium_places",
+    "winners_published",
+}
+
+
+class DirectPodiumHeatSyncHandler:
+    """Spec 030: offline sync handler for DirectPodiumHeat (client UUIDv4 create/update)."""
+
+    entity_type = "DirectPodiumHeat"
+
+    def get_instance(self, entity_id: UUID) -> DirectPodiumHeat | None:
+        return (
+            DirectPodiumHeat.objects.select_related("category__module__festival")
+            .filter(pk=entity_id)
+            .first()
+        )
+
+    def resolve_instance(
+        self, entity_id: UUID, payload: dict[str, Any], actor: MemberProfile
+    ) -> DirectPodiumHeat | None:
+        """Resolve by PK or (category_id, round_number, heat_number) to avoid 500 collisions."""
+        existing = self.get_instance(entity_id)
+        if existing is not None:
+            return existing
+        category_id = payload.get("category_id")
+        round_number = payload.get("round_number")
+        heat_number = payload.get("heat_number")
+        if category_id and round_number is not None and heat_number is not None:
+            try:
+                cat_uuid = UUID(str(category_id))
+                r_num = int(round_number)
+                h_num = int(heat_number)
+            except (ValueError, TypeError):
+                return None
+            return (
+                DirectPodiumHeat.objects.select_related("category__module__festival")
+                .filter(category_id=cat_uuid, round_number=r_num, heat_number=h_num)
+                .first()
+            )
+        return None
+
+    def snapshot(self, instance: DirectPodiumHeat) -> dict[str, Any]:
+        return {
+            "category_id": str(instance.category_id),
+            "round_number": instance.round_number,
+            "heat_number": instance.heat_number,
+            "label": instance.label,
+            "is_final": instance.is_final,
+            "status": instance.status,
+            "participant_registration_ids": list(instance.participant_registration_ids or []),
+            "qualifier_registration_ids": list(instance.qualifier_registration_ids or []),
+            "notes": instance.notes,
+        }
+
+    def check_permission(
+        self,
+        actor: MemberProfile,
+        instance: DirectPodiumHeat | None,
+        payload: dict[str, Any],
+    ) -> None:
+        if instance is None:
+            category_id = payload.get("category_id")
+            if not category_id:
+                return  # Caught as invalid in create_instance
+            try:
+                category = (
+                    EventCategory.objects.select_related("module__festival")
+                    .filter(pk=category_id)
+                    .first()
+                )
+            except (ValueError, TypeError):
+                category = None
+            if category is None:
+                return
+            if not can_score_module(actor, category.module):
+                raise ForbiddenSyncError(
+                    "You do not have permission to manage heats for this activity."
+                )
+            try:
+                assert_activity_editable(
+                    actor,
+                    category.module,
+                    override_not_live=bool(payload.get("override_not_live", False)),
+                    action_label="sync.podium_heat.create",
+                )
+            except LiveGuardError as exc:
+                raise ForbiddenSyncError(exc.code) from exc
+            return
+
+        if not can_score_module(actor, instance.category.module):
+            raise ForbiddenSyncError(
+                "You do not have permission to manage heats for this activity."
+            )
+        try:
+            assert_activity_editable(
+                actor,
+                instance.category.module,
+                override_not_live=bool(payload.get("override_not_live", False)),
+                action_label="sync.podium_heat.update",
+            )
+        except LiveGuardError as exc:
+            raise ForbiddenSyncError(exc.code) from exc
+
+    def validate_fields(
+        self, fields: dict[str, Any], *, is_create_guest: bool = False
+    ) -> dict[str, Any]:
+        from events.services.direct_podium import DirectPodiumError, normalize_uuid_list
+
+        cleaned: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in DIRECT_PODIUM_HEAT_UPDATE_FIELDS:
+                continue
+            if key == "label":
+                cleaned[key] = str(value or "").strip()[:80]
+            elif key == "is_final":
+                cleaned[key] = bool(value)
+            elif key == "status":
+                val = str(value or "").upper()
+                if val not in set(DirectPodiumHeat.Status.values):
+                    raise InvalidSyncPayloadError(f"Invalid heat status '{val}'.")
+                cleaned[key] = val
+            elif key in ("participant_registration_ids", "qualifier_registration_ids"):
+                try:
+                    cleaned[key] = normalize_uuid_list(value, field_name=key)
+                except DirectPodiumError as exc:
+                    raise InvalidSyncPayloadError(exc.detail) from exc
+            elif key == "notes":
+                cleaned[key] = str(value or "").strip()[:300]
+        return cleaned
+
+    def create_instance(
+        self,
+        entity_id: UUID,
+        payload: dict[str, Any],
+        field_timestamps: dict[str, str],
+        actor: MemberProfile | None = None,
+    ) -> DirectPodiumHeat:
+        from events.services.direct_podium import DirectPodiumError, create_podium_heat
+
+        category_id = payload.get("category_id")
+        try:
+            category = (
+                EventCategory.objects.select_related("module__festival")
+                .filter(pk=category_id)
+                .first()
+            )
+        except (ValueError, TypeError):
+            category = None
+        if category is None:
+            raise InvalidSyncPayloadError("Target EventCategory not found.")
+
+        try:
+            round_number = int(payload.get("round_number", 1))
+        except (TypeError, ValueError) as exc:
+            raise InvalidSyncPayloadError("round_number must be an integer.") from exc
+
+        raw_heat_number = payload.get("heat_number")
+        heat_number: int | None
+        if raw_heat_number in (None, ""):
+            heat_number = None
+        else:
+            try:
+                heat_number = int(raw_heat_number)
+            except (TypeError, ValueError) as exc:
+                raise InvalidSyncPayloadError("heat_number must be an integer.") from exc
+
+        cleaned = self.validate_fields(payload)
+        try:
+            return create_podium_heat(
+                category,
+                heat_id=entity_id,
+                round_number=round_number,
+                heat_number=heat_number,
+                label=cleaned.get("label", ""),
+                is_final=cleaned.get("is_final", False),
+                status=cleaned.get("status", DirectPodiumHeat.Status.PENDING),
+                participant_registration_ids=cleaned.get("participant_registration_ids", []),
+                qualifier_registration_ids=cleaned.get("qualifier_registration_ids", []),
+                notes=cleaned.get("notes", ""),
+                field_timestamps=dict(field_timestamps),
+                actor=actor,
+            )
+        except (DirectPodiumError, IntegrityError) as exc:
+            detail = exc.detail if isinstance(exc, DirectPodiumError) else "duplicate_heat_number"
+            raise InvalidSyncPayloadError(detail) from exc
+
+    def apply_fields(
+        self,
+        instance: DirectPodiumHeat,
+        fields: dict[str, Any],
+        timestamps: dict[str, str],
+    ) -> DirectPodiumHeat:
+        from events.services.direct_podium import DirectPodiumError, validate_heat_memberships
+
+        cleaned = self.validate_fields(fields)
+        actor: MemberProfile | None = getattr(instance, "_sync_actor", None)
+
+        for simple_field in ("label", "is_final", "status", "notes"):
+            if simple_field in cleaned:
+                setattr(instance, simple_field, cleaned[simple_field])
+
+        if "participant_registration_ids" in cleaned or "qualifier_registration_ids" in cleaned:
+            next_p = cleaned.get(
+                "participant_registration_ids",
+                list(instance.participant_registration_ids or []),
+            )
+            if "qualifier_registration_ids" in cleaned:
+                next_q = cleaned["qualifier_registration_ids"]
+            else:
+                p_set = set(next_p)
+                next_q = [
+                    str(qid)
+                    for qid in (instance.qualifier_registration_ids or [])
+                    if str(qid) in p_set
+                ]
+            try:
+                clean_p, clean_q = validate_heat_memberships(instance.category, next_p, next_q)
+            except DirectPodiumError as exc:
+                raise InvalidSyncPayloadError(exc.detail) from exc
+            instance.participant_registration_ids = clean_p
+            instance.qualifier_registration_ids = clean_q
+
+        if actor is not None:
+            instance.recorded_by = actor
+        instance.version += 1
+        instance.field_updated_at = timestamps
+        instance.save()
+        return instance
+
+
+class CategoryPodiumSyncHandler:
+    """Spec 030: atomic per-category podium sync keyed by EventCategory.id.
+
+    snapshot() projects strictly podium_places and winners_published so unrelated
+    EventCategory version bumps never produce false SyncConflicts.
+    """
+
+    entity_type = "CategoryPodium"
+
+    def get_instance(self, entity_id: UUID) -> EventCategory | None:
+        return (
+            EventCategory.objects.select_related("module__festival")
+            .prefetch_related("manual_podium")
+            .filter(pk=entity_id)
+            .first()
+        )
+
+    def snapshot(self, instance: EventCategory) -> dict[str, Any]:
+        from events.services.winners import category_podium_snapshot
+
+        return category_podium_snapshot(instance)
+
+    def check_permission(
+        self,
+        actor: MemberProfile,
+        instance: EventCategory | None,
+        payload: dict[str, Any],
+    ) -> None:
+        if instance is None:
+            return  # Caught as invalid in create_instance
+        if not can_score_module(actor, instance.module):
+            raise ForbiddenSyncError(
+                "You do not have permission to record podium winners for this activity."
+            )
+        try:
+            assert_activity_editable(
+                actor,
+                instance.module,
+                override_not_live=bool(payload.get("override_not_live", False)),
+                action_label="sync.category_podium",
+            )
+        except LiveGuardError as exc:
+            raise ForbiddenSyncError(exc.code) from exc
+
+    def validate_fields(
+        self, fields: dict[str, Any], *, is_create_guest: bool = False
+    ) -> dict[str, Any]:
+        cleaned: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in CATEGORY_PODIUM_UPDATE_FIELDS:
+                continue
+            if key == "winners_published":
+                cleaned[key] = bool(value)
+            elif key == "podium_places":
+                if not isinstance(value, list):
+                    raise InvalidSyncPayloadError("podium_places must be a list.")
+                if len(value) == 0:
+                    raise InvalidSyncPayloadError(
+                        "At least one winner is required in podium_places."
+                    )
+                if len(value) > 12:
+                    raise InvalidSyncPayloadError("At most 12 podium places are allowed.")
+                normalized: list[dict[str, Any]] = []
+                for item in value:
+                    if not isinstance(item, dict):
+                        raise InvalidSyncPayloadError("Each podium place must be an object.")
+                    try:
+                        rank = int(item["rank"])
+                    except (KeyError, TypeError, ValueError) as exc:
+                        raise InvalidSyncPayloadError("rank must be 1, 2, or 3.") from exc
+                    if rank not in (1, 2, 3):
+                        raise InvalidSyncPayloadError("rank must be 1, 2, or 3.")
+                    try:
+                        reg_id = str(UUID(str(item["registration_id"])))
+                    except (KeyError, TypeError, ValueError) as exc:
+                        raise InvalidSyncPayloadError(
+                            "Every podium place requires a valid registration_id UUID."
+                        ) from exc
+                    result_note = str(item.get("result_note") or "").strip()[:120]
+                    normalized.append(
+                        {
+                            "rank": rank,
+                            "registration_id": reg_id,
+                            "result_note": result_note,
+                        }
+                    )
+                normalized.sort(key=lambda r: (r["rank"], r["registration_id"], r["result_note"]))
+                cleaned[key] = normalized
+        return cleaned
+
+    def create_instance(
+        self,
+        entity_id: UUID,
+        payload: dict[str, Any],
+        field_timestamps: dict[str, str],
+        actor: MemberProfile | None = None,
+    ) -> EventCategory:
+        raise InvalidSyncPayloadError("Target EventCategory not found.")
+
+    def apply_fields(
+        self,
+        instance: EventCategory,
+        fields: dict[str, Any],
+        timestamps: dict[str, str],
+    ) -> EventCategory:
+        from events.services.winners import save_quick_podium
+
+        cleaned = self.validate_fields(fields)
+        actor: MemberProfile | None = getattr(instance, "_sync_actor", None)
+        publish = cleaned.get("winners_published", instance.winners_published)
+
+        if "podium_places" in cleaned:
+            try:
+                save_quick_podium(
+                    instance,
+                    cleaned["podium_places"],
+                    publish=publish,
+                    actor=actor,
+                    field_timestamps=timestamps,
+                )
+            except ValueError as exc:
+                raise InvalidSyncPayloadError(str(exc)) from exc
+            instance.refresh_from_db()
+            return instance
+
+        if "winners_published" in cleaned:
+            instance.winners_published = bool(cleaned["winners_published"])
+            instance.winners_published_at = timezone.now() if instance.winners_published else None
+            instance.version += 1
+            instance.field_updated_at = timestamps
+            instance.save(
+                update_fields=[
+                    "winners_published",
+                    "winners_published_at",
+                    "version",
+                    "field_updated_at",
+                    "updated_at",
+                ]
+            )
         return instance

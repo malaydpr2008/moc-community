@@ -1,0 +1,834 @@
+"use client";
+
+import type {
+  PaperworkDocTypeEnum,
+  PaperworkPackResponse,
+} from "@moc-community/api-client";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Lock,
+  Printer,
+  RefreshCw,
+  ShieldCheck,
+  WifiOff,
+} from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import * as React from "react";
+
+import { BracketFixtureSheet } from "@/components/domain/events/paperwork/bracket-fixture-sheet";
+import { JudgeRubricSheet } from "@/components/domain/events/paperwork/judge-rubric-sheet";
+import { MassStartHeatSheet } from "@/components/domain/events/paperwork/mass-start-heat-sheet";
+import { MatchScorecardSheet } from "@/components/domain/events/paperwork/match-scorecard-sheet";
+import { StageCallingSheet } from "@/components/domain/events/paperwork/stage-calling-sheet";
+import type {
+  PaperworkCategory,
+  PaperworkLang,
+  PaperworkModule,
+} from "@/components/domain/events/paperwork/paperwork-types";
+import { useSync } from "@/components/domain/sync-provider";
+import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/routing";
+import { fetchFestivalPaperworkPack } from "@/lib/events/api";
+import { pick } from "@/lib/pick";
+import { cn } from "@/lib/utils";
+
+const MATCH_TEMPLATES = new Set([
+  "SETS_POINTS",
+  "WIN_DRAW_LOSS",
+  "CRICKET_INNINGS",
+  "GENERIC_SCORE",
+]);
+
+interface ModuleOption {
+  id: string;
+  name: string;
+  name_hi: string;
+  categories: Array<{ id: string; name: string; name_hi: string }>;
+}
+
+function toPaperworkModule(raw: PaperworkPackResponse["modules"][number]): PaperworkModule {
+  return {
+    id: raw.id,
+    slug: raw.slug,
+    name: raw.name,
+    name_hi: raw.name_hi,
+    kind: raw.kind,
+    template_type: raw.template_type,
+    template_config:
+      raw.template_config && typeof raw.template_config === "object"
+        ? (raw.template_config as Record<string, unknown>)
+        : {},
+    categories: raw.categories.map((c) => toPaperworkCategory(c)),
+  };
+}
+
+function toPaperworkCategory(
+  raw: PaperworkPackResponse["modules"][number]["categories"][number],
+): PaperworkCategory {
+  return {
+    id: raw.id,
+    name: raw.name,
+    name_hi: raw.name_hi,
+    entry_type: raw.entry_type,
+    format: raw.format,
+    draw_state: raw.draw_state,
+    calling_queue_locked: raw.calling_queue_locked,
+    calling_session_starts_at: raw.calling_session_starts_at,
+    calling_slot_duration_minutes: raw.calling_slot_duration_minutes,
+    calling_stage_label: raw.calling_stage_label,
+    calling_stage_label_hi: raw.calling_stage_label_hi,
+    participants: raw.participants,
+    matches: raw.matches,
+    heats: raw.heats,
+    podium: raw.podium,
+    performances: raw.performances,
+  };
+}
+
+function shouldRenderBracket(mod: PaperworkModule, cat: PaperworkCategory): boolean {
+  if (mod.template_type === "JUDGE_RUBRIC" || mod.template_type === "PARTICIPATION") {
+    return false;
+  }
+  if (cat.format === "DIRECT_PODIUM") {
+    return false;
+  }
+  return true;
+}
+
+function shouldRenderRubric(mod: PaperworkModule): boolean {
+  return mod.template_type === "JUDGE_RUBRIC";
+}
+
+function shouldRenderHeats(cat: PaperworkCategory): boolean {
+  return (
+    cat.format === "DIRECT_PODIUM" ||
+    cat.heats.length > 0 ||
+    cat.podium.length > 0
+  );
+}
+
+function shouldRenderStageQueue(mod: PaperworkModule, cat: PaperworkCategory): boolean {
+  return (
+    mod.template_type === "JUDGE_RUBRIC" ||
+    mod.template_type === "PARTICIPATION" ||
+    cat.performances.length > 0 ||
+    Boolean(cat.calling_queue_locked)
+  );
+}
+
+function parseBoundedInt(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const num = Number(trimmed);
+  if (!Number.isInteger(num) || num < min || num > max) return null;
+  return num;
+}
+
+export function PaperworkPackHub({ slug }: { slug: string }) {
+  const t = useTranslations("paperworkPack");
+  const locale = useLocale();
+  const { isOnline } = useSync();
+
+  const [docType, setDocType] = React.useState<PaperworkDocTypeEnum>("all");
+  const [langMode, setLangMode] = React.useState<PaperworkLang>(
+    locale === "hi" ? "hi" : "both",
+  );
+  const [selectedModuleIds, setSelectedModuleIds] = React.useState<string[]>([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = React.useState<string[]>([]);
+  const [blankCountInput, setBlankCountInput] = React.useState("0");
+  const [judgeCopiesInput, setJudgeCopiesInput] = React.useState("1");
+
+  const [moduleOptions, setModuleOptions] = React.useState<ModuleOption[]>([]);
+  const [data, setData] = React.useState<PaperworkPackResponse | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [denied, setDenied] = React.useState(false);
+  const [offlineEmpty, setOfflineEmpty] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const reqSeqRef = React.useRef(0);
+
+  const parsedBlankCount = parseBoundedInt(blankCountInput, 0, 50);
+  const parsedJudgeCopies = parseBoundedInt(judgeCopiesInput, 1, 10);
+  const optionsValid = parsedBlankCount !== null && parsedJudgeCopies !== null;
+
+  const effectiveBlankCount = parsedBlankCount ?? 0;
+  const effectiveJudgeCopies = parsedJudgeCopies ?? 1;
+
+  const loadPack = React.useCallback(async () => {
+    if (!slug) return;
+    if (!optionsValid) return;
+
+    const seq = ++reqSeqRef.current;
+    setLoading(true);
+    setDenied(false);
+    setOfflineEmpty(false);
+    setError(null);
+
+    const isBrowserOffline =
+      !isOnline || (typeof navigator !== "undefined" && !navigator.onLine);
+    if (isBrowserOffline) {
+      if (!data) {
+        setOfflineEmpty(true);
+      }
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetchFestivalPaperworkPack(slug, {
+        doc_type: docType,
+        module_id: selectedModuleIds.length > 0 ? selectedModuleIds : undefined,
+        category_id: selectedCategoryIds.length > 0 ? selectedCategoryIds : undefined,
+        blank_count: effectiveBlankCount,
+        judge_copies: effectiveJudgeCopies,
+      });
+      if (seq !== reqSeqRef.current) return;
+
+      if (res.status === 401 || res.status === 403) {
+        setData(null);
+        setDenied(true);
+        return;
+      }
+      if (!res.ok || !res.data) {
+        setError(res.error || t("loadError"));
+        return;
+      }
+
+      setData(res.data);
+      if (selectedModuleIds.length === 0 && selectedCategoryIds.length === 0) {
+        setModuleOptions(
+          res.data.modules.map((m) => ({
+            id: m.id,
+            name: m.name,
+            name_hi: m.name_hi,
+            categories: m.categories.map((c) => ({
+              id: c.id,
+              name: c.name,
+              name_hi: c.name_hi,
+            })),
+          })),
+        );
+      }
+    } catch {
+      if (seq !== reqSeqRef.current) return;
+      if (!data) {
+        setOfflineEmpty(!navigator.onLine);
+      }
+      if (navigator.onLine) {
+        setError(t("loadError"));
+      }
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    slug,
+    docType,
+    selectedModuleIds,
+    selectedCategoryIds,
+    effectiveBlankCount,
+    effectiveJudgeCopies,
+    optionsValid,
+    isOnline,
+    t,
+  ]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadPack();
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [loadPack]);
+
+  const availableCategories = React.useMemo(() => {
+    const activeMods =
+      selectedModuleIds.length > 0
+        ? moduleOptions.filter((m) => selectedModuleIds.includes(m.id))
+        : moduleOptions;
+    const out: Array<{ id: string; label: string }> = [];
+    for (const mod of activeMods) {
+      const modLabel = pick(locale, mod.name, mod.name_hi);
+      for (const cat of mod.categories) {
+        const catLabel = pick(locale, cat.name, cat.name_hi);
+        out.push({
+          id: cat.id,
+          label: activeMods.length > 1 ? `${modLabel} · ${catLabel}` : catLabel,
+        });
+      }
+    }
+    return out;
+  }, [moduleOptions, selectedModuleIds, locale]);
+
+  const toggleModule = (modId: string) => {
+    setSelectedModuleIds((prev) => {
+      const next = prev.includes(modId)
+        ? prev.filter((id) => id !== modId)
+        : [...prev, modId];
+      // Clear category selections that no longer belong to the selected modules.
+      if (next.length > 0) {
+        const validCatIds = new Set(
+          moduleOptions
+            .filter((m) => next.includes(m.id))
+            .flatMap((m) => m.categories.map((c) => c.id)),
+        );
+        setSelectedCategoryIds((cats) => cats.filter((id) => validCatIds.has(id)));
+      }
+      return next;
+    });
+  };
+
+  const toggleCategory = (catId: string) => {
+    setSelectedCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId],
+    );
+  };
+
+  const renderedSheets = React.useMemo(() => {
+    if (!data) return [];
+    const nodes: React.ReactNode[] = [];
+    const wantAll = docType === "all";
+
+    for (const rawMod of data.modules) {
+      const mod = toPaperworkModule(rawMod);
+      const isMatchTemplate = MATCH_TEMPLATES.has(mod.template_type);
+
+      // Module-level blank scorecard pack (per selected game module).
+      const hasBlankScorecards =
+        isMatchTemplate &&
+        (wantAll || docType === "scorecards") &&
+        effectiveBlankCount > 0;
+
+      for (const cat of mod.categories) {
+        if ((wantAll || docType === "brackets") && shouldRenderBracket(mod, cat)) {
+          const hasBracketContent =
+            cat.matches.length > 0 ||
+            cat.participants.length > 0 ||
+            effectiveBlankCount > 0;
+          if (hasBracketContent || docType === "brackets") {
+            nodes.push(
+              <BracketFixtureSheet
+                key={`bracket-${cat.id}`}
+                festival={data.festival}
+                module={mod}
+                category={cat}
+                lang={langMode}
+                generatedAt={data.generated_at}
+                blankCount={effectiveBlankCount}
+              />,
+            );
+          }
+        }
+
+        if ((wantAll || docType === "scorecards") && isMatchTemplate) {
+          const nonByeMatches = cat.matches.filter((m) => !m.is_bye);
+          if (nonByeMatches.length > 0) {
+            nodes.push(
+              <MatchScorecardSheet
+                key={`scorecard-${cat.id}`}
+                festival={data.festival}
+                module={mod}
+                category={cat}
+                matches={nonByeMatches}
+                lang={langMode}
+                generatedAt={data.generated_at}
+                blankCount={0}
+              />,
+            );
+          }
+        }
+
+        if ((wantAll || docType === "rubrics") && shouldRenderRubric(mod)) {
+          if (cat.performances.length > 0 || cat.participants.length > 0 || effectiveBlankCount > 0 || docType === "rubrics") {
+            nodes.push(
+              <JudgeRubricSheet
+                key={`rubric-${cat.id}`}
+                festival={data.festival}
+                module={mod}
+                category={cat}
+                lang={langMode}
+                generatedAt={data.generated_at}
+                judgeCopies={effectiveJudgeCopies}
+                blankRows={effectiveBlankCount}
+              />,
+            );
+          }
+        }
+
+        if ((wantAll || docType === "heats") && shouldRenderHeats(cat)) {
+          nodes.push(
+            <MassStartHeatSheet
+              key={`heats-${cat.id}`}
+              festival={data.festival}
+              module={mod}
+              category={cat}
+              lang={langMode}
+              generatedAt={data.generated_at}
+              blankCount={effectiveBlankCount}
+            />,
+          );
+        }
+
+        if ((wantAll || docType === "stage_queue") && shouldRenderStageQueue(mod, cat)) {
+          if (
+            cat.performances.length > 0 ||
+            cat.participants.length > 0 ||
+            effectiveBlankCount > 0 ||
+            docType === "stage_queue"
+          ) {
+            nodes.push(
+              <StageCallingSheet
+                key={`stage-${cat.id}`}
+                festival={data.festival}
+                module={mod}
+                category={cat}
+                lang={langMode}
+                generatedAt={data.generated_at}
+                blankCount={effectiveBlankCount}
+              />,
+            );
+          }
+        }
+      }
+
+      // Render blank scorecards once per selected game module (never multiplied per group).
+      if (hasBlankScorecards) {
+        nodes.push(
+          <MatchScorecardSheet
+            key={`scorecard-blank-${mod.id}`}
+            festival={data.festival}
+            module={mod}
+            matches={[]}
+            lang={langMode}
+            generatedAt={data.generated_at}
+            blankCount={effectiveBlankCount}
+          />,
+        );
+      }
+    }
+
+    return nodes;
+  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies]);
+
+  const docTypeOptions: Array<{ key: PaperworkDocTypeEnum; label: string }> = [
+    { key: "all", label: t("docTypeAll") },
+    { key: "brackets", label: t("docTypeBrackets") },
+    { key: "scorecards", label: t("docTypeScorecards") },
+    { key: "rubrics", label: t("docTypeRubrics") },
+    { key: "heats", label: t("docTypeHeats") },
+    { key: "stage_queue", label: t("docTypeStageQueue") },
+  ];
+
+  const langOptions: Array<{ key: PaperworkLang; label: string }> = [
+    { key: "en", label: t("langEn") },
+    { key: "hi", label: t("langHi") },
+    { key: "both", label: t("langBoth") },
+  ];
+
+  const totalGroups = React.useMemo(
+    () => (data ? data.modules.reduce((acc, m) => acc + m.categories.length, 0) : 0),
+    [data],
+  );
+
+  const isAssignedOnly = data?.scope === "ASSIGNED_ACTIVITIES";
+  const backHref = isAssignedOnly ? "/work" : `/work/events/${slug}`;
+  const backLabel = isAssignedOnly ? t("backToWorkspace") : t("backToEventManager");
+
+  if (denied) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-10">
+        <section
+          role="alert"
+          className="space-y-4 rounded-2xl border border-destructive/40 bg-card p-6 text-center"
+        >
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+            <Lock className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="font-heading text-xl font-bold text-foreground">
+            {t("accessDeniedTitle")}
+          </h1>
+          <p className="text-base leading-relaxed text-muted-foreground">
+            {t("accessDeniedBody")}
+          </p>
+          <Link
+            href={slug ? `/events/${slug}` : "/"}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border px-5 text-base font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{t("backToEvent")}</span>
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6 px-3 py-5 sm:px-4 print:max-w-none print:space-y-0 print:px-0 print:py-0">
+      {/* Screen-only controls */}
+      <div className="space-y-4 print:hidden">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <Link
+            href={backHref}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl px-2 text-base font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </Link>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || !optionsValid}
+              onClick={() => void loadPack()}
+              className="min-h-12 text-base"
+            >
+              <RefreshCw
+                className={cn("h-5 w-5 shrink-0", loading && "animate-spin")}
+                aria-hidden="true"
+              />
+              <span>{t("refreshButton")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              disabled={loading || renderedSheets.length === 0}
+              onClick={() => window.print()}
+              className="min-h-12 px-5 text-base font-bold"
+            >
+              <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{t("printButton")}</span>
+            </Button>
+          </div>
+        </div>
+
+        <header className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-2xl font-extrabold text-foreground">
+              {t("title")}
+            </h1>
+            {data && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-semibold",
+                  isAssignedOnly
+                    ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                    : "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200",
+                )}
+              >
+                {isAssignedOnly ? (
+                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                {isAssignedOnly ? t("scopeAssignedActivities") : t("scopeFullFestival")}
+              </span>
+            )}
+          </div>
+          <p className="text-base text-muted-foreground">{t("subtitle")}</p>
+          {isAssignedOnly && (
+            <p className="text-base font-medium text-amber-900 dark:text-amber-200">
+              {t("scopeAssignedHint")}
+            </p>
+          )}
+        </header>
+
+        {/* Controls card */}
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
+          {/* Document type filter */}
+          <div className="space-y-2">
+            <p className="text-base font-semibold text-foreground">{t("docTypeLabel")}</p>
+            <div
+              role="group"
+              aria-label={t("docTypeLabel")}
+              className="flex flex-wrap gap-2"
+            >
+              {docTypeOptions.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={docType === opt.key}
+                  onClick={() => setDocType(opt.key)}
+                  className={cn(
+                    "min-h-12 rounded-xl border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    docType === opt.key
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-foreground hover:bg-secondary",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Language + numeric controls */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-start">
+            <div className="space-y-2">
+              <p className="text-base font-semibold text-foreground">
+                {t("languageLabel")}
+              </p>
+              <div
+                role="group"
+                aria-label={t("languageLabel")}
+                className="inline-flex w-full rounded-xl border border-border bg-background p-1 sm:w-auto"
+              >
+                {langOptions.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={langMode === opt.key}
+                    onClick={() => setLangMode(opt.key)}
+                    className={cn(
+                      "min-h-12 flex-1 rounded-lg px-3 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none",
+                      langMode === opt.key
+                        ? "bg-primary text-primary-foreground"
+                        : "text-foreground hover:bg-secondary",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="block min-w-0 space-y-1.5">
+              <span className="text-base font-semibold text-foreground">
+                {t("blankCountLabel")}
+              </span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={50}
+                step={1}
+                value={blankCountInput}
+                onChange={(e) => setBlankCountInput(e.target.value)}
+                className="flex min-h-12 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <span className="block text-base text-muted-foreground">
+                {t("blankCountHint")}
+              </span>
+            </label>
+
+            <label className="block min-w-0 space-y-1.5">
+              <span className="text-base font-semibold text-foreground">
+                {t("judgeCopiesLabel")}
+              </span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={10}
+                step={1}
+                value={judgeCopiesInput}
+                onChange={(e) => setJudgeCopiesInput(e.target.value)}
+                className="flex min-h-12 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <span className="block text-base text-muted-foreground">
+                {t("judgeCopiesHint")}
+              </span>
+            </label>
+          </div>
+
+          {!optionsValid && (
+            <p
+              role="alert"
+              className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-base font-medium text-destructive"
+            >
+              {t("invalidOptionsHint")}
+            </p>
+          )}
+
+          {/* Activities multi-select filter */}
+          {moduleOptions.length > 0 && (
+            <div className="space-y-2 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-base font-semibold text-foreground">
+                  {t("activitiesLabel")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {selectedModuleIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedModuleIds([]);
+                        setSelectedCategoryIds([]);
+                      }}
+                      className="min-h-12 rounded-xl border border-border px-3 text-base font-semibold text-foreground hover:bg-secondary"
+                    >
+                      {t("clearSelection")}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={selectedModuleIds.length === 0}
+                  onClick={() => {
+                    setSelectedModuleIds([]);
+                    setSelectedCategoryIds([]);
+                  }}
+                  className={cn(
+                    "min-h-12 rounded-full border px-4 text-base font-semibold transition-colors",
+                    selectedModuleIds.length === 0
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-background text-foreground hover:bg-secondary",
+                  )}
+                >
+                  {t("allActivities")}
+                </button>
+                {moduleOptions.map((mod) => {
+                  const active = selectedModuleIds.includes(mod.id);
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleModule(mod.id)}
+                      className={cn(
+                        "min-h-12 max-w-full rounded-full border px-4 text-base font-semibold transition-colors",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      <span className="truncate">{pick(locale, mod.name, mod.name_hi)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Optional category multi-select filter */}
+          {availableCategories.length > 1 && (
+            <div className="space-y-2 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-base font-semibold text-foreground">
+                  {t("categoriesLabel")}
+                </p>
+                {selectedCategoryIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryIds([])}
+                    className="min-h-12 rounded-xl border border-border px-3 text-base font-semibold text-foreground hover:bg-secondary"
+                  >
+                    {t("clearSelection")}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={selectedCategoryIds.length === 0}
+                  onClick={() => setSelectedCategoryIds([])}
+                  className={cn(
+                    "min-h-12 rounded-full border px-4 text-base font-semibold transition-colors",
+                    selectedCategoryIds.length === 0
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-background text-foreground hover:bg-secondary",
+                  )}
+                >
+                  {t("allCategories")}
+                </button>
+                {availableCategories.map((cat) => {
+                  const active = selectedCategoryIds.includes(cat.id);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleCategory(cat.id)}
+                      className={cn(
+                        "min-h-12 max-w-full rounded-full border px-4 text-base font-semibold transition-colors",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      <span className="truncate">{cat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Privacy notice + summary */}
+        <div className="flex flex-col gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-base text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2 font-medium">
+            <ShieldCheck className="mt-1 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+            <span>{t("privacyNotice")}</span>
+          </p>
+          {data && (
+            <p className="shrink-0 font-semibold tabular-nums">
+              {t("summaryActivities", { count: data.modules.length })} ·{" "}
+              {t("summaryGroups", { count: totalGroups })}
+            </p>
+          )}
+        </div>
+
+        {!isOnline && data && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-medium text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+          >
+            <WifiOff className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{t("offlineBody")}</span>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-base text-destructive"
+          >
+            <AlertCircle className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Main Preview / State Area */}
+      {offlineEmpty && !data ? (
+        <section
+          role="status"
+          className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-center text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100 print:hidden"
+        >
+          <WifiOff className="mx-auto h-10 w-10" aria-hidden="true" />
+          <h2 className="font-heading text-xl font-bold">{t("offlineTitle")}</h2>
+          <p className="mx-auto max-w-lg text-base leading-relaxed">{t("offlineBody")}</p>
+        </section>
+      ) : loading && !data ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-3 rounded-2xl border border-border bg-card p-8 text-center text-base text-muted-foreground print:hidden"
+        >
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary/30 border-t-primary" />
+          <p>{t("loading")}</p>
+        </div>
+      ) : data && renderedSheets.length === 0 ? (
+        <section className="space-y-2 rounded-2xl border border-dashed border-border bg-card p-8 text-center print:hidden">
+          <h2 className="font-heading text-xl font-bold text-foreground">
+            {t("emptyTitle")}
+          </h2>
+          <p className="mx-auto max-w-lg text-base text-muted-foreground">
+            {t("emptyBody")}
+          </p>
+          <p className="mx-auto max-w-lg text-base text-muted-foreground">
+            {t("emptyGroupHint")}
+          </p>
+        </section>
+      ) : data ? (
+        <div className="w-full min-w-0 space-y-6 overflow-x-auto pb-4 print:space-y-0 print:overflow-visible print:pb-0">
+          {renderedSheets}
+        </div>
+      ) : null}
+    </div>
+  );
+}

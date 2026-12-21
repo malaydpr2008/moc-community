@@ -51,6 +51,7 @@ export function MySheetStatusStrip({
   onUploadReceipt: () => void;
 }) {
   const t = useTranslations("mySheetStatus");
+  const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
   const routeParams = useParams<{ slug?: string }>();
   const resolvedSlug = festivalSlug || String(routeParams?.slug ?? "");
@@ -257,6 +258,64 @@ export function MySheetStatusStrip({
                             </dl>
                             {entry.rules_declaration_accepted_at ? (
                               <p className="text-foreground">{t("rulesAccepted")}</p>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {entry.calling_slot_number != null ? (
+                          <div className="mt-2 space-y-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-base dark:border-indigo-900 dark:bg-indigo-950/40">
+                            <p className="font-bold text-indigo-900 tabular-nums dark:text-indigo-200">
+                              {entry.calling_now_on_stage_slot != null
+                                ? tQueue("confirmedSlotProgress", {
+                                    current: entry.calling_now_on_stage_slot,
+                                    yours: entry.calling_slot_number,
+                                  })
+                                : tQueue("confirmedSlotOnly", {
+                                    yours: entry.calling_slot_number,
+                                  })}
+                            </p>
+                            {(entry.calling_session_starts_at ||
+                              pick(
+                                locale,
+                                entry.calling_stage_label,
+                                entry.calling_stage_label_hi,
+                              )) ? (
+                              <p className="text-base text-muted-foreground">
+                                {entry.calling_session_starts_at
+                                  ? tQueue("sessionStartsDisplay", {
+                                      time: new Intl.DateTimeFormat(
+                                        locale === "hi" ? "hi-IN" : "en-IN",
+                                        {
+                                          day: "numeric",
+                                          month: "short",
+                                          hour: "numeric",
+                                          minute: "2-digit",
+                                          timeZone: "Asia/Kolkata",
+                                        },
+                                      ).format(new Date(entry.calling_session_starts_at)),
+                                    })
+                                  : null}
+                                {entry.calling_session_starts_at &&
+                                pick(
+                                  locale,
+                                  entry.calling_stage_label,
+                                  entry.calling_stage_label_hi,
+                                )
+                                  ? " · "
+                                  : null}
+                                {pick(
+                                  locale,
+                                  entry.calling_stage_label,
+                                  entry.calling_stage_label_hi,
+                                )
+                                  ? tQueue("stageDisplay", {
+                                      stage: pick(
+                                        locale,
+                                        entry.calling_stage_label,
+                                        entry.calling_stage_label_hi,
+                                      ),
+                                    })
+                                  : null}
+                              </p>
                             ) : null}
                           </div>
                         ) : null}

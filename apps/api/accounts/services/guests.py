@@ -139,6 +139,8 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     # Transfer Slice 03 & 04 EventRegistrations, Teams, TeamMembers, Matches, Performances & Scores
     from core.history import record
     from events.models import (
+        CategoryPodium,
+        DirectPodiumHeat,
         Draw,
         EntryPaymentStatus,
         EventAward,
@@ -182,6 +184,58 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
             draw.version += 1
             draw.save(update_fields=["slots", "version", "updated_at"])
 
+    def _dedupe_replace_ids(raw_ids: object, old_id: str, new_id: str) -> tuple[list[str], bool]:
+        if not isinstance(raw_ids, list):
+            return [], False
+        if not any(str(item) == old_id for item in raw_ids):
+            return raw_ids, False
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for item in raw_ids:
+            mapped = new_id if str(item) == old_id else str(item)
+            if mapped not in seen:
+                seen.add(mapped)
+                deduped.append(mapped)
+        return deduped, True
+
+    def _replace_in_podium_heats(removed: EventRegistration, kept: EventRegistration) -> None:
+        old_id = str(removed.pk)
+        new_id = str(kept.pk)
+        for heat in DirectPodiumHeat.objects.select_for_update().filter(
+            category_id=removed.category_id
+        ):
+            new_participants, p_changed = _dedupe_replace_ids(
+                heat.participant_registration_ids, old_id, new_id
+            )
+            new_qualifiers, q_changed = _dedupe_replace_ids(
+                heat.qualifier_registration_ids, old_id, new_id
+            )
+            if p_changed or q_changed:
+                timestamps = dict(heat.field_updated_at or {})
+                update_fields = ["version", "field_updated_at", "updated_at"]
+                if p_changed:
+                    heat.participant_registration_ids = new_participants
+                    timestamps["participant_registration_ids"] = now_iso
+                    update_fields.append("participant_registration_ids")
+                if q_changed:
+                    heat.qualifier_registration_ids = new_qualifiers
+                    timestamps["qualifier_registration_ids"] = now_iso
+                    update_fields.append("qualifier_registration_ids")
+                heat.field_updated_at = timestamps
+                heat.version += 1
+                heat.save(update_fields=update_fields)
+
+    def _preserve_category_podium(removed: EventRegistration, kept: EventRegistration) -> None:
+        for podium_row in CategoryPodium.objects.select_for_update().filter(registration=removed):
+            if CategoryPodium.objects.filter(
+                category_id=podium_row.category_id, registration=kept
+            ).exists():
+                podium_row.delete()
+            else:
+                podium_row.registration = kept
+                podium_row.version += 1
+                podium_row.save(update_fields=["registration", "version", "updated_at"])
+
     def _fold_registration_into(
         removed: EventRegistration,
         kept: EventRegistration,
@@ -190,6 +244,8 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
         Match.objects.filter(side_b_registration=removed).update(side_b_registration=kept)
         Match.objects.filter(winner_registration=removed).update(winner_registration=kept)
         _replace_in_draw_slots(removed, kept)
+        _replace_in_podium_heats(removed, kept)
+        _preserve_category_podium(removed, kept)
         for perf in PerformanceEntry.objects.filter(registration=removed):
             if not PerformanceEntry.objects.filter(
                 category_id=perf.category_id, registration=kept
@@ -400,6 +456,8 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     EventRegistration.objects.filter(registered_by=guest_locked).update(registered_by=target_locked)
     Team.objects.filter(captain_member=guest_locked).update(captain_member=target_locked)
     Match.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
+    CategoryPodium.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
+    DirectPodiumHeat.objects.filter(recorded_by=guest_locked).update(recorded_by=target_locked)
 
     # Transfer member-keyed community/workflow records without duplicates
     for fol in Follow.objects.filter(member=guest_locked):

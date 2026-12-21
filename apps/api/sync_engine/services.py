@@ -180,10 +180,13 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "detail": str(exc),
         }
 
-    if entity_type == "EventRegistration" and instance is not None:
+    if entity_type in ("EventRegistration", "DirectPodiumHeat", "CategoryPodium") and (
+        instance is not None
+    ):
         # Attach transient per-request options without polluting field_updated_at or SyncConflict.
         instance._sync_actor = actor
-        instance._sync_override_cap = bool(payload.get("override_cap", False))
+        if entity_type == "EventRegistration":
+            instance._sync_override_cap = bool(payload.get("override_cap", False))
 
     if base_version >= instance.version:
         # Normal non-conflicting fast-forward
@@ -356,6 +359,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     from events.models import (
         ActivityModule,
+        DirectPodiumHeat,
         EventCategory,
         EventRegistration,
         Festival,
@@ -368,6 +372,8 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     )
     from events.serializers import (
         ActivityModuleSerializer,
+        CategoryPodiumPullSerializer,
+        DirectPodiumHeatSerializer,
         EventCategorySerializer,
         EventRegistrationPublicSerializer,
         FestivalListSerializer,
@@ -378,6 +384,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     )
     from events.services.casual import get_or_create_casual_festival
     from events.services.lineups import visible_lineups
+    from events.services.winners import _place
 
     # Ensure casual bucket & default casual categories exist proactively for offline devices
     get_or_create_casual_festival()
@@ -502,6 +509,51 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     active_schedule_block_ids = [str(pk) for pk in block_qs.values_list("id", flat=True)]
     active_schedule_break_ids = [str(pk) for pk in break_qs.values_list("id", flat=True)]
 
+    # Spec 030 (C1 privacy gate): podium_heats (with staff notes) and unpublished
+    # category_podiums are emitted strictly for modules where caller satisfies can_score_module.
+    is_global_scorer = RoleAssignment.objects.filter(
+        member=actor,
+        role=RoleAssignment.Role.SCORER,
+        scope_festival_id__isnull=True,
+        scope_module_id__isnull=True,
+    ).exists()
+    staff_scorable_fest_ids = set(
+        RoleAssignment.objects.filter(
+            member=actor,
+            role__in=[
+                RoleAssignment.Role.ADMIN,
+                RoleAssignment.Role.ORGANIZER,
+                RoleAssignment.Role.SCORER,
+            ],
+            scope_festival_id__isnull=False,
+            scope_module_id__isnull=True,
+        ).values_list("scope_festival_id", flat=True)
+    )
+    staff_scorable_mod_ids = set(
+        RoleAssignment.objects.filter(
+            member=actor,
+            role=RoleAssignment.Role.SCORER,
+            scope_module_id__isnull=False,
+        ).values_list("scope_module_id", flat=True)
+    )
+    if is_global_admin_org or is_global_scorer:
+        scorable_mod_ids = set(mod_qs.values_list("id", flat=True))
+    else:
+        scorable_mod_ids = set(
+            mod_qs.filter(
+                Q(festival_id__in=staff_scorable_fest_ids) | Q(id__in=staff_scorable_mod_ids)
+            ).values_list("id", flat=True)
+        )
+
+    podium_heat_qs = DirectPodiumHeat.objects.filter(category__module_id__in=scorable_mod_ids)
+    category_podium_qs = (
+        EventCategory.objects.filter(module__festival_id__in=visible_fest_ids)
+        .filter(Q(winners_published=True) | Q(module_id__in=scorable_mod_ids))
+        .prefetch_related(
+            "manual_podium__registration__member", "manual_podium__registration__team"
+        )
+    )
+
     if since_dt is not None:
         # A lineup becomes visible to everyone when its match starts: send it then too.
         lineup_qs = lineup_qs.filter(
@@ -518,6 +570,29 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         track_qs = track_qs.filter(updated_at__gte=since_dt)
         block_qs = block_qs.filter(updated_at__gte=since_dt)
         break_qs = break_qs.filter(updated_at__gte=since_dt)
+        podium_heat_qs = podium_heat_qs.filter(updated_at__gte=since_dt)
+        category_podium_qs = category_podium_qs.filter(updated_at__gte=since_dt)
+
+    category_podium_items = []
+    for cat in category_podium_qs:
+        manual_rows = list(cat.manual_podium.all())
+        if not manual_rows and not cat.winners_published:
+            continue
+        category_podium_items.append(
+            {
+                "category_id": cat.id,
+                "winners_published": cat.winners_published,
+                "winners_published_at": cat.winners_published_at,
+                "version": cat.version,
+                "field_updated_at": dict(cat.field_updated_at or {}),
+                "updated_at": cat.updated_at,
+                "podium_places": [
+                    p
+                    for r in sorted(manual_rows, key=lambda x: (x.rank, x.created_at))
+                    if (p := _place(r.rank, r.registration, None, result_note=r.result_note))
+                ],
+            }
+        )
 
     # Spec 025: emit staff-only EventRegistration.notes strictly for actors with
     # can_enter_people access on the registration's festival/module.
@@ -527,32 +602,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         scope_festival_id__isnull=True,
         scope_module_id__isnull=True,
     ).exists()
-    is_global_scorer = RoleAssignment.objects.filter(
-        member=actor,
-        role=RoleAssignment.Role.SCORER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
     notes_all_visible = is_global_admin_org or is_member_manager or is_global_scorer
-    staff_notes_fest_ids = set(
-        RoleAssignment.objects.filter(
-            member=actor,
-            role__in=[
-                RoleAssignment.Role.ADMIN,
-                RoleAssignment.Role.ORGANIZER,
-                RoleAssignment.Role.SCORER,
-            ],
-            scope_festival_id__isnull=False,
-            scope_module_id__isnull=True,
-        ).values_list("scope_festival_id", flat=True)
-    )
-    staff_notes_mod_ids = set(
-        RoleAssignment.objects.filter(
-            member=actor,
-            role=RoleAssignment.Role.SCORER,
-            scope_module_id__isnull=False,
-        ).values_list("scope_module_id", flat=True)
-    )
+    staff_notes_fest_ids = staff_scorable_fest_ids
+    staff_notes_mod_ids = staff_scorable_mod_ids
     reg_list = list(reg_qs)
     reg_payload = EventRegistrationPublicSerializer(reg_list, many=True).data
     serialized_registrations = [
@@ -573,8 +625,16 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "directory_members": directory_records,
         "guests": guests_records,
         "festivals": FestivalListSerializer(fest_qs, many=True).data,
-        "modules": ActivityModuleSerializer(mod_qs, many=True).data,
-        "categories": EventCategorySerializer(cat_qs, many=True).data,
+        "modules": ActivityModuleSerializer(
+            mod_qs,
+            many=True,
+            context={"member": actor, "scorable_module_ids": scorable_mod_ids},
+        ).data,
+        "categories": EventCategorySerializer(
+            cat_qs,
+            many=True,
+            context={"member": actor, "scorable_module_ids": scorable_mod_ids},
+        ).data,
         "registrations": serialized_registrations,
         "matches": MatchPublicSerializer(match_qs, many=True).data,
         "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
@@ -656,6 +716,8 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "schedule_track_ids": active_schedule_track_ids,
         "schedule_block_ids": active_schedule_block_ids,
         "schedule_break_ids": active_schedule_break_ids,
+        "podium_heats": DirectPodiumHeatSerializer(podium_heat_qs, many=True).data,
+        "category_podiums": CategoryPodiumPullSerializer(category_podium_items, many=True).data,
     }
 
 

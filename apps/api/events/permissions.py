@@ -156,3 +156,67 @@ def can_judge_module(member: MemberProfile | None, module: ActivityModule) -> bo
         )
         .exists()
     )
+
+
+def _has_full_festival_paperwork_access(member: MemberProfile | None, festival_id: UUID) -> bool:
+    if member is None:
+        return False
+    if is_global_admin(member) or can_manage_festival(member, festival_id):
+        return True
+    return (
+        RoleAssignment.objects.filter(
+            member=member,
+            role__in=[
+                RoleAssignment.Role.MEMBER_MANAGER,
+                RoleAssignment.Role.SCORER,
+                RoleAssignment.Role.JUDGE,
+            ],
+            scope_module_id__isnull=True,
+        )
+        .filter(
+            Q(role=RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id__isnull=True)
+            | Q(
+                role__in=[RoleAssignment.Role.SCORER, RoleAssignment.Role.JUDGE],
+                scope_festival_id__isnull=True,
+            )
+            | Q(
+                role__in=[RoleAssignment.Role.SCORER, RoleAssignment.Role.JUDGE],
+                scope_festival_id=festival_id,
+            )
+        )
+        .exists()
+    )
+
+
+def get_printable_module_ids(member: MemberProfile | None, festival: Festival) -> set[UUID]:
+    """Spec 030: return ActivityModule UUIDs this member may print in the festival paperwork pack.
+
+    - Global Site Admin: unrestricted (all modules in the festival).
+    - Festival Organizer & global MEMBER_MANAGER: full festival (all modules).
+    - Festival-wide or global SCORER / JUDGE: full festival (all modules).
+    - Module-scoped SCORER / JUDGE: assigned modules in this festival only.
+    - Anonymous / plain member / others: empty set.
+    """
+    if member is None:
+        return set()
+    if _has_full_festival_paperwork_access(member, festival.id):
+        return set(festival.modules.values_list("id", flat=True))
+    assigned_module_ids = set(
+        RoleAssignment.objects.filter(
+            member=member,
+            role__in=[RoleAssignment.Role.SCORER, RoleAssignment.Role.JUDGE],
+            scope_module_id__isnull=False,
+        ).values_list("scope_module_id", flat=True)
+    )
+    if not assigned_module_ids:
+        return set()
+    return set(festival.modules.filter(id__in=assigned_module_ids).values_list("id", flat=True))
+
+
+def can_print_paperwork_module(member: MemberProfile | None, module: ActivityModule) -> bool:
+    """Spec 030: True if member may include this module in a printable paperwork pack."""
+    if member is None:
+        return False
+    if _has_full_festival_paperwork_access(member, module.festival_id):
+        return True
+    return can_score_module(member, module) or can_judge_module(member, module)

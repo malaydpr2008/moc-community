@@ -37,11 +37,12 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 #### `GET /api/v1/festivals/<slug>/paperwork-pack/`
 - **Operation ID**: `getFestivalPaperworkPack`
 - **Auth**: `IsAuthenticatedMember` + `get_printable_module_ids(actor, festival)` (returns `403` if caller has zero printable modules in the festival or explicitly requests an unassigned `module_id` / `category_id`).
+- **Response Headers**: `Cache-Control: private, no-store` (prevents shared-device/proxy caching of staff paperwork payloads including staff-only `calling_slot_duration_minutes`).
 - **Query Parameters**:
   - `doc_type` (`PaperworkDocTypeEnum`, default `all`)
   - `module_id` (optional UUID; may be repeated to filter to specific permitted modules)
   - `category_id` (optional UUID; may be repeated to filter to specific permitted categories)
-  - `blank_count` (optional integer `0..50`, default `0`)
+  - `blank_count` (optional integer `0..50`, default `0`; generates `N` blank scorecards **per selected game module/template**, and `N` blank numbered slots when rendering an undrawn bracket)
   - `judge_copies` (optional integer `1..10`, default `1`)
 - **Privacy Invariant (FR-006)**: Response MUST NEVER include `phone`, `email`, `address`, `date_of_birth`, `approx_age`, `father_or_spouse_name`, `verification_note`, `review_note`, `notes` (staff notes), or any payment receipt/status data.
 - **Response `200 OK`** (`PaperworkPackResponseSerializer`):
@@ -111,10 +112,12 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
                 "side_a_name": "Aarav Sharma",
                 "side_a_name_hi": "आरव शर्मा",
                 "side_a_village": "North Zone",
+                "side_a_village_hi": "उत्तरी क्षेत्र",
                 "side_a_seed": 1,
                 "side_b_name": "Rohan Verma",
                 "side_b_name_hi": "रोहन वर्मा",
                 "side_b_village": "South Zone",
+                "side_b_village_hi": "दक्षिणी क्षेत्र",
                 "side_b_seed": 4,
                 "is_bye": false,
                 "status": "SCHEDULED"
@@ -172,7 +175,7 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 - **Operation IDs**: `updateDirectPodiumHeat`, `deleteDirectPodiumHeat`
 - **Auth**: `IsAuthenticatedMember` + `can_score_module` + `assert_activity_editable`
 - **PATCH Request**: Any subset of `label`, `is_final`, `status`, `participant_registration_ids`, `qualifier_registration_ids`, `notes`. Increments `version`, updates `field_updated_at`, and records `core.history`.
-- **DELETE Response**: `204 No Content`.
+- **DELETE Response**: `204 No Content`. (Destructive heat deletion and `replace_existing_round` bulk regeneration are online-only; UI clearly states when offline.)
 
 #### `POST /api/v1/categories/<category_id>/heats/advance/`
 - **Operation ID**: `advanceCategoryPodiumHeats`
@@ -203,8 +206,8 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
     "publish": true
   }
   ```
-- **Validation**: Supports up to 4 tied entries per rank (`1..3`), max 12 entries total, optional 2nd/3rd places (`Q2: A`), zero duplicate registrations across ranks.
-- **Response `200 OK`**:
+- **Validation**: Supports up to 4 tied entries per rank (`1..3`), `min_length=1` and `max_length=12` entries total (use `DELETE /categories/<category_id>/podium/` to clear), optional 2nd/3rd places (`Q2: A`), zero duplicate registrations across ranks.
+- **Response `200 OK`** (both `GET` and `PUT`, reusing `_place()`):
   ```json
   {
     "places": [
@@ -237,6 +240,7 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 - **Behavior**:
   - Atomically renumbers `PerformanceEntry.order_number` (`1..N`) when `ordered_entry_ids` is supplied (validating all IDs belong to `category_id`).
   - Updates `calling_queue_locked`, `calling_queue_locked_at`, `calling_session_starts_at`, `calling_slot_duration_minutes`, `calling_stage_label`, `calling_stage_label_hi`, increments `EventCategory.version`, and writes `core.history` (`event.calling_queue.update`).
+  - While `calling_queue_locked=True`, `populate_category_lineup` and individual `order_number` edits via `PATCH /performances/<id>/` return `409 calling_queue_locked` (Organizers either reorder atomically through `PUT /calling-queue/` or unlock first).
 - **Response `200 OK`**: Returns updated calling queue metadata + ordered `PerformanceEntrySerializer[]`.
 
 #### `POST /api/v1/performances/<entry_id>/stage-status/`
@@ -256,9 +260,12 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 - **Response `200 OK`**: `{ "performance": PerformanceEntrySerializer, "now_on_stage_slot": 2, "up_next_slot": 3 }`
 
 #### Extended Public & Personal Status Fields (Zero Public Clock Estimates — Q3: A)
-- **`CategoryDetailSerializer`**:
-  - Public fields: `calling_queue_locked`, `calling_session_starts_at`, `calling_stage_label`, `calling_stage_label_hi`, `now_on_stage_slot` (`int | null`), `up_next_slot` (`int | null`), `podium` (`PodiumPlaceSerializer[]` when `winners_published=True`).
-  - Staff-only field: `calling_slot_duration_minutes` (serialized as `null` for non-staff callers).
+- **`EventCategorySerializer` & `CategoryDetailSerializer`**:
+  - Public fields on `EventCategorySerializer` (hydrated into Dexie `LocalCategoryRecord` via `FestivalOfflineBundleView`, `ModuleDetailView`, and `sync/pull`): `calling_queue_locked`, `calling_session_starts_at`, `calling_stage_label`, `calling_stage_label_hi`.
+  - Staff-only field on `EventCategorySerializer` / `CategoryDetailSerializer`: `calling_slot_duration_minutes` (serialized strictly when request/actor context has `can_score_module` / `can_manage_festival`; `null` for public/plain-member callers — all callers including `FestivalOfflineBundleView`, `ModuleDetailView`, `CategoryDetailView`, and `build_pull_delta` pass staff context).
+  - Additional detail fields on `CategoryDetailSerializer`: `now_on_stage_slot` (`int | null`), `up_next_slot` (`int | null`), `podium` (`PodiumPlaceSerializer[]` when `winners_published=True`).
+- **`FestivalOfflineBundleView` (`AllowAny`) & `sync/pull` Privacy Gating**:
+  - `podium_heats` (containing staff scorer `notes`) and unpublished `category_podiums` (`winners_published=False`) are emitted strictly for modules where the caller satisfies `can_score_module`; anonymous and plain-member callers receive `podium_heats: []` and only `winners_published=True` `category_podiums`.
 - **`FestivalMySheetStatusView` (`my_entries[]`) & `MyEntriesView` (`[]`)**:
   - Additive optional fields on each entry item (populated only when `category.calling_queue_locked=True` and a `PerformanceEntry` exists for the registration):
     - `calling_slot_number`: `int | null`
@@ -273,14 +280,14 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 ### 3.4 Offline Sync Mutation Payloads (`POST /api/v1/sync/push`)
 
 1. **`entity_type: "DirectPodiumHeat"`**:
-   - `entity_id`: Heat UUID (client-generated UUIDv4 for offline create)
+   - `entity_id`: Heat UUID (client-generated UUIDv4 for offline create; `(category_id, round_number, heat_number)` collisions resolved cleanly via `resolve_instance` / `InvalidSyncPayloadError`, never 500)
    - `payload`: `{ category_id, round_number, heat_number, label, is_final, status, participant_registration_ids, qualifier_registration_ids, notes }`
 2. **`entity_type: "CategoryPodium"`**:
    - `entity_id`: `category_id`
-   - `base_version`: `EventCategory.version`
+   - `base_version`: `EventCategory.version` (handler `snapshot()` projects strictly `podium_places` & `winners_published` so unrelated `EventCategory` edits never false-conflict)
    - `payload`: `{ podium_places: [{ rank, registration_id, result_note }], winners_published: true }`
 3. **`entity_type: "PerformanceEntry"`** *(extended)*:
-   - Existing payload fields; `status` now accepts `"UP_NEXT"`. Scoped Scorers (`can_score_module`) are permitted when `payload` modifies only `status`.
+   - Existing payload fields; `status` now accepts `"UP_NEXT"`. Scoped Scorers (`can_score_module` + `assert_activity_editable`) are permitted when `payload` modifies only `status`.
 
 ---
 
@@ -288,7 +295,7 @@ Verify zero collisions with existing `ENUM_NAME_OVERRIDES`:
 
 | Route / Component | Audience | Key Capabilities & Guardrails |
 | --- | --- | --- |
-| `/work/events/[slug]/paperwork` (`PaperworkPackHub`) | Global Site Admins, Organizers, Member Managers, scoped Scorers & Judges | Scope selector (locked to assigned activities for Scorers/Judges), document-type filter (`All`, `Brackets`, `Scorecards`, `Judge Rubrics`, `Mass-Start Heats`, `Stage Calling Queue`), language toggle (`EN`, `HI`, `EN + HI`), `blank_count` (0–50), `judge_copies` (1–10), live A4 preview, single-click `window.print()` with `@media print` page breaks and zero PII |
+| `/work/events/[slug]/paperwork` (`PaperworkPackHub`) | Global Site Admins, Organizers, Member Managers, scoped Scorers & Judges | Scope selector (locked to assigned activities for Scorers/Judges), document-type filter (`All`, `Brackets`, `Scorecards`, `Judge Rubrics`, `Mass-Start Heats`, `Stage Calling Queue`), language toggle (`EN`, `HI`, `EN + HI`), `blank_count` (0–50 per selected module), `judge_copies` (1–10), live A4 preview, single-click `window.print()` with `@media print` page breaks, `print:hidden` `/work` chrome, and zero PII |
 | `/work/podium/[categoryId]` (`DirectPodiumScorer`) | Global Site Admins, Organizers, scoped Scorers | Mobile-first (≥ 48 px targets, zero overflow at 360 px) searchable bilingual participant picker, optional **Heats** tab (auto-group balanced heats, move participants, tap **Qualified**, **Advance to Final**, shortcut to print Heat Sheet), direct **Podium** tab (1st/2nd/3rd, "+ Add tied winner", optional 3rd, optional result remark, **Save & Publish Podium**), 100% offline-first via Dexie + `sync_outbox` |
 | `/work/stage/[categoryId]` (`StageCallingQueuePanel`) | Global Site Admins, Organizers (setup/lock/reorder), scoped Scorers (live backstage stepping) | Organizer setup: up/down reorder buttons, session date/start time, optional planning slot duration, optional stage label, **Lock & Publish Calling List**, **Print Anchor Cue Sheet**. Backstage runner: one-tap **Up Next**, **On Stage**, **Done**, **Absent** buttons (≥ 48 px), offline-first via `PerformanceEntry` outbox |
 | `EventManager` (`apps/web/src/components/domain/events/event-manager.tsx`) | Festival Staff | Prominent **"Print Paperwork Pack"** button linking to `/work/events/[slug]/paperwork`; Direct Podium format option when creating/editing categories + embedded `DirectPodiumScorer` / `StageCallingQueuePanel` links |

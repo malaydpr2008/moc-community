@@ -757,6 +757,41 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/categories/{category_id}/calling-queue/:
+    put:
+      operationId: configureCategoryCallingQueue
+      description: 'Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock
+        of Stage Calling Queue.'
+      summary: Configure, reorder, and lock/unlock a category's Stage Calling Queue
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallingQueueConfig'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CallingQueueConfig'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CallingQueueConfig'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallingQueueResponse'
+          description: ''
   /api/v1/categories/{category_id}/cultural-results/:
     get:
       operationId: getCategoryCulturalResults
@@ -1337,6 +1372,100 @@ paths:
                 items:
                   $ref: '#/components/schemas/MatchPublic'
           description: ''
+  /api/v1/categories/{category_id}/heats/:
+    get:
+      operationId: listCategoryPodiumHeats
+      description: 'Spec 030: list, manually create, or auto-generate balanced Direct
+        Podium heats.'
+      summary: List Direct Podium heats for a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectPodiumHeatListResponse'
+          description: ''
+    post:
+      operationId: createOrGenerateCategoryPodiumHeats
+      description: 'Spec 030: list, manually create, or auto-generate balanced Direct
+        Podium heats.'
+      summary: Create a single heat or auto-generate balanced heats for a category
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatCreateOrGenerate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatCreateOrGenerate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatCreateOrGenerate'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectPodiumHeatListResponse'
+          description: ''
+  /api/v1/categories/{category_id}/heats/advance/:
+    post:
+      operationId: advanceCategoryPodiumHeats
+      description: 'Spec 030: advance deduplicated qualifiers from one round into
+        the next round / Final.'
+      summary: Advance qualifiers from a round into the next round or Final heat
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatAdvance'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatAdvance'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DirectPodiumHeatAdvance'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectPodiumHeatListResponse'
+          description: ''
   /api/v1/categories/{category_id}/join/:
     get:
       operationId: checkCategoryJoin
@@ -1551,8 +1680,8 @@ paths:
   /api/v1/categories/{category_id}/podium/:
     get:
       operationId: getCategoryPodium
-      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
-        from a category''s list.'
+      description: 'Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with
+        ties & notes).'
       summary: Read current explicit or computed 1st/2nd/3rd winners for a category
       parameters:
       - in: path
@@ -1574,8 +1703,8 @@ paths:
           description: ''
     put:
       operationId: saveCategoryPodium
-      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
-        from a category''s list.'
+      description: 'Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with
+        ties & notes).'
       summary: Save and publish explicit 1st/2nd/3rd winners picked from a category's
         list
       parameters:
@@ -1610,8 +1739,8 @@ paths:
           description: ''
     delete:
       operationId: clearCategoryPodium
-      description: 'Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly
-        from a category''s list.'
+      description: 'Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with
+        ties & notes).'
       summary: Clear explicit quick podium winners for a category
       parameters:
       - in: path
@@ -3219,6 +3348,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OfflineBundle'
+          description: ''
+  /api/v1/festivals/{slug}/paperwork-pack/:
+    get:
+      operationId: getFestivalPaperworkPack
+      description: Return a zero-PII, RBAC-scoped printable paperwork pack for a festival.
+      summary: Get printable offline paperwork pack for an event (zero PII, scoped
+        RBAC)
+      parameters:
+      - in: query
+        name: blank_count
+        schema:
+          type: integer
+        description: Number of blank scorecards per module / blank bracket slots (0..50).
+      - in: query
+        name: category_id
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+        description: Optional repeatable category UUID filter.
+      - in: query
+        name: doc_type
+        schema:
+          type: string
+          enum:
+          - all
+          - brackets
+          - heats
+          - rubrics
+          - scorecards
+          - stage_queue
+        description: 'Document section filter (default: ''all'').'
+      - in: query
+        name: judge_copies
+        schema:
+          type: integer
+        description: Number of judge rubric sheet copies (1..10).
+      - in: query
+        name: module_id
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+        description: Optional repeatable activity module UUID filter.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Paperwork
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperworkPackResponse'
           description: ''
   /api/v1/festivals/{slug}/participant-sheet/:
     get:
@@ -5199,6 +5389,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/JudgeScore'
           description: ''
+  /api/v1/performances/{entry_id}/stage-status/:
+    post:
+      operationId: updatePerformanceStageStatus
+      description: 'Spec 030: One-tap backstage stage status stepping for Scorers,
+        Organizers, and Admins.'
+      summary: Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)
+      parameters:
+      - in: path
+        name: entry_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PerformanceStageStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PerformanceStageStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PerformanceStageStatus'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceStageStatusResponse'
+          description: ''
+  /api/v1/podium-heats/{heat_id}/:
+    patch:
+      operationId: updateDirectPodiumHeat
+      description: 'Spec 030: update or delete a single Direct Podium heat.'
+      summary: Update a Direct Podium heat (participants, qualifiers, status, notes)
+      parameters:
+      - in: path
+        name: heat_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDirectPodiumHeatUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDirectPodiumHeatUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDirectPodiumHeatUpdate'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectPodiumHeat'
+          description: ''
+    delete:
+      operationId: deleteDirectPodiumHeat
+      description: 'Spec 030: update or delete a single Direct Podium heat.'
+      summary: Delete a Direct Podium heat
+      parameters:
+      - in: path
+        name: heat_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/push/key/:
     get:
       operationId: getPushKey
@@ -7332,6 +7610,78 @@ components:
       - already
       - misfits
       - skipped
+    CallingQueueConfig:
+      type: object
+      properties:
+        ordered_entry_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        calling_queue_locked:
+          type: boolean
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          maximum: 180
+          minimum: 1
+          nullable: true
+        calling_stage_label:
+          type: string
+          maxLength: 120
+        calling_stage_label_hi:
+          type: string
+          maxLength: 120
+    CallingQueueResponse:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        calling_queue_locked:
+          type: boolean
+        calling_queue_locked_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          nullable: true
+        calling_stage_label:
+          type: string
+        calling_stage_label_hi:
+          type: string
+        now_on_stage_slot:
+          type: integer
+          nullable: true
+        up_next_slot:
+          type: integer
+          nullable: true
+        category_version:
+          type: integer
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceEntry'
+      required:
+      - calling_queue_locked
+      - calling_queue_locked_at
+      - calling_session_starts_at
+      - calling_slot_duration_minutes
+      - calling_stage_label
+      - calling_stage_label_hi
+      - category_id
+      - category_version
+      - now_on_stage_slot
+      - performances
+      - up_next_slot
     CasualMatchCreate:
       type: object
       properties:
@@ -7413,7 +7763,7 @@ components:
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
         format:
-          $ref: '#/components/schemas/FormatEnum'
+          $ref: '#/components/schemas/CategoryFormatEnum'
         age_group_filter:
           type: string
           maxLength: 32
@@ -7484,6 +7834,29 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        calling_queue_locked:
+          type: boolean
+          readOnly: true
+        calling_queue_locked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          nullable: true
+          readOnly: true
+        calling_stage_label:
+          type: string
+          readOnly: true
+        calling_stage_label_hi:
+          type: string
+          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -7502,6 +7875,14 @@ components:
           readOnly: true
         unpaired_count:
           type: integer
+          readOnly: true
+        now_on_stage_slot:
+          type: integer
+          nullable: true
+          readOnly: true
+        up_next_slot:
+          type: integer
+          nullable: true
           readOnly: true
         registrations:
           type: array
@@ -7532,8 +7913,19 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        podium:
+          type: array
+          items:
+            $ref: '#/components/schemas/PodiumPlace'
+          readOnly: true
       required:
       - age_on
+      - calling_queue_locked
+      - calling_queue_locked_at
+      - calling_session_starts_at
+      - calling_slot_duration_minutes
+      - calling_stage_label
+      - calling_stage_label_hi
       - division
       - group_standings
       - id
@@ -7541,12 +7933,15 @@ components:
       - matches_count
       - module_id
       - module_signature
+      - now_on_stage_slot
       - performances
       - performances_count
+      - podium
       - registrations
       - registrations_count
       - standings
       - unpaired_count
+      - up_next_slot
       - updated_at
       - version
       - winners_published
@@ -7577,6 +7972,20 @@ components:
       - id
       - name
       - name_hi
+    CategoryFormatEnum:
+      enum:
+      - MANUAL
+      - KNOCKOUT
+      - ROUND_ROBIN
+      - GROUPS_KNOCKOUT
+      - DIRECT_PODIUM
+      type: string
+      description: |-
+        * `MANUAL` - Manual
+        * `KNOCKOUT` - Knockout
+        * `ROUND_ROBIN` - Round-Robin
+        * `GROUPS_KNOCKOUT` - Groups, then knockout
+        * `DIRECT_PODIUM` - Direct Podium / Heats
     CategoryModule:
       type: object
       properties:
@@ -7646,6 +8055,38 @@ components:
       - id
       - slug
       - uses
+    CategoryPodiumPull:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        winners_published:
+          type: boolean
+        winners_published_at:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+        field_updated_at:
+          type: object
+          additionalProperties: {}
+        updated_at:
+          type: string
+          format: date-time
+        podium_places:
+          type: array
+          items:
+            $ref: '#/components/schemas/PodiumPlace'
+      required:
+      - category_id
+      - field_updated_at
+      - podium_places
+      - updated_at
+      - version
+      - winners_published
+      - winners_published_at
     CategoryWinners:
       type: object
       properties:
@@ -7789,7 +8230,7 @@ components:
         format:
           default: ''
           oneOf:
-          - $ref: '#/components/schemas/FormatEnum'
+          - $ref: '#/components/schemas/CategoryFormatEnum'
           - $ref: '#/components/schemas/BlankEnum'
     ConflictResolveRequest:
       type: object
@@ -7933,6 +8374,190 @@ components:
         * `FORMAT` - Play format
         * `GROUP` - Group
         * `AGE_TIER` - Age tier
+    DirectPodiumHeat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+          readOnly: true
+        round_number:
+          type: integer
+          readOnly: true
+        heat_number:
+          type: integer
+          readOnly: true
+        label:
+          type: string
+          readOnly: true
+        is_final:
+          type: boolean
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DirectPodiumHeatStatusEnum'
+          readOnly: true
+        participant_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        qualifier_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        notes:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+        field_updated_at:
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category_id
+      - created_at
+      - field_updated_at
+      - heat_number
+      - id
+      - is_final
+      - label
+      - notes
+      - participant_registration_ids
+      - qualifier_registration_ids
+      - round_number
+      - status
+      - updated_at
+      - version
+    DirectPodiumHeatAdvance:
+      type: object
+      properties:
+        from_round_number:
+          type: integer
+          maximum: 19
+          minimum: 1
+        as_final:
+          type: boolean
+          default: true
+        heat_size:
+          type: integer
+          maximum: 500
+          minimum: 1
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 80
+        override_not_live:
+          type: boolean
+          default: false
+      required:
+      - from_round_number
+    DirectPodiumHeatCreateOrGenerate:
+      type: object
+      properties:
+        action:
+          allOf:
+          - $ref: '#/components/schemas/DirectPodiumHeatCreateOrGenerateActionEnum'
+          default: create
+        round_number:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 1
+        heat_size:
+          type: integer
+          maximum: 500
+          minimum: 1
+          nullable: true
+        heat_count:
+          type: integer
+          maximum: 100
+          minimum: 1
+          nullable: true
+        only_checked_in:
+          type: boolean
+          default: false
+        replace_existing_round:
+          type: boolean
+          default: true
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        heat_number:
+          type: integer
+          maximum: 100
+          minimum: 1
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 80
+        is_final:
+          type: boolean
+          default: false
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DirectPodiumHeatStatusEnum'
+          default: PENDING
+        participant_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        qualifier_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        notes:
+          type: string
+          default: ''
+          maxLength: 300
+        override_not_live:
+          type: boolean
+          default: false
+    DirectPodiumHeatCreateOrGenerateActionEnum:
+      enum:
+      - generate
+      - create
+      type: string
+      description: |-
+        * `generate` - generate
+        * `create` - create
+    DirectPodiumHeatListResponse:
+      type: object
+      properties:
+        heats:
+          type: array
+          items:
+            $ref: '#/components/schemas/DirectPodiumHeat'
+      required:
+      - heats
+    DirectPodiumHeatStatusEnum:
+      enum:
+      - PENDING
+      - IN_PROGRESS
+      - COMPLETED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `IN_PROGRESS` - In Progress
+        * `COMPLETED` - Completed
     DirectoryMember:
       type: object
       description: 'STRICT privacy Directory serializer: omits email, address, DOB,
@@ -8587,7 +9212,7 @@ components:
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
         format:
-          $ref: '#/components/schemas/FormatEnum'
+          $ref: '#/components/schemas/CategoryFormatEnum'
         age_group_filter:
           type: string
           maxLength: 32
@@ -8658,6 +9283,29 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        calling_queue_locked:
+          type: boolean
+          readOnly: true
+        calling_queue_locked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          nullable: true
+          readOnly: true
+        calling_stage_label:
+          type: string
+          readOnly: true
+        calling_stage_label_hi:
+          type: string
+          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -8676,6 +9324,12 @@ components:
           readOnly: true
       required:
       - age_on
+      - calling_queue_locked
+      - calling_queue_locked_at
+      - calling_session_starts_at
+      - calling_slot_duration_minutes
+      - calling_stage_label
+      - calling_stage_label_hi
       - division
       - id
       - matches_count
@@ -10012,18 +10666,6 @@ components:
       - items
       - own
       - signed_in
-    FormatEnum:
-      enum:
-      - MANUAL
-      - KNOCKOUT
-      - ROUND_ROBIN
-      - GROUPS_KNOCKOUT
-      type: string
-      description: |-
-        * `MANUAL` - Manual
-        * `KNOCKOUT` - Knockout
-        * `ROUND_ROBIN` - Round-Robin
-        * `GROUPS_KNOCKOUT` - Groups, then knockout
     GameRanking:
       type: object
       properties:
@@ -12307,6 +12949,27 @@ components:
           type: string
         can_withdraw:
           type: boolean
+        calling_slot_number:
+          type: integer
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_stage_label:
+          type: string
+          default: ''
+        calling_stage_label_hi:
+          type: string
+          default: ''
+        calling_entry_status:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        calling_now_on_stage_slot:
+          type: integer
+          nullable: true
       required:
       - can_withdraw
       - category_id
@@ -12427,6 +13090,27 @@ components:
         rules_declaration_accepted_at:
           type: string
           format: date-time
+          nullable: true
+        calling_slot_number:
+          type: integer
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_stage_label:
+          type: string
+          default: ''
+        calling_stage_label_hi:
+          type: string
+          default: ''
+        calling_entry_status:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        calling_now_on_stage_slot:
+          type: integer
           nullable: true
       required:
       - activity_name
@@ -12690,6 +13374,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JudgeScore'
+        podium_heats:
+          type: array
+          items:
+            $ref: '#/components/schemas/DirectPodiumHeat'
+        category_podiums:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryPodiumPull'
       required:
       - categories
       - downloaded_at
@@ -12845,6 +13537,390 @@ components:
       - misfits
       - registration
       - warnings
+    PaperworkDocTypeEnum:
+      enum:
+      - all
+      - brackets
+      - scorecards
+      - rubrics
+      - heats
+      - stage_queue
+      type: string
+      description: |-
+        * `all` - All
+        * `brackets` - Brackets
+        * `scorecards` - Scorecards
+        * `rubrics` - Judge Rubrics
+        * `heats` - Mass-Start Heats
+        * `stage_queue` - Stage Calling Queue
+    PaperworkPackCategory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        format:
+          $ref: '#/components/schemas/CategoryFormatEnum'
+        draw_state:
+          type: string
+        calling_queue_locked:
+          type: boolean
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          nullable: true
+        calling_stage_label:
+          type: string
+        calling_stage_label_hi:
+          type: string
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackParticipant'
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackMatch'
+        heats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackHeat'
+        podium:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackPodiumPlace'
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackPerformance'
+      required:
+      - calling_queue_locked
+      - calling_session_starts_at
+      - calling_slot_duration_minutes
+      - calling_stage_label
+      - calling_stage_label_hi
+      - draw_state
+      - entry_type
+      - format
+      - heats
+      - id
+      - matches
+      - name
+      - name_hi
+      - participants
+      - performances
+      - podium
+    PaperworkPackFestival:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+        venue_hi:
+          type: string
+      required:
+      - end_date
+      - id
+      - slug
+      - start_date
+      - title
+      - title_hi
+      - venue
+      - venue_hi
+    PaperworkPackHeat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_number:
+          type: integer
+        heat_number:
+          type: integer
+        label:
+          type: string
+        is_final:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/DirectPodiumHeatStatusEnum'
+        participant_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        qualifier_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - heat_number
+      - id
+      - is_final
+      - label
+      - participant_registration_ids
+      - qualifier_registration_ids
+      - round_number
+      - status
+    PaperworkPackMatch:
+      type: object
+      properties:
+        match_number:
+          type: integer
+        round_number:
+          type: integer
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        stage:
+          type: string
+        group_label:
+          type: string
+        bracket_position:
+          type: integer
+          nullable: true
+        court_or_table:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        side_a_name:
+          type: string
+        side_a_name_hi:
+          type: string
+        side_a_village:
+          type: string
+        side_a_village_hi:
+          type: string
+        side_a_seed:
+          type: integer
+          nullable: true
+        side_b_name:
+          type: string
+        side_b_name_hi:
+          type: string
+        side_b_village:
+          type: string
+        side_b_village_hi:
+          type: string
+        side_b_seed:
+          type: integer
+          nullable: true
+        is_bye:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+      required:
+      - bracket_position
+      - court_or_table
+      - group_label
+      - is_bye
+      - match_number
+      - round_label
+      - round_label_hi
+      - round_number
+      - scheduled_at
+      - side_a_name
+      - side_a_name_hi
+      - side_a_seed
+      - side_a_village
+      - side_a_village_hi
+      - side_b_name
+      - side_b_name_hi
+      - side_b_seed
+      - side_b_village
+      - side_b_village_hi
+      - stage
+      - status
+    PaperworkPackModule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/KindC41Enum'
+        template_type:
+          $ref: '#/components/schemas/TemplateTypeEnum'
+        template_config:
+          type: object
+          additionalProperties: {}
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackCategory'
+      required:
+      - categories
+      - id
+      - kind
+      - name
+      - name_hi
+      - slug
+      - template_config
+      - template_type
+    PaperworkPackParticipant:
+      type: object
+      properties:
+        serial_no:
+          type: integer
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        display_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        seed_number:
+          type: integer
+          nullable: true
+        team_member_names:
+          type: array
+          items:
+            type: string
+        performance_title:
+          type: string
+      required:
+      - display_name
+      - display_name_hi
+      - performance_title
+      - registration_id
+      - seed_number
+      - serial_no
+      - team_member_names
+      - village_unit
+      - village_unit_hi
+    PaperworkPackPerformance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_number:
+          type: integer
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        display_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        title_or_topic:
+          type: string
+        status:
+          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+      required:
+      - display_name
+      - display_name_hi
+      - id
+      - order_number
+      - registration_id
+      - status
+      - title_or_topic
+      - village_unit
+      - village_unit_hi
+    PaperworkPackPodiumPlace:
+      type: object
+      properties:
+        rank:
+          type: integer
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        display_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        result_note:
+          type: string
+      required:
+      - display_name
+      - display_name_hi
+      - rank
+      - registration_id
+      - result_note
+      - village_unit
+      - village_unit_hi
+    PaperworkPackResponse:
+      type: object
+      properties:
+        festival:
+          $ref: '#/components/schemas/PaperworkPackFestival'
+        generated_at:
+          type: string
+          format: date-time
+        scope:
+          $ref: '#/components/schemas/PaperworkScopeEnum'
+        doc_type:
+          $ref: '#/components/schemas/PaperworkDocTypeEnum'
+        blank_count:
+          type: integer
+        judge_copies:
+          type: integer
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackModule'
+      required:
+      - blank_count
+      - doc_type
+      - festival
+      - generated_at
+      - judge_copies
+      - modules
+      - scope
+    PaperworkScopeEnum:
+      enum:
+      - FULL_FESTIVAL
+      - ASSIGNED_ACTIVITIES
+      type: string
+      description: |-
+        * `FULL_FESTIVAL` - Full Festival
+        * `ASSIGNED_ACTIVITIES` - Assigned Activities
     ParticipantPaymentStatusEnum:
       enum:
       - UNVERIFIED
@@ -13644,6 +14720,32 @@ components:
           type: integer
           readOnly: true
           description: Event game lists built using this module.
+    PatchedDirectPodiumHeatUpdate:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 80
+        is_final:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/DirectPodiumHeatStatusEnum'
+        participant_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        qualifier_registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        notes:
+          type: string
+          maxLength: 300
+        override_not_live:
+          type: boolean
+          default: false
     PatchedDivision:
       type: object
       properties:
@@ -13760,7 +14862,7 @@ components:
         entry_type:
           $ref: '#/components/schemas/EntryTypeEnum'
         format:
-          $ref: '#/components/schemas/FormatEnum'
+          $ref: '#/components/schemas/CategoryFormatEnum'
         age_group_filter:
           type: string
           maxLength: 32
@@ -13831,6 +14933,29 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        calling_queue_locked:
+          type: boolean
+          readOnly: true
+        calling_queue_locked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_session_starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        calling_slot_duration_minutes:
+          type: integer
+          nullable: true
+          readOnly: true
+        calling_stage_label:
+          type: string
+          readOnly: true
+        calling_stage_label_hi:
+          type: string
+          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -14839,12 +15964,14 @@ components:
     PerformanceEntryStatusEnum:
       enum:
       - SCHEDULED
+      - UP_NEXT
       - PERFORMING
       - COMPLETED
       - ABSENT
       type: string
       description: |-
         * `SCHEDULED` - Scheduled
+        * `UP_NEXT` - Up Next
         * `PERFORMING` - Performing
         * `COMPLETED` - Completed
         * `ABSENT` - Absent
@@ -14875,6 +16002,34 @@ components:
         override_not_live:
           type: boolean
           default: false
+    PerformanceStageStatus:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
+        auto_complete_current:
+          type: boolean
+          default: true
+        override_not_live:
+          type: boolean
+          default: false
+      required:
+      - status
+    PerformanceStageStatusResponse:
+      type: object
+      properties:
+        performance:
+          $ref: '#/components/schemas/PerformanceEntry'
+        now_on_stage_slot:
+          type: integer
+          nullable: true
+        up_next_slot:
+          type: integer
+          nullable: true
+      required:
+      - now_on_stage_slot
+      - performance
+      - up_next_slot
     Person:
       type: object
       properties:
@@ -14902,6 +16057,9 @@ components:
         avatar_url:
           type: string
           nullable: true
+        result_note:
+          type: string
+          default: ''
       required:
       - avatar_url
       - name
@@ -15212,6 +16370,10 @@ components:
         registration_id:
           type: string
           format: uuid
+        result_note:
+          type: string
+          default: ''
+          maxLength: 120
       required:
       - rank
       - registration_id
@@ -15224,7 +16386,10 @@ components:
             $ref: '#/components/schemas/PodiumPlace'
         winners_published:
           type: boolean
+        category_version:
+          type: integer
       required:
+      - category_version
       - places
       - winners_published
     QuickPodiumWrite:
@@ -15237,6 +16402,9 @@ components:
         publish:
           type: boolean
           default: true
+        override_not_live:
+          type: boolean
+          default: false
       required:
       - places
     RankingRow:
@@ -17138,6 +18306,16 @@ components:
           items:
             type: string
             format: uuid
+        podium_heats:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        category_podiums:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - directory_members
       - guests

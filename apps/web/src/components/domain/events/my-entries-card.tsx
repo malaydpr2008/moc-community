@@ -10,11 +10,12 @@ import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { createCategoryRegistration, fetchMyEntries, updateRegistration } from "@/lib/events/api";
 import { needsJoinForm } from "@/lib/events/intake";
-import { pickField } from "@/lib/pick";
+import { pick, pickField } from "@/lib/pick";
 
 /** Spec 011 Part B: the groups I am entered in, with withdraw before the draw. */
 export function MyEntriesCard() {
   const t = useTranslations("join");
+  const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
   const [entries, setEntries] = useState<MyEntry[] | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -106,6 +107,48 @@ export function MyEntriesCard() {
               </p>
               {e.team_name && <p className="text-sm text-muted-foreground">{t("inTeam", { team: e.team_name })}</p>}
             </Link>
+            {e.calling_slot_number != null && (
+              <div className="space-y-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-base dark:border-indigo-900 dark:bg-indigo-950/40">
+                <p className="font-bold text-indigo-900 tabular-nums dark:text-indigo-200">
+                  {e.calling_now_on_stage_slot != null
+                    ? tQueue("confirmedSlotProgress", {
+                        current: e.calling_now_on_stage_slot,
+                        yours: e.calling_slot_number,
+                      })
+                    : tQueue("confirmedSlotOnly", {
+                        yours: e.calling_slot_number,
+                      })}
+                </p>
+                {(e.calling_session_starts_at ||
+                  pick(locale, e.calling_stage_label, e.calling_stage_label_hi)) && (
+                  <p className="text-base text-muted-foreground">
+                    {e.calling_session_starts_at
+                      ? tQueue("sessionStartsDisplay", {
+                          time: new Intl.DateTimeFormat(
+                            locale === "hi" ? "hi-IN" : "en-IN",
+                            {
+                              day: "numeric",
+                              month: "short",
+                              hour: "numeric",
+                              minute: "2-digit",
+                              timeZone: "Asia/Kolkata",
+                            },
+                          ).format(new Date(e.calling_session_starts_at)),
+                        })
+                      : null}
+                    {e.calling_session_starts_at &&
+                    pick(locale, e.calling_stage_label, e.calling_stage_label_hi)
+                      ? " · "
+                      : null}
+                    {pick(locale, e.calling_stage_label, e.calling_stage_label_hi)
+                      ? tQueue("stageDisplay", {
+                          stage: pick(locale, e.calling_stage_label, e.calling_stage_label_hi),
+                        })
+                      : null}
+                  </p>
+                )}
+              </div>
+            )}
             {e.can_withdraw ? (
               asking === e.registration_id ? (
                 <div className="space-y-2">

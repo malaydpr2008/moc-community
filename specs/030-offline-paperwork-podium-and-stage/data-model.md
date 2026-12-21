@@ -2,7 +2,7 @@
 
 **Feature**: `030-offline-paperwork-podium-and-stage`  
 **Date**: 2026-12-21  
-**Migration**: `apps/api/events/migrations/0030_offline_paperwork_podium_stage.py` (additive; depends on `0029_verified_payment_receipts`)
+**Migration**: `apps/api/events/migrations/0031_offline_paperwork_podium_stage.py` (additive; depends on `0030_verified_payment_receipts`)
 
 ## 1. Modified Existing Models (`apps/api/events/models.py`)
 
@@ -22,7 +22,9 @@ Add `DIRECT_PODIUM` to `EventCategory.Format` and additive Stage Calling Queue c
 
 **Validation Rules**:
 - If `calling_slot_duration_minutes` is provided, it must be between `1` and `180`.
-- When `calling_queue_locked=True`, non-organizer staff cannot modify `PerformanceEntry.order_number` (only live backstage `status` transitions are permitted for scoped Scorers).
+- When `calling_queue_locked=True`:
+  - Non-organizer staff cannot modify `PerformanceEntry.order_number` (only live backstage `status` transitions with `assert_activity_editable` are permitted for scoped Scorers).
+  - `populate_category_lineup` and individual `order_number` edits on `PATCH /performances/<id>/` return `409 calling_queue_locked` until unlocked; Organizers reorder atomically via `PUT /api/v1/categories/<id>/calling-queue/` or unlock first.
 - `EventCategory.version` and `EventCategory.field_updated_at` already exist and are reused for atomic offline `CategoryPodium` sync (`field_updated_at["podium_places"]`, `field_updated_at["winners_published"]`).
 
 ### 1.2 `CategoryPodium` (Extended for Direct Podium & Offline Sync)
@@ -46,8 +48,8 @@ Reuses existing `CategoryPodium` (`events_categorypodium`) which already powers 
 - A single registration cannot occupy two ranks in the same category.
 - **Ties & partial podiums (Q2: A)**:
   - Shared/tied places are allowed at ranks `1`, `2`, and `3` (up to `4` tied registrations per rank; max `12` total places per category).
-  - 3rd place (and 2nd place if only 1 finishes) is optional; at least 1 winner is required when saving.
-- Updating placements increments `EventCategory.version`, updates `EventCategory.field_updated_at["podium_places"]`, sets `winners_published` / `winners_published_at`, and records a `core.history` audit entry (`event.podium.save` / `event.podium.clear`) with before/after diff.
+  - 3rd place (and 2nd place if only 1 finishes) is optional; at least 1 winner (`min_length=1`) is required when saving via `PUT /podium/` (use `DELETE /podium/` to clear).
+- Both `save_quick_podium` and `clear_quick_podium` increment `EventCategory.version`, stamp `EventCategory.field_updated_at["podium_places"]` and `EventCategory.field_updated_at["winners_published"]`, update `winners_published` / `winners_published_at`, and record a `core.history` audit entry (`event.podium.save` / `event.podium.clear`) with before/after diff. When `save_quick_podium` recreates `CategoryPodium` rows, each row is stamped with `version = category.version` and `field_updated_at` aligned to the save timestamp.
 
 ### 1.3 `PerformanceEntry` (Extended for Stage Calling Queue)
 
@@ -109,11 +111,14 @@ Optional multi-heat / multi-round grouping within a `DIRECT_PODIUM` category (FR
 
 | `entity_type` | Target Model | `entity_id` | Permission Check | Conflict-Audited Fields |
 | --- | --- | --- | --- | --- |
-| `DirectPodiumHeat` *(new)* | `DirectPodiumHeat` | `heat.id` (client UUIDv4 allowed on create) | `can_score_module(actor, category.module)` + `assert_activity_editable` | `label`, `is_final`, `status`, `participant_registration_ids`, `qualifier_registration_ids`, `notes` |
-| `CategoryPodium` *(new)* | `EventCategory` + `CategoryPodium` rows | `category.id` | `can_score_module(actor, category.module)` + `assert_activity_editable` | `podium_places` (normalized sorted list of `{rank, registration_id, result_note}`), `winners_published` |
-| `PerformanceEntry` *(extended)* | `PerformanceEntry` | `entry.id` | `can_score_module` for `status`-only updates; `can_manage_festival` for `order_number`, `title_or_topic`, `award_label`, `remarks` or creation | Existing fields (`status` now accepts `UP_NEXT`) |
+| `DirectPodiumHeat` *(new)* | `DirectPodiumHeat` | `heat.id` (client UUIDv4 allowed on create; `(category, round_number, heat_number)` collisions resolved cleanly via `resolve_instance` or `InvalidSyncPayloadError` — never 500) | `can_score_module(actor, category.module)` + `assert_activity_editable` | `label`, `is_final`, `status`, `participant_registration_ids`, `qualifier_registration_ids`, `notes` |
+| `CategoryPodium` *(new)* | `EventCategory` + `CategoryPodium` rows | `category.id` (`snapshot()` projects strictly `podium_places` & `winners_published` so unrelated `EventCategory` version bumps never false-conflict) | `can_score_module(actor, category.module)` + `assert_activity_editable` | `podium_places` (normalized sorted list of `{rank, registration_id, result_note}`), `winners_published` |
+| `PerformanceEntry` *(extended)* | `PerformanceEntry` | `entry.id` | `can_score_module` + `assert_activity_editable` for `status`-only updates; `can_manage_festival` for `order_number`, `title_or_topic`, `award_label`, `remarks` or creation | Existing fields (`status` now accepts `UP_NEXT`) |
 
-- `sync_engine/services.py` `build_pull_delta` and `FestivalOfflineBundleView` are extended to emit `podium_heats` and `category_podiums` alongside `categories`, `matches`, and `performances` (zero PII).
+- **Privacy & Staff Gating on Pull / Offline Bundle**:
+  - `sync_engine/services.py` `build_pull_delta` and `FestivalOfflineBundleView` (`AllowAny`) emit `podium_heats` (which include staff scorer `notes`) and unpublished `category_podiums` (`winners_published=False`) **strictly** for modules where the caller has `can_score_module` (public/plain-member callers receive `podium_heats: []` and only `winners_published=True` podiums, with zero PII).
+  - Destructive heat deletion (`DELETE /podium-heats/<id>/`) and `replace_existing_round` bulk regeneration are online-only operations; the offline UI displays a clear notice when offline.
+  - `EventCategorySerializer` exposes public calling-queue fields (`calling_queue_locked`, `calling_session_starts_at`, `calling_stage_label`, `calling_stage_label_hi`) so Dexie `LocalCategoryRecord` hydrates cleanly offline, while `calling_slot_duration_minutes` is serialized only when staff context (`can_score_module` / `can_manage_festival`) is passed (`null` otherwise).
 
 ### 3.2 Frontend Dexie Schema (`apps/web/src/lib/offline/db.ts` — `version(7)`)
 

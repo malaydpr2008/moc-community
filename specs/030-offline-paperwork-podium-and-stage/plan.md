@@ -15,7 +15,7 @@ Spec 030 delivers event-day resilience against home-server power outages alongsi
 
 **Language/Version**: Python 3.12 (Django 5.1+ / DRF 3.15+ / `uv`), TypeScript 5.x (Next.js App Router / React 19 / `pnpm`)  
 **Primary Dependencies**: Django, DRF, `drf-spectacular`, Next.js, Tailwind CSS (`@media print` A4 layouts with self-hosted Noto Sans / Noto Sans Devanagari), `next-intl`, `Dexie.js`, `lucide-react`, `@moc-community/api-client`  
-**Storage**: PostgreSQL (`community_db`, single additive migration `events/0030_offline_paperwork_podium_stage.py` depending on `0029_verified_payment_receipts`), Redis cache, browser IndexedDB (`CommunityLocalDB` `version(7)`)  
+**Storage**: PostgreSQL (`community_db`, single additive migration `events/0031_offline_paperwork_podium_stage.py` depending on `0030_verified_payment_receipts`), Redis cache, browser IndexedDB (`CommunityLocalDB` `version(7)`)  
 **Testing**: `pytest` + `pytest-django` (API & `sync_engine`), Node test runner (Web), `ruff`, `eslint`, `tsc`, `next build`, `check:i18n`, `scripts/check-fixed-names.sh`  
 **Target Platform**: Responsive Web + Mobile PWA (360 px+) + browser Print/Save-as-PDF layouts behind Caddy on the 1.4 GiB home server  
 **Project Type**: Monorepo web application (`apps/api`, `apps/web`, `packages/api-client`)  
@@ -30,7 +30,7 @@ Spec 030 delivers event-day resilience against home-server power outages alongsi
 | Principle | Status | Verification / Design Compliance |
 | --- | --- | --- |
 | **I. Offline-First & Conflict-Audited Sync** | PASS | `DirectPodiumHeat` (client UUIDv4 PK), `CategoryPodium` (atomic per-category sync on `EventCategory.version`), and `PerformanceEntry` (backstage `status` transitions including `UP_NEXT`) write to Dexie (`version(7)`) first, enqueue idempotent outbox mutations, and surface concurrent edits as `SyncConflict` records. Printable Paperwork Pack provides zero-power continuity during home-server outages. |
-| **II. Privacy by Default & Scoped RBAC** | PASS | `PaperworkPack*Serializer` enforces a strict competition-safe allowlist (zero phone, email, address, DOB, age, father/spouse name, staff notes, or payment fields). Print Paperwork Pack strictly enforces `get_printable_module_ids` (Global Site Admin unrestricted; Organizer & Member Manager full festival; Scorer & Judge assigned activities only; 403 for others). Queue lock/order is `can_manage_festival`; scoring & backstage stepping is `can_score_module`. |
+| **II. Privacy by Default & Scoped RBAC** | PASS | `PaperworkPack*Serializer` enforces a strict competition-safe allowlist (zero phone, email, address, DOB, age, father/spouse name, staff notes, or payment fields) and returns `Cache-Control: private, no-store`. Print Paperwork Pack strictly enforces `get_printable_module_ids` (Global Site Admin unrestricted; Organizer & Member Manager full festival; Scorer & Judge assigned activities only; 403 for others). `FestivalOfflineBundleView` (`AllowAny`) and `build_pull_delta` gate `podium_heats` (with `notes`), unpublished `category_podiums`, and `calling_slot_duration_minutes` strictly to authorized staff. Queue lock/order is `can_manage_festival`; scoring & backstage stepping is `can_score_module`. |
 | **III. Template-Driven Extensibility** | PASS | All scorecards, rubric sheets, heat sheets, and stage calling sheets render dynamically from `ActivityModule.template_type`, `template_config`, and category data with zero hardcoded community or game names (`scripts/check-fixed-names.sh`). |
 | **IV. Dual-Experience Responsive Web + Mobile PWA** | PASS | Mobile-first touch scorer (`/work/podium/[categoryId]`) and one-tap backstage runner (`/work/stage/[categoryId]`) with ≥ 48 px targets and zero overflow at 360 px; desktop Event Manager hub + crisp A4 `@media print` sheets with clean page breaks. |
 | **V. Inclusive Participation & Bilingual Parity (`en`/`hi`)** | PASS | 100% EN/HI UI translation parity (`check:i18n`), `EN` / `HI` / `EN + HI` print language modes with self-hosted Devanagari fonts, plain-language copy, searchable bilingual participant pickers, and ≥ 16 px body text. |
@@ -67,7 +67,7 @@ apps/api/
 │   └── services.py                                 # Include podium_heats & category_podiums in build_pull_delta
 └── events/
     ├── models.py                                   # EventCategory (Format.DIRECT_PODIUM + calling_queue_*), CategoryPodium (result_note, recorded_by, version, field_updated_at), PerformanceEntry (Status.UP_NEXT), DirectPodiumHeat
-    ├── migrations/0030_offline_paperwork_podium_stage.py
+    ├── migrations/0031_offline_paperwork_podium_stage.py
     ├── permissions.py                              # get_printable_module_ids, can_print_paperwork_module
     ├── services/
     │   ├── paperwork.py                            # Zero-PII batched build_festival_paperwork_pack (brackets, scorecards, rubrics, heats, stage_queue)
@@ -95,7 +95,8 @@ apps/web/
     │   │   └── sync-client.ts                      # Outbox enqueue/pull helpers for DirectPodiumHeat, CategoryPodium, and PerformanceEntry stage status
     │   └── events/
     │       ├── api.ts                              # Typed wrappers for paperwork-pack, podium heats, extended podium, calling-queue, stage-status
-    │       └── sheet-api.ts                        # Extend MySheetStatusEntry type with confirmed calling slot fields
+    │       ├── sheet-api.ts                        # Extend MySheetStatusEntry type with confirmed calling slot fields
+    │       └── paperwork-podium.test.ts            # Pure-logic Node unit tests (bilingual search, tied podium validation, pagination, outbox payloads)
     ├── app/[locale]/
     │   ├── work/
     │   │   ├── page.tsx                            # Surface Paperwork Pack & Direct Podium / Stage Queue links for assigned Scorers/Judges

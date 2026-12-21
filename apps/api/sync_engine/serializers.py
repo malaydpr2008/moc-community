@@ -68,6 +68,8 @@ class SyncPullResponseSerializer(serializers.Serializer):
     schedule_break_ids = serializers.ListField(
         child=serializers.UUIDField(), required=False, default=list
     )
+    podium_heats = serializers.ListField(child=serializers.DictField(), default=list)
+    category_podiums = serializers.ListField(child=serializers.DictField(), default=list)
 
 
 class SyncConflictSerializer(serializers.ModelSerializer):

@@ -1,0 +1,158 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repo. Antigravity reads this file directly; Claude Code reads it
+through `CLAUDE.md`.
+
+## What this is
+
+A community event management website: sports and cultural events, entries, draws, scoring, results, member profiles
+and payment receipts. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
+Many users are not computer people, and scoring has to work with no internet. It runs in production on a home server.
+
+## Where the rules live
+
+Read the ones that touch your task. If they disagree, the higher one wins.
+
+1. `.specify/memory/constitution.md`: the six non-negotiable principles.
+2. `specs/<number>-<name>/`: spec, plan and tasks for each feature. The checkboxes in `tasks.md` show progress.
+3. `docs/00` to `docs/11`: architecture, domain model, sync, roles, UI, operations. Some parts are older than the code:
+   status lines in `README.md` and `docs/07`, and the 44 px touch target in `docs/09` (the constitution says 48 px).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `apps/api/accounts` | Users, `MemberProfile`, `RoleAssignment`, sign-in, guests, member import |
+| `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, receipts, nominations |
+| `apps/api/sync_engine` | Offline push/pull, conflicts, handler registry (`handlers.py`) |
+| `apps/api/core` | Site settings, change history, health check |
+| `apps/web/src/app/[locale]` | Pages. `/work/*` is the staff workspace |
+| `apps/web/src/components` | `ui/` primitives, `domain/` feature components |
+| `apps/web/src/lib` | Logic and API wrappers. `offline/` holds the Dexie database and outbox |
+| `apps/web/messages` | `en.json`, `hi.json` |
+| `packages/api-client` | Types generated from the API's OpenAPI schema |
+| `infra/docker`, `scripts` | Compose files, Caddy, check and production scripts |
+
+Code names differ from the words users see:
+
+| In code | On screen |
+|---|---|
+| `Festival` | Event |
+| `ActivityModule` | Game or activity |
+| `EventCategory` | Group or list within a game |
+| `EventRegistration` | Entry |
+| `RegistrationRequest` | A public sign-up waiting for staff review |
+
+## Commands
+
+Recipes run in Git Bash, including on Windows. Dependencies: `uv` for the API, `pnpm` for the web.
+
+```bash
+just dev-up          # local stack: http://localhost:8090, Mailpit http://127.0.0.1:8026
+just migrate         # apply migrations in the dev stack
+just api-schema      # regenerate packages/api-client after any API change
+just ci-api          # ruff, format, migration check, pytest
+just ci-web          # types, i18n parity, lint, tests, production build
+just ci              # everything GitHub CI checks, except the image builds
+```
+
+Narrower runs while working:
+
+```bash
+cd apps/api && uv run pytest events/tests/test_draws.py -k name
+cd apps/api && uv run ruff check . && uv run ruff format .
+pnpm --filter web test
+pnpm --filter web typecheck
+pnpm --filter web check:i18n
+```
+
+- `just ci` ends with a `git diff` on `packages/api-client`, so it fails while regenerated client files are uncommitted.
+- API tests use in-memory SQLite; dev and production use PostgreSQL 17. Check PostgreSQL-specific behaviour in the dev
+  stack.
+- `scripts/check-fixed-names.sh` searches tracked files only, so it misses new files until they are added to git.
+
+## Rules that are easy to break
+
+**Privacy.** Phone, email, address, date of birth, approximate age, father's or husband's name and district never
+appear in public pages, public API responses, public printouts or public offline caches. Village/unit may.
+- Any change near personal data needs a test proving that private fields don't leak.
+- Private uploads (receipts, nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
+  through a permission-checked view, and send `Cache-Control: private, no-store`.
+- Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
+
+**Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Use the helpers in
+`accounts/permissions.py`, `accounts/services/roles.py` and `events/permissions.py`. Never set `is_staff` or
+`is_superuser` by hand. Hiding a button is not a permission check; the API must refuse too.
+
+**No fixed names.** Code must not contain the community's name, or the name of any game, programme, group or event.
+Those are data managed from the site. Two checks enforce this: `just names` and
+`events/tests/test_no_names_in_code.py`.
+
+**Two languages.** Every UI text goes in both `en.json` and `hi.json` with the same keys. Content that staff type has an
+English field and a `_hi` twin; show it with `pick` or `pickField` from `src/lib/pick.ts`.
+
+**Offline.** Scores, judge sheets, lineups, walk-ins, profile edits and live schedule changes save to IndexedDB first
+and sync later through `sync_outbox`. Forms that need the server must say so clearly when offline. Never drop queued
+changes, even at sign-out or when a session expires.
+
+**Sign-in** belongs to the main site through OpenID Connect. This repo never handles passwords, email codes or Google
+keys.
+
+## API conventions
+
+- Put business rules in `events/services/*` or `accounts/services/*`, and keep views thin. Services raise a domain error
+  with a `code` and `http_status`; views return `{"code", "detail", ...}`, and the web translates the code.
+- Entities that sync use UUID primary keys, an integer `version` and a `field_updated_at` map.
+- Annotate views with `extend_schema`. Give a new choice enum a stable name in `ENUM_NAME_OVERRIDES`
+  (`config/settings/base.py`).
+- Record staff changes to people, entries, money or roles with `core.history.record`.
+- Public write endpoints need a throttle scope (`DEFAULT_THROTTLE_RATES`).
+- Event dates are local dates in `COMMUNITY_TIME_ZONE`. Use the existing `today()` / `community_today()` helpers.
+- Escape Excel cells that start like a formula (`_safe_excel_cell` in `events/services/excel_io.py`).
+- Avoid a query per row on lists; events can have thousands of entries.
+- Migrations: prefer additive changes, take the next free number, and never edit one that is already on `main`.
+
+## Web conventions
+
+- Call the API with `apiFetch` and generated types, through the wrappers in `src/lib/events/*-api.ts` and `api.ts`.
+  Never edit `schema.yaml` or `schema.d.ts` by hand. Export new types from `packages/api-client/src/index.ts`.
+- Import `Link`, `useRouter`, `usePathname` and `redirect` from `@/i18n/routing`, so links keep the language.
+- Put testable logic in `src/lib` with a `*.test.ts` beside it. Tests run in plain Node: use relative imports ending in
+  `.ts`, and no runtime `@/` imports in the tested file. Only `src/lib/` and `src/lib/events/` are picked up.
+- To change the offline database, add a new `this.version(n)` in `offline/db.ts`; never edit an existing version.
+- Design for a 360 px phone first: touch targets at least 48 px, body text at least 16 px, cards instead of tables,
+  plain words, and a confirmation before deleting.
+- Printing uses browser print styles. There is no server-side PDF generator.
+
+### Adding a synced entity
+
+All of these are needed: the model fields above, a handler registered in `sync_engine/handlers.py`, its data in
+`build_pull_delta` (`sync_engine/services.py`), a Dexie table and version, an `enqueue...` function and pull handling in
+`offline/sync-client.ts`, and tests for permission, repeat pushes and conflicts.
+
+## Feature workflow
+
+Features follow Spec Kit: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
+`/speckit-implement`, then `/speckit-converge` to find gaps. Small fixes don't need a spec.
+
+- `.specify/feature.json` names the active feature. It is local to each checkout; check it before running a speckit step.
+- Tick a task in `tasks.md` only when it is built and its checks pass.
+- `.agents/skills` (Antigravity) and `.claude/skills` (Claude Code) hold the same skills. Change both together. The
+  Claude copies carry a few extra header lines (`argument-hint`, `user-invocable`, `disable-model-invocation`).
+
+## Git, safety and finishing
+
+- Another agent may be working in the same checkout. Run `git status` first, and don't revert, reformat or commit
+  changes you didn't make.
+- Work on a branch and open a pull request. Commit style: `feat(spec-027): short summary`, `fix(sync): ...`,
+  `docs(specs): ...`.
+- Commit, push, merge or deploy only when the owner asks. The home server deploys from `main` once CI passes.
+- Never commit `.env` files, secrets or real member data. Use made-up people in tests.
+- Production recipes (`*-prod`, `rollback`, `setup-site`) run only on the home server. CI uses GitHub-hosted runners
+  only, and its job names must stay the same because the server checks them.
+- A deploy does not reload `infra/docker/Caddyfile.prod`: `just up-prod` leaves the running Caddy on its old settings.
+  After a deploy that changed that file, the owner must run this in the `apps` VM on the home server:
+  `docker restart moc-community-prod-caddy-1` (the site is down for a few seconds; `docker ps` shows the name if it
+  differs). Say so in the pull request and in the final report. As of 2026-12-21, the owner's Windows PC has no
+  connection to that server, so agents there cannot run it.
+- Before saying work is done, run `just ci`, or the parts that cover your change, and report what ran and what didn't.

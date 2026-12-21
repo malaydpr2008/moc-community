@@ -6,7 +6,10 @@ import {
 
 import {
   localDb,
+  type LocalCategoryPodiumPlaceRecord,
+  type LocalCategoryPodiumRecord,
   type LocalCategoryRecord,
+  type LocalDirectPodiumHeatRecord,
   type LocalFestivalRecord,
   type LocalJudgeScoreRecord,
   type LocalLineupRecord,
@@ -52,6 +55,8 @@ const SYNC_ERROR_ENTITY_TYPES = new Set([
   "ScheduleTrack",
   "ScheduleBlock",
   "ScheduleBreak",
+  "DirectPodiumHeat",
+  "CategoryPodium",
 ]);
 
 function outboxPrevKey(mutationId: string): string {
@@ -98,6 +103,10 @@ function getEntityTableAndKey(
       return { tableName: "schedule_blocks", key: entityId };
     case "ScheduleBreak":
       return { tableName: "schedule_breaks", key: entityId };
+    case "DirectPodiumHeat":
+      return { tableName: "podium_heats", key: entityId };
+    case "CategoryPodium":
+      return { tableName: "category_podiums", key: entityId };
     default:
       return null;
   }
@@ -617,6 +626,253 @@ export async function enqueueScheduleBreakUpdate(params: {
   return item;
 }
 
+/** Spec 030: queue an offline DirectPodiumHeat creation using a client-generated UUIDv4. */
+export async function enqueueDirectPodiumHeatCreate(params: {
+  heatId?: string;
+  categoryId: string;
+  roundNumber: number;
+  heatNumber: number;
+  label?: string;
+  isFinal?: boolean;
+  status?: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  participantRegistrationIds?: string[];
+  qualifierRegistrationIds?: string[];
+  notes?: string;
+  recordedById?: string | null;
+  summary: string;
+}): Promise<{ item: LocalOutboxItem; record: LocalDirectPodiumHeatRecord }> {
+  const nowIso = new Date().toISOString();
+  const id = params.heatId || generateUuidV4();
+  const payload: Record<string, unknown> = {
+    category_id: params.categoryId,
+    round_number: params.roundNumber,
+    heat_number: params.heatNumber,
+    label: params.label ?? "",
+    is_final: Boolean(params.isFinal),
+    status: params.status ?? "PENDING",
+    participant_registration_ids: [...(params.participantRegistrationIds ?? [])],
+    qualifier_registration_ids: [...(params.qualifierRegistrationIds ?? [])],
+    notes: params.notes ?? "",
+  };
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+  const record: LocalDirectPodiumHeatRecord = {
+    id,
+    category_id: params.categoryId,
+    round_number: params.roundNumber,
+    heat_number: params.heatNumber,
+    label: params.label ?? "",
+    is_final: Boolean(params.isFinal),
+    status: params.status ?? "PENDING",
+    participant_registration_ids: [...(params.participantRegistrationIds ?? [])],
+    qualifier_registration_ids: [...(params.qualifierRegistrationIds ?? [])],
+    notes: params.notes ?? "",
+    recorded_by_id: params.recordedById ?? null,
+    version: 0,
+    field_updated_at: fieldTimestamps,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "DirectPodiumHeat",
+    entity_id: id,
+    operation: "UPSERT",
+    base_version: 0,
+    payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.transaction(
+    "rw",
+    localDb.podium_heats,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.podium_heats.get(id);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.podium_heats.put(record);
+      await localDb.sync_outbox.put(item);
+    },
+  );
+  return { item, record };
+}
+
+/** Spec 030: queue an offline DirectPodiumHeat update (status, participants, qualifiers, etc.). */
+export async function enqueueDirectPodiumHeatUpdate(params: {
+  heatId: string;
+  baseVersion: number;
+  payload: Record<string, unknown>;
+  localRecord?: LocalDirectPodiumHeatRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const fieldTimestamps: Record<string, string> = {};
+  for (const key of Object.keys(params.payload)) {
+    fieldTimestamps[key] = nowIso;
+  }
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "DirectPodiumHeat",
+    entity_id: params.heatId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload: params.payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  await localDb.transaction(
+    "rw",
+    localDb.podium_heats,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.podium_heats.get(params.heatId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      const base = params.localRecord ?? existing;
+      if (base) {
+        const next: Record<string, unknown> = {
+          ...base,
+          ...(params.payload as Partial<LocalDirectPodiumHeatRecord>),
+          updated_at: nowIso,
+        };
+        delete next.sync_error;
+        await localDb.podium_heats.put(next as unknown as LocalDirectPodiumHeatRecord);
+      }
+      await localDb.sync_outbox.put(item);
+    },
+  );
+
+  return item;
+}
+
+/** Spec 030: queue an offline CategoryPodium save keyed by category_id. */
+export async function enqueueCategoryPodiumSave(params: {
+  categoryId: string;
+  baseVersion: number;
+  podiumPlaces: LocalCategoryPodiumPlaceRecord[];
+  winnersPublished: boolean;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const normalizedPayloadPlaces = params.podiumPlaces.map((p) => ({
+    rank: p.rank,
+    registration_id: p.registration_id,
+    result_note: (p.result_note ?? "").trim(),
+  }));
+  const payload: Record<string, unknown> = {
+    podium_places: normalizedPayloadPlaces,
+    winners_published: params.winnersPublished,
+  };
+  const fieldTimestamps: Record<string, string> = {
+    podium_places: nowIso,
+    winners_published: nowIso,
+  };
+
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "CategoryPodium",
+    entity_id: params.categoryId,
+    operation: "UPSERT",
+    base_version: params.baseVersion,
+    payload,
+    field_timestamps: fieldTimestamps,
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+
+  const localRecord: LocalCategoryPodiumRecord = {
+    category_id: params.categoryId,
+    podium_places: params.podiumPlaces.map((p) => ({
+      ...p,
+      result_note: (p.result_note ?? "").trim(),
+    })),
+    winners_published: params.winnersPublished,
+    winners_published_at: params.winnersPublished ? nowIso : null,
+    version: params.baseVersion,
+    field_updated_at: fieldTimestamps,
+    updated_at: nowIso,
+  };
+
+  await localDb.transaction(
+    "rw",
+    localDb.category_podiums,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const existing = await localDb.category_podiums.get(params.categoryId);
+      await saveOutboxSnapshot(item.mutation_id, existing);
+      await localDb.category_podiums.put(localRecord);
+      await localDb.sync_outbox.put(item);
+    },
+  );
+
+  return item;
+}
+
+/** Spec 030: hydrate pulled/bundled heats and podiums while protecting pending local edits. */
+export async function hydratePodiumCacheSafely(params: {
+  podiumHeats?: ReadonlyArray<Record<string, unknown>>;
+  categoryPodiums?: ReadonlyArray<Record<string, unknown>>;
+}): Promise<void> {
+  const unsyncedFields = await getUnsyncedFieldsByEntity();
+  const rejectedEntityErrors = await getRejectedEntityErrors();
+  await localDb.transaction(
+    "rw",
+    [localDb.podium_heats, localDb.category_podiums],
+    async () => {
+      for (const h of params.podiumHeats || []) {
+        const id = String(h.id || "");
+        if (!id) continue;
+        const existing = await localDb.podium_heats.get(id);
+        const protectedFields = unsyncedFields.get(`DirectPodiumHeat:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...h };
+        delete merged.sync_error;
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        const rejErr = rejectedEntityErrors.get(`DirectPodiumHeat:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
+        await localDb.podium_heats.put(merged as unknown as LocalDirectPodiumHeatRecord);
+      }
+      for (const cp of params.categoryPodiums || []) {
+        const categoryId = String(cp.category_id || "");
+        if (!categoryId) continue;
+        const existing = await localDb.category_podiums.get(categoryId);
+        const protectedFields = unsyncedFields.get(`CategoryPodium:${categoryId}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...cp };
+        delete merged.sync_error;
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        const rejErr = rejectedEntityErrors.get(`CategoryPodium:${categoryId}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
+        await localDb.category_podiums.put(merged as unknown as LocalCategoryPodiumRecord);
+      }
+    },
+  );
+}
+
 export async function enqueuePerformanceMutation(params: {
   entryId: string;
   baseVersion: number;
@@ -658,6 +914,94 @@ export async function enqueuePerformanceMutation(params: {
   );
 
   return item;
+}
+
+export type PerformanceStageStatusValue =
+  | "SCHEDULED"
+  | "UP_NEXT"
+  | "PERFORMING"
+  | "COMPLETED"
+  | "ABSENT";
+
+/**
+ * Spec 030 US3: queue a `status`-only `PerformanceEntry` update for backstage
+ * stepping (permitted offline for scoped Scorers and Organizers).
+ * Optionally auto-completes any other currently `PERFORMING` entry in the same category.
+ */
+export async function enqueuePerformanceStageStatus(params: {
+  entryId: string;
+  status: PerformanceStageStatusValue;
+  autoCompleteCurrent?: boolean;
+  summary: string;
+}): Promise<LocalOutboxItem[]> {
+  const nowIso = new Date().toISOString();
+  const createdItems: LocalOutboxItem[] = [];
+
+  await localDb.transaction(
+    "rw",
+    localDb.performances,
+    localDb.sync_outbox,
+    localDb.sync_meta,
+    async () => {
+      const target = await localDb.performances.get(params.entryId);
+      if (params.status === "PERFORMING" && params.autoCompleteCurrent && target?.category_id) {
+        const others = await localDb.performances
+          .where("category_id")
+          .equals(target.category_id)
+          .filter((p) => p.id !== params.entryId && p.status === "PERFORMING")
+          .toArray();
+        for (const other of others) {
+          const otherItem: LocalOutboxItem = {
+            mutation_id: generateUuidV4(),
+            entity_type: "PerformanceEntry",
+            entity_id: other.id,
+            operation: "UPSERT",
+            base_version: other.version ?? 1,
+            payload: { status: "COMPLETED" },
+            field_timestamps: { status: nowIso },
+            summary: `Done: ${other.performer_name || `#${other.order_number}`}`,
+            created_at: nowIso,
+            retry_count: 0,
+            status: "QUEUED",
+          };
+          await saveOutboxSnapshot(otherItem.mutation_id, other);
+          await localDb.performances.put({
+            ...other,
+            status: "COMPLETED",
+            updated_at: nowIso,
+          });
+          await localDb.sync_outbox.put(otherItem);
+          createdItems.push(otherItem);
+        }
+      }
+
+      const item: LocalOutboxItem = {
+        mutation_id: generateUuidV4(),
+        entity_type: "PerformanceEntry",
+        entity_id: params.entryId,
+        operation: "UPSERT",
+        base_version: target?.version ?? 1,
+        payload: { status: params.status },
+        field_timestamps: { status: nowIso },
+        summary: params.summary,
+        created_at: nowIso,
+        retry_count: 0,
+        status: "QUEUED",
+      };
+      await saveOutboxSnapshot(item.mutation_id, target);
+      if (target) {
+        await localDb.performances.put({
+          ...target,
+          status: params.status,
+          updated_at: nowIso,
+        });
+      }
+      await localDb.sync_outbox.put(item);
+      createdItems.push(item);
+    },
+  );
+
+  return createdItems;
 }
 
 export async function enqueueJudgeScoreMutation(params: {
@@ -922,6 +1266,8 @@ export async function pullDeltaFromServer(options?: {
       localDb.schedule_tracks,
       localDb.schedule_blocks,
       localDb.schedule_breaks,
+      localDb.podium_heats,
+      localDb.category_podiums,
       localDb.sync_meta,
     ],
     async () => {
@@ -996,7 +1342,23 @@ export async function pullDeltaFromServer(options?: {
         await localDb.modules.put(merged as unknown as LocalModuleRecord);
       }
       for (const c of data.categories || []) {
-        if (c.id) await localDb.categories.put(c as unknown as LocalCategoryRecord);
+        const id = String(c.id || "");
+        if (!id) continue;
+        const existing = await localDb.categories.get(id);
+        const incoming = c as unknown as Partial<LocalCategoryRecord>;
+        const merged: LocalCategoryRecord = {
+          ...(existing || {}),
+          ...(incoming as LocalCategoryRecord),
+        };
+        // Preserve staff-only planning duration if an older/restricted payload omits it
+        // while keeping explicit null values from the server when present.
+        if (
+          !("calling_slot_duration_minutes" in incoming) &&
+          existing?.calling_slot_duration_minutes !== undefined
+        ) {
+          merged.calling_slot_duration_minutes = existing.calling_slot_duration_minutes;
+        }
+        await localDb.categories.put(merged);
       }
       if (roleDowngradedOrUserChanged) {
         await stripRegistrationNotesInTx(unsyncedFields);
@@ -1157,6 +1519,49 @@ export async function pullDeltaFromServer(options?: {
         data.schedule_break_ids,
         pendingBreakIds,
       );
+
+      // Spec 030: hydrate pulled mass-start heats and direct podium placements.
+      const incomingHeats =
+        (data as { podium_heats?: Array<Record<string, unknown>> }).podium_heats || [];
+      for (const h of incomingHeats) {
+        const id = String(h.id || "");
+        if (!id) continue;
+        const existing = await localDb.podium_heats.get(id);
+        const protectedFields = unsyncedFields.get(`DirectPodiumHeat:${id}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...h };
+        delete merged.sync_error;
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        const rejErr = rejectedEntityErrors.get(`DirectPodiumHeat:${id}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
+        await localDb.podium_heats.put(merged as unknown as LocalDirectPodiumHeatRecord);
+      }
+
+      const incomingPodiums =
+        (data as { category_podiums?: Array<Record<string, unknown>> }).category_podiums || [];
+      for (const cp of incomingPodiums) {
+        const categoryId = String(cp.category_id || "");
+        if (!categoryId) continue;
+        const existing = await localDb.category_podiums.get(categoryId);
+        const protectedFields = unsyncedFields.get(`CategoryPodium:${categoryId}`);
+        const merged: Record<string, unknown> = { ...(existing || {}), ...cp };
+        delete merged.sync_error;
+        if (existing && protectedFields) {
+          for (const field of protectedFields) {
+            if (field in existing) {
+              merged[field] = (existing as unknown as Record<string, unknown>)[field];
+            }
+          }
+        }
+        const rejErr = rejectedEntityErrors.get(`CategoryPodium:${categoryId}`);
+        if (rejErr && !protectedFields) merged.sync_error = rejErr;
+        await localDb.category_podiums.put(merged as unknown as LocalCategoryPodiumRecord);
+      }
 
       await localDb.sync_meta.put({ key: "last_pull_cursor", value: data.next_cursor });
       if (incomingRoleSig !== null) {

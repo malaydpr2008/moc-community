@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- Spec 028 implemented and migrated (`events.0028_pre_event_fees_nominations`), plus Spec 029 migration applied (`events.0029_verified_payment_receipts`).
+- Spec 028 implemented and migrated (`events.0028_pre_event_fees_nominations`), plus Spec 029 migration applied (`events.0030_verified_payment_receipts`).
 - OpenAPI schema & TypeScript client regenerated (`& "C:\Program Files\Git\bin\bash.exe" scripts/api-schema.sh`).
 
 ## Automated Quality Gates

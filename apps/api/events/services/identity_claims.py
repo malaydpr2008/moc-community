@@ -738,6 +738,10 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             "reference_code": r.reference_code,
             "status": r.status,
             "amount_text": r.amount_text,
+            "verified_amount": r.verified_amount,
+            "void_reason": r.void_reason or "",
+            "has_official_receipt": r.status
+            in (PaymentReceipt.Status.VERIFIED, PaymentReceipt.Status.VOIDED),
             "transaction_note": r.transaction_note,
             "review_note": r.review_note,
             "covered_names": [

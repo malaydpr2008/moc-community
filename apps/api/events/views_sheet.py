@@ -39,17 +39,22 @@ from events.serializers_sheet import (
     EventFeedbackNoteSerializer,
     EventFeedbackReplySerializer,
     EventFeedbackUpdateSerializer,
+    FeeVerificationRegisterResponseSerializer,
     IdentityClaimCreateSerializer,
     IdentityClaimDecisionSerializer,
     IdentityClaimListResponseSerializer,
     IdentityClaimReceiptSerializer,
     IdentityClaimStaffSerializer,
     MySheetStatusResponseSerializer,
+    OfficialPaymentReceiptSerializer,
     ParticipantSheetResponseSerializer,
+    PaymentReceiptApproveSerializer,
     PaymentReceiptDecisionSerializer,
     PaymentReceiptListResponseSerializer,
     PaymentReceiptReceiptSerializer,
     PaymentReceiptStaffSerializer,
+    PaymentReceiptVoidSerializer,
+    PaymentReconciliationResponseSerializer,
     RegistrationEditSuggestionCreateSerializer,
     RegistrationEditSuggestionReceiptSerializer,
     RegistrationEditSuggestionStaffSerializer,
@@ -698,7 +703,10 @@ class FestivalPaymentReceiptListCreateView(APIView):
         operation_id="listFestivalPaymentReceipts",
         summary="List private offline payment receipts for staff verification",
         tags=["Participant Sheet"],
-        parameters=[OpenApiParameter(name="status", type=str, required=False)],
+        parameters=[
+            OpenApiParameter(name="status", type=str, required=False),
+            OpenApiParameter(name="village", type=str, required=False),
+        ],
         responses={200: PaymentReceiptListResponseSerializer},
     )
     def get(self, request: Request, slug: str) -> Response:
@@ -706,13 +714,19 @@ class FestivalPaymentReceiptListCreateView(APIView):
         if not _can_review_intake(_request_profile(request), festival):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         status_param = (request.query_params.get("status") or "PENDING").strip().upper()
-        if status_param not in {"PENDING", "VERIFIED", "REJECTED", "ALL"}:
+        if status_param not in receipt_svc.VALID_RECEIPT_FILTERS:
             return Response(
                 {"code": "invalid_status", "detail": "invalid_status"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        payload = receipt_svc.list_festival_payment_receipts(festival, status_filter=status_param)
-        return Response(PaymentReceiptListResponseSerializer(payload).data)
+        payload = receipt_svc.list_festival_payment_receipts(
+            festival,
+            status_filter=status_param,
+            village=request.query_params.get("village"),
+        )
+        response = Response(PaymentReceiptListResponseSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @extend_schema(
         operation_id="submitPaymentReceipt",
@@ -818,6 +832,33 @@ class PaymentReceiptImageView(APIView):
         return response
 
 
+class OfficialPaymentReceiptView(APIView):
+    """Strictly permission-checked Official Payment Receipt (zero phone or screenshot URL)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getOfficialPaymentReceipt",
+        summary=(
+            "Get a verified or voided Official Payment Receipt "
+            "(staff, uploader, or covered member only)"
+        ),
+        tags=["Participant Sheet"],
+        responses={200: OfficialPaymentReceiptSerializer},
+    )
+    def get(self, request: Request, receipt_id: str) -> Response:
+        try:
+            payload = receipt_svc.build_official_payment_receipt(
+                receipt_id,
+                actor=_request_profile(request),
+            )
+        except receipt_svc.PaymentReceiptError as exc:
+            return _receipt_error_response(exc)
+        response = Response(OfficialPaymentReceiptSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
 class PaymentReceiptApproveView(APIView):
     permission_classes = [IsAuthenticatedMember]
 
@@ -825,7 +866,7 @@ class PaymentReceiptApproveView(APIView):
         operation_id="approvePaymentReceipt",
         summary="Approve a payment receipt and mark covered participants VERIFIED",
         tags=["Participant Sheet"],
-        request=PaymentReceiptDecisionSerializer,
+        request=PaymentReceiptApproveSerializer,
         responses={200: PaymentReceiptStaffSerializer},
     )
     def post(self, request: Request, receipt_id: str) -> Response:
@@ -836,13 +877,14 @@ class PaymentReceiptApproveView(APIView):
         if not _can_review_intake(profile, receipt.festival):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         assert profile is not None
-        serializer = PaymentReceiptDecisionSerializer(data=request.data)
+        serializer = PaymentReceiptApproveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             updated = receipt_svc.approve_payment_receipt(
                 receipt.id,
                 actor=profile,
                 review_note=serializer.validated_data.get("review_note", ""),
+                verified_amount=serializer.validated_data.get("verified_amount"),
             )
         except receipt_svc.PaymentReceiptError as exc:
             return _receipt_error_response(exc)
@@ -878,6 +920,140 @@ class PaymentReceiptRejectView(APIView):
         except receipt_svc.PaymentReceiptError as exc:
             return _receipt_error_response(exc)
         return Response(PaymentReceiptStaffSerializer(updated).data)
+
+
+class PaymentReceiptVoidView(APIView):
+    """Organizer/Admin-only auditable revocation (VERIFIED -> VOIDED)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="voidPaymentReceipt",
+        summary="Revoke a verified payment receipt and recalculate entry statuses",
+        tags=["Participant Sheet"],
+        request=PaymentReceiptVoidSerializer,
+        responses={200: PaymentReceiptStaffSerializer},
+    )
+    def post(self, request: Request, receipt_id: str) -> Response:
+        receipt = get_object_or_404(
+            PaymentReceipt.objects.select_related("festival"), pk=receipt_id
+        )
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, receipt.festival_id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        assert profile is not None
+        serializer = PaymentReceiptVoidSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = receipt_svc.void_payment_receipt(
+                receipt.id,
+                actor=profile,
+                void_reason=serializer.validated_data["void_reason"],
+            )
+        except receipt_svc.PaymentReceiptError as exc:
+            return _receipt_error_response(exc)
+        response = Response(PaymentReceiptStaffSerializer(updated).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class FestivalPaymentReconciliationView(APIView):
+    """Organizer/Admin-only live payment reconciliation dashboard endpoint."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getFestivalPaymentReconciliation",
+        summary="Payment reconciliation totals, breakdowns, and receipt ledger",
+        tags=["Participant Sheet"],
+        parameters=[
+            OpenApiParameter(name="status", type=str, required=False),
+            OpenApiParameter(name="module", type=str, required=False),
+            OpenApiParameter(name="q", type=str, required=False),
+        ],
+        responses={200: PaymentReconciliationResponseSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, festival.id):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        status_param = (request.query_params.get("status") or "ALL").strip().upper()
+        if status_param not in receipt_svc.VALID_RECEIPT_FILTERS:
+            return Response(
+                {"code": "invalid_status", "detail": "invalid_status"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        raw_module = (request.query_params.get("module") or "").strip()
+        module_id = None
+        if raw_module:
+            module_id = receipt_svc._try_parse_uuid(raw_module)
+            if module_id is None:
+                return Response(
+                    {"code": "invalid_module_id", "detail": "invalid_module_id"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        payload = receipt_svc.build_payment_reconciliation(
+            festival,
+            status_filter=status_param,
+            module_id=module_id,
+            q=request.query_params.get("q") or "",
+        )
+        response = Response(PaymentReconciliationResponseSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class FestivalFeeVerificationRegisterView(APIView):
+    """Staff-only (_can_review_intake) offline-ready printable Fee Verification Register."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getFestivalFeeVerificationRegister",
+        summary="Offline-ready printable Fee Verification Register (intake staff only)",
+        tags=["Participant Sheet"],
+        parameters=[
+            OpenApiParameter(
+                name="group_by",
+                type=str,
+                required=False,
+                enum=list(receipt_svc.VALID_REGISTER_GROUP_BY),
+            ),
+            OpenApiParameter(name="module", type=str, required=False),
+        ],
+        responses={200: FeeVerificationRegisterResponseSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        group_by = (request.query_params.get("group_by") or "player").strip().lower()
+        if group_by not in receipt_svc.VALID_REGISTER_GROUP_BY:
+            return Response(
+                {"code": "invalid_group_by", "detail": "invalid_group_by"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        raw_module = (request.query_params.get("module") or "").strip()
+        module_id = None
+        if raw_module:
+            module_id = receipt_svc._try_parse_uuid(raw_module)
+            if module_id is None:
+                return Response(
+                    {"code": "invalid_module_id", "detail": "invalid_module_id"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            payload = receipt_svc.build_fee_verification_register(
+                festival,
+                group_by=group_by,
+                module_id=module_id,
+            )
+        except receipt_svc.PaymentReceiptError as exc:
+            return _receipt_error_response(exc)
+        response = Response(FeeVerificationRegisterResponseSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class AdminDirectEditParticipantRowView(APIView):

@@ -309,6 +309,8 @@ export function IntakeRequestsTab({
   onNominationCountsChange,
   onRefreshEditsCount,
   onRefreshExtraCounts,
+  receiptsRefreshKey,
+  onReceiptMutated,
 }: {
   festivalId: string;
   slug: string;
@@ -330,6 +332,8 @@ export function IntakeRequestsTab({
   }) => void;
   onRefreshEditsCount?: () => void | Promise<void>;
   onRefreshExtraCounts?: () => void | Promise<void>;
+  receiptsRefreshKey?: number;
+  onReceiptMutated?: () => void;
 }) {
   const t = useTranslations("requests");
   const tEdits = useTranslations("editSuggestionsInbox");
@@ -1219,7 +1223,10 @@ export function IntakeRequestsTab({
       ) : inboxSection === "receipts" ? (
         <PaymentReceiptsPanel
           festivalSlug={slug}
+          canManageFestival={Boolean(canOverrideCap)}
+          refreshKey={receiptsRefreshKey}
           onCountsChange={handleReceiptCountsChange}
+          onMutated={onReceiptMutated}
         />
       ) : inboxSection === "nominations" ? (
         <TalentNominationsPanel

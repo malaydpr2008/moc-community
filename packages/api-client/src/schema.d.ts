@@ -1149,6 +1149,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/exports/payment-reconciliation.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export payment reconciliation workbook (.xlsx) for organizers and admins
+         * @description Organizer/Admin-only private accounting Excel export (2 sheets, formula-safe).
+         */
+        get: operations["exportFestivalPaymentReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/exports/registrations.xlsx": {
         parameters: {
             query?: never;
@@ -1161,6 +1181,26 @@ export interface paths {
          * @description Download festival (or single-category) registrations as an Excel workbook.
          */
         get: operations["exportFestivalRegistrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/fee-verification-register/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offline-ready printable Fee Verification Register (intake staff only)
+         * @description Staff-only (_can_review_intake) offline-ready printable Fee Verification Register.
+         */
+        get: operations["getFestivalFeeVerificationRegister"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1540,6 +1580,26 @@ export interface paths {
          * @description AllowAny multipart upload (throttled, EXIF-stripped); staff-only GET review inbox.
          */
         post: operations["submitPaymentReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/payment-reconciliation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payment reconciliation totals, breakdowns, and receipt ledger
+         * @description Organizer/Admin-only live payment reconciliation dashboard endpoint.
+         */
+        get: operations["getFestivalPaymentReconciliation"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2374,6 +2434,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payment-receipts/{receipt_id}/official/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a verified or voided Official Payment Receipt (staff, uploader, or covered member only)
+         * @description Strictly permission-checked Official Payment Receipt (zero phone or screenshot URL).
+         */
+        get: operations["getOfficialPaymentReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payment-receipts/{receipt_id}/reject/": {
         parameters: {
             query?: never;
@@ -2385,6 +2465,26 @@ export interface paths {
         put?: never;
         /** Reject a pending payment receipt with an optional reason */
         post: operations["rejectPaymentReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payment-receipts/{receipt_id}/void/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a verified payment receipt and recalculate entry statuses
+         * @description Organizer/Admin-only auditable revocation (VERIFIED -> VOIDED).
+         */
+        post: operations["voidPaymentReceipt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4191,6 +4291,43 @@ export interface components {
          * @enum {string}
          */
         FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY";
+        FeeRegisterGame: {
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            category_names: string[];
+            entry_fee_amount: number;
+            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
+            fee_due: number;
+            receipt_code: string;
+        };
+        FeeRegisterRow: {
+            /** Format: uuid */
+            member_id: string;
+            display_name: string;
+            display_name_hi: string;
+            father_or_spouse_name: string;
+            village_unit: string;
+            village_unit_hi: string;
+            phone: string;
+            games: components["schemas"]["FeeRegisterGame"][];
+            total_due: number;
+            total_verified: number;
+        };
+        FeeRegisterSummary: {
+            total_participants: number;
+            fully_paid_count: number;
+            partial_or_unpaid_count: number;
+            free_only_count: number;
+        };
+        FeeVerificationRegisterResponse: {
+            festival: components["schemas"]["OfficialPaymentReceiptFestival"];
+            /** Format: date-time */
+            generated_at: string;
+            summary: components["schemas"]["FeeRegisterSummary"];
+            rows: components["schemas"]["FeeRegisterRow"][];
+        };
         /**
          * @description * `VISIBLE` - Visible
          *     * `HIDDEN` - Hidden
@@ -5368,6 +5505,9 @@ export interface components {
             reference_code: string;
             status: components["schemas"]["PaymentReceiptStatusEnum"];
             amount_text: string;
+            verified_amount: number | null;
+            void_reason: string;
+            has_official_receipt: boolean;
             transaction_note: string;
             review_note: string;
             covered_names: string[];
@@ -5395,6 +5535,45 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        OfficialPaymentReceipt: {
+            /** Format: uuid */
+            id: string;
+            reference_code: string;
+            status: components["schemas"]["PaymentReceiptStatusEnum"];
+            festival: components["schemas"]["OfficialPaymentReceiptFestival"];
+            verified_amount: number;
+            expected_total_fee: number;
+            transaction_note: string;
+            verified_by_name: string;
+            /** Format: date-time */
+            verified_at: string | null;
+            voided_by_name: string;
+            /** Format: date-time */
+            voided_at: string | null;
+            void_reason: string;
+            items: components["schemas"]["OfficialPaymentReceiptItem"][];
+        };
+        OfficialPaymentReceiptFestival: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            venue: string;
+            venue_hi: string;
+        };
+        OfficialPaymentReceiptItem: {
+            participant_name: string;
+            participant_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            module_name: string;
+            module_name_hi: string;
+            category_name: string;
+            fee_amount: number;
+        };
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -6097,10 +6276,16 @@ export interface components {
             area?: string;
             active?: boolean;
         };
+        PaymentReceiptApprove: {
+            /** @default  */
+            review_note: string;
+            verified_amount?: number | null;
+        };
         PaymentReceiptCounts: {
             pending: number;
             verified: number;
             rejected: number;
+            voided: number;
         };
         PaymentReceiptDecision: {
             /** @default  */
@@ -6126,6 +6311,7 @@ export interface components {
             reference_code: string;
             status: components["schemas"]["PaymentReceiptStatusEnum"];
             amount_text: string;
+            verified_amount: number | null;
             expected_total_fee: number;
             payable_units_count: number;
             transaction_note: string;
@@ -6134,10 +6320,15 @@ export interface components {
             uploaded_by_member_name: string;
             targets: components["schemas"]["PaymentReceiptTargetStaff"][];
             image_url: string;
+            official_receipt_url: string | null;
             reviewed_by_name: string;
             /** Format: date-time */
             reviewed_at: string | null;
             review_note: string;
+            voided_by_name: string;
+            /** Format: date-time */
+            voided_at: string | null;
+            void_reason: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -6145,9 +6336,10 @@ export interface components {
          * @description * `PENDING` - Pending
          *     * `VERIFIED` - Verified
          *     * `REJECTED` - Rejected
+         *     * `VOIDED` - Voided / Revoked
          * @enum {string}
          */
-        PaymentReceiptStatusEnum: "PENDING" | "VERIFIED" | "REJECTED";
+        PaymentReceiptStatusEnum: "PENDING" | "VERIFIED" | "REJECTED" | "VOIDED";
         PaymentReceiptTargetStaff: {
             /** Format: uuid */
             member_id: string | null;
@@ -6160,10 +6352,52 @@ export interface components {
             category_name: string;
             category_name_hi: string;
             entry_fee_amount: number;
+            fee_amount_snapshot: number;
             name: string;
             name_hi: string;
             village: string;
+            village_hi: string;
             activities: components["schemas"]["ClaimActivity"][];
+        };
+        PaymentReceiptVoid: {
+            void_reason: string;
+        };
+        PaymentReconciliationActivity: {
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            entry_fee_amount: number;
+            paid_units: number;
+            pending_units: number;
+            unpaid_units: number;
+            expected_total: number;
+            verified_total: number;
+        };
+        PaymentReconciliationResponse: {
+            summary: components["schemas"]["PaymentReconciliationSummary"];
+            by_activity: components["schemas"]["PaymentReconciliationActivity"][];
+            by_verifier: components["schemas"]["PaymentReconciliationVerifier"][];
+            receipts: components["schemas"]["PaymentReceiptStaff"][];
+        };
+        PaymentReconciliationSummary: {
+            total_verified_amount: number;
+            total_expected_fee: number;
+            balance_remaining: number;
+            verified_receipts_count: number;
+            pending_receipts_count: number;
+            rejected_receipts_count: number;
+            voided_receipts_count: number;
+            paid_units_count: number;
+            pending_units_count: number;
+            unpaid_units_count: number;
+        };
+        PaymentReconciliationVerifier: {
+            /** Format: uuid */
+            verifier_id: string | null;
+            verifier_name: string;
+            receipts_count: number;
+            total_verified_amount: number;
         };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
@@ -9610,6 +9844,31 @@ export interface operations {
             };
         };
     };
+    exportFestivalPaymentReconciliation: {
+        parameters: {
+            query?: {
+                module?: string;
+                q?: string;
+                status?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     exportFestivalRegistrations: {
         parameters: {
             query?: {
@@ -9638,6 +9897,30 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    getFestivalFeeVerificationRegister: {
+        parameters: {
+            query?: {
+                group_by?: "activity" | "player" | "village";
+                module?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeVerificationRegisterResponse"];
                 };
             };
         };
@@ -10224,6 +10507,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                village?: string;
             };
             header?: never;
             path: {
@@ -10274,6 +10558,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentReceiptReceipt"];
+                };
+            };
+        };
+    };
+    getFestivalPaymentReconciliation: {
+        parameters: {
+            query?: {
+                module?: string;
+                q?: string;
+                status?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReconciliationResponse"];
                 };
             };
         };
@@ -11623,9 +11932,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PaymentReceiptDecision"];
-                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptDecision"];
-                "multipart/form-data": components["schemas"]["PaymentReceiptDecision"];
+                "application/json": components["schemas"]["PaymentReceiptApprove"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptApprove"];
+                "multipart/form-data": components["schemas"]["PaymentReceiptApprove"];
             };
         };
         responses: {
@@ -11661,6 +11970,27 @@ export interface operations {
             };
         };
     };
+    getOfficialPaymentReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficialPaymentReceipt"];
+                };
+            };
+        };
+    };
     rejectPaymentReceipt: {
         parameters: {
             query?: never;
@@ -11675,6 +12005,33 @@ export interface operations {
                 "application/json": components["schemas"]["PaymentReceiptDecision"];
                 "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptDecision"];
                 "multipart/form-data": components["schemas"]["PaymentReceiptDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReceiptStaff"];
+                };
+            };
+        };
+    };
+    voidPaymentReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentReceiptVoid"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptVoid"];
+                "multipart/form-data": components["schemas"]["PaymentReceiptVoid"];
             };
         };
         responses: {

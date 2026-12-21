@@ -53,6 +53,7 @@ from events.serializers_ops import (
     ScheduleTrackSerializer,
     ScheduleTrackWriteSerializer,
 )
+from events.services import payment_receipts as receipt_svc
 from events.services.caps import CapError, set_festival_registration_state
 from events.services.excel_io import (
     VALID_EXPORT_MODES,
@@ -60,6 +61,7 @@ from events.services.excel_io import (
     commit_draw_import,
     export_brackets_xlsx,
     export_draw_template_xlsx,
+    export_payment_reconciliation_workbook,
     export_registrations_xlsx,
     preview_draw_import,
 )
@@ -311,6 +313,61 @@ class FestivalExportRegistrationsView(APIView):
 
 def _parse_bool_flag(raw: object) -> bool:
     return str(raw or "").strip().lower() in ("true", "1", "yes", "on")
+
+
+class FestivalPaymentReconciliationExportView(APIView):
+    """Organizer/Admin-only private accounting Excel export (2 sheets, formula-safe)."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="exportFestivalPaymentReconciliation",
+        summary="Export payment reconciliation workbook (.xlsx) for organizers and admins",
+        tags=["Events Operations"],
+        parameters=[
+            OpenApiParameter(name="status", type=str, required=False),
+            OpenApiParameter(name="module", type=str, required=False),
+            OpenApiParameter(name="q", type=str, required=False),
+        ],
+        responses={(200, XLSX_CONTENT_TYPE): bytes},
+    )
+    def get(self, request: Request, slug: str) -> HttpResponse | Response:
+        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, festival.id):
+            raise PermissionDenied("You do not have permission to export reconciliation data.")
+
+        status_param = (request.query_params.get("status") or "ALL").strip().upper()
+        if status_param not in receipt_svc.VALID_RECEIPT_FILTERS:
+            return Response(
+                {"code": "invalid_status", "detail": "invalid_status"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        raw_module = (request.query_params.get("module") or "").strip()
+        module_id: UUID | None = None
+        if raw_module:
+            try:
+                module_id = UUID(raw_module)
+            except ValueError:
+                return Response(
+                    {"code": "invalid_module_id", "detail": "module must be a valid UUID."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        reconciliation = receipt_svc.build_payment_reconciliation(
+            festival,
+            status_filter=status_param,
+            module_id=module_id,
+            q=request.query_params.get("q") or "",
+        )
+        payload = export_payment_reconciliation_workbook(festival, reconciliation)
+        response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = (
+            f'attachment; filename="{festival.slug}-payment-reconciliation.xlsx"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 def _parse_optional_module_id(

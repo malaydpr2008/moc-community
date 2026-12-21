@@ -1580,3 +1580,108 @@ def export_registrations_xlsx(
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+RECONCILIATION_RECEIPT_HEADERS = [
+    "Receipt Code",
+    "Status",
+    "Verified Amount",
+    "Expected Fee",
+    "Covered Participants",
+    "Covered Games",
+    "Transaction Note",
+    "Submitter",
+    "Verified By",
+    "Verified At",
+    "Voided By",
+    "Void Reason",
+]
+RECONCILIATION_RECEIPT_WIDTHS = [16, 12, 16, 14, 30, 28, 28, 22, 22, 24, 22, 30]
+
+RECONCILIATION_ACTIVITY_HEADERS = [
+    "Activity",
+    "Fee",
+    "Paid Entries",
+    "Pending Entries",
+    "Unpaid Entries",
+    "Expected Total",
+    "Verified Total",
+]
+RECONCILIATION_ACTIVITY_WIDTHS = [28, 12, 14, 16, 15, 16, 16]
+
+
+def export_payment_reconciliation_workbook(
+    festival: Festival,
+    reconciliation: dict[str, Any],
+) -> bytes:
+    """Export Organizer/Admin payment reconciliation as a 2-sheet formula-safe ``.xlsx``."""
+    del festival  # Reserved for future metadata sheets; keeps explicit service signature.
+    book = Workbook()
+
+    receipts_sheet = book.active
+    receipts_sheet.title = "Receipts"
+    receipts_sheet.append(RECONCILIATION_RECEIPT_HEADERS)
+    _style_header(receipts_sheet, RECONCILIATION_RECEIPT_WIDTHS)
+
+    for rcpt in reconciliation.get("receipts", []):
+        targets = rcpt.get("targets") or []
+        participants: list[str] = []
+        seen_participants: set[str] = set()
+        games: list[str] = []
+        seen_games: set[str] = set()
+        for t in targets:
+            pname = (t.get("name") or "").strip()
+            if pname and pname not in seen_participants:
+                seen_participants.add(pname)
+                participants.append(pname)
+            gname = (t.get("module_name") or "").strip()
+            if gname and gname not in seen_games:
+                seen_games.add(gname)
+                games.append(gname)
+
+        verified_at = rcpt.get("reviewed_at")
+        if isinstance(verified_at, (date, datetime)):
+            verified_at_text = verified_at.isoformat()
+        else:
+            verified_at_text = str(verified_at or "")
+
+        verified_amt = rcpt.get("verified_amount")
+        _append_safe_row(
+            receipts_sheet,
+            [
+                str(rcpt.get("reference_code") or ""),
+                str(rcpt.get("status") or ""),
+                int(verified_amt) if verified_amt is not None else "",
+                int(rcpt.get("expected_total_fee") or 0),
+                ", ".join(participants),
+                ", ".join(games),
+                str(rcpt.get("transaction_note") or ""),
+                str(rcpt.get("submitter_name") or ""),
+                str(rcpt.get("reviewed_by_name") or ""),
+                verified_at_text,
+                str(rcpt.get("voided_by_name") or ""),
+                str(rcpt.get("void_reason") or ""),
+            ],
+        )
+
+    activity_sheet = book.create_sheet(title="Activity Summary")
+    activity_sheet.append(RECONCILIATION_ACTIVITY_HEADERS)
+    _style_header(activity_sheet, RECONCILIATION_ACTIVITY_WIDTHS)
+
+    for item in reconciliation.get("by_activity", []):
+        _append_safe_row(
+            activity_sheet,
+            [
+                str(item.get("module_name") or ""),
+                int(item.get("entry_fee_amount") or 0),
+                int(item.get("paid_units") or 0),
+                int(item.get("pending_units") or 0),
+                int(item.get("unpaid_units") or 0),
+                int(item.get("expected_total") or 0),
+                int(item.get("verified_total") or 0),
+            ],
+        )
+
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

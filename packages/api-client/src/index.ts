@@ -164,6 +164,24 @@ export type PaymentReceiptStaff = components["schemas"]["PaymentReceiptStaff"];
 export type PaymentReceiptCounts = components["schemas"]["PaymentReceiptCounts"];
 export type PaymentReceiptListResponse = components["schemas"]["PaymentReceiptListResponse"];
 export type PaymentReceiptDecision = components["schemas"]["PaymentReceiptDecision"];
+// Spec 029 (US1 MVP): verified payment amount & Official Payment Receipt
+export type PaymentReceiptApprove = components["schemas"]["PaymentReceiptApprove"];
+export type OfficialPaymentReceiptFestival =
+  components["schemas"]["OfficialPaymentReceiptFestival"];
+export type OfficialPaymentReceiptItem = components["schemas"]["OfficialPaymentReceiptItem"];
+export type OfficialPaymentReceipt = components["schemas"]["OfficialPaymentReceipt"];
+// Spec 029 (US2): payment revocation & reconciliation dashboard
+export type PaymentReceiptVoid = components["schemas"]["PaymentReceiptVoid"];
+export type PaymentReconciliationSummary = components["schemas"]["PaymentReconciliationSummary"];
+export type PaymentReconciliationActivity = components["schemas"]["PaymentReconciliationActivity"];
+export type PaymentReconciliationVerifier = components["schemas"]["PaymentReconciliationVerifier"];
+export type PaymentReconciliationResponse = components["schemas"]["PaymentReconciliationResponse"];
+// Spec 029 (US3): offline printable entry-desk fee verification register
+export type FeeRegisterSummary = components["schemas"]["FeeRegisterSummary"];
+export type FeeRegisterGame = components["schemas"]["FeeRegisterGame"];
+export type FeeRegisterRow = components["schemas"]["FeeRegisterRow"];
+export type FeeVerificationRegisterResponse =
+  components["schemas"]["FeeVerificationRegisterResponse"];
 export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
 export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
 // Spec 028 (US1 MVP): per-game / per-entry fees & private fee summary

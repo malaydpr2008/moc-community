@@ -294,7 +294,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 lg:py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 lg:py-6 print:max-w-none print:px-0 print:py-0">{children}</main>
 
       <div className="print:hidden">
         <SiteFooter />

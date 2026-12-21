@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { downloadPaymentReconciliationExcel } from "@/lib/events/ops-api";
 import {
   fetchPaymentReconciliation,
@@ -27,6 +28,8 @@ import {
 } from "@/lib/events/sheet-api";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+
+import { useReplyError } from "./use-reply-error";
 
 function formatInr(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
@@ -70,6 +73,7 @@ export function RevokeReceiptModal({
   onRevoked,
 }: RevokeReceiptModalProps) {
   const t = useTranslations("paymentReconciliation");
+  const replyError = useReplyError();
   const [reason, setReason] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -164,9 +168,11 @@ export function RevokeReceiptModal({
     setBusy(true);
     setError(null);
     try {
-      const res = await voidPaymentReceipt(receipt.id, {
-        void_reason: trimmed,
-      });
+      const res = await orOffline(
+        voidPaymentReceipt(receipt.id, {
+          void_reason: trimmed,
+        }),
+      );
       if (!res.ok) {
         const code = String(res.errorBody?.code ?? "");
         if (res.status === 403) {
@@ -176,7 +182,7 @@ export function RevokeReceiptModal({
         } else if (code === "receipt_not_verified") {
           setError(t("revokeNotVerifiedError"));
         } else {
-          setError(res.error || t("revokeError"));
+          setError(replyError(res, t("revokeError")));
         }
         return;
       }
@@ -302,6 +308,7 @@ export function PaymentReconciliationPanel({
   onMutated?: () => void;
 }) {
   const t = useTranslations("paymentReconciliation");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [statusFilter, setStatusFilter] = React.useState<
@@ -335,18 +342,20 @@ export function PaymentReconciliationPanel({
     setDenied(false);
     setError(null);
     try {
-      const res = await fetchPaymentReconciliation(festivalSlug, {
-        status: statusFilter,
-        module: moduleFilter || undefined,
-        q: debouncedQuery || undefined,
-      });
+      const res = await orOffline(
+        fetchPaymentReconciliation(festivalSlug, {
+          status: statusFilter,
+          module: moduleFilter || undefined,
+          q: debouncedQuery || undefined,
+        }),
+      );
       if (res.status === 401 || res.status === 403) {
         setData(null);
         setDenied(true);
         return;
       }
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
       setData(res.data);
@@ -355,7 +364,7 @@ export function PaymentReconciliationPanel({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, statusFilter, moduleFilter, debouncedQuery, t]);
+  }, [festivalSlug, statusFilter, moduleFilter, debouncedQuery, t, replyError]);
 
   React.useEffect(() => {
     void loadData();
@@ -386,7 +395,16 @@ export function PaymentReconciliationPanel({
         if (res.status === 401 || res.status === 403) {
           setExportError(t("exportForbiddenError"));
         } else {
-          setExportError(t("exportError"));
+          setExportError(
+            replyError(
+              {
+                status: res.status,
+                error: res.error ?? null,
+                errorBody: res.code ? { code: res.code } : null,
+              },
+              t("exportError"),
+            ),
+          );
         }
         return;
       }

@@ -2141,9 +2141,7 @@ class DirectPodiumHeatSyncHandler:
             if category is None:
                 return
             if not can_score_module(actor, category.module):
-                raise ForbiddenSyncError(
-                    "You do not have permission to manage heats for this activity."
-                )
+                raise ForbiddenSyncError("forbidden")
             try:
                 assert_activity_editable(
                     actor,
@@ -2156,9 +2154,7 @@ class DirectPodiumHeatSyncHandler:
             return
 
         if not can_score_module(actor, instance.category.module):
-            raise ForbiddenSyncError(
-                "You do not have permission to manage heats for this activity."
-            )
+            raise ForbiddenSyncError("forbidden")
         try:
             assert_activity_editable(
                 actor,
@@ -2185,13 +2181,13 @@ class DirectPodiumHeatSyncHandler:
             elif key == "status":
                 val = str(value or "").upper()
                 if val not in set(DirectPodiumHeat.Status.values):
-                    raise InvalidSyncPayloadError(f"Invalid heat status '{val}'.")
+                    raise InvalidSyncPayloadError("invalid_status")
                 cleaned[key] = val
             elif key in ("participant_registration_ids", "qualifier_registration_ids"):
                 try:
                     cleaned[key] = normalize_uuid_list(value, field_name=key)
                 except DirectPodiumError as exc:
-                    raise InvalidSyncPayloadError(exc.detail) from exc
+                    raise InvalidSyncPayloadError(exc.code) from exc
             elif key == "notes":
                 cleaned[key] = str(value or "").strip()[:300]
         return cleaned
@@ -2215,12 +2211,12 @@ class DirectPodiumHeatSyncHandler:
         except (ValueError, TypeError):
             category = None
         if category is None:
-            raise InvalidSyncPayloadError("Target EventCategory not found.")
+            raise InvalidSyncPayloadError("category_not_found")
 
         try:
             round_number = int(payload.get("round_number", 1))
         except (TypeError, ValueError) as exc:
-            raise InvalidSyncPayloadError("round_number must be an integer.") from exc
+            raise InvalidSyncPayloadError("invalid_round_number") from exc
 
         raw_heat_number = payload.get("heat_number")
         heat_number: int | None
@@ -2230,7 +2226,7 @@ class DirectPodiumHeatSyncHandler:
             try:
                 heat_number = int(raw_heat_number)
             except (TypeError, ValueError) as exc:
-                raise InvalidSyncPayloadError("heat_number must be an integer.") from exc
+                raise InvalidSyncPayloadError("invalid_heat_number") from exc
 
         cleaned = self.validate_fields(payload)
         try:
@@ -2249,8 +2245,8 @@ class DirectPodiumHeatSyncHandler:
                 actor=actor,
             )
         except (DirectPodiumError, IntegrityError) as exc:
-            detail = exc.detail if isinstance(exc, DirectPodiumError) else "duplicate_heat_number"
-            raise InvalidSyncPayloadError(detail) from exc
+            code = exc.code if isinstance(exc, DirectPodiumError) else "duplicate_heat_number"
+            raise InvalidSyncPayloadError(code) from exc
 
     def apply_fields(
         self,
@@ -2284,7 +2280,7 @@ class DirectPodiumHeatSyncHandler:
             try:
                 clean_p, clean_q = validate_heat_memberships(instance.category, next_p, next_q)
             except DirectPodiumError as exc:
-                raise InvalidSyncPayloadError(exc.detail) from exc
+                raise InvalidSyncPayloadError(exc.code) from exc
             instance.participant_registration_ids = clean_p
             instance.qualifier_registration_ids = clean_q
 
@@ -2327,9 +2323,7 @@ class CategoryPodiumSyncHandler:
         if instance is None:
             return  # Caught as invalid in create_instance
         if not can_score_module(actor, instance.module):
-            raise ForbiddenSyncError(
-                "You do not have permission to record podium winners for this activity."
-            )
+            raise ForbiddenSyncError("forbidden")
         try:
             assert_activity_editable(
                 actor,
@@ -2351,29 +2345,25 @@ class CategoryPodiumSyncHandler:
                 cleaned[key] = bool(value)
             elif key == "podium_places":
                 if not isinstance(value, list):
-                    raise InvalidSyncPayloadError("podium_places must be a list.")
+                    raise InvalidSyncPayloadError("invalid_podium_places")
                 if len(value) == 0:
-                    raise InvalidSyncPayloadError(
-                        "At least one winner is required in podium_places."
-                    )
+                    raise InvalidSyncPayloadError("podium_empty")
                 if len(value) > 12:
-                    raise InvalidSyncPayloadError("At most 12 podium places are allowed.")
+                    raise InvalidSyncPayloadError("podium_too_many_places")
                 normalized: list[dict[str, Any]] = []
                 for item in value:
                     if not isinstance(item, dict):
-                        raise InvalidSyncPayloadError("Each podium place must be an object.")
+                        raise InvalidSyncPayloadError("invalid_podium_places")
                     try:
                         rank = int(item["rank"])
                     except (KeyError, TypeError, ValueError) as exc:
-                        raise InvalidSyncPayloadError("rank must be 1, 2, or 3.") from exc
+                        raise InvalidSyncPayloadError("invalid_podium_rank") from exc
                     if rank not in (1, 2, 3):
-                        raise InvalidSyncPayloadError("rank must be 1, 2, or 3.")
+                        raise InvalidSyncPayloadError("invalid_podium_rank")
                     try:
                         reg_id = str(UUID(str(item["registration_id"])))
                     except (KeyError, TypeError, ValueError) as exc:
-                        raise InvalidSyncPayloadError(
-                            "Every podium place requires a valid registration_id UUID."
-                        ) from exc
+                        raise InvalidSyncPayloadError("invalid_registration_id") from exc
                     result_note = str(item.get("result_note") or "").strip()[:120]
                     normalized.append(
                         {
@@ -2393,7 +2383,7 @@ class CategoryPodiumSyncHandler:
         field_timestamps: dict[str, str],
         actor: MemberProfile | None = None,
     ) -> EventCategory:
-        raise InvalidSyncPayloadError("Target EventCategory not found.")
+        raise InvalidSyncPayloadError("category_not_found")
 
     def apply_fields(
         self,
@@ -2401,7 +2391,7 @@ class CategoryPodiumSyncHandler:
         fields: dict[str, Any],
         timestamps: dict[str, str],
     ) -> EventCategory:
-        from events.services.winners import save_quick_podium
+        from events.services.winners import PodiumError, save_quick_podium
 
         cleaned = self.validate_fields(fields)
         actor: MemberProfile | None = getattr(instance, "_sync_actor", None)
@@ -2417,7 +2407,8 @@ class CategoryPodiumSyncHandler:
                     field_timestamps=timestamps,
                 )
             except ValueError as exc:
-                raise InvalidSyncPayloadError(str(exc)) from exc
+                code = exc.code if isinstance(exc, PodiumError) else "invalid_podium_places"
+                raise InvalidSyncPayloadError(code) from exc
             instance.refresh_from_db()
             return instance
 

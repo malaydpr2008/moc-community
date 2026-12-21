@@ -2101,3 +2101,116 @@ def test_stage_status_endpoint_and_offline_scorer_sync_permissions(env: dict[str
         )
         assert res_bad.status_code == 200
         assert res_bad.data["results"][0]["status"] == "REJECTED_FORBIDDEN", bad_payload
+
+
+def test_podium_and_heat_refusals_carry_stable_codes(env: dict[str, Any]) -> None:
+    """Spec 030 T025: every podium/heat refusal names a code the web can translate."""
+    _set_module_live(env["mod_f"])
+    cat_f = env["cat_f"]
+    regs = [r for _, r in _make_podium_participants(cat_f, 6, prefix="codes")]
+    org_client = _client_for(env["org_user"])
+    podium_url = f"/api/v1/categories/{cat_f.id}/podium/"
+
+    def put_code(places: list[dict[str, Any]]) -> str:
+        res = org_client.put(podium_url, {"places": places, "publish": True}, format="json")
+        assert res.status_code == 400, res.content
+        return str(res.data.get("code"))
+
+    assert put_code([{"rank": 1, "registration_id": str(uuid.uuid4())}]) == (
+        "podium_entry_not_active"
+    )
+    assert (
+        put_code(
+            [
+                {"rank": 1, "registration_id": str(regs[0].id)},
+                {"rank": 2, "registration_id": str(regs[0].id)},
+            ]
+        )
+        == "podium_duplicate_entry"
+    )
+    assert (
+        put_code([{"rank": 1, "registration_id": str(r.id)} for r in regs[:5]])
+        == "podium_too_many_tied"
+    )
+
+    push_url = "/api/v1/sync/push/"
+
+    def push(client: APIClient, mutation: dict[str, Any]) -> dict[str, Any]:
+        res = client.post(
+            push_url,
+            {"mutations": [{"mutation_id": str(uuid.uuid4()), "operation": "UPSERT", **mutation}]},
+            format="json",
+        )
+        assert res.status_code == 200, res.content
+        return res.data["results"][0]
+
+    cat_f.refresh_from_db()
+    podium_mutation = {
+        "entity_type": "CategoryPodium",
+        "entity_id": str(cat_f.id),
+        "base_version": cat_f.version,
+        "field_timestamps": {
+            "podium_places": "2026-12-28T12:00:00Z",
+            "winners_published": "2026-12-28T12:00:00Z",
+        },
+    }
+    bad_rank = push(
+        org_client,
+        {
+            **podium_mutation,
+            "payload": {
+                "podium_places": [{"rank": 5, "registration_id": str(regs[0].id)}],
+                "winners_published": True,
+            },
+        },
+    )
+    assert bad_rank["status"] == "REJECTED_INVALID"
+    assert bad_rank["detail"] == "invalid_podium_rank"
+
+    duplicate = push(
+        org_client,
+        {
+            **podium_mutation,
+            "payload": {
+                "podium_places": [
+                    {"rank": 1, "registration_id": str(regs[0].id)},
+                    {"rank": 2, "registration_id": str(regs[0].id)},
+                ],
+                "winners_published": True,
+            },
+        },
+    )
+    assert duplicate["status"] == "REJECTED_INVALID"
+    assert duplicate["detail"] == "podium_duplicate_entry"
+
+    member_user, _ = _make_member("s30-codes-member@example.test", "Plain Member")
+    forbidden = push(
+        _client_for(member_user),
+        {
+            **podium_mutation,
+            "payload": {
+                "podium_places": [{"rank": 1, "registration_id": str(regs[0].id)}],
+                "winners_published": True,
+            },
+        },
+    )
+    assert forbidden["status"] == "REJECTED_FORBIDDEN"
+    assert forbidden["detail"] == "forbidden"
+
+    bad_heat = push(
+        org_client,
+        {
+            "entity_type": "DirectPodiumHeat",
+            "entity_id": str(uuid.uuid4()),
+            "base_version": 0,
+            "payload": {
+                "category_id": str(cat_f.id),
+                "round_number": "first",
+                "heat_number": 1,
+                "participant_registration_ids": [str(regs[0].id)],
+            },
+            "field_timestamps": {},
+        },
+    )
+    assert bad_heat["status"] == "REJECTED_INVALID"
+    assert bad_heat["detail"] == "invalid_round_number"

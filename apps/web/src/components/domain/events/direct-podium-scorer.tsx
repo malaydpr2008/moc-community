@@ -20,7 +20,9 @@ import {
   QuickPodiumPanel,
   type PodiumParticipantOption,
 } from "@/components/domain/events/quick-podium-panel";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import {
   advanceCategoryPodiumHeats,
   createOrGenerateCategoryPodiumHeats,
@@ -28,6 +30,7 @@ import {
   fetchCategoryDetail,
   listCategoryPodiumHeats,
 } from "@/lib/events/api";
+import { syncRejectionReply } from "@/lib/events/reply-code";
 import {
   localDb,
   type LocalDirectPodiumHeatRecord,
@@ -92,6 +95,7 @@ export function DirectPodiumScorer({
   backLabel,
 }: DirectPodiumScorerProps) {
   const t = useTranslations("directPodium");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [activeTab, setActiveTab] = useState<"heats" | "podium">(initialTab ?? "podium");
@@ -237,9 +241,18 @@ export function DirectPodiumScorer({
     }
 
     const [detailRes, heatsRes] = await Promise.all([
-      fetchCategoryDetail(categoryId),
-      listCategoryPodiumHeats(categoryId),
+      orOffline(fetchCategoryDetail(categoryId)),
+      orOffline(listCategoryPodiumHeats(categoryId)),
     ]);
+    if (detailRes.status === 0 || heatsRes.status === 0) {
+      // The phone has signal but the site cannot be reached (for example a power cut at the
+      // server): keep working from the copy saved on this device.
+      setIsOffline(true);
+      setNotFound(!localState.hadLocalCat);
+      setLoading(false);
+      await refreshPendingCount();
+      return;
+    }
 
     if (detailRes.status === 404) {
       setNotFound(true);
@@ -307,7 +320,7 @@ export function DirectPodiumScorer({
         }));
       setParticipants(active);
     } else if (!localState.hadLocalCat) {
-      setError(detailRes.error || t("loadError"));
+      setError(replyError(detailRes, t("loadError")));
     }
 
     if (heatsRes.ok && heatsRes.data) {
@@ -336,7 +349,7 @@ export function DirectPodiumScorer({
 
     await refreshPendingCount();
     setLoading(false);
-  }, [categoryId, loadLocal, locale, refreshPendingCount, t, tabInitialized]);
+  }, [categoryId, loadLocal, locale, refreshPendingCount, replyError, t, tabInitialized]);
 
   useEffect(() => {
     setLoading(true);
@@ -371,10 +384,17 @@ export function DirectPodiumScorer({
       setNotice(fallbackMessage);
       return;
     }
-    const outcome = await runSyncNow();
+    // The change is already saved on this device; if the site cannot be reached it syncs later.
+    const outcome = await runSyncNow().catch(() => null);
+    if (!outcome) {
+      setIsOffline(true);
+      setNotice(fallbackMessage);
+      await refreshPendingCount();
+      return;
+    }
     const rejected = outcome.rejected.find((r) => r.entity_type === "DirectPodiumHeat");
     if (rejected) {
-      setError(rejected.detail || t("loadError"));
+      setError(replyError(syncRejectionReply(rejected), t("loadError")));
     } else if (!outcome.pulled) {
       setNotice(fallbackMessage);
     }
@@ -473,47 +493,59 @@ export function DirectPodiumScorer({
     setBusy(true);
     try {
       if (onlineNow) {
-        const res = await createOrGenerateCategoryPodiumHeats(categoryId, {
-          action: "generate",
-          round_number: genRound,
-          heat_size: heatCountVal ? null : heatSizeVal || 8,
-          heat_count: heatCountVal || null,
-          only_checked_in: genOnlyCheckedIn,
-          replace_existing_round: genReplaceRound,
-        });
-        if (!res.ok || !res.data) {
-          setError(res.error || t("loadError"));
+        const res = await orOffline(
+          createOrGenerateCategoryPodiumHeats(categoryId, {
+            action: "generate",
+            round_number: genRound,
+            heat_size: heatCountVal ? null : heatSizeVal || 8,
+            heat_count: heatCountVal || null,
+            only_checked_in: genOnlyCheckedIn,
+            replace_existing_round: genReplaceRound,
+          }),
+        );
+        if (res.status === 0) {
+          // The phone has signal but the site cannot be reached: add the heats on this device
+          // instead, as when offline. Replacing a round needs the site.
+          setIsOffline(true);
+          if (genReplaceRound) {
+            setError(t("replaceOnlineOnly"));
+            return;
+          }
+        } else {
+          if (!res.ok || !res.data) {
+            setError(replyError(res, t("loadError")));
+            return;
+          }
+          const serverHeats = (res.data.heats ?? []).map((h) => ({
+            ...normalizeHeatRecord(h),
+            category_id: categoryId,
+          }));
+          if (genReplaceRound) {
+            const oldRoundKeys = (
+              await localDb.podium_heats
+                .where("category_id")
+                .equals(categoryId)
+                .filter((h) => h.round_number === genRound)
+                .primaryKeys()
+            );
+            if (oldRoundKeys.length) await localDb.podium_heats.bulkDelete(oldRoundKeys);
+          }
+          await hydratePodiumCacheSafely({
+            podiumHeats: serverHeats as unknown as Array<Record<string, unknown>>,
+          });
+          const fresh = await localDb.podium_heats
+            .where("category_id")
+            .equals(categoryId)
+            .toArray();
+          setHeats(
+            [...fresh].sort((a, b) =>
+              a.round_number !== b.round_number
+                ? a.round_number - b.round_number
+                : a.heat_number - b.heat_number,
+            ),
+          );
           return;
         }
-        const serverHeats = (res.data.heats ?? []).map((h) => ({
-          ...normalizeHeatRecord(h),
-          category_id: categoryId,
-        }));
-        if (genReplaceRound) {
-          const oldRoundKeys = (
-            await localDb.podium_heats
-              .where("category_id")
-              .equals(categoryId)
-              .filter((h) => h.round_number === genRound)
-              .primaryKeys()
-          );
-          if (oldRoundKeys.length) await localDb.podium_heats.bulkDelete(oldRoundKeys);
-        }
-        await hydratePodiumCacheSafely({
-          podiumHeats: serverHeats as unknown as Array<Record<string, unknown>>,
-        });
-        const fresh = await localDb.podium_heats
-          .where("category_id")
-          .equals(categoryId)
-          .toArray();
-        setHeats(
-          [...fresh].sort((a, b) =>
-            a.round_number !== b.round_number
-              ? a.round_number - b.round_number
-              : a.heat_number - b.heat_number,
-          ),
-        );
-        return;
       }
 
       // Offline non-destructive generation: append new heats to round
@@ -605,10 +637,10 @@ export function DirectPodiumScorer({
     }
     setBusy(true);
     setError(null);
-    const res = await deleteDirectPodiumHeat(target.id);
+    const res = await orOffline(deleteDirectPodiumHeat(target.id));
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || t("loadError"));
+      setError(replyError(res, t("loadError")));
       return;
     }
     setHeats((prev) => prev.filter((h) => h.id !== target.id));
@@ -643,36 +675,44 @@ export function DirectPodiumScorer({
     setBusy(true);
     try {
       if (onlineNow) {
-        const res = await advanceCategoryPodiumHeats(categoryId, {
-          from_round_number: fromRoundNumber,
-          as_final: advanceAsFinal,
-          heat_size: advanceAsFinal ? null : Number(advanceHeatSize) || 8,
-          label: advanceLabel.trim() || (advanceAsFinal ? "Final" : ""),
-        });
-        if (!res.ok || !res.data) {
-          setError(res.error || t("loadError"));
+        const res = await orOffline(
+          advanceCategoryPodiumHeats(categoryId, {
+            from_round_number: fromRoundNumber,
+            as_final: advanceAsFinal,
+            heat_size: advanceAsFinal ? null : Number(advanceHeatSize) || 8,
+            label: advanceLabel.trim() || (advanceAsFinal ? "Final" : ""),
+          }),
+        );
+        if (res.status === 0) {
+          // The phone has signal but the site cannot be reached: make the next round on this
+          // device instead, as when offline.
+          setIsOffline(true);
+        } else {
+          if (!res.ok || !res.data) {
+            setError(replyError(res, t("loadError")));
+            return;
+          }
+          const returned = (res.data.heats ?? []).map((h) => ({
+            ...normalizeHeatRecord(h),
+            category_id: categoryId,
+          }));
+          await hydratePodiumCacheSafely({
+            podiumHeats: returned as unknown as Array<Record<string, unknown>>,
+          });
+          const fresh = await localDb.podium_heats
+            .where("category_id")
+            .equals(categoryId)
+            .toArray();
+          setHeats(
+            [...fresh].sort((a, b) =>
+              a.round_number !== b.round_number
+                ? a.round_number - b.round_number
+                : a.heat_number - b.heat_number,
+            ),
+          );
+          setAdvanceLabel("");
           return;
         }
-        const returned = (res.data.heats ?? []).map((h) => ({
-          ...normalizeHeatRecord(h),
-          category_id: categoryId,
-        }));
-        await hydratePodiumCacheSafely({
-          podiumHeats: returned as unknown as Array<Record<string, unknown>>,
-        });
-        const fresh = await localDb.podium_heats
-          .where("category_id")
-          .equals(categoryId)
-          .toArray();
-        setHeats(
-          [...fresh].sort((a, b) =>
-            a.round_number !== b.round_number
-              ? a.round_number - b.round_number
-              : a.heat_number - b.heat_number,
-          ),
-        );
-        setAdvanceLabel("");
-        return;
       }
 
       // Offline advancement: create next round heat(s) + mark prior round COMPLETED

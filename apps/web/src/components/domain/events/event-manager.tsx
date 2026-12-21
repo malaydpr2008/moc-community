@@ -54,6 +54,7 @@ import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel"
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
@@ -71,6 +72,7 @@ import {
 } from "@/lib/events/ops-api";
 import { enqueueModuleLiveStatus } from "@/lib/offline/sync-client";
 import { Link, useRouter } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { toLocalInput, type EntryPerson } from "@/lib/entries";
 import {
@@ -119,6 +121,7 @@ export function EventManager({ slug }: { slug: string }) {
   const tRegExcel = useTranslations("registrationExcel");
   const tLive = useTranslations("live");
   const tDirectPodium = useTranslations("directPodium");
+  const replyError = useReplyError();
   const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
   const router = useRouter();
@@ -1467,15 +1470,25 @@ export function EventManager({ slug }: { slug: string }) {
                                 setBusy(true);
                                 setError(null);
                                 setNotice(null);
-                                const res = await updateCategory(activeCategory.id, {
-                                  format: nextFormat,
-                                });
-                                setBusy(false);
-                                if (!res.ok) {
-                                  setError(res.error || tDirectPodium("formatUpdateError"));
+                                try {
+                                  const res = await orOffline(
+                                    updateCategory(activeCategory.id, {
+                                      format: nextFormat,
+                                    }),
+                                  );
+                                  if (!res.ok) {
+                                    setError(
+                                      replyError(res, tDirectPodium("formatUpdateError")),
+                                    );
+                                    return;
+                                  }
+                                  setNotice(tDirectPodium("formatUpdated"));
+                                } catch {
+                                  setError(tDirectPodium("formatUpdateError"));
                                   return;
+                                } finally {
+                                  setBusy(false);
                                 }
-                                setNotice(tDirectPodium("formatUpdated"));
                                 await Promise.all([loadFestival(), loadCategory()]);
                               })();
                             }}

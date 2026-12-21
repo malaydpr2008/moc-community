@@ -24,3 +24,27 @@ export function replyCode(reply: RefusedReply): string {
   if (reply.status === 403) return "signed_out_or_forbidden";
   return "";
 }
+
+/** The parts of a refused offline-sync change (`SyncRejectedItem`) needed to explain it. */
+export type SyncRefusal = {
+  status: string;
+  error_code?: string | null;
+  detail?: string | null;
+};
+
+/**
+ * Turns a change the site refused during sync into a `RefusedReply`, so screens explain it the
+ * same way as a refused request. The site's code (or a `detail` that is itself a code) is kept;
+ * an English sentence is dropped. A permission refusal with no usable code becomes "forbidden".
+ */
+export function syncRejectionReply(rejection: SyncRefusal): RefusedReply {
+  const forbidden = rejection.status === "REJECTED_FORBIDDEN";
+  const candidates = [rejection.error_code, rejection.detail].map((v) => (v ?? "").trim());
+  const code =
+    candidates.find((v) => CODE_PATTERN.test(v)) ?? (forbidden ? "forbidden" : "");
+  return {
+    status: forbidden ? 403 : 400,
+    error: rejection.detail ?? null,
+    errorBody: code ? { code } : null,
+  };
+}

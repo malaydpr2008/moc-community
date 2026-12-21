@@ -4,7 +4,10 @@ import { Award, Check, Plus, Search, Trash2, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
+import { orOffline } from "@/lib/connection";
 import { clearCategoryPodium, fetchCategoryDetail, fetchCategoryPodium } from "@/lib/events/api";
+import { syncRejectionReply } from "@/lib/events/reply-code";
 import {
   localDb,
   type LocalCategoryPodiumPlaceRecord,
@@ -108,6 +111,7 @@ export function QuickPodiumPanel({
   initialBaseVersion?: number;
 }) {
   const t = useTranslations("quickPodium");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [entries, setEntries] = useState<PodiumParticipantOption[]>(initialEntries ?? []);
@@ -121,6 +125,8 @@ export function QuickPodiumPanel({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  // Spec 030 T026: changing a podium that is already public asks first (true = re-publish).
+  const [confirmPublishedSave, setConfirmPublishedSave] = useState<boolean | null>(null);
   const [activePickerKey, setActivePickerKey] = useState<string | null>(null);
   const [pickerSearch, setPickerSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -211,9 +217,16 @@ export function QuickPodiumPanel({
     }
 
     const [detailRes, podRes] = await Promise.all([
-      fetchCategoryDetail(categoryId),
-      fetchCategoryPodium(categoryId),
+      orOffline(fetchCategoryDetail(categoryId)),
+      orOffline(fetchCategoryPodium(categoryId)),
     ]);
+    if (detailRes.status === 0 || podRes.status === 0) {
+      // The phone has signal but the site cannot be reached (for example a power cut at the
+      // server): keep working from the copy saved on this device.
+      setIsOffline(true);
+      setLoading(false);
+      return;
+    }
 
     if (detailRes.ok && detailRes.data) {
       const detailObj = detailRes.data as unknown as Record<string, unknown>;
@@ -355,7 +368,7 @@ export function QuickPodiumPanel({
     setSlots((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   };
 
-  const handleSave = async (publish: boolean) => {
+  const handleSave = async (publish: boolean, confirmed = false) => {
     const filled = slots.filter((s) => Boolean(s.registration_id));
     if (filled.length === 0) {
       setError(t("pickAtLeastOne"));
@@ -370,6 +383,12 @@ export function QuickPodiumPanel({
       setError(t("maxTotalReached"));
       return;
     }
+    if (published && !confirmed) {
+      setError(null);
+      setConfirmPublishedSave(publish);
+      return;
+    }
+    setConfirmPublishedSave(null);
 
     const podiumPlaces: LocalCategoryPodiumPlaceRecord[] = filled.map((p) => {
       const entry = entryMap.get(p.registration_id);
@@ -404,12 +423,19 @@ export function QuickPodiumPanel({
         return;
       }
 
-      const syncOutcome = await runSyncNow();
+      // The podium is already saved on this device; if the site cannot be reached it syncs later.
+      const syncOutcome = await runSyncNow().catch(() => null);
+      if (!syncOutcome) {
+        setIsOffline(true);
+        setNotice(t("queuedOffline"));
+        await onChanged?.();
+        return;
+      }
       const rejected = syncOutcome.rejected.find(
         (r) => r.entity_type === "CategoryPodium" && r.entity_id === categoryId,
       );
       if (rejected) {
-        setError(rejected.detail || t("saveError"));
+        setError(replyError(syncRejectionReply(rejected), t("saveError")));
         setBusy(false);
         return;
       }
@@ -444,10 +470,10 @@ export function QuickPodiumPanel({
     setBusy(true);
     setError(null);
     setNotice(null);
-    const res = await clearCategoryPodium(categoryId);
+    const res = await orOffline(clearCategoryPodium(categoryId));
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || t("saveError"));
+      setError(replyError(res, t("saveError")));
       return;
     }
     setSlots(makeDefaultSlots([]));
@@ -773,6 +799,43 @@ export function QuickPodiumPanel({
                 })
               )}
             </ul>
+          </div>
+        </div>
+      )}
+
+      {confirmPublishedSave !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
+            <p className="text-base font-semibold">
+              {confirmPublishedSave
+                ? t("confirmChangePublished", { list: listName })
+                : t("confirmUnpublish", { list: listName })}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSave(confirmPublishedSave, true)}
+                className={
+                  confirmPublishedSave
+                    ? "inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+                    : "inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-destructive px-4 text-base font-bold text-white disabled:opacity-50"
+                }
+              >
+                {confirmPublishedSave ? t("confirmChangePublishedButton") : t("confirmUnpublishButton")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmPublishedSave(null)}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
+              >
+                {t("cancel")}
+              </button>
+            </div>
           </div>
         </div>
       )}

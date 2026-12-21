@@ -19,12 +19,15 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import {
   configureCategoryCallingQueue,
   fetchCategoryDetail,
   fetchCategoryPerformances,
 } from "@/lib/events/api";
+import { syncRejectionReply } from "@/lib/events/reply-code";
 import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import {
   enqueuePerformanceStageStatus,
@@ -85,6 +88,7 @@ export function StageCallingQueuePanel({
   backLabel,
 }: StageCallingQueuePanelProps) {
   const t = useTranslations("callingQueue");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [loading, setLoading] = useState(true);
@@ -197,9 +201,18 @@ export function StageCallingQueuePanel({
     }
 
     const [detailRes, perfRes] = await Promise.all([
-      fetchCategoryDetail(categoryId),
-      fetchCategoryPerformances(categoryId),
+      orOffline(fetchCategoryDetail(categoryId)),
+      orOffline(fetchCategoryPerformances(categoryId)),
     ]);
+    if (detailRes.status === 0 || perfRes.status === 0) {
+      // The phone has signal but the site cannot be reached (for example a power cut at the
+      // server): keep working from the copy saved on this device.
+      setIsOffline(true);
+      setNotFound(!localState.hadLocalCat);
+      await refreshPendingCount(localState.perfIds);
+      setLoading(false);
+      return;
+    }
 
     if (detailRes.status === 404) {
       setNotFound(true);
@@ -272,7 +285,7 @@ export function StageCallingQueuePanel({
         setActiveMode(canManage && !cat.calling_queue_locked ? "setup" : "backstage");
       }
     } else if (!localState.hadLocalCat) {
-      setError(detailRes.error || t("loadError"));
+      setError(replyError(detailRes, t("loadError")));
     }
 
     if (perfRes.ok && perfRes.data) {
@@ -307,7 +320,16 @@ export function StageCallingQueuePanel({
     }
 
     setLoading(false);
-  }, [canManage, categoryId, loadLocal, locale, mode, refreshPendingCount, t]);
+  }, [
+    canManage,
+    categoryId,
+    loadLocal,
+    locale,
+    mode,
+    refreshPendingCount,
+    replyError,
+    t,
+  ]);
 
   useEffect(() => {
     setLoading(true);
@@ -363,11 +385,11 @@ export function StageCallingQueuePanel({
     setBusy(true);
     setError(null);
     setNotice(null);
-    const res = await configureCategoryCallingQueue(categoryId, payload);
+    const res = await orOffline(configureCategoryCallingQueue(categoryId, payload));
     setBusy(false);
 
     if (!res.ok || !res.data) {
-      setError(res.error || t("saveError"));
+      setError(replyError(res, t("saveError")));
       return;
     }
 
@@ -457,13 +479,20 @@ export function StageCallingQueuePanel({
         return;
       }
 
-      const outcome = await runSyncNow();
+      // The status is already saved on this device; if the site cannot be reached it syncs later.
+      const outcome = await runSyncNow().catch(() => null);
+      if (!outcome) {
+        setIsOffline(true);
+        setNotice(t("offlineStatusQueued"));
+        await refreshPendingCount();
+        return;
+      }
       const rejected = outcome.rejected.find(
         (r) => r.entity_type === "PerformanceEntry" && r.entity_id === entry.id,
       );
       if (rejected) {
         setPerformances(prevList);
-        setError(rejected.detail || t("statusUpdateError"));
+        setError(replyError(syncRejectionReply(rejected), t("statusUpdateError")));
         return;
       }
 

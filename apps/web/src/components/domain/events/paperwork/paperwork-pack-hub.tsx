@@ -26,6 +26,7 @@ import type {
   PaperworkLang,
   PaperworkModule,
 } from "@/components/domain/events/paperwork/paperwork-types";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { useSync } from "@/components/domain/sync-provider";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
@@ -127,6 +128,7 @@ function parseBoundedInt(raw: string, min: number, max: number): number | null {
 
 export function PaperworkPackHub({ slug }: { slug: string }) {
   const t = useTranslations("paperworkPack");
+  const replyError = useReplyError();
   const locale = useLocale();
   const { isOnline } = useSync();
 
@@ -190,7 +192,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
         return;
       }
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
 
@@ -232,6 +234,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     effectiveJudgeCopies,
     optionsValid,
     isOnline,
+    replyError,
     t,
   ]);
 

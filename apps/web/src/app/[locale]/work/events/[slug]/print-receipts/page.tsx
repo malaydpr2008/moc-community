@@ -12,8 +12,10 @@ import {
   type OfficialReceiptFestivalData,
   type OfficialReceiptLangMode,
 } from "@/components/domain/events/official-receipt-card";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import {
   fetchFestivalPaymentReceipts,
@@ -89,6 +91,7 @@ export default function BatchPrintVerifiedReceiptsPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug ?? "");
   const t = useTranslations("officialReceipt");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [langMode, setLangMode] = React.useState<OfficialReceiptLangMode>(
@@ -140,10 +143,12 @@ export default function BatchPrintVerifiedReceiptsPage() {
     setError(null);
 
     try {
-      const res = await fetchFestivalPaymentReceipts(slug, {
-        status: "VERIFIED",
-        village: villageFilter || undefined,
-      });
+      const res = await orOffline(
+        fetchFestivalPaymentReceipts(slug, {
+          status: "VERIFIED",
+          village: villageFilter || undefined,
+        }),
+      );
       if (res.status === 401 || res.status === 403) {
         setReceipts([]);
         setDenied(true);
@@ -151,7 +156,7 @@ export default function BatchPrintVerifiedReceiptsPage() {
       }
       if (!res.ok || !res.data) {
         setReceipts([]);
-        setError(res.error || t("batchLoadError"));
+        setError(replyError(res, t("batchLoadError")));
         return;
       }
       setReceipts(res.data.results);
@@ -164,7 +169,7 @@ export default function BatchPrintVerifiedReceiptsPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, villageFilter, t]);
+  }, [slug, villageFilter, t, replyError]);
 
   React.useEffect(() => {
     void loadBatch();

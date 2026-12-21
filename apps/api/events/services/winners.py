@@ -33,6 +33,15 @@ MAX_TIED_PER_RANK = 4
 MAX_PODIUM_TOTAL = 12
 
 
+class PodiumError(ValueError):
+    """A refused podium save: a stable ``code`` for the web to translate, plus English text."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -187,9 +196,14 @@ def save_quick_podium(
 ) -> list[dict[str, Any]]:
     """Spec 022 / Spec 030: save explicit 1st/2nd/3rd places with ties and result notes."""
     if not places:
-        raise ValueError("At least one winner is required (use DELETE to clear the podium).")
+        raise PodiumError(
+            "podium_empty", "At least one winner is required (use DELETE to clear the podium)."
+        )
     if len(places) > MAX_PODIUM_TOTAL:
-        raise ValueError(f"At most {MAX_PODIUM_TOTAL} total podium places are allowed.")
+        raise PodiumError(
+            "podium_too_many_places",
+            f"At most {MAX_PODIUM_TOTAL} total podium places are allowed.",
+        )
 
     rank_counts = {1: 0, 2: 0, 3: 0}
     seen_regs: set[str] = set()
@@ -199,13 +213,15 @@ def save_quick_podium(
         try:
             rank = int(row["rank"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Rank must be 1, 2, or 3.") from exc
+            raise PodiumError("invalid_podium_rank", "Rank must be 1, 2, or 3.") from exc
         if rank not in (1, 2, 3):
-            raise ValueError("Rank must be 1, 2, or 3.")
+            raise PodiumError("invalid_podium_rank", "Rank must be 1, 2, or 3.")
         try:
             reg_uuid = UUID(str(row["registration_id"]))
         except (KeyError, ValueError, TypeError) as exc:
-            raise ValueError("Every winner must have a valid registration_id UUID.") from exc
+            raise PodiumError(
+                "invalid_registration_id", "Every winner must have a valid registration_id UUID."
+            ) from exc
         result_note = str(row.get("result_note") or "").strip()[:120]
         reg_ids.append(reg_uuid)
         parsed_rows.append((rank, reg_uuid, result_note))
@@ -220,14 +236,19 @@ def save_quick_podium(
     for rank, reg_uuid, result_note in parsed_rows:
         reg = regs_by_id.get(reg_uuid)
         if reg is None:
-            raise ValueError("Every winner must be an active entry in this list.")
+            raise PodiumError(
+                "podium_entry_not_active", "Every winner must be an active entry in this list."
+            )
         reg_key = str(reg.pk)
         if reg_key in seen_regs:
-            raise ValueError("The same entry cannot hold two places.")
+            raise PodiumError("podium_duplicate_entry", "The same entry cannot hold two places.")
         seen_regs.add(reg_key)
         rank_counts[rank] += 1
         if rank_counts[rank] > MAX_TIED_PER_RANK:
-            raise ValueError(f"At most {MAX_TIED_PER_RANK} tied entries are allowed per rank.")
+            raise PodiumError(
+                "podium_too_many_tied",
+                f"At most {MAX_TIED_PER_RANK} tied entries are allowed per rank.",
+            )
         cleaned.append((rank, reg, result_note))
 
     before = category_podium_snapshot(category)

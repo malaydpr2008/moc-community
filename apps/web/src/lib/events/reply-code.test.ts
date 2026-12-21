@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { OFFLINE_REPLY } from "../connection.ts";
-import { replyCode } from "./reply-code.ts";
+import { replyCode, syncRejectionReply } from "./reply-code.ts";
 
 test("replyCode reports a request that never reached the site as offline", () => {
   assert.equal(replyCode(OFFLINE_REPLY), "offline");
@@ -56,4 +56,49 @@ test("replyCode explains sign-in refusals that carry no code", () => {
 test("replyCode ignores codes that are not plain message keys", () => {
   assert.equal(replyCode({ status: 400, error: null, errorBody: { code: "a.b" } }), "");
   assert.equal(replyCode({ status: 400, error: null, errorBody: { code: 12 } }), "");
+});
+
+test("syncRejectionReply keeps the site's code and drops English sentences", () => {
+  assert.equal(
+    replyCode(
+      syncRejectionReply({ status: "REJECTED_INVALID", error_code: "", detail: "no_qualifiers" }),
+    ),
+    "no_qualifiers",
+  );
+  assert.equal(
+    replyCode(
+      syncRejectionReply({
+        status: "REJECTED_INVALID",
+        error_code: "entry_limit_exceeded",
+        detail: "entry_limit_exceeded",
+      }),
+    ),
+    "entry_limit_exceeded",
+  );
+  assert.equal(
+    replyCode(
+      syncRejectionReply({
+        status: "REJECTED_INVALID",
+        error_code: "",
+        detail: "order_number must be an integer.",
+      }),
+    ),
+    "",
+  );
+});
+
+test("syncRejectionReply turns a permission refusal without a code into forbidden", () => {
+  assert.equal(
+    replyCode(
+      syncRejectionReply({
+        status: "REJECTED_FORBIDDEN",
+        detail: "Only Festival Organizers or Admins can manage performance lineups.",
+      }),
+    ),
+    "forbidden",
+  );
+  assert.equal(
+    replyCode(syncRejectionReply({ status: "REJECTED_FORBIDDEN", detail: "activity_not_live" })),
+    "activity_not_live",
+  );
 });

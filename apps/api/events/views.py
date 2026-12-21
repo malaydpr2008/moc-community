@@ -195,8 +195,8 @@ from events.services.templates import (
     validate_and_normalize_score_payload,
     validate_criterion_scores,
 )
-from events.services.winners import _place as _podium_place
 from events.services.winners import (
+    PodiumError,
     all_winners,
     category_podium,
     clear_quick_podium,
@@ -205,6 +205,7 @@ from events.services.winners import (
     member_medals,
     save_quick_podium,
 )
+from events.services.winners import _place as _podium_place
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -4064,7 +4065,8 @@ class CategoryPodiumView(APIView):
                 request=request,
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            code = exc.code if isinstance(exc, PodiumError) else "invalid_podium_places"
+            return Response({"code": code, "detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             {
                 "places": places,

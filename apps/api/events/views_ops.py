@@ -206,7 +206,7 @@ class FestivalExportRegistrationsView(APIView):
 
     @extend_schema(
         operation_id="exportFestivalRegistrations",
-        summary="Export event registrations as .xlsx (public-safe or staff mode)",
+        summary="Export event registrations as .xlsx (public, staff, or translation mode)",
         tags=["Events Operations"],
         parameters=[
             OpenApiParameter(
@@ -214,7 +214,19 @@ class FestivalExportRegistrationsView(APIView):
                 type=str,
                 required=False,
                 enum=list(VALID_EXPORT_MODES),
-                description="Export mode: 'public' (no PII) or 'staff' (full staff columns).",
+                description=(
+                    "Export mode: 'public' (no PII), 'staff' (full staff columns), "
+                    "or 'translation' (staff-only bilingual enrichment sheet with IDs)."
+                ),
+            ),
+            OpenApiParameter(
+                name="bilingual",
+                type=bool,
+                required=False,
+                description=(
+                    "When 1/true on 'public' or 'staff' exports, include Player Name (HI) "
+                    "and Village / Unit (HI) columns alongside English columns."
+                ),
             ),
             OpenApiParameter(
                 name="category",
@@ -246,9 +258,13 @@ class FestivalExportRegistrationsView(APIView):
         mode = (request.query_params.get("mode") or "public").strip().lower()
         if mode not in VALID_EXPORT_MODES:
             return Response(
-                {"code": "invalid_mode", "detail": "mode must be 'public' or 'staff'."},
+                {
+                    "code": "invalid_mode",
+                    "detail": "mode must be 'public', 'staff', or 'translation'.",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        bilingual = _parse_bool_flag(request.query_params.get("bilingual"))
 
         raw_category_id = (
             request.query_params.get("category_id") or request.query_params.get("category") or ""
@@ -279,11 +295,16 @@ class FestivalExportRegistrationsView(APIView):
             get_object_or_404(ActivityModule, id=module_id, festival=festival)
 
         payload = export_registrations_xlsx(
-            festival, mode=mode, category_id=category_id, module_id=module_id
+            festival,
+            mode=mode,
+            category_id=category_id,
+            module_id=module_id,
+            bilingual=bilingual,
         )
         response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
+        suffix = f"{mode}-bilingual" if bilingual and mode != "translation" else mode
         response["Content-Disposition"] = (
-            f'attachment; filename="{festival.slug}-registrations-{mode}.xlsx"'
+            f'attachment; filename="{festival.slug}-registrations-{suffix}.xlsx"'
         )
         return response
 
@@ -380,7 +401,14 @@ class FestivalRegistrationImportPreviewView(APIView):
 
     @extend_schema(
         operation_id="previewFestivalRegistrationImport",
-        summary="Preview a forgiving registration Excel/CSV upload without saving",
+        summary="Preview a forgiving registration or bilingual enrich Excel/CSV upload",
+        description=(
+            "Optional form field 'mode' accepts 'import' (default, additive/update) or "
+            "'enrich' (duplicate-safe bilingual update matching Registration ID -> Member ID -> "
+            "Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich "
+            "mode report registration_action='unmatched'/'ambiguous' with warnings "
+            "'enrich_unmatched'/'enrich_ambiguous'."
+        ),
         tags=["Events Operations"],
         request=RegistrationImportUploadSerializer,
         responses={200: RegistrationImportResultSerializer},
@@ -409,6 +437,13 @@ class FestivalRegistrationImportPreviewView(APIView):
         if skip_err is not None:
             return skip_err
 
+        mode = str(request.data.get("mode") or "import").strip().lower()
+        if mode not in ("import", "enrich"):
+            return Response(
+                {"code": "invalid_mode", "detail": "mode must be 'import' or 'enrich'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         on_match = str(request.data.get("on_match") or "update").strip().lower()
         if on_match not in ("update", "skip"):
             on_match = "update"
@@ -420,6 +455,7 @@ class FestivalRegistrationImportPreviewView(APIView):
                 module_id=module_id,
                 on_match=on_match,
                 skip_row_keys=skip_row_keys,
+                mode=mode,
             )
         except RegistrationImportError as exc:
             return Response(exc.to_payload(), status=exc.http_status)
@@ -437,7 +473,12 @@ class FestivalRegistrationImportCommitView(APIView):
 
     @extend_schema(
         operation_id="commitFestivalRegistrationImport",
-        summary="Atomically import a registration Excel/CSV upload (additive/update-only)",
+        summary="Atomically import or enrich a registration Excel/CSV upload",
+        description=(
+            "Optional form field 'mode' accepts 'import' (default, additive/update) or "
+            "'enrich' (duplicate-safe bilingual update; never creates new members, teams, "
+            "categories, or registrations)."
+        ),
         tags=["Events Operations"],
         request=RegistrationImportCommitSerializer,
         responses={200: RegistrationImportResultSerializer},
@@ -466,6 +507,13 @@ class FestivalRegistrationImportCommitView(APIView):
         if skip_err is not None:
             return skip_err
 
+        mode = str(request.data.get("mode") or "import").strip().lower()
+        if mode not in ("import", "enrich"):
+            return Response(
+                {"code": "invalid_mode", "detail": "mode must be 'import' or 'enrich'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         on_match = str(request.data.get("on_match") or "update").strip().lower()
         if on_match not in ("update", "skip"):
             on_match = "update"
@@ -491,6 +539,7 @@ class FestivalRegistrationImportCommitView(APIView):
                 create_missing_categories=create_missing_categories,
                 override_cap=override_cap,
                 skip_row_keys=skip_row_keys,
+                mode=mode,
             )
         except RegistrationImportError as exc:
             return Response(exc.to_payload(), status=exc.http_status)

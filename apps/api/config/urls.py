@@ -3,10 +3,16 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.http import HttpResponseNotFound
+from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from core.views import HealthCheckView, SiteSettingsView
+
+
+def _block_private_media(_request, *_args, **_kwargs):
+    return HttpResponseNotFound("Not found")
+
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -21,4 +27,7 @@ urlpatterns = [
 ]
 
 if settings.DEBUG:
+    urlpatterns += [
+        re_path(r"^media/private/", _block_private_media),
+    ]
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -2460,8 +2460,15 @@ paths:
       operationId: exportFestivalRegistrations
       description: Download festival (or single-category) registrations as an Excel
         workbook.
-      summary: Export event registrations as .xlsx (public-safe or staff mode)
+      summary: Export event registrations as .xlsx (public, staff, or translation
+        mode)
       parameters:
+      - in: query
+        name: bilingual
+        schema:
+          type: boolean
+        description: When 1/true on 'public' or 'staff' exports, include Player Name
+          (HI) and Village / Unit (HI) columns alongside English columns.
       - in: query
         name: category
         schema:
@@ -2479,7 +2486,9 @@ paths:
           enum:
           - public
           - staff
-        description: 'Export mode: ''public'' (no PII) or ''staff'' (full staff columns).'
+          - translation
+        description: 'Export mode: ''public'' (no PII), ''staff'' (full staff columns),
+          or ''translation'' (staff-only bilingual enrichment sheet with IDs).'
       - in: query
         name: module
         schema:
@@ -3132,8 +3141,10 @@ paths:
   /api/v1/festivals/{slug}/registrations/import/commit/:
     post:
       operationId: commitFestivalRegistrationImport
-      description: Atomically commit a validated registration Excel/CSV upload (additive/update-only).
-      summary: Atomically import a registration Excel/CSV upload (additive/update-only)
+      description: Optional form field 'mode' accepts 'import' (default, additive/update)
+        or 'enrich' (duplicate-safe bilingual update; never creates new members, teams,
+        categories, or registrations).
+      summary: Atomically import or enrich a registration Excel/CSV upload
       parameters:
       - in: path
         name: slug
@@ -3163,9 +3174,12 @@ paths:
   /api/v1/festivals/{slug}/registrations/import/preview/:
     post:
       operationId: previewFestivalRegistrationImport
-      description: Preview and validate a forgiving .xlsx/.csv registration upload
-        without saving.
-      summary: Preview a forgiving registration Excel/CSV upload without saving
+      description: Optional form field 'mode' accepts 'import' (default, additive/update)
+        or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member
+        ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous
+        rows in enrich mode report registration_action='unmatched'/'ambiguous' with
+        warnings 'enrich_unmatched'/'enrich_ambiguous'.
+      summary: Preview a forgiving registration or bilingual enrich Excel/CSV upload
       parameters:
       - in: path
         name: slug
@@ -11275,9 +11289,14 @@ components:
           type: array
           items:
             type: string
+        village_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantSheetVillageOption'
       required:
       - activities
       - categories
+      - village_options
       - villages
     ParticipantSheetMemberPublic:
       type: object
@@ -11288,12 +11307,18 @@ components:
           nullable: true
         display_name:
           type: string
+        display_name_hi:
+          type: string
         village_unit:
+          type: string
+        village_unit_hi:
           type: string
       required:
       - display_name
+      - display_name_hi
       - member_id
       - village_unit
+      - village_unit_hi
     ParticipantSheetResponse:
       type: object
       properties:
@@ -11347,9 +11372,15 @@ components:
           $ref: '#/components/schemas/EntryTypeEnum'
         player_name:
           type: string
+        player_name_hi:
+          type: string
         partner_team:
           type: string
+        partner_team_hi:
+          type: string
         village_unit:
+          type: string
+        village_unit_hi:
           type: string
         status:
           $ref: '#/components/schemas/RegistrationStatusEnum'
@@ -11389,14 +11420,17 @@ components:
       - module_slug
       - needs_partner
       - partner_team
+      - partner_team_hi
       - pending_edits_count
       - play_format
       - player_name
+      - player_name_hi
       - registration_id
       - seed_number
       - status
       - status_label
       - village_unit
+      - village_unit_hi
     ParticipantSheetStaffFields:
       type: object
       properties:
@@ -11452,12 +11486,17 @@ components:
           nullable: true
         display_name:
           type: string
+        display_name_hi:
+          type: string
         village_unit:
+          type: string
+        village_unit_hi:
           type: string
       required:
       - age
       - date_of_birth
       - display_name
+      - display_name_hi
       - district
       - email
       - father_or_spouse_name
@@ -11466,6 +11505,40 @@ components:
       - notes
       - phone
       - village_unit
+      - village_unit_hi
+    ParticipantSheetVillageOption:
+      type: object
+      properties:
+        value:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - value
+    PartnerTargetSummary:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        player_name:
+          type: string
+        player_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+      required:
+      - player_name
+      - player_name_hi
+      - registration_id
+      - village_unit
+      - village_unit_hi
     PatchedActivityModule:
       type: object
       properties:
@@ -12978,7 +13051,10 @@ components:
         registration_id:
           type: string
           format: uuid
+          nullable: true
         player_name:
+          type: string
+        player_name_hi:
           type: string
         module_id:
           type: string
@@ -13025,6 +13101,14 @@ components:
           nullable: true
         submitted_by_member_name:
           type: string
+        is_self_request:
+          type: boolean
+        is_mutual_partner_match:
+          type: boolean
+        partner_target_summary:
+          allOf:
+          - $ref: '#/components/schemas/PartnerTargetSummary'
+          nullable: true
         is_locked_for_draw:
           type: boolean
         reviewed_by_name:
@@ -13049,8 +13133,12 @@ components:
       - current_live_values
       - id
       - is_locked_for_draw
+      - is_mutual_partner_match
+      - is_self_request
       - module_id
+      - partner_target_summary
       - player_name
+      - player_name_hi
       - proposed_changes
       - reason_note
       - reference_code

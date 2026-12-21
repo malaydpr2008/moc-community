@@ -608,7 +608,8 @@ def test_edit_suggestion_lifecycle_locks_caps_and_audit(seed_festival: dict[str,
     )
 
     # Reject suggestion leaves live list untouched + writes HistoryEntry
-    rej_sub = anon.post(
+    # (Withdrawal requires authenticated member per Spec 027 T022.)
+    rej_sub = mem_client.post(
         submit_url,
         {"registration_id": str(reg_solo.id), "proposed_changes": {"withdraw": True}},
         format="json",
@@ -653,8 +654,8 @@ def test_edit_suggestion_lifecycle_locks_caps_and_audit(seed_festival: dict[str,
     assert seed_festival["pair_team"].category_id == seed_festival["cat_doubles_2"].id
     assert "Requested partner change: New Partner Note" in reg_pair.notes
 
-    # Withdraw suggestion removes entry from active sheet
-    wd_sub = anon.post(
+    # Withdraw suggestion removes entry from active sheet (authenticated per Spec 027 T022)
+    wd_sub = mem_client.post(
         submit_url,
         {"registration_id": str(reg_solo.id), "proposed_changes": {"withdraw": True}},
         format="json",
@@ -1324,3 +1325,458 @@ def test_feedback_phase8_convergence_edge_cases(seed_festival: dict[str, Any]) -
     assert restored.status_code == 200
     assert restored.data["status"] == "VISIBLE"
     assert member_client.get(url).data["counts"]["total"] == 2
+
+
+@pytest.mark.django_db
+def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
+    seed_festival: dict[str, Any],
+) -> None:
+    fest = seed_festival["fest"]
+    cat_men = seed_festival["cat_men_singles"]
+    cat_doubles = seed_festival["cat_doubles"]
+    member = seed_festival["member"]
+    member.full_name = "Kandarp Joshi"
+    member.full_name_hi = "कन्दर्प जोशी"
+    member.village_unit = "Gariyata"
+    member.village_unit_hi = "गरियता"
+    member.save(update_fields=["full_name", "full_name_hi", "village_unit", "village_unit_hi"])
+
+    # English-only member (fallback to EN for *_hi) & Hindi-only member
+    _, en_only = _make_member(
+        "en-only@samaj.test", "Deepak Verma", village="Banswara", phone="+919876501001"
+    )
+    _, hi_only = _make_member(
+        "hi-only@samaj.test", "मोहित जैन", village="डूंगरपुर", phone="+919876501002"
+    )
+    EventRegistration.objects.create(category=cat_men, member=en_only)
+    EventRegistration.objects.create(category=cat_men, member=hi_only)
+
+    pair_team = seed_festival["pair_team"]
+    pair_team.name = "Kandarp Joshi & Ramesh Sharma"
+    pair_team.name_hi = "कन्दर्प जोशी & रमेश शर्मा"
+    pair_team.save(update_fields=["name", "name_hi"])
+    p2 = seed_festival["p2"]
+    p2.full_name_hi = "रमेश शर्मा"
+    p2.village_unit_hi = "सागवाड़ा"
+    p2.save(update_fields=["full_name_hi", "village_unit_hi"])
+
+    sheet_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/"
+    anon = APIClient()
+    res = anon.get(sheet_url)
+    assert res.status_code == 200
+    assert res.data["is_staff_view"] is False
+    _assert_keys_absent(res.data["rows"], FORBIDDEN_PUBLIC_ROW_KEYS)
+
+    solo_row = next(
+        r for r in res.data["rows"] if r["registration_id"] == str(seed_festival["reg_solo"].id)
+    )
+    assert solo_row["player_name"] == "Kandarp Joshi"
+    assert solo_row["player_name_hi"] == "कन्दर्प जोशी"
+    assert solo_row["village_unit"] == "Gariyata"
+    assert solo_row["village_unit_hi"] == "गरियता"
+    assert solo_row["members"][0]["display_name_hi"] == "कन्दर्प जोशी"
+    assert solo_row["members"][0]["village_unit_hi"] == "गरियता"
+
+    en_only_row = next(r for r in res.data["rows"] if r["player_name"] == "Deepak Verma")
+    assert en_only_row["player_name_hi"] == "Deepak Verma"
+    assert en_only_row["village_unit_hi"] == "Banswara"
+
+    # Bilingual village_options emitted and cross-script ?village= matches both EN & HI
+    opt_values = {o["value"] for o in res.data["filters"]["village_options"]}
+    assert "Gariyata" in opt_values
+    assert anon.get(sheet_url, {"village": "गरियता"}).data["counts"]["total_rows"] == 2
+    assert anon.get(sheet_url, {"village": "Gariyata"}).data["counts"]["total_rows"] == 2
+
+    # Cross-script ?q= search matches Hindi on English query and English on Hindi query
+    assert anon.get(sheet_url, {"q": "कन्दर्प"}).data["counts"]["total_rows"] == 2
+    assert anon.get(sheet_url, {"q": "Kandarp"}).data["counts"]["total_rows"] == 2
+    assert anon.get(sheet_url, {"q": "सागवाड़ा"}).data["counts"]["total_rows"] == 1
+
+    # EN/HI edit suggestions update full_name_hi & village_unit_hi and auto-refresh team.name_hi
+    submit_url = f"/api/v1/festivals/{fest.slug}/edit-suggestions/"
+    org_client = APIClient()
+    org_client.force_authenticate(user=seed_festival["org_user"])
+    sub = anon.post(
+        submit_url,
+        {
+            "registration_id": str(seed_festival["reg_pair"].id),
+            "target_member_id": str(member.id),
+            "proposed_changes": {
+                "full_name_hi": "कंदर्प जोशी",
+                "village_unit_hi": "आनंदपुरी",
+            },
+            "reason_note": "Hindi spelling fix",
+        },
+        format="json",
+    )
+    assert sub.status_code == 201
+    inbox = org_client.get(submit_url)
+    item = next(r for r in inbox.data["results"] if r["id"] == sub.data["id"])
+    assert item["player_name_hi"] == "कन्दर्प जोशी & रमेश शर्मा"
+    assert (
+        org_client.post(
+            f"/api/v1/edit-suggestions/{sub.data['id']}/approve/", format="json"
+        ).status_code
+        == 200
+    )
+    member.refresh_from_db()
+    pair_team.refresh_from_db()
+    assert member.full_name_hi == "कंदर्प जोशी"
+    assert member.village_unit_hi == "आनंदपुरी"
+    assert pair_team.name_hi == "कंदर्प जोशी & रमेश शर्मा"
+
+    # Supplying English full_name/village_unit without *_hi preserves existing Devanagari in *_hi
+    hi_reg = EventRegistration.objects.get(category=cat_men, member=hi_only)
+    preserve_sub = anon.post(
+        submit_url,
+        {
+            "registration_id": str(hi_reg.id),
+            "proposed_changes": {"full_name": "Mohit Jain", "village_unit": "Dungarpur"},
+        },
+        format="json",
+    )
+    assert preserve_sub.status_code == 201
+    assert (
+        org_client.post(
+            f"/api/v1/edit-suggestions/{preserve_sub.data['id']}/approve/", format="json"
+        ).status_code
+        == 200
+    )
+    hi_only.refresh_from_db()
+    assert hi_only.full_name == "Mohit Jain"
+    assert hi_only.full_name_hi == "मोहित जैन"
+    assert hi_only.village_unit == "Dungarpur"
+    assert hi_only.village_unit_hi == "डूंगरपुर"
+
+    # Zero-PII check still holds for non-staff after bilingual fields added
+    anon_after = anon.get(sheet_url)
+    _assert_keys_absent(anon_after.data["rows"], FORBIDDEN_PUBLIC_ROW_KEYS)
+
+    # T002: DEBUG-mode /media/private/* blocked with 404
+    from django.test import override_settings
+
+    from config import urls as root_urls
+
+    with override_settings(DEBUG=True):
+        import importlib
+
+        importlib.reload(root_urls)
+        assert anon.get("/media/private/receipts/test/secret.jpg").status_code == 404
+    importlib.reload(root_urls)
+
+    # T008: merge_guest_into_profile copies Devanagari into full_name_hi & transfers new FKs
+    from accounts.services.guests import merge_guest_into_profile
+    from events.models import (
+        EventAward,
+        EventFeedbackNote,
+        Follow,
+        ParticipantPaymentStatus,
+        PaymentReceipt,
+        PaymentReceiptTarget,
+        RegistrationEditSuggestion,
+    )
+
+    guest = MemberProfile.objects.create(
+        user=None,
+        full_name="राजू पटेल",
+        village_unit="सागवाड़ा",
+        is_guest_profile=True,
+        claim_code="MOC-T008",
+    )
+    target_user, target = _make_member(
+        "merge-target@samaj.test",
+        "Raju Patel",
+        village="Sagwara",
+        phone="+919876509999",
+    )
+    g_reg = EventRegistration.objects.create(category=cat_doubles, member=guest)
+    Follow.objects.create(member=guest, registration=seed_festival["reg_solo"])
+    EventAward.objects.create(festival=fest, title="Best", member=guest)
+    EventFeedbackNote.objects.create(
+        festival=fest, author=guest, topic=EventFeedbackNote.Topic.APPRECIATION, body="Great event"
+    )
+    sugg = RegistrationEditSuggestion.objects.create(
+        reference_code="EDT-MRGT08",
+        festival=fest,
+        registration=g_reg,
+        target_member=guest,
+        submitted_by_member=guest,
+        proposed_changes={"reason_note": "check"},
+    )
+    rcpt = PaymentReceipt.objects.create(
+        reference_code="PAY-MRGT08",
+        festival=fest,
+        image="private/receipts/test/dummy.jpg",
+        uploaded_by_member=guest,
+    )
+    PaymentReceiptTarget.objects.create(receipt=rcpt, member=guest, registration=g_reg)
+    ParticipantPaymentStatus.objects.create(
+        festival=fest,
+        member=guest,
+        status=ParticipantPaymentStatus.Status.VERIFIED,
+        verified_receipt=rcpt,
+    )
+    ParticipantPaymentStatus.objects.create(
+        festival=fest,
+        member=target,
+        status=ParticipantPaymentStatus.Status.PENDING,
+    )
+
+    merged = merge_guest_into_profile(guest, target)
+    assert merged.pk == target.pk
+    assert merged.full_name == "Raju Patel"
+    assert merged.full_name_hi == "राजू पटेल"
+    assert merged.village_unit_hi == "सागवाड़ा"
+    assert Follow.objects.filter(member=target, registration=seed_festival["reg_solo"]).exists()
+    assert EventAward.objects.filter(member=target).exists()
+    assert EventFeedbackNote.objects.filter(author=target).exists()
+    sugg.refresh_from_db()
+    assert sugg.target_member_id == target.pk
+    assert sugg.submitted_by_member_id == target.pk
+    rcpt.refresh_from_db()
+    assert rcpt.uploaded_by_member_id == target.pk
+    assert PaymentReceiptTarget.objects.filter(receipt=rcpt, member=target).exists()
+    ps = ParticipantPaymentStatus.objects.get(festival=fest, member=target)
+    assert ps.status == ParticipantPaymentStatus.Status.VERIFIED
+    assert ps.verified_receipt_id == rcpt.pk
+    assert target_user is not None
+
+    # T007: is_global_admin strict check
+    from events.permissions import is_global_admin
+
+    assert is_global_admin(MemberProfile.objects.get(user=seed_festival["admin_user"])) is True
+    assert is_global_admin(seed_festival["org"]) is False
+    assert is_global_admin(member) is False
+
+
+@pytest.mark.django_db
+def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
+    seed_festival: dict[str, Any],
+) -> None:
+    from events.models import (
+        Follow,
+        PaymentReceipt,
+        PaymentReceiptTarget,
+        RegistrationEditSuggestion,
+    )
+
+    fest = seed_festival["fest"]
+    cat_doubles = seed_festival["cat_doubles"]
+    cat_doubles_2 = seed_festival["cat_doubles_2"]
+    cat_men = seed_festival["cat_men_singles"]
+    submit_url = f"/api/v1/festivals/{fest.slug}/edit-suggestions/"
+
+    ua, ma = _make_member(
+        "dbl-a@samaj.test", "Asha Mehta", village="Udaipur", phone="+919876511001"
+    )
+    ma.full_name_hi = "आशा मेहता"
+    ma.village_unit_hi = "उदयपुर"
+    ma.save(update_fields=["full_name_hi", "village_unit_hi"])
+
+    ub, mb = _make_member("dbl-b@samaj.test", "Bina Shah", village="Sagwara", phone="+919876511002")
+    mb.full_name_hi = "बीना शाह"
+    mb.village_unit_hi = "सागवाड़ा"
+    mb.save(update_fields=["full_name_hi", "village_unit_hi"])
+
+    _, mc = _make_member(
+        "dbl-c@samaj.test", "Chitra Jain", village="Dungarpur", phone="+919876511003"
+    )
+
+    reg_a = EventRegistration.objects.create(category=cat_doubles, member=ma, needs_partner=True)
+    reg_b = EventRegistration.objects.create(category=cat_doubles, member=mb, needs_partner=True)
+    reg_c = EventRegistration.objects.create(category=cat_doubles, member=mc, needs_partner=True)
+    reg_other_cat = EventRegistration.objects.create(
+        category=cat_doubles_2, member=mc, needs_partner=True
+    )
+    reg_solo_men = EventRegistration.objects.create(category=cat_men, member=mc)
+
+    anon = APIClient()
+    client_a = APIClient()
+    client_a.force_authenticate(user=ua)
+    client_b = APIClient()
+    client_b.force_authenticate(user=ub)
+    org_client = APIClient()
+    org_client.force_authenticate(user=seed_festival["org_user"])
+
+    # T026: Unauthenticated withdrawal returns 401 login_required_for_withdraw
+    anon_wd = anon.post(
+        submit_url,
+        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+        format="json",
+    )
+    assert anon_wd.status_code == 401
+    assert anon_wd.data["code"] == "login_required_for_withdraw"
+
+    # Non-withdrawal guest suggestion still allowed (201)
+    guest_edit = anon.post(
+        submit_url,
+        {"registration_id": str(reg_a.id), "proposed_changes": {"village_unit": "Udaipur West"}},
+        format="json",
+    )
+    assert guest_edit.status_code == 201
+
+    # Self withdrawal -> is_self_request=True; on-behalf withdrawal -> is_self_request=False
+    self_wd = client_a.post(
+        submit_url,
+        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+        format="json",
+    )
+    on_behalf_wd = client_b.post(
+        submit_url,
+        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+        format="json",
+    )
+    assert self_wd.status_code == 201 and on_behalf_wd.status_code == 201
+    wd_inbox = org_client.get(submit_url).data["results"]
+    self_item = next(r for r in wd_inbox if r["id"] == self_wd.data["id"])
+    behalf_item = next(r for r in wd_inbox if r["id"] == on_behalf_wd.data["id"])
+    assert self_item["is_self_request"] is True
+    assert behalf_item["is_self_request"] is False
+
+    # T021: Validation errors (self, cross-category, non-Doubles, already paired)
+    self_pick = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_a.id),
+            "proposed_changes": {"partner_registration_id": str(reg_a.id)},
+        },
+        format="json",
+    )
+    assert self_pick.status_code == 400 and self_pick.data["code"] == "self_partner_not_allowed"
+
+    cross_cat = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_a.id),
+            "proposed_changes": {"partner_registration_id": str(reg_other_cat.id)},
+        },
+        format="json",
+    )
+    assert cross_cat.status_code == 400 and cross_cat.data["code"] == "partner_not_available"
+
+    non_dbl = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_solo_men.id),
+            "proposed_changes": {"partner_registration_id": str(reg_b.id)},
+        },
+        format="json",
+    )
+    assert non_dbl.status_code == 400 and non_dbl.data["code"] == "partner_not_available"
+
+    # Mutual partner suggestions A -> B and B -> A highlight is_mutual_partner_match=True
+    pick_ab = client_a.post(
+        submit_url,
+        {
+            "registration_id": str(reg_a.id),
+            "proposed_changes": {"partner_registration_id": str(reg_b.id)},
+        },
+        format="json",
+    )
+    pick_ba = client_b.post(
+        submit_url,
+        {
+            "registration_id": str(reg_b.id),
+            "proposed_changes": {"partner_registration_id": str(reg_a.id)},
+        },
+        format="json",
+    )
+    # Non-mutual suggestion C -> B (stale after A+B pair!)
+    pick_cb = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_c.id),
+            "proposed_changes": {"partner_registration_id": str(reg_b.id)},
+        },
+        format="json",
+    )
+    assert pick_ab.status_code == 201 and pick_ba.status_code == 201 and pick_cb.status_code == 201
+
+    inbox_items = org_client.get(submit_url).data["results"]
+    ab_item = next(r for r in inbox_items if r["id"] == pick_ab.data["id"])
+    ba_item = next(r for r in inbox_items if r["id"] == pick_ba.data["id"])
+    cb_item = next(r for r in inbox_items if r["id"] == pick_cb.data["id"])
+    assert ab_item["is_mutual_partner_match"] is True
+    assert ba_item["is_mutual_partner_match"] is True
+    assert cb_item["is_mutual_partner_match"] is False
+    assert ab_item["partner_target_summary"]["player_name"] == "Bina Shah"
+    assert ab_item["partner_target_summary"]["player_name_hi"] == "बीना शाह"
+    assert ab_item["partner_target_summary"]["village_unit_hi"] == "सागवाड़ा"
+
+    # Attach Follow (including duplicate follower) & PaymentReceiptTarget to reg_b to test repoint
+    Follow.objects.create(member=ma, registration=reg_a)
+    Follow.objects.create(member=ma, registration=reg_b)
+    Follow.objects.create(member=mb, registration=reg_b)
+    rcpt = PaymentReceipt.objects.create(
+        reference_code="PAY-REPT01",
+        festival=fest,
+        image="private/receipts/test/repoint.jpg",
+    )
+    prt = PaymentReceiptTarget.objects.create(receipt=rcpt, member=mb, registration=reg_b)
+
+    # Approve A -> B: atomic in-place pairing, reciprocal B -> A auto-approved, zero cascade loss
+    approved = org_client.post(
+        f"/api/v1/edit-suggestions/{pick_ab.data['id']}/approve/", format="json"
+    )
+    assert approved.status_code == 200
+    assert approved.data["status"] == "APPROVED"
+
+    reg_a.refresh_from_db()
+    assert reg_a.member_id is None
+    assert reg_a.team_id is not None
+    assert reg_a.needs_partner is False
+    assert reg_a.requested_partner_name == ""
+    assert reg_a.team.name == "Asha Mehta & Bina Shah"
+    assert reg_a.team.name_hi == "आशा मेहता & बीना शाह"
+    assert not EventRegistration.objects.filter(pk=reg_b.id).exists()
+
+    # Reciprocal B -> A suggestion preserved & auto-approved
+    ba_obj = RegistrationEditSuggestion.objects.get(pk=pick_ba.data["id"])
+    assert ba_obj.status == RegistrationEditSuggestion.Status.APPROVED
+    assert ba_obj.registration_id == reg_a.id
+    assert "mutual" in ba_obj.review_note.lower()
+
+    # Follow deduplicated & PaymentReceiptTarget repointed to reg_a
+    assert Follow.objects.filter(member=ma, registration=reg_a).count() == 1
+    assert Follow.objects.filter(member=mb, registration=reg_a).count() == 1
+    prt.refresh_from_db()
+    assert prt.registration_id == reg_a.id
+
+    # Stale suggestion C -> B now returns 409 partner_no_longer_available
+    stale_res = org_client.post(
+        f"/api/v1/edit-suggestions/{pick_cb.data['id']}/approve/", format="json"
+    )
+    assert stale_res.status_code == 409
+    assert stale_res.data["code"] == "partner_no_longer_available"
+
+    # Custom free-text partner_name preserves needs_partner=True; explicit needs_partner=False works
+    custom_sub = anon.post(
+        submit_url,
+        {"registration_id": str(reg_c.id), "proposed_changes": {"partner_name": "Sunita Rao"}},
+        format="json",
+    )
+    assert custom_sub.status_code == 201
+    assert (
+        org_client.post(
+            f"/api/v1/edit-suggestions/{custom_sub.data['id']}/approve/", format="json"
+        ).status_code
+        == 200
+    )
+    reg_c.refresh_from_db()
+    assert reg_c.needs_partner is True
+    assert reg_c.requested_partner_name == "Sunita Rao"
+
+    toggle_sub = anon.post(
+        submit_url,
+        {"registration_id": str(reg_c.id), "proposed_changes": {"needs_partner": False}},
+        format="json",
+    )
+    assert toggle_sub.status_code == 201
+    assert (
+        org_client.post(
+            f"/api/v1/edit-suggestions/{toggle_sub.data['id']}/approve/", format="json"
+        ).status_code
+        == 200
+    )
+    reg_c.refresh_from_db()
+    assert reg_c.needs_partner is False

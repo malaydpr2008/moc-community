@@ -18,6 +18,8 @@ import {
   type ParticipantSheetRow,
   type ParticipantSheetStaffFields,
   type ParticipantSheetStaffMember,
+  type ParticipantSheetVillageOption,
+  type PartnerTargetSummary,
   type PatchedEventFeedbackUpdate,
   type RegistrationEditSuggestionCreate,
   type RegistrationEditSuggestionReceipt,
@@ -31,6 +33,8 @@ export type {
   ParticipantSheetRow,
   ParticipantSheetStaffFields,
   ParticipantSheetStaffMember,
+  ParticipantSheetVillageOption,
+  PartnerTargetSummary,
 };
 
 export type ParticipantSheetMember = ParticipantSheetMemberPublic;
@@ -46,9 +50,13 @@ export type FeedbackUpdatePayload = PatchedEventFeedbackUpdate;
 
 export interface EditSuggestionProposedChanges {
   full_name?: string;
+  full_name_hi?: string;
   village_unit?: string;
+  village_unit_hi?: string;
   category_id?: string;
   partner_name?: string;
+  partner_registration_id?: string | null;
+  needs_partner?: boolean;
   withdraw?: boolean;
   phone?: string;
   date_of_birth?: string | null;

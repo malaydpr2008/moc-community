@@ -17,18 +17,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Link } from "@/i18n/routing";
 import {
-  commitFestivalRegistrationImport,
   fetchCategoryModules,
-  previewFestivalRegistrationImport,
   type RegistrationImportProblem,
   type RegistrationImportResult,
   type RegistrationImportRow,
   type RegistrationImportWarning,
 } from "@/lib/events/api";
 import {
+  commitRegistrationImport,
   downloadRegistrationsExcel,
   downloadRegistrationTemplate,
+  previewRegistrationImport,
   type ExcelDownloadResult,
+  type RegistrationImportMode,
+  type RegistrationsExportMode,
 } from "@/lib/events/ops-api";
 import type { CategoryModuleItem } from "@/lib/library";
 import { pickField } from "@/lib/pick";
@@ -95,7 +97,16 @@ function StepCard({
   );
 }
 
-function actionBadgeClass(action: RegistrationImportRow["registration_action"]): string {
+type ExtendedRowAction =
+  | RegistrationImportRow["registration_action"]
+  | "unmatched"
+  | "ambiguous";
+
+function rowActionValue(row: RegistrationImportRow): ExtendedRowAction {
+  return row.registration_action as ExtendedRowAction;
+}
+
+function actionBadgeClass(action: ExtendedRowAction): string {
   switch (action) {
     case "new":
       return "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200";
@@ -105,6 +116,10 @@ function actionBadgeClass(action: RegistrationImportRow["registration_action"]):
       return "bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200";
     case "looking_for_partner":
       return "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100";
+    case "ambiguous":
+      return "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100";
+    case "unmatched":
+      return "bg-stone-200 text-stone-800 dark:bg-stone-800 dark:text-stone-200";
     case "problem":
       return "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200";
     default:
@@ -141,11 +156,14 @@ export function RegistrationExcelPanel({
   const [formatModules, setFormatModules] = useState<CategoryModuleItem[]>([]);
   const [moduleId, setModuleId] = useState("");
   const [onMatch, setOnMatch] = useState<"update" | "skip">("update");
+  const [importMode, setImportMode] = useState<RegistrationImportMode>("import");
+  const [includeBilingualExport, setIncludeBilingualExport] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const [preview, setPreview] = useState<RegistrationImportResult | null>(null);
   const [savedResult, setSavedResult] = useState<RegistrationImportResult | null>(null);
+  const [savedMode, setSavedMode] = useState<RegistrationImportMode>("import");
   const [skipRowKeys, setSkipRowKeys] = useState<string[]>([]);
   const [createMissingCategories, setCreateMissingCategories] = useState(false);
   const [overrideCap, setOverrideCap] = useState(false);
@@ -154,7 +172,9 @@ export function RegistrationExcelPanel({
   const [previewing, setPreviewing] = useState(false);
   const [previewStale, setPreviewStale] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const [downloadBusy, setDownloadBusy] = useState<"template" | "public" | "staff" | null>(null);
+  const [downloadBusy, setDownloadBusy] = useState<
+    "template" | RegistrationsExportMode | null
+  >(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -227,9 +247,34 @@ export function RegistrationExcelPanel({
     [activeRows],
   );
 
+  const enrichUpdateCount = useMemo(
+    () =>
+      importMode === "enrich"
+        ? activeRows.filter(
+            (row) => row.registration_action === "update" || row.member_action === "update",
+          ).length
+        : 0,
+    [activeRows, importMode],
+  );
+
+  const enrichUnmatchedCount = useMemo(
+    () => activeRows.filter((row) => rowActionValue(row) === "unmatched").length,
+    [activeRows],
+  );
+
+  const enrichAmbiguousCount = useMemo(
+    () => activeRows.filter((row) => rowActionValue(row) === "ambiguous").length,
+    [activeRows],
+  );
+
   const importMemberChangeCount = preview
     ? preview.counts.members_new + preview.counts.members_update
     : 0;
+
+  const activeMemberUpdateCount = useMemo(
+    () => activeRows.filter((row) => row.member_action === "update").length,
+    [activeRows],
+  );
 
   const issueRowsCount = useMemo(
     () =>
@@ -248,7 +293,10 @@ export function RegistrationExcelPanel({
   const unconfirmedMissingCategories =
     activeMissingCategories.length > 0 && !createMissingCategories;
   const unconfirmedCapOverride = hasUnskippedCapWarning && !overrideCap;
-  const nothingToImport = importRegistrationCount === 0 && importMemberChangeCount === 0;
+  const nothingToImport =
+    importMode === "enrich"
+      ? enrichUpdateCount === 0 && activeMemberUpdateCount === 0
+      : importRegistrationCount === 0 && importMemberChangeCount === 0;
 
   const canCommit =
     Boolean(file) &&
@@ -271,7 +319,7 @@ export function RegistrationExcelPanel({
     return t("downloadFailed");
   };
 
-  const handleDownload = async (kind: "template" | "public" | "staff") => {
+  const handleDownload = async (kind: "template" | RegistrationsExportMode) => {
     setDownloadBusy(kind);
     setDownloadError(null);
     setDownloadNotice(null);
@@ -284,6 +332,7 @@ export function RegistrationExcelPanel({
               kind,
               undefined,
               moduleId || undefined,
+              kind === "translation" ? false : includeBilingualExport,
             );
       if (!res.ok) {
         setDownloadError(mapDownloadError(res));
@@ -377,7 +426,11 @@ export function RegistrationExcelPanel({
     targetModuleId = moduleId,
     targetOnMatch = onMatch,
     targetSkipRowKeys?: string[],
-    options?: { preservePreview?: boolean; revertSkipKeysTo?: string[] },
+    options?: {
+      preservePreview?: boolean;
+      revertSkipKeysTo?: string[];
+      targetMode?: RegistrationImportMode;
+    },
   ) => {
     const fileError = validateFile(targetFile);
     if (fileError) {
@@ -389,9 +442,11 @@ export function RegistrationExcelPanel({
     setPreviewing(true);
     setError(null);
     setSavedResult(null);
-    const res = await previewFestivalRegistrationImport(festivalSlug, targetFile, {
+    const activeMode = options?.targetMode ?? importMode;
+    const res = await previewRegistrationImport(festivalSlug, targetFile, {
       moduleId: targetModuleId || undefined,
-      onMatch: targetOnMatch,
+      onMatch: activeMode === "enrich" ? "update" : targetOnMatch,
+      mode: activeMode,
       skipRowKeys: targetSkipRowKeys,
     });
     if (seq !== requestSeqRef.current) return;
@@ -449,6 +504,7 @@ export function RegistrationExcelPanel({
       void runPreview(file, moduleId, onMatch, nextSkipRowKeys, {
         preservePreview: true,
         revertSkipKeysTo: prevKeys,
+        targetMode: importMode,
       });
     }
   };
@@ -457,11 +513,14 @@ export function RegistrationExcelPanel({
     if (!file || !canCommit) return;
     setCommitting(true);
     setError(null);
-    const res = await commitFestivalRegistrationImport(festivalSlug, file, {
+    const committedMode = importMode;
+    const res = await commitRegistrationImport(festivalSlug, file, {
       moduleId: moduleId || undefined,
-      onMatch,
-      createMissingCategories: activeMissingCategories.length > 0 && createMissingCategories,
-      overrideCap: hasUnskippedCapWarning && overrideCap,
+      onMatch: committedMode === "enrich" ? "update" : onMatch,
+      mode: committedMode,
+      createMissingCategories:
+        committedMode === "enrich" ? false : activeMissingCategories.length > 0 && createMissingCategories,
+      overrideCap: committedMode === "enrich" ? false : hasUnskippedCapWarning && overrideCap,
       skipRowKeys,
     });
     setCommitting(false);
@@ -469,6 +528,7 @@ export function RegistrationExcelPanel({
       setError(mapApiError(res.status, res.error, res.errorBody));
       return;
     }
+    setSavedMode(committedMode);
     setSavedResult(res.data);
     resetPreviewState();
     setFile(null);
@@ -485,6 +545,9 @@ export function RegistrationExcelPanel({
   };
 
   const warningText = (warning: RegistrationImportWarning): string => {
+    if (warning.code === "enrich_unmatched") return t("enrichUnmatched");
+    if (warning.code === "enrich_ambiguous") return t("enrichAmbiguous");
+    if (warning.code === "suggest_enrich_mode") return t("enrichModeHint");
     const key = `warning.${warning.code}`;
     if (t.has(key)) return t(key);
     return warning.detail || t("warning.generic");
@@ -496,7 +559,15 @@ export function RegistrationExcelPanel({
     return problem.detail || t("problem.generic");
   };
 
-  const actionLabel = (action: RegistrationImportRow["registration_action"]): string => {
+  const actionLabel = (
+    action: ExtendedRowAction,
+    context: "registration" | "member" = "registration",
+  ): string => {
+    if (action === "unmatched") return t("enrichUnmatched");
+    if (action === "ambiguous") return t("enrichAmbiguous");
+    if (importMode === "enrich" && action === "update" && context === "registration") {
+      return t("enrichMatched");
+    }
     const key = `rowAction.${action}`;
     return t.has(key) ? t(key) : action;
   };
@@ -585,7 +656,40 @@ export function RegistrationExcelPanel({
             )}
             {downloadBusy === "staff" ? t("downloading") : t("exportStaff")}
           </button>
+          <button
+            type="button"
+            disabled={downloadBusy !== null}
+            onClick={() => void handleDownload("translation")}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 text-base font-semibold text-sky-950 hover:border-sky-500 disabled:opacity-60 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100"
+          >
+            {downloadBusy === "translation" ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            {downloadBusy === "translation" ? t("downloading") : t("exportTranslation")}
+          </button>
         </div>
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+          <input
+            type="checkbox"
+            checked={includeBilingualExport}
+            onChange={(e) => setIncludeBilingualExport(e.target.checked)}
+            className="mt-1 h-5 w-5 shrink-0"
+          />
+          <span className="min-w-0">
+            <span className="block text-base font-semibold text-foreground">
+              {t("exportBilingualLabel")}
+            </span>
+            <span className="block text-base text-muted-foreground">
+              {t("exportBilingualHint")}
+            </span>
+            <span className="block text-base text-muted-foreground">
+              {t("exportPublic")} / {t("exportStaff")}
+            </span>
+          </span>
+        </label>
+        <p className="text-base text-muted-foreground">{t("exportTranslationHint")}</p>
         {downloadError && (
           <p
             role="alert"
@@ -631,7 +735,7 @@ export function RegistrationExcelPanel({
             <span className="block text-base text-muted-foreground">{t("activityHint")}</span>
           </label>
 
-          <fieldset className="space-y-1.5">
+            <fieldset className={cn("space-y-1.5", importMode === "enrich" && "opacity-60")} disabled={importMode === "enrich"}>
             <legend className="text-base font-semibold">{t("onMatchLabel")}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {(["update", "skip"] as const).map((choice) => (
@@ -665,6 +769,41 @@ export function RegistrationExcelPanel({
               ))}
             </div>
           </fieldset>
+          <label
+            className={cn(
+              "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5 md:col-span-2",
+              importMode === "enrich"
+                ? "border-sky-400 bg-sky-50/70 dark:border-sky-700 dark:bg-sky-950/40"
+                : "border-border bg-card",
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={importMode === "enrich"}
+              onChange={(e) => {
+                const nextMode: RegistrationImportMode = e.target.checked ? "enrich" : "import";
+                setImportMode(nextMode);
+                resetPreviewState();
+                setSavedResult(null);
+              }}
+              className="mt-1 h-5 w-5 shrink-0"
+            />
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-semibold text-foreground">
+                  {t("enrichModeLabel")}
+                </span>
+                {importMode === "enrich" && (
+                  <span className="inline-flex rounded-full bg-sky-100 px-2.5 py-0.5 text-sm font-bold text-sky-900 dark:bg-sky-900/60 dark:text-sky-100">
+                    {t("enrichModeBadge")}
+                  </span>
+                )}
+              </span>
+              <span className="block text-base text-muted-foreground">
+                {t("enrichModeHint")}
+              </span>
+            </span>
+          </label>
         </div>
 
         <label
@@ -748,6 +887,26 @@ export function RegistrationExcelPanel({
           )}
           {/* Summary pills */}
           <div className="flex flex-wrap gap-2">
+            {importMode === "enrich" && (
+              <>
+                <span className="inline-flex min-h-10 items-center rounded-full bg-sky-100 px-3.5 py-1 text-base font-bold text-sky-900 tabular-nums dark:bg-sky-950/60 dark:text-sky-200">
+                  {t("enrichModeBadge")}
+                </span>
+                <span className="inline-flex min-h-10 items-center rounded-full bg-emerald-100 px-3.5 py-1 text-base font-semibold text-emerald-900 tabular-nums dark:bg-emerald-950/60 dark:text-emerald-200">
+                  {t("enrichUpdatedCount", { count: enrichUpdateCount })}
+                </span>
+                {enrichUnmatchedCount > 0 && (
+                  <span className="inline-flex min-h-10 items-center rounded-full bg-stone-200 px-3.5 py-1 text-base font-semibold text-stone-900 tabular-nums dark:bg-stone-800 dark:text-stone-100">
+                    {t("enrichUnmatched")} ({enrichUnmatchedCount})
+                  </span>
+                )}
+                {enrichAmbiguousCount > 0 && (
+                  <span className="inline-flex min-h-10 items-center rounded-full bg-amber-100 px-3.5 py-1 text-base font-semibold text-amber-950 tabular-nums dark:bg-amber-950/60 dark:text-amber-100">
+                    {t("enrichAmbiguous")} ({enrichAmbiguousCount})
+                  </span>
+                )}
+              </>
+            )}
             {summaryItems.map((item) => (
               <span
                 key={item.key}
@@ -983,15 +1142,19 @@ export function RegistrationExcelPanel({
                               <span
                                 className={cn(
                                   "inline-flex rounded-full px-2.5 py-0.5 text-sm font-bold",
-                                  actionBadgeClass(row.registration_action),
+                                  actionBadgeClass(rowActionValue(row)),
                                 )}
                               >
                                 {t("registrationActionLabel")}:{" "}
-                                {actionLabel(row.registration_action)}
+                                {actionLabel(rowActionValue(row))}
                               </span>
-                              <span className="text-base text-muted-foreground">
-                                {t("memberActionLabel")}: {actionLabel(row.member_action)}
-                              </span>
+                              {rowActionValue(row) !== "unmatched" &&
+                                rowActionValue(row) !== "ambiguous" && (
+                                  <span className="text-base text-muted-foreground">
+                                    {t("memberActionLabel")}:{" "}
+                                    {actionLabel(row.member_action, "member")}
+                                  </span>
+                                )}
                               {skipped && (
                                 <span className="inline-flex rounded-full bg-stone-200 px-2.5 py-0.5 text-sm font-semibold text-stone-800 dark:bg-stone-800 dark:text-stone-200">
                                   {t("skippedBadge")}
@@ -1070,10 +1233,10 @@ export function RegistrationExcelPanel({
                         <span
                           className={cn(
                             "inline-flex rounded-full px-3 py-1 text-sm font-bold",
-                            actionBadgeClass(row.registration_action),
+                            actionBadgeClass(rowActionValue(row)),
                           )}
                         >
-                          {actionLabel(row.registration_action)}
+                          {actionLabel(rowActionValue(row))}
                         </span>
                       </div>
 
@@ -1083,9 +1246,13 @@ export function RegistrationExcelPanel({
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
-                        <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-sm text-muted-foreground">
-                          {t("memberActionLabel")}: {actionLabel(row.member_action)}
-                        </span>
+                        {rowActionValue(row) !== "unmatched" &&
+                          rowActionValue(row) !== "ambiguous" && (
+                            <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-sm text-muted-foreground">
+                              {t("memberActionLabel")}:{" "}
+                              {actionLabel(row.member_action, "member")}
+                            </span>
+                          )}
                         {row.split_from && (
                           <span className="inline-flex rounded-full bg-violet-100 px-2.5 py-0.5 text-sm font-semibold text-violet-900 dark:bg-violet-950/60 dark:text-violet-200">
                             {t("splitFrom", { source: row.split_from })}
@@ -1173,9 +1340,11 @@ export function RegistrationExcelPanel({
               ? t("importing")
               : nothingToImport
                 ? t("nothingToImport")
-                : importRegistrationCount > 0
-                  ? t("confirmButton", { count: importRegistrationCount })
-                  : t("confirmMembersOnlyButton", { count: importMemberChangeCount })}
+                : importMode === "enrich"
+                  ? t("enrichUpdatedCount", { count: enrichUpdateCount || importMemberChangeCount })
+                  : importRegistrationCount > 0
+                    ? t("confirmButton", { count: importRegistrationCount })
+                    : t("confirmMembersOnlyButton", { count: importMemberChangeCount })}
           </button>
         </StepCard>
       )}
@@ -1189,16 +1358,26 @@ export function RegistrationExcelPanel({
           >
             <p className="flex items-center gap-2 text-lg font-bold">
               <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" aria-hidden="true" />
-              {savedResult.counts.registrations_new === 0 &&
-              savedResult.counts.registrations_update === 0 &&
-              savedResult.counts.members_new + savedResult.counts.members_update > 0
-                ? t("savedMembersBanner", {
-                    count: savedResult.counts.members_new + savedResult.counts.members_update,
+              {savedMode === "enrich"
+                ? t("enrichUpdatedCount", {
+                    count:
+                      savedResult.rows.filter(
+                        (row) =>
+                          row.registration_action === "update" || row.member_action === "update",
+                      ).length ||
+                      savedResult.counts.members_update ||
+                      savedResult.counts.registrations_update,
                   })
-                : t("savedBanner", {
-                    created: savedResult.counts.registrations_new,
-                    updated: savedResult.counts.registrations_update,
-                  })}
+                : savedResult.counts.registrations_new === 0 &&
+                    savedResult.counts.registrations_update === 0 &&
+                    savedResult.counts.members_new + savedResult.counts.members_update > 0
+                  ? t("savedMembersBanner", {
+                      count: savedResult.counts.members_new + savedResult.counts.members_update,
+                    })
+                  : t("savedBanner", {
+                      created: savedResult.counts.registrations_new,
+                      updated: savedResult.counts.registrations_update,
+                    })}
             </p>
             {(savedResult.created_categories?.length ?? 0) > 0 && (
               <p className="text-base font-semibold">

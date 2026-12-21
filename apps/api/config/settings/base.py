@@ -202,6 +202,8 @@ REST_FRAMEWORK = {
         "intake_status": "30/min",
         "edit_suggestions": "20/hour",
         "feedback_post": "15/hour",
+        "identity_claims": "15/hour",
+        "payment_receipt_upload": "10/hour",
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
     "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
@@ -243,6 +245,7 @@ SPECTACULAR_SETTINGS = {
         "EditSuggestionStatusEnum": "events.models.RegistrationEditSuggestion.Status",
         "FeedbackTopicEnum": "events.models.EventFeedbackNote.Topic",
         "FeedbackStatusEnum": "events.models.EventFeedbackNote.Status",
+        "ParticipantPaymentStatusEnum": "events.models.ParticipantPaymentStatus.Status",
     },
 }
 

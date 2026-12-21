@@ -298,6 +298,7 @@ class Team(models.Model):
         related_name="entry_squads",
     )
     name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     captain_member = models.ForeignKey(
         "accounts.MemberProfile",
         on_delete=models.SET_NULL,
@@ -354,6 +355,7 @@ class TeamGame(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
     name_hi = models.CharField(max_length=120, blank=True, default="")
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     # [{"code": "captain", "en": "Captain", "hi": "कप्तान", "one": true}, ...]
     roles = models.JSONField(default=list, blank=True)
     playing = models.PositiveIntegerField(default=11)
@@ -376,6 +378,7 @@ class LastingTeam(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     game = models.ForeignKey(TeamGame, on_delete=models.PROTECT, related_name="teams")
     name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     name_hi = models.CharField(max_length=120, blank=True, default="")
     short_name = models.CharField(max_length=12, blank=True, default="")
     slug = models.SlugField(max_length=140, unique=True)
@@ -565,6 +568,7 @@ class BracketTemplate(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     name_hi = models.CharField(max_length=120, blank=True, default="")
     kind = models.CharField(max_length=16, choices=Kind.choices)
     # places (null = fits any number), min_entries, max_entries, third_place, groups, advance,
@@ -959,6 +963,7 @@ class ActivityType(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
     name_hi = models.CharField(max_length=120, blank=True, default="")
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     slug = models.SlugField(max_length=60, unique=True)
     icon = models.CharField(max_length=16, blank=True, default="")
     colour = models.CharField(max_length=9, blank=True, default="")
@@ -997,6 +1002,7 @@ class Division(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
     name_hi = models.CharField(max_length=120, blank=True, default="")
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     slug = models.SlugField(max_length=60, unique=True)
     # Age in whole years on the event's first day; null = no limit.
     age_min = models.PositiveIntegerField(null=True, blank=True)
@@ -1019,6 +1025,7 @@ class EventType(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
+    name_hi = models.CharField(max_length=120, blank=True, default="")
     name_hi = models.CharField(max_length=120, blank=True, default="")
     slug = models.SlugField(max_length=60, unique=True)
     icon = models.CharField(max_length=16, blank=True, default="")
@@ -1510,7 +1517,9 @@ class RegistrationEditSuggestion(models.Model):
     )
     registration = models.ForeignKey(
         EventRegistration,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="edit_suggestions",
     )
     target_member = models.ForeignKey(
@@ -1634,3 +1643,219 @@ class EventFeedbackNote(models.Model):
 
     def __str__(self) -> str:
         return f"{self.topic} — {self.author.full_name} ({self.status})"
+
+
+def private_receipt_upload_to(instance: PaymentReceipt, filename: str) -> str:
+    """Store sanitized receipt JPEGs strictly under media/private/receipts/<festival_id>/."""
+    return f"private/receipts/{instance.festival_id}/{uuid.uuid4().hex}.jpg"
+
+
+class IdentityClaimRequest(models.Model):
+    """Spec 027: signed-in member 'It's Me' request to merge an unclaimed guest profile."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference_code = models.CharField(max_length=20, unique=True)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="identity_claims",
+    )
+    requester = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        related_name="submitted_identity_claims",
+    )
+    target_guest = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_identity_claims",
+    )
+    target_guest_name_snapshot = models.CharField(max_length=150, blank=True, default="")
+    target_guest_name_hi_snapshot = models.CharField(max_length=150, blank=True, default="")
+    target_guest_village_snapshot = models.CharField(max_length=120, blank=True, default="")
+    # Strictly staff-only verification context (never exposed publicly).
+    verification_note = models.TextField(max_length=500, blank=True, default="")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_identity_claims",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_id_claim_fest_status",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["requester", "target_guest"],
+                condition=Q(status="PENDING", target_guest__isnull=False),
+                name="unique_pending_identity_claim_per_pair",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference_code} ({self.status})"
+
+
+class PaymentReceipt(models.Model):
+    """Spec 027: strictly private offline payment proof screenshot (EXIF stripped)."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference_code = models.CharField(max_length=20, unique=True)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="payment_receipts",
+    )
+    image = models.FileField(upload_to=private_receipt_upload_to)
+    image_content_type = models.CharField(max_length=40, default="image/jpeg")
+    amount_text = models.CharField(max_length=40, blank=True, default="")
+    transaction_note = models.CharField(max_length=300, blank=True, default="")
+    uploaded_by_member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_payment_receipts",
+    )
+    submitter_name = models.CharField(max_length=150, blank=True, default="")
+    # Strictly staff-only contact number (never exposed publicly).
+    submitter_phone = models.CharField(max_length=20, blank=True, default="")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_payment_receipts",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["festival", "status", "-created_at"],
+                name="idx_pay_rcpt_fest_status",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference_code} ({self.status})"
+
+
+class PaymentReceiptTarget(models.Model):
+    """Spec 027: 1..N family participants covered by one uploaded PaymentReceipt."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    receipt = models.ForeignKey(
+        PaymentReceipt,
+        on_delete=models.CASCADE,
+        related_name="targets",
+    )
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payment_receipt_targets",
+    )
+    registration = models.ForeignKey(
+        EventRegistration,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payment_receipt_targets",
+    )
+    participant_name_snapshot = models.CharField(max_length=150, blank=True, default="")
+    participant_name_hi_snapshot = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["receipt", "member"],
+                condition=Q(member__isnull=False),
+                name="unique_receipt_target_member",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.receipt.reference_code}: {self.participant_name_snapshot}"
+
+
+class ParticipantPaymentStatus(models.Model):
+    """Spec 027: private per-festival per-member payment verification state."""
+
+    class Status(models.TextChoices):
+        UNVERIFIED = "UNVERIFIED", "Unverified"
+        PENDING = "PENDING", "Pending"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival,
+        on_delete=models.CASCADE,
+        related_name="payment_statuses",
+    )
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        related_name="festival_payment_statuses",
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.UNVERIFIED)
+    verified_receipt = models.ForeignKey(
+        PaymentReceipt,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    updated_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    note = models.CharField(max_length=300, blank=True, default="")
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "member"],
+                name="unique_payment_status_per_festival_member",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.festival_id}/{self.member_id}: {self.status}"

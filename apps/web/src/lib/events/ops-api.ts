@@ -11,13 +11,14 @@ import {
   type components,
 } from "@moc-community/api-client";
 import {
-  festivalRegistrationsExportUrl,
   festivalRegistrationTemplateUrl,
+  type RegistrationImportResult,
 } from "@/lib/events/api";
 
 export type RegistrationStateAction = components["schemas"]["FestivalRegistrationActionEnum"];
 export type RegistrationStateResponse = components["schemas"]["RegistrationStateResponse"];
-export type RegistrationsExportMode = "public" | "staff";
+export type RegistrationsExportMode = "public" | "staff" | "translation";
+export type RegistrationImportMode = "import" | "enrich";
 
 export type ActivityLiveStatus = components["schemas"]["ActivityLiveStatusEnum"];
 export type ModuleLiveStatusResponse = components["schemas"]["ModuleLiveStatusResponse"];
@@ -158,9 +159,76 @@ export function downloadRegistrationsExcel(
   mode: RegistrationsExportMode = "public",
   categoryId?: string,
   moduleId?: string,
+  bilingual?: boolean,
 ) {
-  const url = festivalRegistrationsExportUrl(slug, mode, { categoryId, moduleId });
-  return downloadExcelBlob(url, `${slug}-registrations-${mode}.xlsx`);
+  const qs = new URLSearchParams({ mode });
+  if (categoryId) qs.set("category", categoryId);
+  if (moduleId) qs.set("module", moduleId);
+  if (bilingual && (mode === "public" || mode === "staff")) {
+    qs.set("bilingual", "1");
+  }
+  const url = `/api/v1/festivals/${encodeURIComponent(slug)}/exports/registrations.xlsx?${qs.toString()}`;
+  const suffix = bilingual && (mode === "public" || mode === "staff") ? `${mode}-bilingual` : mode;
+  return downloadExcelBlob(url, `${slug}-registrations-${suffix}.xlsx`);
+}
+
+export interface RegistrationImportUploadOptions {
+  moduleId?: string;
+  onMatch?: "update" | "skip";
+  mode?: RegistrationImportMode;
+  createMissingCategories?: boolean;
+  overrideCap?: boolean;
+  skipRowKeys?: string[];
+}
+
+export async function previewRegistrationImport(
+  slug: string,
+  file: File,
+  opts?: RegistrationImportUploadOptions,
+) {
+  const form = new FormData();
+  form.append("file", file);
+  if (opts?.moduleId) form.append("module_id", opts.moduleId);
+  if (opts?.onMatch) form.append("on_match", opts.onMatch);
+  if (opts?.mode) form.append("mode", opts.mode);
+  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
+    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
+  }
+  return apiFetch<RegistrationImportResult>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/preview/`,
+    {
+      method: "POST",
+      body: form,
+    },
+  );
+}
+
+export async function commitRegistrationImport(
+  slug: string,
+  file: File,
+  opts?: RegistrationImportUploadOptions,
+) {
+  const form = new FormData();
+  form.append("file", file);
+  if (opts?.moduleId) form.append("module_id", opts.moduleId);
+  if (opts?.onMatch) form.append("on_match", opts.onMatch);
+  if (opts?.mode) form.append("mode", opts.mode);
+  if (opts?.createMissingCategories !== undefined) {
+    form.append("create_missing_categories", opts.createMissingCategories ? "true" : "false");
+  }
+  if (opts?.overrideCap !== undefined) {
+    form.append("override_cap", opts.overrideCap ? "true" : "false");
+  }
+  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
+    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
+  }
+  return apiFetch<RegistrationImportResult>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/commit/`,
+    {
+      method: "POST",
+      body: form,
+    },
+  );
 }
 
 export function downloadRegistrationTemplate(slug: string, moduleId?: string) {

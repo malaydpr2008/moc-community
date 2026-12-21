@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ChevronDown, ChevronUp, Lock, WifiOff } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Lock, LogIn, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -16,6 +16,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { usePathname } from "@/i18n/routing";
 import { validateDobInput } from "@/lib/events/intake";
 import {
   submitRegistrationEditSuggestion,
@@ -25,6 +26,15 @@ import {
   type ParticipantSheetRow,
 } from "@/lib/events/sheet-api";
 import { pickField } from "@/lib/pick";
+import { cn } from "@/lib/utils";
+
+type PartnerEditMode = "keep" | "pick" | "custom";
+
+function distinctHindiValue(enVal: string, hiVal: string | undefined): string {
+  const cleanEn = enVal.trim();
+  const cleanHi = (hiVal ?? "").trim();
+  return cleanHi && cleanHi !== cleanEn ? cleanHi : "";
+}
 
 export function SuggestEditSheet({
   open,
@@ -32,6 +42,7 @@ export function SuggestEditSheet({
   festivalSlug,
   row,
   categories,
+  availablePartnerPeers = [],
   isSignedIn,
   onSubmitted,
 }: {
@@ -40,17 +51,24 @@ export function SuggestEditSheet({
   festivalSlug: string;
   row: ParticipantSheetRow | null;
   categories: ParticipantSheetFilters["categories"];
+  availablePartnerPeers?: ParticipantSheetRow[];
   isSignedIn: boolean;
   onSubmitted?: (receipt: EditSuggestionReceipt) => void;
 }) {
   const t = useTranslations("suggestEdit");
   const locale = useLocale();
+  const pathname = usePathname();
 
   const [selectedMemberIdx, setSelectedMemberIdx] = React.useState<number>(0);
   const [fullName, setFullName] = React.useState("");
+  const [fullNameHi, setFullNameHi] = React.useState("");
   const [villageUnit, setVillageUnit] = React.useState("");
+  const [villageUnitHi, setVillageUnitHi] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");
   const [partnerName, setPartnerName] = React.useState("");
+  const [partnerMode, setPartnerMode] = React.useState<PartnerEditMode>("keep");
+  const [selectedPartnerRegId, setSelectedPartnerRegId] = React.useState("");
+  const [needsPartner, setNeedsPartner] = React.useState(false);
   const [withdraw, setWithdraw] = React.useState(false);
 
   const [showPrivate, setShowPrivate] = React.useState(false);
@@ -87,11 +105,22 @@ export function SuggestEditSheet({
     if (!open || !row) return;
     const firstMember = row.members[0];
     const hasMulti = row.members.length > 1;
+    const baseName = hasMulti ? (firstMember?.display_name ?? "") : row.player_name;
+    const baseNameHi = hasMulti ? firstMember?.display_name_hi : row.player_name_hi;
+    const baseVillage = hasMulti ? (firstMember?.village_unit ?? row.village_unit) : row.village_unit;
+    const baseVillageHi = hasMulti
+      ? (firstMember?.village_unit_hi ?? row.village_unit_hi)
+      : row.village_unit_hi;
     setSelectedMemberIdx(0);
-    setFullName(hasMulti ? (firstMember?.display_name ?? "") : row.player_name);
-    setVillageUnit(hasMulti ? (firstMember?.village_unit ?? row.village_unit) : row.village_unit);
+    setFullName(baseName);
+    setFullNameHi(distinctHindiValue(baseName, baseNameHi));
+    setVillageUnit(baseVillage);
+    setVillageUnitHi(distinctHindiValue(baseVillage, baseVillageHi));
     setCategoryId(row.category_id);
     setPartnerName(row.needs_partner ? "" : (row.partner_team ?? ""));
+    setPartnerMode("keep");
+    setSelectedPartnerRegId("");
+    setNeedsPartner(Boolean(row.needs_partner));
     setWithdraw(false);
 
     // Blind private fields always start completely blank (never expose existing values).
@@ -121,8 +150,14 @@ export function SuggestEditSheet({
     setSelectedMemberIdx(nextIdx);
     const chosen = row.members[nextIdx];
     if (chosen) {
-      setFullName(chosen.display_name);
-      setVillageUnit(chosen.village_unit ?? row.village_unit);
+      const nextName = chosen.display_name;
+      const nextVillage = chosen.village_unit ?? row.village_unit;
+      setFullName(nextName);
+      setFullNameHi(distinctHindiValue(nextName, chosen.display_name_hi));
+      setVillageUnit(nextVillage);
+      setVillageUnitHi(
+        distinctHindiValue(nextVillage, chosen.village_unit_hi ?? row.village_unit_hi),
+      );
     }
   };
 
@@ -173,10 +208,20 @@ export function SuggestEditSheet({
       row.members.length > 1
         ? (selectedMember?.display_name ?? "")
         : row.player_name;
+    const baselineNameHi = distinctHindiValue(
+      baselineName,
+      row.members.length > 1 ? selectedMember?.display_name_hi : row.player_name_hi,
+    );
     const baselineVillage =
       row.members.length > 1
         ? (selectedMember?.village_unit ?? row.village_unit)
         : row.village_unit;
+    const baselineVillageHi = distinctHindiValue(
+      baselineVillage,
+      row.members.length > 1
+        ? (selectedMember?.village_unit_hi ?? row.village_unit_hi)
+        : row.village_unit_hi,
+    );
     const baselinePartner = row.needs_partner ? "" : (row.partner_team ?? "").trim();
 
     const proposed: EditSuggestionProposedChanges = {};
@@ -186,21 +231,60 @@ export function SuggestEditSheet({
       proposed.full_name = cleanName;
     }
 
+    const cleanNameHi = fullNameHi.trim();
+    if (cleanNameHi && cleanNameHi !== baselineNameHi) {
+      proposed.full_name_hi = cleanNameHi;
+    }
+
     const cleanVillage = villageUnit.trim();
     if (cleanVillage && cleanVillage !== baselineVillage.trim()) {
       proposed.village_unit = cleanVillage;
+    }
+
+    const cleanVillageHi = villageUnitHi.trim();
+    if (cleanVillageHi && cleanVillageHi !== baselineVillageHi) {
+      proposed.village_unit_hi = cleanVillageHi;
     }
 
     if (categoryId && categoryId !== row.category_id) {
       proposed.category_id = categoryId;
     }
 
+    const isDoublesRow = row.entry_type === "DOUBLES";
+    const isSoloDoublesRow = isDoublesRow && row.members.length === 1;
+    const canPickPartner = isSoloDoublesRow && Boolean(row.needs_partner);
     const cleanPartner = partnerName.trim();
-    if (cleanPartner && cleanPartner !== baselinePartner) {
+    if (canPickPartner && partnerMode === "pick") {
+      if (!selectedPartnerRegId) {
+        setError(t("partnerNotAvailableError"));
+        return;
+      }
+      if (selectedPartnerRegId === row.registration_id) {
+        setError(t("selfPartnerError"));
+        return;
+      }
+      proposed.partner_registration_id = selectedPartnerRegId;
+    } else if (isDoublesRow && partnerMode === "custom") {
+      if (cleanPartner && cleanPartner !== baselinePartner) {
+        proposed.partner_name = cleanPartner;
+      }
+    } else if (!isDoublesRow && cleanPartner && cleanPartner !== baselinePartner) {
       proposed.partner_name = cleanPartner;
     }
 
+    if (
+      isSoloDoublesRow &&
+      partnerMode !== "pick" &&
+      needsPartner !== Boolean(row.needs_partner)
+    ) {
+      proposed.needs_partner = needsPartner;
+    }
+
     if (withdraw) {
+      if (!isSignedIn) {
+        setError(t("withdrawLoginError"));
+        return;
+      }
       proposed.withdraw = true;
     }
 
@@ -245,7 +329,9 @@ export function SuggestEditSheet({
 
     const hasMemberFieldChange = Boolean(
       proposed.full_name ||
+        proposed.full_name_hi ||
         proposed.village_unit ||
+        proposed.village_unit_hi ||
         proposed.phone ||
         proposed.date_of_birth ||
         proposed.approx_age != null ||
@@ -277,18 +363,26 @@ export function SuggestEditSheet({
 
       if (!res.ok || !res.data) {
         const code = String(res.errorBody?.code ?? "");
-        if (res.status === 409 && code === "registration_not_active") {
+        if (res.status === 401 || code === "login_required_for_withdraw") {
+          setError(t("withdrawLoginError"));
+        } else if (res.status === 409 && code === "registration_not_active") {
           setError(t("registrationNotActiveError"));
         } else if (res.status === 409 && code === "already_reviewed") {
           setError(t("alreadyReviewedError"));
         } else if (res.status === 409 && code === "target_member_missing") {
           setError(t("targetMemberMissingError"));
+        } else if (res.status === 409 && code === "partner_no_longer_available") {
+          setError(t("partnerNoLongerAvailableError"));
         } else if (res.status === 409 || code === "category_locked_for_draw") {
           setError(t("lockedError"));
         } else if (res.status === 429) {
           setError(t("rateLimitError"));
         } else if (code === "empty_suggestion") {
           setError(t("emptyError"));
+        } else if (code === "self_partner_not_allowed") {
+          setError(t("selfPartnerError"));
+        } else if (code === "partner_not_available") {
+          setError(t("partnerNotAvailableError"));
         } else if (code === "invalid_phone") {
           setError(t("invalidPhoneError"));
         } else if (code === "invalid_submitter_phone") {
@@ -338,6 +432,48 @@ export function SuggestEditSheet({
     }
   };
 
+  const rawPath = pathname || `/events/${festivalSlug}`;
+  const localizedPath =
+    locale === "hi" && rawPath !== "/hi" && !rawPath.startsWith("/hi/")
+      ? `/hi${rawPath}`
+      : rawPath;
+  const loginHref = `/auth/login?next=${encodeURIComponent(localizedPath)}`;
+
+  const isDoublesRow = Boolean(row && row.entry_type === "DOUBLES");
+  const isSoloDoublesRow = Boolean(isDoublesRow && row && row.members.length === 1);
+  const canPickPartner = Boolean(isSoloDoublesRow && row?.needs_partner);
+  const selectablePeers = React.useMemo(
+    () =>
+      row && canPickPartner
+        ? availablePartnerPeers.filter(
+            (peer) =>
+              peer.registration_id !== row.registration_id &&
+              peer.category_id === row.category_id &&
+              peer.needs_partner &&
+              !peer.is_locked_for_draw,
+          )
+        : [],
+    [availablePartnerPeers, row, canPickPartner],
+  );
+  const partnerModeOptions: ReadonlyArray<{
+    key: PartnerEditMode;
+    label: string;
+    disabled?: boolean;
+  }> = canPickPartner
+    ? [
+        { key: "keep", label: t("partnerModeKeep") },
+        {
+          key: "pick",
+          label: t("partnerModePick"),
+          disabled: selectablePeers.length === 0,
+        },
+        { key: "custom", label: t("partnerModeCustom") },
+      ]
+    : [
+        { key: "keep", label: t("partnerModeKeep") },
+        { key: "custom", label: t("partnerModeCustom") },
+      ];
+
   return (
     <Sheet
       open={open}
@@ -356,7 +492,8 @@ export function SuggestEditSheet({
           {row ? (
             <SheetDescription className="text-base leading-relaxed">
               {pickField(locale, row, "activity_name")} ·{" "}
-              {pickField(locale, row, "category_name")} · {row.player_name}
+              {pickField(locale, row, "category_name")} ·{" "}
+              {pickField(locale, row, "player_name")}
             </SheetDescription>
           ) : null}
         </SheetHeader>
@@ -435,43 +572,79 @@ export function SuggestEditSheet({
                   onChange={(e) => handleMemberChange(e.target.value)}
                   className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {row.members.map((member, idx) => (
-                    <option
-                      key={member.member_id ?? `guest-${idx}`}
-                      value={String(idx)}
-                    >
-                      {member.display_name}
-                      {member.village_unit ? ` (${member.village_unit})` : ""}
-                    </option>
-                  ))}
+                  {row.members.map((member, idx) => {
+                    const memberName = pickField(locale, member, "display_name");
+                    const memberVillage = pickField(locale, member, "village_unit");
+                    return (
+                      <option
+                        key={member.member_id ?? `guest-${idx}`}
+                        value={String(idx)}
+                      >
+                        {memberName}
+                        {memberVillage ? ` (${memberVillage})` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             ) : null}
 
-            <div className="space-y-2">
-              <Label htmlFor="suggest-edit-name" className="text-base">
-                {t("fullNameLabel")}
-              </Label>
-              <Input
-                id="suggest-edit-name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                maxLength={150}
-                className="min-h-12 text-base"
-              />
+            <p className="text-base leading-relaxed text-muted-foreground">
+              {t("bilingualHint")}
+            </p>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-name" className="text-base">
+                  {t("fullNameEnLabel")}
+                </Label>
+                <Input
+                  id="suggest-edit-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  maxLength={150}
+                  className="min-h-12 text-base"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-name-hi" className="text-base">
+                  {t("fullNameHiLabel")}
+                </Label>
+                <Input
+                  id="suggest-edit-name-hi"
+                  value={fullNameHi}
+                  onChange={(e) => setFullNameHi(e.target.value)}
+                  maxLength={150}
+                  className="min-h-12 text-base"
+                />
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="suggest-edit-village" className="text-base">
-                {t("villageLabel")}
-              </Label>
-              <Input
-                id="suggest-edit-village"
-                value={villageUnit}
-                onChange={(e) => setVillageUnit(e.target.value)}
-                maxLength={120}
-                className="min-h-12 text-base"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-village" className="text-base">
+                  {t("villageEnLabel")}
+                </Label>
+                <Input
+                  id="suggest-edit-village"
+                  value={villageUnit}
+                  onChange={(e) => setVillageUnit(e.target.value)}
+                  maxLength={120}
+                  className="min-h-12 text-base"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-village-hi" className="text-base">
+                  {t("villageHiLabel")}
+                </Label>
+                <Input
+                  id="suggest-edit-village-hi"
+                  value={villageUnitHi}
+                  onChange={(e) => setVillageUnitHi(e.target.value)}
+                  maxLength={120}
+                  className="min-h-12 text-base"
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -492,29 +665,185 @@ export function SuggestEditSheet({
               </select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="suggest-edit-partner" className="text-base">
-                {t("partnerLabel")}
-              </Label>
-              <Input
-                id="suggest-edit-partner"
-                value={partnerName}
-                onChange={(e) => setPartnerName(e.target.value)}
-                maxLength={150}
-                placeholder={t("partnerPlaceholder")}
-                className="min-h-12 text-base"
-              />
-            </div>
+            {isDoublesRow ? (
+              <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-4">
+                <p className="text-base font-semibold text-foreground">
+                  {t("partnerSectionTitle")}
+                </p>
 
-            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground">
-              <input
-                type="checkbox"
-                checked={withdraw}
-                onChange={(e) => setWithdraw(e.target.checked)}
-                className="h-5 w-5 rounded border-input accent-primary"
-              />
-              <span>{t("withdrawLabel")}</span>
-            </label>
+                <div
+                  role="group"
+                  aria-label={t("partnerSectionTitle")}
+                  className={cn(
+                    "grid grid-cols-1 gap-2",
+                    canPickPartner ? "min-[420px]:grid-cols-3" : "min-[420px]:grid-cols-2",
+                  )}
+                >
+                  {partnerModeOptions.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      disabled={option.disabled}
+                      aria-pressed={partnerMode === option.key}
+                      onClick={() => {
+                        setPartnerMode(option.key);
+                        if (option.key !== "pick") setSelectedPartnerRegId("");
+                      }}
+                      className={cn(
+                        "min-h-12 rounded-lg border px-3 py-2 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                        partnerMode === option.key
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-card text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
+                {canPickPartner && selectablePeers.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border bg-card p-3 text-base text-muted-foreground">
+                    {t("partnerAvailableEmpty")}
+                  </p>
+                ) : null}
+
+                {canPickPartner && partnerMode === "pick" && selectablePeers.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-base text-muted-foreground">
+                      {t("partnerAvailableLabel")}
+                    </p>
+                    <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                      {selectablePeers.map((peer) => {
+                        const selected =
+                          selectedPartnerRegId === peer.registration_id;
+                        const peerName = pickField(locale, peer, "player_name");
+                        const peerVillage = pickField(
+                          locale,
+                          peer,
+                          "village_unit",
+                        );
+                        return (
+                          <label
+                            key={peer.registration_id}
+                            className={cn(
+                              "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-base transition-colors",
+                              selected
+                                ? "border-primary bg-primary/10 text-foreground"
+                                : "border-border bg-card text-foreground hover:bg-secondary/50",
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="suggest-edit-partner-peer"
+                              checked={selected}
+                              onChange={() =>
+                                setSelectedPartnerRegId(peer.registration_id)
+                              }
+                              className="h-5 w-5 shrink-0 accent-primary"
+                            />
+                            <span className="min-w-0 flex-1 break-words">
+                              <span className="font-semibold">{peerName}</span>
+                              {peerVillage ? (
+                                <span className="text-muted-foreground">
+                                  {" "}
+                                  · {peerVillage}
+                                </span>
+                              ) : null}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {partnerMode === "custom" ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="suggest-edit-partner" className="text-base">
+                      {t("partnerLabel")}
+                    </Label>
+                    <Input
+                      id="suggest-edit-partner"
+                      value={partnerName}
+                      onChange={(e) => setPartnerName(e.target.value)}
+                      maxLength={150}
+                      placeholder={t("partnerPlaceholder")}
+                      className="min-h-12 bg-card text-base"
+                    />
+                    <p className="text-base text-muted-foreground">
+                      {t("partnerCustomHint")}
+                    </p>
+                  </div>
+                ) : null}
+
+                {isSoloDoublesRow && partnerMode !== "pick" ? (
+                  <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={needsPartner}
+                      onChange={(e) => setNeedsPartner(e.target.checked)}
+                      className="mt-1 h-5 w-5 shrink-0 rounded border-input accent-primary"
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block font-semibold">
+                        {t("partnerLookingLabel")}
+                      </span>
+                      <span className="block text-base text-muted-foreground">
+                        {t("partnerLookingHint")}
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="suggest-edit-partner" className="text-base">
+                  {t("partnerLabel")}
+                </Label>
+                <Input
+                  id="suggest-edit-partner"
+                  value={partnerName}
+                  onChange={(e) => setPartnerName(e.target.value)}
+                  maxLength={150}
+                  placeholder={t("partnerPlaceholder")}
+                  className="min-h-12 text-base"
+                />
+              </div>
+            )}
+
+            {isSignedIn ? (
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground">
+                <input
+                  type="checkbox"
+                  checked={withdraw}
+                  onChange={(e) => setWithdraw(e.target.checked)}
+                  className="h-5 w-5 rounded border-input accent-primary"
+                />
+                <span>{t("withdrawLabel")}</span>
+              </label>
+            ) : (
+              <div className="space-y-3 rounded-xl border border-border bg-secondary/40 p-4">
+                <div className="flex items-start gap-2.5 text-base text-foreground">
+                  <Lock className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">{t("withdrawLabel")}</p>
+                    <p className="text-muted-foreground">
+                      {t("withdrawLoginRequired")}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="min-h-12 w-full bg-card text-base text-foreground"
+                >
+                  <a href={loginHref}>
+                    <LogIn className="h-5 w-5" aria-hidden="true" />
+                    {t("withdrawSignInButton")}
+                  </a>
+                </Button>
+              </div>
+            )}
 
             <div className="overflow-hidden rounded-xl border border-border">
               <button

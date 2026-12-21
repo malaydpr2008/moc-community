@@ -27,10 +27,14 @@ from events.models import (
 from events.serializers import EventRegistrationPublicSerializer
 from events.services.category_modules import build_signature, combine_names
 from events.services.excel_io import (
+    BILINGUAL_PUBLIC_REGISTRATION_HEADERS,
     CANONICAL_PUBLIC_REGISTRATION_HEADERS,
     CANONICAL_REGISTRATION_HEADERS,
+    CANONICAL_STAFF_EXTRA_HEADERS,
+    TRANSLATION_HEADERS,
 )
 from events.services.library import sync_starter_category_modules
+from events.services.registration_excel import TEMPLATE_REGISTRATION_HEADERS
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -1206,7 +1210,9 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
 
     reg_ws = book["Registrations"]
     headers = [str(cell.value or "").rstrip("* ").strip() for cell in reg_ws[1]]
-    assert headers == CANONICAL_REGISTRATION_HEADERS
+    assert headers == TEMPLATE_REGISTRATION_HEADERS
+    assert "Player Name (HI)" in headers
+    assert "Village / Unit (HI)" in headers
     raw_headers = [str(cell.value or "") for cell in reg_ws[1]]
     assert any("*" in h for h in raw_headers)  # required markers present
     assert reg_ws.freeze_panes == "A2"
@@ -1215,11 +1221,17 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
     validations = list(reg_ws.data_validations.dataValidation)
     assert len(validations) >= 4
     assert all("Reference!" in str(dv.formula1 or "") for dv in validations)
+    sqrefs = " ".join(str(dv.sqref or "") for dv in validations)
+    assert "K2:K500" in sqrefs  # Status shifted after HI columns
+    assert "L2:L500" in sqrefs  # Gender shifted after HI columns
 
     ref_ws = book["Reference"]
     ref_flat = "\n".join(
         str(cell or "") for row in ref_ws.iter_rows(values_only=True) for cell in row
     )
+    assert "Bilingual Import Guide (EN)" in ref_flat
+    assert "mode=translation" in ref_flat
+    assert "mode=enrich" in ref_flat
     for token in (
         "Badminton",
         "Chess",
@@ -3641,3 +3653,563 @@ def test_t103_team_name_extraction_guards_negative_tick_tokens(neg_token: str):
     assert commit.status_code == 200, commit.content
     team_names = set(Team.objects.filter(category=team_cat).values_list("name", flat=True))
     assert team_names == {"Sagwara Tigers", "Solo Captain One", "Solo Captain Two"}
+
+
+# ---------------------------------------------------------------------------
+# Spec 027 (T011, T012, T016): bilingual export, combined EN+HI import & enrich
+# ---------------------------------------------------------------------------
+
+
+def test_spec027_bilingual_public_staff_exports_and_translation_workbook():
+    env = _setup_excel_festival(slug="s027-exports")
+    fest = env["festival"]
+    org_client, _ = _user_client(
+        "s027-org@samaj.test",
+        "Organizer",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    member_client, _ = _user_client("s027-member@samaj.test", "Regular Member")
+
+    hi_only = create_guest_profile(
+        full_name="रमेश शर्मा",
+        phone="+919876900001",
+        gender=MemberProfile.Gender.MALE,
+    )
+    hi_only.village_unit = "सागवाड़ा"
+    hi_only.email = "ramesh-secret@example.com"
+    hi_only.save()
+
+    both = create_guest_profile(
+        full_name="Kavita Patel",
+        phone="+919876900002",
+        gender=MemberProfile.Gender.FEMALE,
+    )
+    both.full_name_hi = "कविता पटेल"
+    both.village_unit = "North Unit"
+    both.village_unit_hi = "उत्तरी इकाई"
+    both.save()
+
+    EventRegistration.objects.create(
+        category=env["cats"]["b_men_open_s"],
+        member=hi_only,
+        notes="Private staff note",
+    )
+    EventRegistration.objects.create(
+        category=env["cats"]["c_mix_open_s"],
+        member=both,
+        notes="Another private note",
+    )
+
+    # Regular member is forbidden from translation sheet and staff exports.
+    forbid_res = member_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=translation"
+    )
+    assert forbid_res.status_code == 403
+
+    # Invalid mode rejected cleanly.
+    bad_mode = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=bogus"
+    )
+    assert bad_mode.status_code == 400
+    assert bad_mode.json()["code"] == "invalid_mode"
+
+    # Default public & staff exports keep exact legacy headers.
+    pub_default = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=public"
+    )
+    assert pub_default.status_code == 200
+    pub_def_rows = list(
+        load_workbook(io.BytesIO(pub_default.content)).active.iter_rows(values_only=True)
+    )
+    assert list(pub_def_rows[0]) == CANONICAL_PUBLIC_REGISTRATION_HEADERS
+
+    staff_default = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=staff"
+    )
+    assert staff_default.status_code == 200
+    staff_def_rows = list(
+        load_workbook(io.BytesIO(staff_default.content)).active.iter_rows(values_only=True)
+    )
+    assert list(staff_def_rows[0]) == CANONICAL_REGISTRATION_HEADERS
+
+    # ?bilingual=1 public export adds HI columns and strictly leaks zero PII.
+    pub_bi = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=public&bilingual=1"
+    )
+    assert pub_bi.status_code == 200
+    pub_bi_rows = list(load_workbook(io.BytesIO(pub_bi.content)).active.iter_rows(values_only=True))
+    assert list(pub_bi_rows[0]) == BILINGUAL_PUBLIC_REGISTRATION_HEADERS
+    flat_pub = "\n".join(str(c or "") for r in pub_bi_rows for c in r)
+    assert "कविता पटेल" in flat_pub
+    assert "उत्तरी इकाई" in flat_pub
+    for secret in (
+        "9876900001",
+        "ramesh-secret@example.com",
+        "Private staff note",
+        hi_only.claim_code,
+    ):
+        assert secret not in flat_pub
+
+    # ?bilingual=1 staff export includes HI columns + 8 staff columns.
+    staff_bi = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=staff&bilingual=1"
+    )
+    assert staff_bi.status_code == 200
+    staff_bi_rows = list(
+        load_workbook(io.BytesIO(staff_bi.content)).active.iter_rows(values_only=True)
+    )
+    assert list(staff_bi_rows[0]) == [
+        *BILINGUAL_PUBLIC_REGISTRATION_HEADERS,
+        *CANONICAL_STAFF_EXTRA_HEADERS,
+    ]
+
+    # mode=translation exports exact 12 columns and moves Hindi-only values into (HI) column.
+    tr_res = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=translation"
+    )
+    assert tr_res.status_code == 200
+    tr_ws = load_workbook(io.BytesIO(tr_res.content)).active
+    tr_rows = list(tr_ws.iter_rows(values_only=True))
+    assert list(tr_rows[0]) == TRANSLATION_HEADERS
+    assert len(tr_rows) == 3
+    assert tr_ws.cell(2, len(TRANSLATION_HEADERS)).number_format == "@"
+    col = {h: idx for idx, h in enumerate(TRANSLATION_HEADERS)}
+    ramesh_row = next(r for r in tr_rows[1:] if r[col["Player Name (HI)"]] == "रमेश शर्मा")
+    assert not ramesh_row[col["Player Name (EN)"]]
+    assert not ramesh_row[col["Village / Unit (EN)"]]
+    assert ramesh_row[col["Village / Unit (HI)"]] == "सागवाड़ा"
+    assert ramesh_row[col["Serial No"]] == 1
+    kavita_row = next(r for r in tr_rows[1:] if r[col["Player Name (EN)"]] == "Kavita Patel")
+    assert kavita_row[col["Player Name (HI)"]] == "कविता पटेल"
+    assert kavita_row[col["Village / Unit (EN)"]] == "North Unit"
+    assert kavita_row[col["Village / Unit (HI)"]] == "उत्तरी इकाई"
+
+
+def test_spec027_combined_bilingual_import_and_dual_header_pairs():
+    env = _setup_excel_festival(slug="s027-combined")
+    fest = env["festival"]
+    team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
+    org_client, _ = _user_client(
+        "s027-comb@samaj.test",
+        "Organizer",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
+
+    # Pre-existing Hindi-only member matched later via phone + Hindi name in combined sheet.
+    existing_hi = create_guest_profile(
+        full_name="अजय वर्मा",
+        phone="+919876910001",
+        gender=MemberProfile.Gender.MALE,
+    )
+    existing_hi.village_unit = "पुराना गांव"
+    existing_hi.save()
+    existing_member_count = MemberProfile.objects.count()
+
+    # Sheet 1: Explicit (EN) / (HI) pairs including Hindi-only row and Team EN+HI.
+    wb_pairs = _xlsx_bytes(
+        [
+            [
+                "Game / Activity",
+                "Play Format",
+                "Group",
+                "Age Tier",
+                "Player Name (EN)",
+                "Player Name (HI)",
+                "Village / Unit (EN)",
+                "Village / Unit (HI)",
+                "Partner / Team (EN)",
+                "Partner / Team (HI)",
+                "Mobile No.",
+            ],
+            [
+                "Badminton",
+                "Singles",
+                "Men",
+                "Open",
+                "Ajay Verma",
+                "अजय वर्मा",
+                "Old Village",
+                "",
+                "",
+                "",
+                "9876910001",
+            ],
+            [
+                "Chess",
+                "Singles",
+                "Mix",
+                "Open",
+                "",
+                "सीता देवी",
+                "",
+                "नया गांव",
+                "",
+                "",
+                "9876910002",
+            ],
+            [
+                "Badminton",
+                "Team",
+                "Men",
+                "Open",
+                "Team Lead",
+                "टीम लीड",
+                "West Unit",
+                "पश्चिम इकाई",
+                "West Eagles",
+                "वेस्ट ईगल्स",
+                "9876910003",
+            ],
+        ]
+    )
+    res1 = org_client.post(commit_url, {"file": _upload(wb_pairs, "bi.xlsx")}, format="multipart")
+    assert res1.status_code == 200, res1.content
+
+    existing_hi.refresh_from_db()
+    assert existing_hi.full_name == "Ajay Verma"
+    assert existing_hi.full_name_hi == "अजय वर्मा"
+    assert existing_hi.village_unit == "Old Village"
+    assert existing_hi.village_unit_hi == "पुराना गांव"
+
+    sita = MemberProfile.objects.get(phone="+919876910002")
+    assert sita.full_name == "सीता देवी"  # Never blank!
+    assert sita.full_name_hi == "सीता देवी"
+    assert sita.village_unit == ""
+    assert sita.village_unit_hi == "नया गांव"
+
+    team_obj = Team.objects.get(category=team_cat)
+    assert team_obj.name == "West Eagles"
+    assert team_obj.name_hi == "वेस्ट ईगल्स"
+    assert MemberProfile.objects.count() == existing_member_count + 2
+
+    # Sheet 2: Separate Hindi header BEFORE English header auto-pairs into EN + HI fields.
+    wb_dual = _xlsx_bytes(
+        [
+            [
+                "Game / Activity",
+                "Play Format",
+                "Group",
+                "खिलाड़ी का नाम",
+                "Player Name",
+                "गाँव / इकाई",
+                "Village / Unit",
+                "Mobile No.",
+            ],
+            [
+                "Carrom",
+                "Singles",
+                "Mix",
+                "मोहन जोशी",
+                "Mohan Joshi",
+                "दक्षिण इकाई",
+                "South Unit",
+                "9876910004",
+            ],
+        ]
+    )
+    res2 = org_client.post(commit_url, {"file": _upload(wb_dual, "dual.xlsx")}, format="multipart")
+    assert res2.status_code == 200, res2.content
+    mohan = MemberProfile.objects.get(phone="+919876910004")
+    assert mohan.full_name == "Mohan Joshi"
+    assert mohan.full_name_hi == "मोहन जोशी"
+    assert mohan.village_unit == "South Unit"
+    assert mohan.village_unit_hi == "दक्षिण इकाई"
+
+
+def test_spec027_enrich_mode_priority_devanagari_move_and_no_duplicates():
+    env = _setup_excel_festival(slug="s027-enrich")
+    fest = env["festival"]
+    team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
+    org_client, _ = _user_client(
+        "s027-enr@samaj.test",
+        "Organizer",
+        RoleAssignment.Role.ORGANIZER,
+        scope_festival_id=fest.id,
+    )
+    preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
+    commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
+
+    # 1. Solo Hindi-only member (matched by Registration ID)
+    m_reg = create_guest_profile(full_name="रवि कुमार", phone="+919876920001")
+    m_reg.village_unit = "पूर्वी इकाई"
+    m_reg.save()
+    reg_solo = EventRegistration.objects.create(category=env["cats"]["b_men_open_s"], member=m_reg)
+
+    # 2. Solo Hindi-only member (matched by Member ID)
+    m_mem = create_guest_profile(full_name="निशा मेहता", phone="+919876920002")
+    EventRegistration.objects.create(category=env["cats"]["c_mix_open_s"], member=m_mem)
+
+    # 3. Solo Hindi-only member (matched by Mobile No. + Category)
+    m_ph = create_guest_profile(full_name="करण पटेल", phone="+919876920003")
+    EventRegistration.objects.create(category=env["cats"]["ca_mix_open_s"], member=m_ph)
+
+    # 4. Doubles pair (auto-derived Team.name/name_hi refreshes without partner clobber!)
+    d1 = create_guest_profile(full_name="राहुल", phone="+919876920004")
+    d2 = create_guest_profile(full_name="विवेक", phone="+919876920005")
+    d_team = Team.objects.create(category=env["cats"]["b_men_open_d"], name="राहुल & विवेक")
+    TeamMember.objects.create(team=d_team, member=d1)
+    TeamMember.objects.create(team=d_team, member=d2)
+    reg_d = EventRegistration.objects.create(category=env["cats"]["b_men_open_d"], team=d_team)
+
+    # 5. Squad team with Devanagari name
+    sq_mem = create_guest_profile(full_name="कप्तान सिंह", phone="+919876920006")
+    sq_team = Team.objects.create(category=team_cat, name="एकता दल", captain_member=sq_mem)
+    TeamMember.objects.create(team=sq_team, member=sq_mem)
+    reg_sq = EventRegistration.objects.create(category=team_cat, team=sq_team)
+
+    # 6. Two family members sharing the same phone in the same category (ambiguous without name/ID)
+    fam1 = create_guest_profile(full_name="राम वन", phone="+919876920099")
+    fam2 = create_guest_profile(full_name="राम टू", phone="+919876920099")
+    EventRegistration.objects.create(category=env["cats"]["r_mix_open_s"], member=fam1)
+    EventRegistration.objects.create(category=env["cats"]["r_mix_open_s"], member=fam2)
+
+    # Mark Badminton LIVE to confirm enrich mode still succeeds on existing entries.
+    env["badminton"].live_status = ActivityModule.LiveStatus.LIVE
+    env["badminton"].save(update_fields=["live_status"])
+
+    before_members = MemberProfile.objects.count()
+    before_regs = EventRegistration.objects.count()
+    before_teams = Team.objects.count()
+
+    # Export translation sheet to grab the exact Serial No for m_ph / d1 / d2.
+    tr_res = org_client.get(
+        f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=translation"
+    )
+    assert tr_res.status_code == 200
+    tr_rows = list(load_workbook(io.BytesIO(tr_res.content)).active.iter_rows(values_only=True))
+    tcol = {h: idx for idx, h in enumerate(tr_rows[0])}
+    serial_of_karan = next(
+        r[tcol["Serial No"]] for r in tr_rows[1:] if r[tcol["Player Name (HI)"]] == "करण पटेल"
+    )
+
+    wb_enrich = _xlsx_bytes(
+        [
+            TRANSLATION_HEADERS,
+            # Priority 1: Registration ID (moves Devanagari name & village into *_hi)
+            [
+                str(reg_solo.id),
+                "",
+                "",
+                "Badminton",
+                env["cats"]["b_men_open_s"].name,
+                "Ravi Kumar",
+                "",
+                "East Unit",
+                "",
+                "",
+                "",
+                "",
+            ],
+            # Priority 2: Member ID
+            [
+                "",
+                str(m_mem.id),
+                "",
+                "Chess",
+                env["cats"]["c_mix_open_s"].name,
+                "Nisha Mehta",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ],
+            # Priority 3: Mobile No. + Category (with bogus Reg ID skipped cleanly via fallback)
+            [
+                "00000000-0000-0000-0000-000000000000",
+                "",
+                "",
+                "Carrom",
+                env["cats"]["ca_mix_open_s"].name,
+                "Karan Patel",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "9876920003",
+            ],
+            # Priority 4: Serial No + Category (matches Karan without phone/ID too; harmless dup)
+            [
+                "",
+                "",
+                serial_of_karan,
+                "Carrom",
+                env["cats"]["ca_mix_open_s"].name,
+                "Karan Patel",
+                "",
+                "Central Unit",
+                "",
+                "",
+                "",
+                "",
+            ],
+            # Doubles pair round-trip: Partner cell holds other member's name -> must NOT clobber!
+            [
+                str(reg_d.id),
+                str(d1.id),
+                "",
+                "Badminton",
+                env["cats"]["b_men_open_d"].name,
+                "Rahul",
+                "राहुल",
+                "",
+                "",
+                "Vivek",
+                "विवेक",
+                "",
+            ],
+            [
+                str(reg_d.id),
+                str(d2.id),
+                "",
+                "Badminton",
+                env["cats"]["b_men_open_d"].name,
+                "Vivek",
+                "विवेक",
+                "",
+                "",
+                "Rahul",
+                "राहुल",
+                "",
+            ],
+            # Squad team EN+HI update (moves Devanagari Team.name -> Team.name_hi)
+            [
+                str(reg_sq.id),
+                str(sq_mem.id),
+                "",
+                "Badminton",
+                team_cat.name,
+                "Captain Singh",
+                "",
+                "",
+                "",
+                "Unity Squad",
+                "",
+                "",
+            ],
+            # Unmatched row (no match anywhere)
+            [
+                "11111111-1111-1111-1111-111111111111",
+                "",
+                "",
+                "Chess",
+                env["cats"]["c_mix_open_s"].name,
+                "Ghost Player",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ],
+            # Ambiguous row (shared family phone in same category with no name/ID)
+            [
+                "",
+                "",
+                "",
+                "Recitation",
+                env["cats"]["r_mix_open_s"].name,
+                "",
+                "",
+                "Should Not Apply",
+                "",
+                "",
+                "",
+                "9876920099",
+            ],
+        ]
+    )
+
+    bad_imp_mode = org_client.post(
+        preview_url, {"file": _upload(wb_enrich), "mode": "bogus"}, format="multipart"
+    )
+    assert bad_imp_mode.status_code == 400
+    assert bad_imp_mode.json()["code"] == "invalid_mode"
+
+    # Default mode=import with ID columns emits suggest_enrich_mode once.
+    imp_hint = org_client.post(preview_url, {"file": _upload(wb_enrich)}, format="multipart")
+    assert imp_hint.status_code == 200
+    assert (
+        sum(
+            1
+            for r in imp_hint.json()["rows"]
+            for w in r["warnings"]
+            if w["code"] == "suggest_enrich_mode"
+        )
+        == 1
+    )
+
+    # Multi-member Doubles pair with only Registration ID + Partner/Team flags ambiguous.
+    wb_amb_pair = _xlsx_bytes(
+        [
+            TRANSLATION_HEADERS,
+            [str(reg_d.id), "", "", "Badminton", "", "", "", "", "", "Other / Pair", "", ""],
+        ]
+    )
+    amb_prev = org_client.post(
+        preview_url, {"file": _upload(wb_amb_pair), "mode": "enrich"}, format="multipart"
+    )
+    assert amb_prev.status_code == 200, amb_prev.content
+    amb_row = amb_prev.json()["rows"][0]
+    assert amb_row["registration_action"] == "ambiguous"
+    assert amb_row["warnings"][0]["code"] == "enrich_ambiguous"
+
+    prev = org_client.post(
+        preview_url, {"file": _upload(wb_enrich), "mode": "enrich"}, format="multipart"
+    )
+    assert prev.status_code == 200, prev.content
+    pdata = prev.json()
+    assert pdata["counts"]["members_new"] == 0
+    assert pdata["counts"]["registrations_new"] == 0
+    assert pdata["counts"]["problems"] == 0
+
+    rows_by_sr = {r["source_row"]: r for r in pdata["rows"]}
+    assert rows_by_sr[9]["registration_action"] == "unmatched"
+    assert rows_by_sr[9]["warnings"][0]["code"] == "enrich_unmatched"
+    assert rows_by_sr[10]["registration_action"] == "ambiguous"
+    assert rows_by_sr[10]["warnings"][0]["code"] == "enrich_ambiguous"
+
+    commit = org_client.post(
+        commit_url, {"file": _upload(wb_enrich), "mode": "enrich"}, format="multipart"
+    )
+    assert commit.status_code == 200, commit.content
+    assert commit.json()["saved"] is True
+
+    # Zero duplicates created anywhere.
+    assert MemberProfile.objects.count() == before_members
+    assert EventRegistration.objects.count() == before_regs
+    assert Team.objects.count() == before_teams
+
+    # Verify Devanagari moved to *_hi and English saved in primary fields.
+    m_reg.refresh_from_db()
+    assert m_reg.full_name == "Ravi Kumar"
+    assert m_reg.full_name_hi == "रवि कुमार"
+    assert m_reg.village_unit == "East Unit"
+    assert m_reg.village_unit_hi == "पूर्वी इकाई"
+
+    m_mem.refresh_from_db()
+    assert m_mem.full_name == "Nisha Mehta"
+    assert m_mem.full_name_hi == "निशा मेहता"
+
+    m_ph.refresh_from_db()
+    assert m_ph.full_name == "Karan Patel"
+    assert m_ph.full_name_hi == "करण पटेल"
+    assert m_ph.village_unit == "Central Unit"
+
+    d_team.refresh_from_db()
+    assert d_team.name == "Rahul & Vivek"
+    assert d_team.name_hi == "राहुल & विवेक"
+
+    sq_team.refresh_from_db()
+    assert sq_team.name == "Unity Squad"
+    assert sq_team.name_hi == "एकता दल"
+
+    fam1.refresh_from_db()
+    fam2.refresh_from_db()
+    assert fam1.village_unit == ""
+    assert fam2.village_unit == ""

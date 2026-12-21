@@ -115,6 +115,7 @@ export type ParticipantSheetActivityFilter =
 export type ParticipantSheetCategoryFilter =
   components["schemas"]["ParticipantSheetCategoryFilter"];
 export type ParticipantSheetFilters = components["schemas"]["ParticipantSheetFilters"];
+export type ParticipantSheetVillageOption = components["schemas"]["ParticipantSheetVillageOption"];
 export type ParticipantSheetMemberPublic = components["schemas"]["ParticipantSheetMemberPublic"];
 export type ParticipantSheetStaffFields = components["schemas"]["ParticipantSheetStaffFields"];
 export type ParticipantSheetStaffMember = components["schemas"]["ParticipantSheetStaffMember"];
@@ -128,6 +129,7 @@ export type RegistrationEditSuggestionCreate =
   components["schemas"]["RegistrationEditSuggestionCreate"];
 export type RegistrationEditSuggestionReceipt =
   components["schemas"]["RegistrationEditSuggestionReceipt"];
+export type PartnerTargetSummary = components["schemas"]["PartnerTargetSummary"];
 export type RegistrationEditSuggestionStaff =
   components["schemas"]["RegistrationEditSuggestionStaff"];
 export type EditSuggestionListResponse = components["schemas"]["EditSuggestionListResponse"];

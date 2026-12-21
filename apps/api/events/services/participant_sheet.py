@@ -22,7 +22,12 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
+    Follow,
+    Match,
+    PaymentReceiptTarget,
+    PerformanceEntry,
     RegistrationEditSuggestion,
+    Team,
     TeamMember,
 )
 from events.permissions import can_manage_festival
@@ -31,16 +36,29 @@ from events.services.excel_io import (
     _build_module_fallbacks,
     _category_dimension_labels,
     _team_village_summary,
+    contains_devanagari,
 )
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
 
 ALLOWED_PUBLIC_CHANGE_KEYS = frozenset(
-    {"full_name", "village_unit", "category_id", "partner_name", "withdraw"}
+    {
+        "full_name",
+        "full_name_hi",
+        "village_unit",
+        "village_unit_hi",
+        "category_id",
+        "partner_name",
+        "partner_registration_id",
+        "needs_partner",
+        "withdraw",
+    }
 )
 ALLOWED_MEMBER_CHANGE_KEYS = frozenset(
     {
         "full_name",
+        "full_name_hi",
         "village_unit",
+        "village_unit_hi",
         "phone",
         "date_of_birth",
         "approx_age",
@@ -55,7 +73,9 @@ ALLOWED_PRIVATE_CHANGE_KEYS = frozenset(
 ALLOWED_PROPOSED_CHANGE_KEYS = ALLOWED_PUBLIC_CHANGE_KEYS | ALLOWED_PRIVATE_CHANGE_KEYS
 MAX_LEN_BY_KEY = {
     "full_name": 150,
+    "full_name_hi": 150,
     "village_unit": 120,
+    "village_unit_hi": 120,
     "partner_name": 150,
     "father_or_spouse_name": 150,
     "district": 120,
@@ -225,6 +245,16 @@ def _team_staff_summary(team_members: list[TeamMember], notes: str) -> dict[str,
     }
 
 
+def _team_village_summary_hi(team_members: list[TeamMember]) -> str:
+    return _join_distinct(
+        [
+            (tm.member.village_unit_hi or tm.member.village_unit)
+            for tm in team_members
+            if tm.member is not None
+        ]
+    )
+
+
 def _team_member_staff_list(team_members: list[TeamMember], notes: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for tm in team_members:
@@ -233,7 +263,15 @@ def _team_member_staff_list(team_members: list[TeamMember], notes: str) -> list[
             {
                 "member_id": str(member.id) if member is not None else None,
                 "display_name": tm.display_name,
+                "display_name_hi": (
+                    (member.full_name_hi or member.full_name)
+                    if member is not None
+                    else tm.guest_name
+                ),
                 "village_unit": member.village_unit if member is not None else "",
+                "village_unit_hi": (
+                    (member.village_unit_hi or member.village_unit) if member is not None else ""
+                ),
                 **_member_staff_dict(member, notes),
             }
         )
@@ -320,6 +358,29 @@ def build_festival_participant_sheet(
     }
 
     villages_set: set[str] = set()
+    village_options_map: dict[str, dict[str, str]] = {}
+
+    def _register_village(en_val: str, hi_val: str) -> None:
+        en_clean = (en_val or "").strip()
+        hi_clean = (hi_val or "").strip()
+        canonical = en_clean or hi_clean
+        if not canonical:
+            return
+        key = canonical.casefold()
+        villages_set.add(canonical)
+        existing = village_options_map.get(key)
+        if existing is None:
+            village_options_map[key] = {
+                "value": canonical,
+                "name": en_clean or hi_clean,
+                "name_hi": hi_clean or en_clean,
+            }
+        else:
+            if not existing["name"] and en_clean:
+                existing["name"] = en_clean
+            if (not existing["name_hi"] or existing["name_hi"] == existing["name"]) and hi_clean:
+                existing["name_hi"] = hi_clean
+
     rows: list[dict[str, Any]] = []
     village_needle = (village or "").strip().casefold()
     query_needle = (q or "").strip().casefold()
@@ -335,9 +396,9 @@ def build_festival_participant_sheet(
 
         if reg.member is not None:
             member = reg.member
-            if member.village_unit.strip():
-                villages_set.add(member.village_unit.strip())
+            _register_village(member.village_unit, member.village_unit_hi)
             player_name = member.full_name
+            player_name_hi = member.full_name_hi or member.full_name
             if is_staff_view:
                 partner_team = (
                     (reg.requested_partner_name or "Looking for a partner")
@@ -346,37 +407,72 @@ def build_festival_participant_sheet(
                 )
             else:
                 partner_team = "Looking for a partner" if reg.needs_partner else ""
+            partner_team_hi = partner_team
             village_unit = member.village_unit
+            village_unit_hi = member.village_unit_hi or member.village_unit
             members_public = [
                 {
                     "member_id": str(member.id),
                     "display_name": member.full_name,
+                    "display_name_hi": member.full_name_hi or member.full_name,
                     "village_unit": member.village_unit,
+                    "village_unit_hi": member.village_unit_hi or member.village_unit,
                 }
             ]
-            member_villages = [member.village_unit]
+            member_villages = [member.village_unit, member.village_unit_hi]
             team_members: list[TeamMember] = []
         else:
             team = reg.team
             team_members = list(team.members.all()) if team is not None else []
             for tm in team_members:
-                if tm.member is not None and tm.member.village_unit.strip():
-                    villages_set.add(tm.member.village_unit.strip())
+                if tm.member is not None:
+                    _register_village(tm.member.village_unit, tm.member.village_unit_hi)
             sep = " & " if cat.entry_type == EventCategory.EntryType.DOUBLES else ", "
             member_names = sep.join(tm.display_name for tm in team_members if tm.display_name)
+            member_names_hi = sep.join(
+                (tm.member.full_name_hi or tm.member.full_name)
+                if tm.member is not None
+                else tm.guest_name
+                for tm in team_members
+                if tm.display_name
+            )
             player_name = (team.name if team is not None and team.name else "") or member_names
+            player_name_hi = (
+                (team.name_hi if team is not None and team.name_hi else "")
+                or member_names_hi
+                or player_name
+            )
             partner_team = member_names or (team.name if team is not None else "")
+            partner_team_hi = (
+                member_names_hi
+                or (team.name_hi if team is not None and team.name_hi else "")
+                or partner_team
+            )
             village_unit = _team_village_summary(team_members)
+            village_unit_hi = _team_village_summary_hi(team_members)
             members_public = [
                 {
                     "member_id": str(tm.member_id) if tm.member_id is not None else None,
                     "display_name": tm.display_name,
+                    "display_name_hi": (
+                        (tm.member.full_name_hi or tm.member.full_name)
+                        if tm.member is not None
+                        else tm.guest_name
+                    ),
                     "village_unit": tm.member.village_unit if tm.member is not None else "",
+                    "village_unit_hi": (
+                        (tm.member.village_unit_hi or tm.member.village_unit)
+                        if tm.member is not None
+                        else ""
+                    ),
                 }
                 for tm in team_members
             ]
             member_villages = [
-                tm.member.village_unit for tm in team_members if tm.member is not None
+                val
+                for tm in team_members
+                if tm.member is not None
+                for val in (tm.member.village_unit, tm.member.village_unit_hi)
             ]
 
         if module_filter_supplied and (scoped_module is None or mod.id != scoped_module.id):
@@ -384,21 +480,26 @@ def build_festival_participant_sheet(
         if cat_filter_invalid or (parsed_cat_id is not None and cat.id != parsed_cat_id):
             continue
         if village_needle:
-            village_haystack = [village_unit, *member_villages]
+            village_haystack = [village_unit, village_unit_hi, *member_villages]
             if not any(village_needle in v.casefold() for v in village_haystack if v):
                 continue
 
         if query_needle:
             search_parts = [
                 player_name,
+                player_name_hi,
                 partner_team,
+                partner_team_hi,
                 village_unit,
+                village_unit_hi,
                 mod.display_name,
                 mod.name_hi,
                 cat.display_name,
                 cat.name_hi,
                 *(m["display_name"] for m in members_public),
+                *(m["display_name_hi"] for m in members_public),
                 *(m["village_unit"] for m in members_public),
+                *(m["village_unit_hi"] for m in members_public),
             ]
             if is_staff_view:
                 if reg.member is not None:
@@ -440,8 +541,11 @@ def build_festival_participant_sheet(
             "category_name_hi": cat.name_hi,
             "entry_type": cat.entry_type,
             "player_name": player_name,
+            "player_name_hi": player_name_hi,
             "partner_team": partner_team,
+            "partner_team_hi": partner_team_hi,
             "village_unit": village_unit,
+            "village_unit_hi": village_unit_hi,
             "status": reg.status,
             "status_label": reg.get_status_display(),
             "seed_number": reg.seed_number,
@@ -499,6 +603,10 @@ def build_festival_participant_sheet(
                 for cat in festival_categories
             ],
             "villages": sorted(villages_set, key=lambda v: v.casefold()),
+            "village_options": sorted(
+                village_options_map.values(),
+                key=lambda item: (item["name"] or item["name_hi"]).casefold(),
+            ),
         },
         "rows": rows,
     }
@@ -524,6 +632,34 @@ def _registration_player_name(
     return ""
 
 
+def _registration_player_name_hi(
+    reg: EventRegistration,
+    before_snapshot: dict[str, Any] | None = None,
+) -> str:
+    """Return the canonical Hindi display label (falling back to English)."""
+    if reg.member is not None:
+        return reg.member.full_name_hi or reg.member.full_name
+    if reg.team is not None:
+        if reg.team.name_hi:
+            return reg.team.name_hi
+        team_members = list(reg.team.members.all())
+        sep = " & " if reg.category.entry_type == EventCategory.EntryType.DOUBLES else ", "
+        joined = sep.join(
+            (tm.member.full_name_hi or tm.member.full_name)
+            if tm.member is not None
+            else tm.guest_name
+            for tm in team_members
+            if tm.display_name
+        )
+        if joined:
+            return joined
+        if reg.team.name:
+            return reg.team.name
+    if before_snapshot:
+        return str(before_snapshot.get("full_name_hi") or before_snapshot.get("full_name") or "")
+    return ""
+
+
 def _snapshot_registration(
     reg: EventRegistration,
     target_member: MemberProfile | None,
@@ -535,7 +671,9 @@ def _snapshot_registration(
             (reg.requested_partner_name or "Looking for a partner") if reg.needs_partner else ""
         )
         fallback_name = reg.member.full_name
+        fallback_name_hi = reg.member.full_name_hi
         fallback_village = reg.member.village_unit
+        fallback_village_hi = reg.member.village_unit_hi
     else:
         team = reg.team
         team_members = list(team.members.all()) if team is not None else []
@@ -544,18 +682,29 @@ def _snapshot_registration(
             team.name if team is not None else ""
         )
         fallback_name = team.name if team is not None else ""
+        fallback_name_hi = team.name_hi if team is not None else ""
         fallback_village = _team_village_summary(team_members)
+        fallback_village_hi = _team_village_summary_hi(team_members)
 
     return {
         "full_name": target_member.full_name if target_member is not None else fallback_name,
+        "full_name_hi": (
+            target_member.full_name_hi if target_member is not None else fallback_name_hi
+        ),
         "village_unit": (
             target_member.village_unit if target_member is not None else fallback_village
         ),
+        "village_unit_hi": (
+            target_member.village_unit_hi if target_member is not None else fallback_village_hi
+        ),
+        "activity_name": cat.module.display_name,
+        "activity_name_hi": cat.module.name_hi,
         "category_id": str(cat.id),
         "category_name": cat.display_name,
         "category_name_hi": cat.name_hi,
         "entry_type": cat.entry_type,
         "partner_name": partner_team,
+        "needs_partner": bool(reg.needs_partner),
         "status": reg.status,
     }
 
@@ -603,6 +752,22 @@ def _validate_and_normalize_changes(raw_changes: Any) -> dict[str, Any]:
                 raise ParticipantSheetError("invalid_withdraw", http_status=400)
             if value:
                 cleaned["withdraw"] = True
+            continue
+
+        if key == "needs_partner":
+            if not isinstance(value, bool):
+                raise ParticipantSheetError("invalid_proposed_changes", http_status=400)
+            cleaned["needs_partner"] = value
+            continue
+
+        if key == "partner_registration_id":
+            text = str(value).strip()
+            if not text:
+                continue
+            parsed = _try_parse_uuid(text)
+            if parsed is None:
+                raise ParticipantSheetError("partner_not_available", http_status=400)
+            cleaned["partner_registration_id"] = str(parsed)
             continue
 
         if key == "approx_age":
@@ -868,11 +1033,33 @@ def submit_edit_suggestion(
         )
 
     cleaned_changes = _validate_and_normalize_changes(proposed_changes or {})
+    if cleaned_changes.get("withdraw") and actor is None:
+        raise ParticipantSheetError("login_required_for_withdraw", http_status=401)
     reason = str(reason_note or "").strip()
     if len(reason) > 500:
         raise ParticipantSheetError("reason_note_too_long", http_status=400)
     if not cleaned_changes and not reason:
         raise ParticipantSheetError("empty_suggestion", http_status=400)
+
+    if "needs_partner" in cleaned_changes:
+        if reg.category.entry_type != EventCategory.EntryType.DOUBLES or reg.member_id is None:
+            raise ParticipantSheetError("invalid_proposed_changes", http_status=400)
+
+    if "partner_registration_id" in cleaned_changes:
+        if reg.category.entry_type != EventCategory.EntryType.DOUBLES or reg.member_id is None:
+            raise ParticipantSheetError("partner_not_available", http_status=400)
+        partner_reg_id_str = cleaned_changes["partner_registration_id"]
+        if partner_reg_id_str == str(reg.id):
+            raise ParticipantSheetError("self_partner_not_allowed", http_status=400)
+        partner_reg = EventRegistration.objects.filter(
+            pk=_try_parse_uuid(partner_reg_id_str),
+            category_id=reg.category_id,
+            status__in=ACTIVE_STATUSES,
+            needs_partner=True,
+            member__isnull=False,
+        ).first()
+        if partner_reg is None:
+            raise ParticipantSheetError("partner_not_available", http_status=400)
 
     if "category_id" in cleaned_changes:
         target_cat, _ = _validate_category_move(
@@ -964,19 +1151,99 @@ def list_festival_edit_suggestions(
         for c in EventCategory.objects.filter(id__in=target_cat_ids, module__festival=festival)
     }
 
+    # Batched lookup for partner target summaries & mutual partner matches (zero N+1)
+    pending_partner_pairs: set[tuple[str, str]] = {
+        (str(p_reg_id), str(p_changes.get("partner_registration_id")))
+        for p_reg_id, p_changes in RegistrationEditSuggestion.objects.filter(
+            festival=festival,
+            status=RegistrationEditSuggestion.Status.PENDING,
+            registration_id__isnull=False,
+        ).values_list("registration_id", "proposed_changes")
+        if isinstance(p_changes, dict) and p_changes.get("partner_registration_id")
+    }
+    partner_target_ids = {
+        _try_parse_uuid(s.proposed_changes.get("partner_registration_id"))
+        for s in suggestions
+        if isinstance(s.proposed_changes, dict)
+        and s.proposed_changes.get("partner_registration_id")
+    }
+    partner_target_ids.discard(None)
+    partner_targets_by_id = _load_partner_target_summaries(partner_target_ids)
+
     results: list[dict[str, Any]] = []
     for s in suggestions:
-        target_cat_id = (s.proposed_changes or {}).get("category_id")
+        changes = s.proposed_changes or {}
+        target_cat_id = changes.get("category_id")
         target_cat = target_cats_by_id.get(str(target_cat_id)) if target_cat_id else None
+        partner_target_id = str(changes.get("partner_registration_id") or "")
+        is_mutual = bool(
+            s.status == RegistrationEditSuggestion.Status.PENDING
+            and s.registration_id is not None
+            and partner_target_id
+            and (partner_target_id, str(s.registration_id)) in pending_partner_pairs
+        )
+        partner_summary = (
+            partner_targets_by_id.get(partner_target_id) if partner_target_id else None
+        )
         results.append(
             _build_staff_suggestion_payload(
                 s,
                 target_cat=target_cat,
                 locked_cat_ids=locked_cat_ids,
+                is_mutual_partner_match=is_mutual,
+                partner_target_summary=partner_summary,
             )
         )
 
     return {"counts": counts, "results": results}
+
+
+def _load_partner_target_summaries(
+    partner_reg_ids: set[uuid.UUID],
+) -> dict[str, dict[str, str]]:
+    if not partner_reg_ids:
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for p_reg in (
+        EventRegistration.objects.filter(pk__in=partner_reg_ids)
+        .select_related("member", "team", "category")
+        .prefetch_related("team__members__member")
+    ):
+        if p_reg.member is not None:
+            p_name = p_reg.member.full_name
+            p_name_hi = p_reg.member.full_name_hi or p_reg.member.full_name
+            p_village = p_reg.member.village_unit
+            p_village_hi = p_reg.member.village_unit_hi or p_reg.member.village_unit
+        else:
+            t_members = list(p_reg.team.members.all()) if p_reg.team is not None else []
+            p_name = _registration_player_name(p_reg)
+            p_name_hi = _registration_player_name_hi(p_reg)
+            p_village = _team_village_summary(t_members)
+            p_village_hi = _team_village_summary_hi(t_members)
+        out[str(p_reg.id)] = {
+            "registration_id": str(p_reg.id),
+            "player_name": p_name,
+            "player_name_hi": p_name_hi,
+            "village_unit": p_village,
+            "village_unit_hi": p_village_hi,
+        }
+    return out
+
+
+def _is_self_suggestion_request(s: RegistrationEditSuggestion) -> bool:
+    sub_id = s.submitted_by_member_id
+    if sub_id is None:
+        return False
+    if s.target_member_id is not None and s.target_member_id == sub_id:
+        return True
+    reg = s.registration
+    if reg is None:
+        return False
+    if reg.member_id is not None and reg.member_id == sub_id:
+        return True
+    if reg.team_id is not None:
+        return any(tm.member_id == sub_id for tm in reg.team.members.all())
+    return False
 
 
 def _build_staff_suggestion_payload(
@@ -984,29 +1251,57 @@ def _build_staff_suggestion_payload(
     *,
     target_cat: EventCategory | None,
     locked_cat_ids: set[uuid.UUID],
+    is_mutual_partner_match: bool = False,
+    partner_target_summary: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     reg = s.registration
-    cat = reg.category
-    mod = cat.module
+    snap = s.before_snapshot or {}
+    if reg is not None:
+        cat = reg.category
+        mod = cat.module
+        reg_id_str: str | None = str(reg.id)
+        mod_id_str = str(mod.id)
+        activity_name = mod.display_name
+        activity_name_hi = mod.name_hi
+        cat_id_str = str(cat.id)
+        category_name = cat.display_name
+        category_name_hi = cat.name_hi
+        player_name = _registration_player_name(reg, snap)
+        player_name_hi = _registration_player_name_hi(reg, snap)
+        live_values = _live_values_for_staff(reg, s.target_member)
+        source_locked = cat.id in locked_cat_ids
+    else:
+        reg_id_str = None
+        mod_id_str = ""
+        activity_name = str(snap.get("activity_name") or "")
+        activity_name_hi = str(snap.get("activity_name_hi") or "")
+        cat_id_str = str(snap.get("category_id") or "")
+        category_name = str(snap.get("category_name") or "")
+        category_name_hi = str(snap.get("category_name_hi") or "")
+        player_name = str(snap.get("full_name") or "")
+        player_name_hi = str(snap.get("full_name_hi") or player_name)
+        live_values = dict(snap)
+        source_locked = False
     return {
         "id": str(s.id),
         "reference_code": s.reference_code,
         "status": s.status,
-        "registration_id": str(reg.id),
-        "player_name": _registration_player_name(reg, s.before_snapshot),
-        "module_id": str(mod.id),
-        "activity_name": mod.display_name,
-        "activity_name_hi": mod.name_hi,
-        "category_id": str(cat.id),
-        "category_name": cat.display_name,
-        "category_name_hi": cat.name_hi,
+        "registration_id": reg_id_str,
+        "player_name": player_name,
+        "player_name_hi": player_name_hi,
+        "module_id": mod_id_str,
+        "activity_name": activity_name,
+        "activity_name_hi": activity_name_hi,
+        "category_id": cat_id_str,
+        "category_name": category_name,
+        "category_name_hi": category_name_hi,
         "target_category_name": target_cat.display_name if target_cat is not None else "",
         "target_category_name_hi": target_cat.name_hi if target_cat is not None else "",
         "target_member_id": str(s.target_member_id) if s.target_member_id else None,
         "target_member_name": s.target_member.full_name if s.target_member else "",
-        "before_snapshot": s.before_snapshot or {},
+        "before_snapshot": snap,
         "proposed_changes": s.proposed_changes or {},
-        "current_live_values": _live_values_for_staff(reg, s.target_member),
+        "current_live_values": live_values,
         "reason_note": s.reason_note,
         "submitter_name": s.submitter_name,
         "submitter_phone": s.submitter_phone,
@@ -1016,8 +1311,11 @@ def _build_staff_suggestion_payload(
         "submitted_by_member_name": (
             s.submitted_by_member.full_name if s.submitted_by_member else ""
         ),
+        "is_self_request": _is_self_suggestion_request(s),
+        "is_mutual_partner_match": is_mutual_partner_match,
+        "partner_target_summary": partner_target_summary,
         "is_locked_for_draw": (
-            cat.id in locked_cat_ids or (target_cat is not None and target_cat.id in locked_cat_ids)
+            source_locked or (target_cat is not None and target_cat.id in locked_cat_ids)
         ),
         "reviewed_by_name": s.reviewed_by.full_name if s.reviewed_by else "",
         "reviewed_at": s.reviewed_at,
@@ -1027,17 +1325,42 @@ def _build_staff_suggestion_payload(
 
 
 def _serialize_staff_suggestion_item(s: RegistrationEditSuggestion) -> dict[str, Any]:
-    target_cat_id = (s.proposed_changes or {}).get("category_id")
+    changes = s.proposed_changes or {}
+    target_cat_id = changes.get("category_id")
     target_cat = None
     if target_cat_id:
         target_cat = EventCategory.objects.filter(
             id=_try_parse_uuid(target_cat_id), module__festival=s.festival
         ).first()
     locked_cat_ids = locked_category_ids_for_sheet(s.festival)
+    partner_target_id = str(changes.get("partner_registration_id") or "")
+    partner_uuid = _try_parse_uuid(partner_target_id)
+    partner_summary = (
+        _load_partner_target_summaries({partner_uuid}).get(partner_target_id)
+        if partner_uuid is not None
+        else None
+    )
+    is_mutual = False
+    if (
+        s.status == RegistrationEditSuggestion.Status.PENDING
+        and s.registration_id is not None
+        and partner_uuid is not None
+    ):
+        is_mutual = any(
+            isinstance(c, dict)
+            and str(c.get("partner_registration_id") or "") == str(s.registration_id)
+            for c in RegistrationEditSuggestion.objects.filter(
+                festival=s.festival,
+                status=RegistrationEditSuggestion.Status.PENDING,
+                registration_id=partner_uuid,
+            ).values_list("proposed_changes", flat=True)
+        )
     return _build_staff_suggestion_payload(
         s,
         target_cat=target_cat,
         locked_cat_ids=locked_cat_ids,
+        is_mutual_partner_match=is_mutual,
+        partner_target_summary=partner_summary,
     )
 
 
@@ -1046,44 +1369,78 @@ def _refresh_team_name_after_member_rename(
     renamed_member: MemberProfile,
     old_name: str,
     new_name: str,
+    *,
+    old_name_hi: str = "",
+    new_name_hi: str = "",
 ) -> tuple[str, str] | None:
-    """Update auto-derived Doubles/Team names after a member rename without altering club names."""
+    """Update auto-derived Doubles/Team EN/HI names after a member rename."""
     team = reg.team
-    if team is None or not old_name or not new_name or old_name == new_name:
+    if team is None:
         return None
-    old_team_name = team.name or ""
-    if not old_team_name:
-        return None
-
     team_members = list(team.members.select_related("member"))
     sep = " & " if reg.category.entry_type == EventCategory.EntryType.DOUBLES else ", "
-    old_joined = sep.join(
-        (old_name if tm.member_id == renamed_member.id else tm.display_name)
-        for tm in team_members
-        if tm.display_name or tm.member_id == renamed_member.id
-    )
-    new_joined = sep.join(tm.display_name for tm in team_members if tm.display_name)
+    update_fields: list[str] = []
+    result: tuple[str, str] | None = None
 
-    updated_name: str | None = None
-    if old_team_name == old_joined:
-        updated_name = new_joined
-    elif old_team_name == old_name:
-        updated_name = new_name
-    elif reg.category.entry_type == EventCategory.EntryType.DOUBLES:
-        for delim in (" & ", " / "):
-            if delim in old_team_name:
-                parts = old_team_name.split(delim)
-                if any(part.strip() == old_name for part in parts):
-                    updated_name = delim.join(
-                        new_name if part.strip() == old_name else part.strip() for part in parts
-                    )
-                    break
+    old_team_name = team.name or ""
+    if old_team_name and old_name and new_name and old_name != new_name:
+        old_joined = sep.join(
+            (old_name if tm.member_id == renamed_member.id else tm.display_name)
+            for tm in team_members
+            if tm.display_name or tm.member_id == renamed_member.id
+        )
+        new_joined = sep.join(tm.display_name for tm in team_members if tm.display_name)
+        updated_name: str | None = None
+        if old_team_name == old_joined:
+            updated_name = new_joined
+        elif old_team_name == old_name:
+            updated_name = new_name
+        elif reg.category.entry_type == EventCategory.EntryType.DOUBLES:
+            for delim in (" & ", " / "):
+                if delim in old_team_name:
+                    parts = old_team_name.split(delim)
+                    if any(part.strip() == old_name for part in parts):
+                        updated_name = delim.join(
+                            new_name if part.strip() == old_name else part.strip() for part in parts
+                        )
+                        break
+        if updated_name and updated_name[:120] != old_team_name:
+            team.name = updated_name[:120]
+            update_fields.append("name")
+            result = (old_team_name, team.name)
 
-    if updated_name and updated_name[:120] != old_team_name:
-        team.name = updated_name[:120]
-        team.save(update_fields=["name", "updated_at"])
-        return old_team_name, team.name
-    return None
+    if new_name_hi and new_name_hi != old_name_hi:
+        old_team_name_hi = team.name_hi or ""
+        new_joined_hi = sep.join(
+            (tm.member.full_name_hi or tm.member.full_name)
+            if tm.member is not None
+            else tm.guest_name
+            for tm in team_members
+            if tm.display_name
+        )
+        effective_old_hi = old_name_hi or old_name
+        old_joined_hi = sep.join(
+            (
+                effective_old_hi
+                if tm.member_id == renamed_member.id
+                else (
+                    (tm.member.full_name_hi or tm.member.full_name)
+                    if tm.member is not None
+                    else tm.guest_name
+                )
+            )
+            for tm in team_members
+            if tm.display_name or tm.member_id == renamed_member.id
+        )
+        if not old_team_name_hi or old_team_name_hi in (old_joined_hi, effective_old_hi):
+            if new_joined_hi and new_joined_hi[:120] != old_team_name_hi:
+                team.name_hi = new_joined_hi[:120]
+                update_fields.append("name_hi")
+
+    if update_fields:
+        update_fields.append("updated_at")
+        team.save(update_fields=update_fields)
+    return result
 
 
 @transaction.atomic
@@ -1117,9 +1474,36 @@ def approve_edit_suggestion(
             current_status=suggestion.status,
         )
 
-    reg = EventRegistration.objects.select_for_update(of=("self",)).get(
-        pk=suggestion.registration_id
+    if suggestion.registration_id is None:
+        raise ParticipantSheetError("registration_not_active", http_status=409)
+    changes = dict(suggestion.proposed_changes or {})
+    partner_reg_id_str = str(changes.get("partner_registration_id") or "").strip()
+    is_withdraw = bool(changes.get("withdraw"))
+    partner_reg_uuid = (
+        _try_parse_uuid(partner_reg_id_str) if (partner_reg_id_str and not is_withdraw) else None
     )
+
+    if partner_reg_uuid is not None:
+        # Lock both registrations in deterministic UUID order to prevent deadlocks.
+        lock_ids = sorted({suggestion.registration_id, partner_reg_uuid})
+        locked_regs = {
+            r.id: r
+            for r in EventRegistration.objects.select_for_update(of=("self",)).filter(
+                pk__in=lock_ids
+            )
+        }
+        reg = locked_regs.get(suggestion.registration_id)
+        partner_reg = locked_regs.get(partner_reg_uuid)
+    else:
+        reg = (
+            EventRegistration.objects.select_for_update(of=("self",))
+            .filter(pk=suggestion.registration_id)
+            .first()
+        )
+        partner_reg = None
+
+    if reg is None:
+        raise ParticipantSheetError("registration_not_active", http_status=409)
     reg.category = EventCategory.objects.select_related("module").get(pk=reg.category_id)
     if reg.status not in ACTIVE_STATUSES:
         raise ParticipantSheetError(
@@ -1134,7 +1518,6 @@ def approve_edit_suggestion(
             category_id=str(reg.category_id),
         )
 
-    changes = dict(suggestion.proposed_changes or {})
     now_iso = _now_iso()
     audit_changes: dict[str, Any] = {
         "reference_code": suggestion.reference_code,
@@ -1142,7 +1525,22 @@ def approve_edit_suggestion(
     }
 
     target_cat_id = changes.get("category_id")
-    is_withdraw = bool(changes.get("withdraw"))
+    if partner_reg_uuid is not None:
+        if (
+            partner_reg is None
+            or partner_reg.id == reg.id
+            or partner_reg.status not in ACTIVE_STATUSES
+            or partner_reg.category_id != reg.category_id
+            or reg.category.entry_type != EventCategory.EntryType.DOUBLES
+            or not reg.needs_partner
+            or not partner_reg.needs_partner
+            or reg.member_id is None
+            or partner_reg.member_id is None
+        ):
+            raise ParticipantSheetError("partner_no_longer_available", http_status=409)
+        if target_cat_id and str(_try_parse_uuid(target_cat_id) or "") != str(reg.category_id):
+            raise ParticipantSheetError("partner_no_longer_available", http_status=409)
+
     cap_overridden = False
     reg_changed = False
     reg_stamps = dict(reg.field_updated_at or {})
@@ -1153,7 +1551,7 @@ def approve_edit_suggestion(
         "requested_partner_name": reg.requested_partner_name,
     }
 
-    if target_cat_id and not is_withdraw:
+    if target_cat_id and not is_withdraw and partner_reg_uuid is None:
         target_cat, cap_overridden = _validate_category_move(
             suggestion.festival,
             reg,
@@ -1188,6 +1586,23 @@ def approve_edit_suggestion(
         member_before = {k: getattr(member_to_update, k) for k in ALLOWED_MEMBER_CHANGE_KEYS}
         member_stamps = dict(member_to_update.field_updated_at or {})
         dob_changed = False
+        # Preserve existing Devanagari value into *_hi when supplying an English twin without *_hi.
+        for base_key, hi_key in (
+            ("full_name", "full_name_hi"),
+            ("village_unit", "village_unit_hi"),
+        ):
+            if base_key in member_keys_present and hi_key not in member_keys_present:
+                old_base = str(member_before.get(base_key) or "").strip()
+                old_hi = str(member_before.get(hi_key) or "").strip()
+                new_base = str(changes.get(base_key) or "").strip()
+                if (
+                    old_base
+                    and not old_hi
+                    and contains_devanagari(old_base)
+                    and not contains_devanagari(new_base)
+                ):
+                    setattr(member_to_update, hi_key, old_base)
+                    member_stamps[hi_key] = now_iso
         for key in member_keys_present:
             val = changes[key]
             if key == "date_of_birth":
@@ -1199,6 +1614,12 @@ def approve_edit_suggestion(
             else:
                 setattr(member_to_update, key, val)
                 member_stamps[key] = now_iso
+        if (
+            not (member_to_update.full_name or "").strip()
+            and (member_to_update.full_name_hi or "").strip()
+        ):
+            member_to_update.full_name = member_to_update.full_name_hi.strip()
+            member_stamps["full_name"] = now_iso
         if dob_changed and member_to_update.date_of_birth is not None:
             member_to_update.age_group = derive_age_group(member_to_update.date_of_birth)
             member_stamps["age_group"] = now_iso
@@ -1209,33 +1630,141 @@ def approve_edit_suggestion(
         member_diff = diff(member_before, member_after)
         if member_diff:
             audit_changes["member"] = member_diff
-        if "full_name" in member_diff and reg.team_id is not None:
+        if ("full_name" in member_diff or "full_name_hi" in member_diff) and reg.team_id:
             team_rename = _refresh_team_name_after_member_rename(
                 reg,
                 member_to_update,
                 str(member_before["full_name"] or "").strip(),
                 str(member_to_update.full_name or "").strip(),
+                old_name_hi=str(member_before.get("full_name_hi") or "").strip(),
+                new_name_hi=str(member_to_update.full_name_hi or "").strip(),
             )
             if team_rename is not None:
                 audit_changes["team_name"] = list(team_rename)
 
-    if changes.get("partner_name"):
-        partner_text = str(changes["partner_name"]).strip()[:150]
-        if reg.member_id is not None and (
-            reg.needs_partner or reg.category.entry_type == EventCategory.EntryType.DOUBLES
+    if partner_reg_uuid is not None and partner_reg is not None:
+        m_a = member_to_update or MemberProfile.objects.get(pk=reg.member_id)
+        m_b = MemberProfile.objects.get(pk=partner_reg.member_id)
+        team_name = f"{m_a.full_name} & {m_b.full_name}"[:120]
+        team_name_hi = ""
+        if m_a.full_name_hi or m_b.full_name_hi:
+            team_name_hi = (
+                f"{m_a.full_name_hi or m_a.full_name} & {m_b.full_name_hi or m_b.full_name}"
+            )[:120]
+        team = Team.objects.create(
+            category=reg.category,
+            name=team_name,
+            name_hi=team_name_hi,
+            captain_member=m_a,
+        )
+        TeamMember.objects.create(team=team, member=m_a)
+        TeamMember.objects.create(team=team, member=m_b)
+
+        # Auto-approve reciprocal PENDING mutual partner suggestions BEFORE repointing reg_b.
+        reciprocal_now = timezone.now()
+        for mutual in RegistrationEditSuggestion.objects.select_for_update().filter(
+            festival=suggestion.festival,
+            status=RegistrationEditSuggestion.Status.PENDING,
+            registration_id=partner_reg.id,
         ):
-            reg.requested_partner_name = partner_text
-            reg_stamps["requested_partner_name"] = now_iso
-            if not reg.needs_partner:
-                reg.needs_partner = True
-                reg_stamps["needs_partner"] = now_iso
-            reg_changed = True
-        else:
-            note_line = f"Requested partner change: {partner_text}"
-            reg.notes = f"{reg.notes}\n{note_line}".strip() if reg.notes else note_line
-            reg_stamps["notes"] = now_iso
-            audit_changes["partner_note_appended"] = True
-            reg_changed = True
+            m_changes = mutual.proposed_changes or {}
+            if str(m_changes.get("partner_registration_id") or "") == str(reg.id):
+                mutual.status = RegistrationEditSuggestion.Status.APPROVED
+                mutual.reviewed_by = actor
+                mutual.reviewed_at = reciprocal_now
+                mutual.review_note = "Auto-approved (mutual partner match)"
+                mutual.registration = reg
+                mutual.save(
+                    update_fields=[
+                        "status",
+                        "reviewed_by",
+                        "reviewed_at",
+                        "review_note",
+                        "registration",
+                        "updated_at",
+                    ]
+                )
+                record(
+                    actor,
+                    "event.edit_suggestion.approved",
+                    "edit_suggestion",
+                    mutual.pk,
+                    mutual.reference_code,
+                    {
+                        "reference_code": mutual.reference_code,
+                        "registration_id": str(reg.id),
+                        "pair_combined": True,
+                        "auto_approved_mutual": True,
+                    },
+                )
+
+        # Repoint references from partner_reg (reg_b) to reg (reg_a) before deleting reg_b.
+        RegistrationEditSuggestion.objects.filter(registration=partner_reg).exclude(
+            pk=suggestion.pk
+        ).update(registration=reg)
+        PaymentReceiptTarget.objects.filter(registration=partner_reg).update(registration=reg)
+        for fol in Follow.objects.filter(registration=partner_reg):
+            if Follow.objects.filter(member_id=fol.member_id, registration=reg).exists():
+                fol.delete()
+            else:
+                fol.registration = reg
+                fol.save(update_fields=["registration"])
+        Match.objects.filter(side_a_registration=partner_reg).update(side_a_registration=reg)
+        Match.objects.filter(side_b_registration=partner_reg).update(side_b_registration=reg)
+        Match.objects.filter(winner_registration=partner_reg).update(winner_registration=reg)
+        for perf in PerformanceEntry.objects.filter(registration=partner_reg):
+            if PerformanceEntry.objects.filter(
+                category_id=perf.category_id, registration=reg
+            ).exists():
+                perf.delete()
+            else:
+                perf.registration = reg
+                perf.save(update_fields=["registration"])
+
+        # Convert reg in-place to the paired Team registration.
+        if partner_reg.notes:
+            note_b = partner_reg.notes.strip()
+            if note_b and note_b not in (reg.notes or ""):
+                reg.notes = f"{reg.notes}\n{note_b}".strip() if reg.notes else note_b
+                reg_stamps["notes"] = now_iso
+        reg.member = None
+        reg.team = team
+        reg.needs_partner = False
+        reg.requested_partner_name = ""
+        reg_stamps["member"] = now_iso
+        reg_stamps["team"] = now_iso
+        reg_stamps["needs_partner"] = now_iso
+        reg_stamps["requested_partner_name"] = now_iso
+        reg_changed = True
+        partner_reg.delete()
+        audit_changes["pair_combined"] = True
+        audit_changes["partner_names"] = [m_a.full_name, m_b.full_name]
+    else:
+        if changes.get("partner_name"):
+            partner_text = str(changes["partner_name"]).strip()[:150]
+            if reg.member_id is not None and (
+                reg.needs_partner or reg.category.entry_type == EventCategory.EntryType.DOUBLES
+            ):
+                reg.requested_partner_name = partner_text
+                reg_stamps["requested_partner_name"] = now_iso
+                if not reg.needs_partner:
+                    reg.needs_partner = True
+                    reg_stamps["needs_partner"] = now_iso
+                reg_changed = True
+            else:
+                note_line = f"Requested partner change: {partner_text}"
+                reg.notes = f"{reg.notes}\n{note_line}".strip() if reg.notes else note_line
+                reg_stamps["notes"] = now_iso
+                audit_changes["partner_note_appended"] = True
+                reg_changed = True
+
+        if "needs_partner" in changes and reg.member_id is not None:
+            new_np = bool(changes["needs_partner"])
+            if reg.category.entry_type == EventCategory.EntryType.DOUBLES:
+                if bool(reg.needs_partner) != new_np:
+                    reg.needs_partner = new_np
+                    reg_stamps["needs_partner"] = now_iso
+                    reg_changed = True
 
     if is_withdraw:
         reg.status = EventRegistration.Status.WITHDRAWN

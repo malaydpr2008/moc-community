@@ -1157,7 +1157,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export event registrations as .xlsx (public-safe or staff mode)
+         * Export event registrations as .xlsx (public, staff, or translation mode)
          * @description Download festival (or single-category) registrations as an Excel workbook.
          */
         get: operations["exportFestivalRegistrations"];
@@ -1488,8 +1488,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Atomically import a registration Excel/CSV upload (additive/update-only)
-         * @description Atomically commit a validated registration Excel/CSV upload (additive/update-only).
+         * Atomically import or enrich a registration Excel/CSV upload
+         * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update; never creates new members, teams, categories, or registrations).
          */
         post: operations["commitFestivalRegistrationImport"];
         delete?: never;
@@ -1508,8 +1508,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview a forgiving registration Excel/CSV upload without saving
-         * @description Preview and validate a forgiving .xlsx/.csv registration upload without saving.
+         * Preview a forgiving registration or bilingual enrich Excel/CSV upload
+         * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich mode report registration_action='unmatched'/'ambiguous' with warnings 'enrich_unmatched'/'enrich_ambiguous'.
          */
         post: operations["previewFestivalRegistrationImport"];
         delete?: never;
@@ -4944,12 +4944,15 @@ export interface components {
             activities: components["schemas"]["ParticipantSheetActivityFilter"][];
             categories: components["schemas"]["ParticipantSheetCategoryFilter"][];
             villages: string[];
+            village_options: components["schemas"]["ParticipantSheetVillageOption"][];
         };
         ParticipantSheetMemberPublic: {
             /** Format: uuid */
             member_id: string | null;
             display_name: string;
+            display_name_hi: string;
             village_unit: string;
+            village_unit_hi: string;
         };
         ParticipantSheetResponse: {
             festival: components["schemas"]["ParticipantSheetFestival"];
@@ -4975,8 +4978,11 @@ export interface components {
             category_name_hi: string;
             entry_type: components["schemas"]["EntryTypeEnum"];
             player_name: string;
+            player_name_hi: string;
             partner_team: string;
+            partner_team_hi: string;
             village_unit: string;
+            village_unit_hi: string;
             status: components["schemas"]["RegistrationStatusEnum"];
             status_label: string;
             seed_number: number | null;
@@ -5009,7 +5015,22 @@ export interface components {
             /** Format: uuid */
             member_id: string | null;
             display_name: string;
+            display_name_hi: string;
             village_unit: string;
+            village_unit_hi: string;
+        };
+        ParticipantSheetVillageOption: {
+            value: string;
+            name: string;
+            name_hi: string;
+        };
+        PartnerTargetSummary: {
+            /** Format: uuid */
+            registration_id: string;
+            player_name: string;
+            player_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
         };
         PatchedActivityModule: {
             /** Format: uuid */
@@ -5615,8 +5636,9 @@ export interface components {
             reference_code: string;
             status: components["schemas"]["EditSuggestionStatusEnum"];
             /** Format: uuid */
-            registration_id: string;
+            registration_id: string | null;
             player_name: string;
+            player_name_hi: string;
             /** Format: uuid */
             module_id: string;
             activity_name: string;
@@ -5645,6 +5667,9 @@ export interface components {
             /** Format: uuid */
             submitted_by_member_id: string | null;
             submitted_by_member_name: string;
+            is_self_request: boolean;
+            is_mutual_partner_match: boolean;
+            partner_target_summary: components["schemas"]["PartnerTargetSummary"] | null;
             is_locked_for_draw: boolean;
             reviewed_by_name: string;
             /** Format: date-time */
@@ -8703,12 +8728,14 @@ export interface operations {
     exportFestivalRegistrations: {
         parameters: {
             query?: {
+                /** @description When 1/true on 'public' or 'staff' exports, include Player Name (HI) and Village / Unit (HI) columns alongside English columns. */
+                bilingual?: boolean;
                 /** @description Optional category UUID to export a single group (preferred). */
                 category?: string;
                 /** @description Legacy alias for 'category' UUID query parameter. */
                 category_id?: string;
-                /** @description Export mode: 'public' (no PII) or 'staff' (full staff columns). */
-                mode?: "public" | "staff";
+                /** @description Export mode: 'public' (no PII), 'staff' (full staff columns), or 'translation' (staff-only bilingual enrichment sheet with IDs). */
+                mode?: "public" | "staff" | "translation";
                 /** @description Optional activity module UUID to export a single activity. */
                 module?: string;
             };

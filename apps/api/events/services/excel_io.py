@@ -67,7 +67,40 @@ CANONICAL_REGISTRATION_HEADERS = [
     *CANONICAL_STAFF_EXTRA_HEADERS,
 ]
 
-VALID_EXPORT_MODES = ("public", "staff")
+BILINGUAL_PUBLIC_REGISTRATION_HEADERS = [
+    "Game / Activity",
+    "Play Format",
+    "Group",
+    "Age Tier",
+    "Category",
+    "Player Name",
+    "Player Name (HI)",
+    "Partner / Team",
+    "Village / Unit",
+    "Village / Unit (HI)",
+    "Status",
+]
+BILINGUAL_PUBLIC_COLUMN_WIDTHS = [22, 16, 14, 16, 26, 26, 26, 28, 22, 22, 16]
+
+TRANSLATION_HEADERS = [
+    "Registration ID",
+    "Member ID",
+    "Serial No",
+    "Game / Activity",
+    "Category",
+    "Player Name (EN)",
+    "Player Name (HI)",
+    "Village / Unit (EN)",
+    "Village / Unit (HI)",
+    "Partner / Team (EN)",
+    "Partner / Team (HI)",
+    "Mobile No.",
+]
+TRANSLATION_COLUMN_WIDTHS = [38, 38, 10, 22, 26, 26, 26, 22, 22, 28, 28, 18]
+
+DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+
+VALID_EXPORT_MODES = ("public", "staff", "translation")
 
 BRACKET_HEADERS = [
     "Round",
@@ -961,6 +994,28 @@ def _style_header(sheet: Any, widths: list[int]) -> None:
     sheet.freeze_panes = "A2"
 
 
+def contains_devanagari(text: str) -> bool:
+    """Return True when ``text`` contains any Devanagari character (U+0900..U+097F)."""
+    return bool(DEVANAGARI_RE.search(text or ""))
+
+
+def split_bilingual_pair(primary: str, hindi: str) -> tuple[str, str]:
+    """Split stored ``(primary, hi)`` text into ``(en_cell, hi_cell)`` for translation sheets.
+
+    When ``hi`` is blank and ``primary`` contains Devanagari, route the existing text to the
+    Hindi cell so organizers immediately see which English cells need to be filled in.
+    """
+    p = (primary or "").strip()
+    h = (hindi or "").strip()
+    if h:
+        if p and p == h and contains_devanagari(p):
+            return "", h
+        return p, h
+    if contains_devanagari(p):
+        return "", p
+    return p, ""
+
+
 def _team_village_summary(team_members: list[Any]) -> str:
     seen: set[str] = set()
     villages: list[str] = []
@@ -971,6 +1026,155 @@ def _team_village_summary(team_members: list[Any]) -> str:
             seen.add(village)
             villages.append(village)
     return ", ".join(villages)
+
+
+def _team_village_hi_summary(team_members: list[Any]) -> str:
+    seen: set[str] = set()
+    villages: list[str] = []
+    for tm in team_members:
+        member = tm.member
+        village_hi = (member.village_unit_hi if member is not None else "").strip()
+        if village_hi and village_hi not in seen:
+            seen.add(village_hi)
+            villages.append(village_hi)
+    return ", ".join(villages)
+
+
+def iter_festival_translation_rows(
+    festival: Festival,
+    *,
+    category_id: Any = None,
+    module_id: Any = None,
+) -> list[dict[str, Any]]:
+    """Build deterministic serial-numbered rows shared by translation export and enrich mode."""
+    qs = (
+        EventRegistration.objects.filter(category__module__festival=festival)
+        .select_related("category", "category__module", "category__division", "member", "team")
+        .prefetch_related("category__source_modules", "team__members__member")
+        .order_by(
+            "category__module__display_order",
+            "category__module__name",
+            "category__created_at",
+            "category__name",
+            "seed_number",
+            "created_at",
+        )
+    )
+    if module_id is not None:
+        qs = qs.filter(category__module_id=module_id)
+    if category_id is not None:
+        qs = qs.filter(category_id=category_id)
+
+    rows: list[dict[str, Any]] = []
+    serial_no = 0
+    for reg in qs:
+        cat = reg.category
+        if reg.member is not None:
+            serial_no += 1
+            member = reg.member
+            name_en, name_hi = split_bilingual_pair(member.full_name, member.full_name_hi)
+            village_en, village_hi = split_bilingual_pair(
+                member.village_unit, member.village_unit_hi
+            )
+            req_partner = (reg.requested_partner_name or "").strip() if reg.needs_partner else ""
+            partner_en, partner_hi = (
+                split_bilingual_pair(req_partner, "") if req_partner else ("", "")
+            )
+            rows.append(
+                {
+                    "serial_no": serial_no,
+                    "registration": reg,
+                    "member": member,
+                    "team": None,
+                    "is_doubles_pair": False,
+                    "activity": cat.module.display_name,
+                    "category_name": cat.display_name,
+                    "player_name_en": name_en,
+                    "player_name_hi": name_hi,
+                    "village_en": village_en,
+                    "village_hi": village_hi,
+                    "partner_en": partner_en,
+                    "partner_hi": partner_hi,
+                    "phone": member.phone or "",
+                }
+            )
+            continue
+
+        team = reg.team
+        team_members = list(team.members.all()) if team is not None else []
+        if not team_members:
+            serial_no += 1
+            t_en, t_hi = split_bilingual_pair(
+                team.name if team is not None else "",
+                team.name_hi if team is not None else "",
+            )
+            rows.append(
+                {
+                    "serial_no": serial_no,
+                    "registration": reg,
+                    "member": None,
+                    "team": team,
+                    "is_doubles_pair": False,
+                    "activity": cat.module.display_name,
+                    "category_name": cat.display_name,
+                    "player_name_en": t_en,
+                    "player_name_hi": t_hi,
+                    "village_en": "",
+                    "village_hi": "",
+                    "partner_en": t_en,
+                    "partner_hi": t_hi,
+                    "phone": "",
+                }
+            )
+            continue
+
+        is_doubles_pair = (
+            cat.entry_type == EventCategory.EntryType.DOUBLES and len(team_members) == 2
+        )
+        t_en, t_hi = split_bilingual_pair(
+            team.name if team is not None else "",
+            team.name_hi if team is not None else "",
+        )
+        for idx, tm in enumerate(team_members):
+            serial_no += 1
+            member = tm.member
+            if member is not None:
+                p_en, p_hi = split_bilingual_pair(member.full_name, member.full_name_hi)
+                v_en, v_hi = split_bilingual_pair(member.village_unit, member.village_unit_hi)
+                phone = member.phone or ""
+            else:
+                p_en, p_hi = split_bilingual_pair(tm.display_name, "")
+                v_en, v_hi = "", ""
+                phone = ""
+            if is_doubles_pair:
+                other_tm = team_members[1 - idx]
+                if other_tm.member is not None:
+                    par_en, par_hi = split_bilingual_pair(
+                        other_tm.member.full_name, other_tm.member.full_name_hi
+                    )
+                else:
+                    par_en, par_hi = split_bilingual_pair(other_tm.display_name, "")
+            else:
+                par_en, par_hi = t_en, t_hi
+            rows.append(
+                {
+                    "serial_no": serial_no,
+                    "registration": reg,
+                    "member": member,
+                    "team": team,
+                    "is_doubles_pair": is_doubles_pair,
+                    "activity": cat.module.display_name,
+                    "category_name": cat.display_name,
+                    "player_name_en": p_en,
+                    "player_name_hi": p_hi,
+                    "village_en": v_en,
+                    "village_hi": v_hi,
+                    "partner_en": par_en,
+                    "partner_hi": par_hi,
+                    "phone": phone,
+                }
+            )
+    return rows
 
 
 def _format_dob(value: date | None) -> str:
@@ -1094,6 +1298,7 @@ def export_registrations_xlsx(
     mode: str = "public",
     category_id: Any = None,
     module_id: Any = None,
+    bilingual: bool = False,
 ) -> bytes:
     """Export festival (or single-module/category) registrations to an ``.xlsx`` workbook.
 
@@ -1101,9 +1306,48 @@ def export_registrations_xlsx(
     ``notes`` (omits gender, age, DOB, father's/husband's name, phone, district, email,
     claim_code, requested_partner_name, and notes).
     ``mode="staff"`` appends the 8 canonical staff columns (17 total) in a round-trip format.
+    When ``bilingual=True`` on ``public`` or ``staff``, inserts ``Player Name (HI)`` and
+    ``Village / Unit (HI)`` alongside their English columns while keeping default headers
+    100% unchanged when omitted.
+    ``mode="translation"`` (staff-only) exports a 12-column bilingual enrichment sheet with
+    stable IDs and serial numbers for duplicate-safe ``mode=enrich`` re-import.
     """
     if mode not in VALID_EXPORT_MODES:
         raise ValueError(f"Unsupported export mode: {mode!r}")
+
+    if mode == "translation":
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Registrations"
+        sheet.append(TRANSLATION_HEADERS)
+        _style_header(sheet, TRANSLATION_COLUMN_WIDTHS)
+        for item in iter_festival_translation_rows(
+            festival, category_id=category_id, module_id=module_id
+        ):
+            reg = item["registration"]
+            member = item["member"]
+            _append_safe_row(
+                sheet,
+                [
+                    str(reg.id),
+                    str(member.id) if member is not None else "",
+                    item["serial_no"],
+                    item["activity"],
+                    item["category_name"],
+                    item["player_name_en"],
+                    item["player_name_hi"],
+                    item["village_en"],
+                    item["village_hi"],
+                    item["partner_en"],
+                    item["partner_hi"],
+                    item["phone"],
+                ],
+            )
+            # Keep mobile numbers formatted as text so Excel never turns them into 9.87E+11.
+            sheet.cell(sheet.max_row, len(TRANSLATION_HEADERS)).number_format = "@"
+        out = io.BytesIO()
+        book.save(out)
+        return out.getvalue()
 
     qs = (
         EventRegistration.objects.filter(category__module__festival=festival)
@@ -1132,8 +1376,12 @@ def export_registrations_xlsx(
     sheet = book.active
     sheet.title = "Registrations"
 
-    headers = list(CANONICAL_PUBLIC_REGISTRATION_HEADERS)
-    widths = list(CANONICAL_PUBLIC_COLUMN_WIDTHS)
+    if bilingual:
+        headers = list(BILINGUAL_PUBLIC_REGISTRATION_HEADERS)
+        widths = list(BILINGUAL_PUBLIC_COLUMN_WIDTHS)
+    else:
+        headers = list(CANONICAL_PUBLIC_REGISTRATION_HEADERS)
+        widths = list(CANONICAL_PUBLIC_COLUMN_WIDTHS)
     if mode == "staff":
         headers.extend(CANONICAL_STAFF_EXTRA_HEADERS)
         widths.extend(CANONICAL_STAFF_EXTRA_WIDTHS)
@@ -1152,35 +1400,68 @@ def export_registrations_xlsx(
             member = reg.member
             if mode == "public":
                 partner_or_team = "Looking for a partner" if reg.needs_partner else ""
-                row: list[Any] = [
-                    activity,
-                    play_format,
-                    group_label,
-                    age_tier,
-                    category_name,
-                    member.full_name,
-                    partner_or_team,
-                    member.village_unit,
-                    reg_status,
-                ]
+                row: list[Any] = (
+                    [
+                        activity,
+                        play_format,
+                        group_label,
+                        age_tier,
+                        category_name,
+                        member.full_name,
+                        member.full_name_hi,
+                        partner_or_team,
+                        member.village_unit,
+                        member.village_unit_hi,
+                        reg_status,
+                    ]
+                    if bilingual
+                    else [
+                        activity,
+                        play_format,
+                        group_label,
+                        age_tier,
+                        category_name,
+                        member.full_name,
+                        partner_or_team,
+                        member.village_unit,
+                        reg_status,
+                    ]
+                )
             else:
                 partner_or_team = (
                     (reg.requested_partner_name or "Looking for a partner")
                     if reg.needs_partner
                     else ""
                 )
-                row = [
-                    activity,
-                    play_format,
-                    group_label,
-                    age_tier,
-                    category_name,
-                    member.full_name,
-                    partner_or_team,
-                    member.village_unit,
-                    reg_status,
-                    *_staff_extra_values(member, notes),
-                ]
+                row = (
+                    [
+                        activity,
+                        play_format,
+                        group_label,
+                        age_tier,
+                        category_name,
+                        member.full_name,
+                        member.full_name_hi,
+                        partner_or_team,
+                        member.village_unit,
+                        member.village_unit_hi,
+                        reg_status,
+                        *_staff_extra_values(member, notes),
+                    ]
+                    if bilingual
+                    else [
+                        activity,
+                        play_format,
+                        group_label,
+                        age_tier,
+                        category_name,
+                        member.full_name,
+                        partner_or_team,
+                        member.village_unit,
+                        reg_status,
+                        *_staff_extra_values(member, notes),
+                    ]
+                )
             _append_safe_row(sheet, row)
             continue
 
@@ -1190,9 +1471,22 @@ def export_registrations_xlsx(
             sep = " & " if cat.entry_type == EventCategory.EntryType.DOUBLES else ", "
             member_names = sep.join(tm.display_name for tm in team_members if tm.display_name)
             partner_or_team = member_names or (team.name if team is not None else "")
-            _append_safe_row(
-                sheet,
+            pub_team_row = (
                 [
+                    activity,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    team.name if team is not None else "",
+                    team.name_hi if team is not None else "",
+                    partner_or_team,
+                    _team_village_summary(team_members),
+                    _team_village_hi_summary(team_members),
+                    reg_status,
+                ]
+                if bilingual
+                else [
                     activity,
                     play_format,
                     group_label,
@@ -1202,15 +1496,31 @@ def export_registrations_xlsx(
                     partner_or_team,
                     _team_village_summary(team_members),
                     reg_status,
-                ],
+                ]
             )
+            _append_safe_row(sheet, pub_team_row)
             continue
 
         if not team_members:
             team_name = team.name if team is not None else ""
-            _append_safe_row(
-                sheet,
+            team_name_hi = team.name_hi if team is not None else ""
+            empty_team_row = (
                 [
+                    activity,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    team_name,
+                    team_name_hi,
+                    team_name,
+                    "",
+                    "",
+                    reg_status,
+                    *_staff_extra_values(None, notes),
+                ]
+                if bilingual
+                else [
                     activity,
                     play_format,
                     group_label,
@@ -1221,8 +1531,9 @@ def export_registrations_xlsx(
                     "",
                     reg_status,
                     *_staff_extra_values(None, notes),
-                ],
+                ]
             )
+            _append_safe_row(sheet, empty_team_row)
             continue
 
         is_doubles_pair = (
@@ -1235,9 +1546,23 @@ def export_registrations_xlsx(
                 partner_or_team = other.display_name
             else:
                 partner_or_team = team.name if team is not None else ""
-            _append_safe_row(
-                sheet,
+            staff_team_row = (
                 [
+                    activity,
+                    play_format,
+                    group_label,
+                    age_tier,
+                    category_name,
+                    tm.display_name,
+                    member.full_name_hi if member is not None else "",
+                    partner_or_team,
+                    member.village_unit if member is not None else "",
+                    member.village_unit_hi if member is not None else "",
+                    reg_status,
+                    *_staff_extra_values(member, notes),
+                ]
+                if bilingual
+                else [
                     activity,
                     play_format,
                     group_label,
@@ -1248,8 +1573,9 @@ def export_registrations_xlsx(
                     member.village_unit if member is not None else "",
                     reg_status,
                     *_staff_extra_values(member, notes),
-                ],
+                ]
             )
+            _append_safe_row(sheet, staff_team_row)
 
     out = io.BytesIO()
     book.save(out)

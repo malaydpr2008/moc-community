@@ -56,7 +56,12 @@ function toPublicOfflineSnapshot(
     festival: response.festival,
     is_staff_view: false,
     counts: response.counts,
-    filters: response.filters,
+    filters: {
+      activities: response.filters.activities,
+      categories: response.filters.categories,
+      villages: response.filters.villages,
+      village_options: response.filters.village_options ?? [],
+    },
     rows: response.rows.map((row) => ({
       registration_id: row.registration_id,
       module_id: row.module_id,
@@ -71,8 +76,11 @@ function toPublicOfflineSnapshot(
       category_name_hi: row.category_name_hi,
       entry_type: row.entry_type,
       player_name: row.player_name,
+      player_name_hi: row.player_name_hi ?? "",
       partner_team: row.needs_partner ? "" : row.partner_team,
+      partner_team_hi: row.needs_partner ? "" : (row.partner_team_hi ?? ""),
       village_unit: row.village_unit,
+      village_unit_hi: row.village_unit_hi ?? "",
       status: row.status,
       status_label: row.status_label,
       seed_number: row.seed_number,
@@ -82,7 +90,9 @@ function toPublicOfflineSnapshot(
       members: row.members.map((m) => ({
         member_id: m.member_id,
         display_name: m.display_name,
+        display_name_hi: m.display_name_hi ?? "",
         village_unit: m.village_unit ?? "",
+        village_unit_hi: m.village_unit_hi ?? "",
       })),
     })),
   };
@@ -157,8 +167,11 @@ async function loadPublicOfflineSheet(
       category_name_hi: cat?.name_hi ?? "",
       entry_type: (cat?.entry_type ?? "SOLO") as ParticipantSheetRow["entry_type"],
       player_name: reg.display_name,
+      player_name_hi: "",
       partner_team: partnerTeam,
+      partner_team_hi: "",
       village_unit: reg.village_unit ?? "",
+      village_unit_hi: "",
       status: reg.status as ParticipantSheetRow["status"],
       status_label: reg.status,
       seed_number: reg.seed_number ?? null,
@@ -170,13 +183,17 @@ async function loadPublicOfflineSheet(
           ? teamMembers.map((tm) => ({
               member_id: tm.member_id ?? null,
               display_name: tm.display_name,
+              display_name_hi: "",
               village_unit: tm.village_unit ?? "",
+              village_unit_hi: "",
             }))
           : [
               {
                 member_id: reg.member_id ?? null,
                 display_name: reg.display_name,
+                display_name_hi: "",
                 village_unit: reg.village_unit ?? "",
+                village_unit_hi: "",
               },
             ],
     };
@@ -208,6 +225,13 @@ async function loadPublicOfflineSheet(
       };
     }),
     villages: [...villageSet].sort((a, b) => a.localeCompare(b)),
+    village_options: [...villageSet]
+      .sort((a, b) => a.localeCompare(b))
+      .map((village) => ({
+        value: village,
+        name: village,
+        name_hi: "",
+      })),
   };
 
   return {
@@ -376,9 +400,20 @@ export function ParticipantSheet({
     return act ? all.filter((c) => c.module_id === act.id) : all;
   }, [data, selectedActivity]);
 
+  const villageOptions = React.useMemo(() => {
+    const opts = data?.filters.village_options ?? [];
+    if (opts.length > 0) return opts;
+    return (data?.filters.villages ?? []).map((village) => ({
+      value: village,
+      name: village,
+      name_hi: "",
+    }));
+  }, [data]);
+
   const filteredRows = React.useMemo(() => {
     const rows = data?.rows ?? [];
     const q = searchQuery.trim().toLocaleLowerCase();
+    const villageNeedle = selectedVillage.trim().toLocaleLowerCase();
     return rows.filter((row) => {
       if (
         selectedActivity &&
@@ -390,8 +425,28 @@ export function ParticipantSheet({
       if (selectedCategory && row.category_id !== selectedCategory) {
         return false;
       }
-      if (selectedVillage && row.village_unit.trim() !== selectedVillage) {
-        return false;
+      if (villageNeedle) {
+        const selectedOption = villageOptions.find(
+          (opt) => opt.value.trim().toLocaleLowerCase() === villageNeedle,
+        );
+        const needles = new Set(
+          [
+            villageNeedle,
+            selectedOption?.name?.trim().toLocaleLowerCase() ?? "",
+            selectedOption?.name_hi?.trim().toLocaleLowerCase() ?? "",
+          ].filter(Boolean),
+        );
+        const villageTokens = [
+          row.village_unit,
+          row.village_unit_hi,
+          ...row.members.flatMap((m) => [m.village_unit, m.village_unit_hi]),
+        ]
+          .filter(Boolean)
+          .flatMap((val) => val.split(/[,/]/))
+          .map((token) => token.trim().toLocaleLowerCase())
+          .filter(Boolean);
+        const matchesVillage = villageTokens.some((token) => needles.has(token));
+        if (!matchesVillage) return false;
       }
       if (onlyLookingForPartner && !row.needs_partner) {
         return false;
@@ -399,13 +454,21 @@ export function ParticipantSheet({
       if (!q) return true;
       const haystack = [
         row.player_name,
+        row.player_name_hi,
         row.partner_team,
+        row.partner_team_hi,
         row.village_unit,
+        row.village_unit_hi,
         row.activity_name,
         row.activity_name_hi,
         row.category_name,
         row.category_name_hi,
-        ...row.members.map((m) => m.display_name),
+        ...row.members.flatMap((m) => [
+          m.display_name,
+          m.display_name_hi,
+          m.village_unit,
+          m.village_unit_hi,
+        ]),
       ]
         .join(" ")
         .toLocaleLowerCase();
@@ -413,6 +476,7 @@ export function ParticipantSheet({
     });
   }, [
     data,
+    villageOptions,
     searchQuery,
     selectedActivity,
     selectedCategory,
@@ -448,6 +512,21 @@ export function ParticipantSheet({
   const handleToggleStaffRow = (regId: string) => {
     setExpandedStaffRows((prev) => ({ ...prev, [regId]: !prev[regId] }));
   };
+
+  const availablePartnerPeers = React.useMemo(() => {
+    if (!editingRow || editingRow.entry_type !== "DOUBLES") return [];
+    const rows = data?.rows ?? [];
+    return rows.filter(
+      (candidate) =>
+        candidate.registration_id !== editingRow.registration_id &&
+        candidate.entry_type === "DOUBLES" &&
+        candidate.category_id === editingRow.category_id &&
+        candidate.needs_partner &&
+        !candidate.is_locked_for_draw &&
+        (candidate.status === "REGISTERED" || candidate.status === "CHECKED_IN") &&
+        candidate.members.length === 1,
+    );
+  }, [data, editingRow]);
 
   const handleSuggestionSubmitted = () => {
     if (!editingRow) return;
@@ -683,6 +762,10 @@ export function ParticipantSheet({
           </div>
         </div>
 
+        <p className="text-base text-muted-foreground">
+          {t("searchBilingualHint")}
+        </p>
+
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {showActivityFilter && data.filters.activities.length > 1 ? (
             <select
@@ -719,7 +802,7 @@ export function ParticipantSheet({
             </select>
           ) : null}
 
-          {data.filters.villages.length > 0 ? (
+          {villageOptions.length > 0 ? (
             <select
               value={selectedVillage}
               onChange={(e) => setSelectedVillage(e.target.value)}
@@ -727,9 +810,9 @@ export function ParticipantSheet({
               className="flex min-h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">{t("allVillages")}</option>
-              {data.filters.villages.map((village) => (
-                <option key={village} value={village}>
-                  {village}
+              {villageOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {pickField(locale, option, "name")}
                 </option>
               ))}
             </select>
@@ -801,6 +884,9 @@ export function ParticipantSheet({
             const expanded = Boolean(expandedCards[row.registration_id]);
             const activityLabel = pickField(locale, row, "activity_name");
             const categoryLabel = pickField(locale, row, "category_name");
+            const playerLabel = pickField(locale, row, "player_name");
+            const partnerLabel = pickField(locale, row, "partner_team");
+            const villageLabel = pickField(locale, row, "village_unit");
 
             return (
               <article
@@ -816,7 +902,7 @@ export function ParticipantSheet({
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="break-words text-base font-bold text-foreground">
-                        {row.player_name}
+                        {playerLabel}
                       </h3>
                       {row.seed_number != null ? (
                         <Badge variant="outline" className="text-sm">
@@ -825,9 +911,9 @@ export function ParticipantSheet({
                       ) : null}
                     </div>
 
-                    {row.village_unit ? (
+                    {villageLabel ? (
                       <p className="break-words text-base text-muted-foreground">
-                        {row.village_unit}
+                        {villageLabel}
                       </p>
                     ) : null}
 
@@ -846,9 +932,9 @@ export function ParticipantSheet({
                         <Badge variant="preview" className="text-sm">
                           {t("lookingForPartnerBadge")}
                         </Badge>
-                      ) : row.partner_team ? (
+                      ) : partnerLabel ? (
                         <Badge variant="secondary" className="max-w-full break-words text-sm">
-                          {row.partner_team}
+                          {partnerLabel}
                         </Badge>
                       ) : null}
                       {row.pending_edits_count > 0 ? (
@@ -925,7 +1011,7 @@ export function ParticipantSheet({
                           {t("colPlayerName")}
                         </dt>
                         <dd className="break-words text-foreground">
-                          {displayValue(row.player_name)}
+                          {displayValue(playerLabel)}
                         </dd>
                       </div>
                       <div>
@@ -935,7 +1021,7 @@ export function ParticipantSheet({
                         <dd className="break-words text-foreground">
                           {row.needs_partner
                             ? t("lookingForPartnerBadge")
-                            : displayValue(row.partner_team)}
+                            : displayValue(partnerLabel)}
                         </dd>
                       </div>
                       <div>
@@ -943,7 +1029,7 @@ export function ParticipantSheet({
                           {t("colVillage")}
                         </dt>
                         <dd className="break-words text-foreground">
-                          {displayValue(row.village_unit)}
+                          {displayValue(villageLabel)}
                         </dd>
                       </div>
                       <div>
@@ -1033,30 +1119,34 @@ export function ParticipantSheet({
                             <p className="text-sm font-bold text-foreground">
                               {t("staffMembersHeading")}
                             </p>
-                            {row.staff_members.map((member, memberIdx) => (
-                              <div
-                                key={member.member_id ?? `guest-${memberIdx}`}
-                                className="rounded-lg border border-border bg-secondary/30 p-3 text-base"
-                              >
-                                <p className="font-semibold text-foreground">
-                                  {member.display_name}
-                                  {member.village_unit ? ` · ${member.village_unit}` : ""}
-                                </p>
-                                <p className="mt-1 break-words text-base text-muted-foreground">
-                                  {[
-                                    member.gender,
-                                    member.age != null ? String(member.age) : "",
-                                    member.date_of_birth,
-                                    member.father_or_spouse_name,
-                                    member.phone,
-                                    member.district,
-                                    member.email,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ") || "—"}
-                                </p>
-                              </div>
-                            ))}
+                            {row.staff_members.map((member, memberIdx) => {
+                              const memberName = pickField(locale, member, "display_name");
+                              const memberVillage = pickField(locale, member, "village_unit");
+                              return (
+                                <div
+                                  key={member.member_id ?? `guest-${memberIdx}`}
+                                  className="rounded-lg border border-border bg-secondary/30 p-3 text-base"
+                                >
+                                  <p className="font-semibold text-foreground">
+                                    {memberName}
+                                    {memberVillage ? ` · ${memberVillage}` : ""}
+                                  </p>
+                                  <p className="mt-1 break-words text-base text-muted-foreground">
+                                    {[
+                                      member.gender,
+                                      member.age != null ? String(member.age) : "",
+                                      member.date_of_birth,
+                                      member.father_or_spouse_name,
+                                      member.phone,
+                                      member.district,
+                                      member.email,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ") || "—"}
+                                  </p>
+                                </div>
+                              );
+                            })}
                           </div>
                         ) : null}
                       </div>
@@ -1064,10 +1154,15 @@ export function ParticipantSheet({
 
                     <Button
                       type="button"
-                      variant={row.is_locked_for_draw ? "secondary" : "outline"}
+                      variant={row.is_locked_for_draw ? "secondary" : "default"}
                       disabled={row.is_locked_for_draw}
                       onClick={() => setEditingRow(row)}
-                      className="min-h-12 w-full bg-card text-base text-foreground disabled:bg-secondary"
+                      className={cn(
+                        "min-h-12 w-full text-base font-semibold",
+                        row.is_locked_for_draw
+                          ? "bg-secondary text-muted-foreground"
+                          : "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
+                      )}
                     >
                       {row.is_locked_for_draw ? (
                         <>
@@ -1164,6 +1259,9 @@ export function ParticipantSheet({
                 {visibleRows.map((row) => {
                   const activityLabel = pickField(locale, row, "activity_name");
                   const categoryLabel = pickField(locale, row, "category_name");
+                  const playerLabel = pickField(locale, row, "player_name");
+                  const partnerLabel = pickField(locale, row, "partner_team");
+                  const villageLabel = pickField(locale, row, "village_unit");
                   const hasMultiStaff =
                     isStaffView &&
                     Boolean(row.staff_members && row.staff_members.length > 1);
@@ -1176,7 +1274,7 @@ export function ParticipantSheet({
                         <td className="sticky left-0 z-10 min-w-[180px] border-r border-border bg-card px-4 py-3 align-middle shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                              <span>{row.player_name}</span>
+                              <span>{playerLabel}</span>
                               {row.pending_edits_count > 0 ? (
                                 <Badge variant="preview" className="text-base">
                                   {t("pendingReviewBadge")}
@@ -1223,11 +1321,11 @@ export function ParticipantSheet({
                               {t("lookingForPartnerBadge")}
                             </Badge>
                           ) : (
-                            displayValue(row.partner_team)
+                            displayValue(partnerLabel)
                           )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                          {displayValue(row.village_unit)}
+                          {displayValue(villageLabel)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           {row.is_locked_for_draw ? (
@@ -1275,7 +1373,12 @@ export function ParticipantSheet({
                             variant={row.is_locked_for_draw ? "secondary" : "outline"}
                             disabled={row.is_locked_for_draw}
                             onClick={() => setEditingRow(row)}
-                            className="min-h-12 text-base"
+                            className={cn(
+                              "min-h-12 text-base font-semibold",
+                              row.is_locked_for_draw
+                                ? "bg-secondary text-muted-foreground"
+                                : "border border-primary/50 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground",
+                            )}
                           >
                             {row.is_locked_for_draw ? (
                               <>
@@ -1300,17 +1403,18 @@ export function ParticipantSheet({
                                 {t("staffMembersHeading")}
                               </p>
                               <div className="grid gap-3 md:grid-cols-2">
-                                {row.staff_members.map((member, memberIdx) => (
-                                  <div
-                                    key={member.member_id ?? `guest-${memberIdx}`}
-                                    className="rounded-xl border border-border bg-card p-3 text-base"
-                                  >
-                                    <p className="font-semibold text-foreground">
-                                      {member.display_name}
-                                      {member.village_unit
-                                        ? ` · ${member.village_unit}`
-                                        : ""}
-                                    </p>
+                                {row.staff_members.map((member, memberIdx) => {
+                                  const memberName = pickField(locale, member, "display_name");
+                                  const memberVillage = pickField(locale, member, "village_unit");
+                                  return (
+                                    <div
+                                      key={member.member_id ?? `guest-${memberIdx}`}
+                                      className="rounded-xl border border-border bg-card p-3 text-base"
+                                    >
+                                      <p className="font-semibold text-foreground">
+                                        {memberName}
+                                        {memberVillage ? ` · ${memberVillage}` : ""}
+                                      </p>
                                     <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-base">
                                       <dt className="text-muted-foreground">{t("colGender")}</dt>
                                       <dd className="text-foreground">{displayValue(member.gender)}</dd>
@@ -1328,7 +1432,8 @@ export function ParticipantSheet({
                                       <dd className="break-words text-foreground">{displayValue(member.email)}</dd>
                                     </dl>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           </td>
@@ -1367,6 +1472,7 @@ export function ParticipantSheet({
         festivalSlug={festivalSlug}
         row={editingRow}
         categories={data.filters.categories}
+        availablePartnerPeers={availablePartnerPeers}
         isSignedIn={isSignedIn}
         onSubmitted={handleSuggestionSubmitted}
       />

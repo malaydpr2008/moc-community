@@ -17,6 +17,8 @@ PRIVATE_FIELDS = {
     "father_or_spouse_name",
     "district",
     "gender",
+    "payment_note",
+    "verification_note",
 }
 CHANGED = "changed"
 

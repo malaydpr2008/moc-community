@@ -47,16 +47,25 @@ class ParticipantSheetCategoryFilterSerializer(serializers.Serializer):
     is_locked_for_draw = serializers.BooleanField()
 
 
+class ParticipantSheetVillageOptionSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+
+
 class ParticipantSheetFiltersSerializer(serializers.Serializer):
     activities = ParticipantSheetActivityFilterSerializer(many=True)
     categories = ParticipantSheetCategoryFilterSerializer(many=True)
     villages = serializers.ListField(child=serializers.CharField())
+    village_options = ParticipantSheetVillageOptionSerializer(many=True)
 
 
 class ParticipantSheetMemberPublicSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()
+    display_name_hi = serializers.CharField()
     village_unit = serializers.CharField()
+    village_unit_hi = serializers.CharField()
 
 
 class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
@@ -73,7 +82,9 @@ class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
 class ParticipantSheetStaffMemberSerializer(ParticipantSheetStaffFieldsSerializer):
     member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()
+    display_name_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
 
 
 class ParticipantSheetRowSerializer(serializers.Serializer):
@@ -90,8 +101,11 @@ class ParticipantSheetRowSerializer(serializers.Serializer):
     category_name_hi = serializers.CharField()
     entry_type = serializers.ChoiceField(choices=EventCategory.EntryType.choices)
     player_name = serializers.CharField()
+    player_name_hi = serializers.CharField(allow_blank=True)
     partner_team = serializers.CharField(allow_blank=True)
+    partner_team_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
     status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
     status_label = serializers.CharField()
     seed_number = serializers.IntegerField(allow_null=True)
@@ -146,12 +160,21 @@ class RegistrationEditSuggestionReceiptSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class PartnerTargetSummarySerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    player_name = serializers.CharField(allow_blank=True)
+    player_name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+
+
 class RegistrationEditSuggestionStaffSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     reference_code = serializers.CharField()
     status = serializers.ChoiceField(choices=RegistrationEditSuggestion.Status.choices)
-    registration_id = serializers.UUIDField()
+    registration_id = serializers.UUIDField(allow_null=True)
     player_name = serializers.CharField(allow_blank=True)
+    player_name_hi = serializers.CharField(allow_blank=True)
     module_id = serializers.UUIDField()
     activity_name = serializers.CharField()
     activity_name_hi = serializers.CharField()
@@ -170,6 +193,9 @@ class RegistrationEditSuggestionStaffSerializer(serializers.Serializer):
     submitter_phone = serializers.CharField(allow_blank=True)
     submitted_by_member_id = serializers.UUIDField(allow_null=True)
     submitted_by_member_name = serializers.CharField(allow_blank=True)
+    is_self_request = serializers.BooleanField()
+    is_mutual_partner_match = serializers.BooleanField()
+    partner_target_summary = PartnerTargetSummarySerializer(allow_null=True)
     is_locked_for_draw = serializers.BooleanField()
     reviewed_by_name = serializers.CharField(allow_blank=True)
     reviewed_at = serializers.DateTimeField(allow_null=True)

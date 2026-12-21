@@ -111,6 +111,7 @@ from events.views_ops import (
     ScheduleTrackListCreateView,
 )
 from events.views_sheet import (
+    AdminDirectEditParticipantRowView,
     EditSuggestionApproveView,
     EditSuggestionRejectView,
     FeedbackDetailView,
@@ -118,7 +119,15 @@ from events.views_sheet import (
     FeedbackReplyView,
     FestivalEditSuggestionListCreateView,
     FestivalFeedbackListCreateView,
+    FestivalIdentityClaimListCreateView,
+    FestivalMySheetStatusView,
     FestivalParticipantSheetView,
+    FestivalPaymentReceiptListCreateView,
+    IdentityClaimApproveView,
+    IdentityClaimRejectView,
+    PaymentReceiptApproveView,
+    PaymentReceiptImageView,
+    PaymentReceiptRejectView,
 )
 from events.views_teams import (
     CategoryTeamEntryView,
@@ -597,5 +606,51 @@ urlpatterns = [
         "feedback/<uuid:note_id>/moderate/",
         FeedbackModerateView.as_view(),
         name="feedback-moderate",
+    ),
+    # Spec 027: My Entries Strip, Identity Claims, Payment Receipts & Site Admin Direct Edit
+    path(
+        "festivals/<slug:slug>/my-sheet-status/",
+        FestivalMySheetStatusView.as_view(),
+        name="festival-my-sheet-status",
+    ),
+    path(
+        "festivals/<slug:slug>/identity-claims/",
+        FestivalIdentityClaimListCreateView.as_view(),
+        name="festival-identity-claims",
+    ),
+    path(
+        "identity-claims/<uuid:claim_id>/approve/",
+        IdentityClaimApproveView.as_view(),
+        name="identity-claim-approve",
+    ),
+    path(
+        "identity-claims/<uuid:claim_id>/reject/",
+        IdentityClaimRejectView.as_view(),
+        name="identity-claim-reject",
+    ),
+    path(
+        "festivals/<slug:slug>/payment-receipts/",
+        FestivalPaymentReceiptListCreateView.as_view(),
+        name="festival-payment-receipts",
+    ),
+    path(
+        "payment-receipts/<uuid:receipt_id>/image/",
+        PaymentReceiptImageView.as_view(),
+        name="payment-receipt-image",
+    ),
+    path(
+        "payment-receipts/<uuid:receipt_id>/approve/",
+        PaymentReceiptApproveView.as_view(),
+        name="payment-receipt-approve",
+    ),
+    path(
+        "payment-receipts/<uuid:receipt_id>/reject/",
+        PaymentReceiptRejectView.as_view(),
+        name="payment-receipt-reject",
+    ),
+    path(
+        "festivals/<slug:slug>/participant-sheet/<uuid:registration_id>/direct-edit/",
+        AdminDirectEditParticipantRowView.as_view(),
+        name="participant-sheet-direct-edit",
     ),
 ]

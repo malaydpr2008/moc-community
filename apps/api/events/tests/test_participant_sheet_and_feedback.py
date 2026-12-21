@@ -393,8 +393,8 @@ def test_participant_sheet_query_count_batched(seed_festival: dict[str, Any]) ->
         res = client.get(url)
     assert res.status_code == 200
     assert res.data["counts"]["total_rows"] == 18
-    # Batched query count must stay small & constant (well below row count)
-    assert len(ctx) <= 15
+    # Batched query count must stay small & constant (well below row count; +2 for claims & payment)
+    assert len(ctx) <= 17
 
 
 @pytest.mark.django_db
@@ -1381,11 +1381,15 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
     assert en_only_row["player_name_hi"] == "Deepak Verma"
     assert en_only_row["village_unit_hi"] == "Banswara"
 
-    # Bilingual village_options emitted and cross-script ?village= matches both EN & HI
+    # Bilingual village_options emitted and cross-script ?village= matches exact EN & HI tokens
     opt_values = {o["value"] for o in res.data["filters"]["village_options"]}
     assert "Gariyata" in opt_values
     assert anon.get(sheet_url, {"village": "गरियता"}).data["counts"]["total_rows"] == 2
     assert anon.get(sheet_url, {"village": "Gariyata"}).data["counts"]["total_rows"] == 2
+    assert anon.get(sheet_url, {"village": "सागवाड़ा"}).data["counts"]["total_rows"] == 1
+    # T053: Substring must NOT match exact village token filter
+    assert anon.get(sheet_url, {"village": "Gari"}).data["counts"]["total_rows"] == 0
+    assert anon.get(sheet_url, {"village": "गरि"}).data["counts"]["total_rows"] == 0
 
     # Cross-script ?q= search matches Hindi on English query and English on Hindi query
     assert anon.get(sheet_url, {"q": "कन्दर्प"}).data["counts"]["total_rows"] == 2
@@ -1663,6 +1667,53 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
         format="json",
     )
     assert non_dbl.status_code == 400 and non_dbl.data["code"] == "partner_not_available"
+
+    # T052: Solo Doubles row with needs_partner=False cannot submit partner_registration_id
+    _, md = _make_member(
+        "dbl-d@samaj.test", "Deepa Joshi", village="Udaipur", phone="+919876511004"
+    )
+    reg_d_not_looking = EventRegistration.objects.create(
+        category=cat_doubles, member=md, needs_partner=False
+    )
+    not_looking_pick = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_d_not_looking.id),
+            "proposed_changes": {"partner_registration_id": str(reg_b.id)},
+        },
+        format="json",
+    )
+    assert (
+        not_looking_pick.status_code == 400
+        and not_looking_pick.data["code"] == "partner_not_available"
+    )
+    contradictory_pick = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_a.id),
+            "proposed_changes": {
+                "needs_partner": False,
+                "partner_registration_id": str(reg_b.id),
+            },
+        },
+        format="json",
+    )
+    assert (
+        contradictory_pick.status_code == 400
+        and contradictory_pick.data["code"] == "partner_not_available"
+    )
+    opt_in_pick = anon.post(
+        submit_url,
+        {
+            "registration_id": str(reg_d_not_looking.id),
+            "proposed_changes": {
+                "needs_partner": True,
+                "partner_registration_id": str(reg_b.id),
+            },
+        },
+        format="json",
+    )
+    assert opt_in_pick.status_code == 201
 
     # Mutual partner suggestions A -> B and B -> A highlight is_mutual_partner_match=True
     pick_ab = client_a.post(

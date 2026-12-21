@@ -142,6 +142,30 @@ export type EventFeedbackCreate = components["schemas"]["EventFeedbackCreate"];
 export type PatchedEventFeedbackUpdate = components["schemas"]["PatchedEventFeedbackUpdate"];
 export type EventFeedbackReply = components["schemas"]["EventFeedbackReply"];
 export type EventFeedbackModerate = components["schemas"]["EventFeedbackModerate"];
+// Spec 027: "It's Me" claims, My Entries strip, payment receipts & Site Admin direct edit
+export type ParticipantPaymentStatusEnum = components["schemas"]["ParticipantPaymentStatusEnum"];
+export type PaymentReceiptStatusEnum = components["schemas"]["PaymentReceiptStatusEnum"];
+export type ClaimActivity = components["schemas"]["ClaimActivity"];
+export type MySheetEntry = components["schemas"]["MySheetEntry"];
+export type MySheetClaim = components["schemas"]["MySheetClaim"];
+export type MySheetEditSuggestion = components["schemas"]["MySheetEditSuggestion"];
+export type MySheetPaymentReceipt = components["schemas"]["MySheetPaymentReceipt"];
+export type MySheetStatusResponse = components["schemas"]["MySheetStatusResponse"];
+export type IdentityClaimCreate = components["schemas"]["IdentityClaimCreate"];
+export type IdentityClaimReceipt = components["schemas"]["IdentityClaimReceipt"];
+export type IdentityClaimProfileSnapshot = components["schemas"]["IdentityClaimProfileSnapshot"];
+export type IdentityClaimStaff = components["schemas"]["IdentityClaimStaff"];
+export type IdentityClaimCounts = components["schemas"]["IdentityClaimCounts"];
+export type IdentityClaimListResponse = components["schemas"]["IdentityClaimListResponse"];
+export type IdentityClaimDecision = components["schemas"]["IdentityClaimDecision"];
+export type PaymentReceiptReceipt = components["schemas"]["PaymentReceiptReceipt"];
+export type PaymentReceiptTargetStaff = components["schemas"]["PaymentReceiptTargetStaff"];
+export type PaymentReceiptStaff = components["schemas"]["PaymentReceiptStaff"];
+export type PaymentReceiptCounts = components["schemas"]["PaymentReceiptCounts"];
+export type PaymentReceiptListResponse = components["schemas"]["PaymentReceiptListResponse"];
+export type PaymentReceiptDecision = components["schemas"]["PaymentReceiptDecision"];
+export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
+export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

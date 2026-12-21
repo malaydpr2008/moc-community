@@ -437,7 +437,8 @@ export function SuggestEditSheet({
     locale === "hi" && rawPath !== "/hi" && !rawPath.startsWith("/hi/")
       ? `/hi${rawPath}`
       : rawPath;
-  const loginHref = `/auth/login?next=${encodeURIComponent(localizedPath)}`;
+  const loginPrefix = locale === "hi" ? "/hi" : "";
+  const loginHref = `${loginPrefix}/auth/login?next=${encodeURIComponent(localizedPath)}`;
 
   const isDoublesRow = Boolean(row && row.entry_type === "DOUBLES");
   const isSoloDoublesRow = Boolean(isDoublesRow && row && row.members.length === 1);

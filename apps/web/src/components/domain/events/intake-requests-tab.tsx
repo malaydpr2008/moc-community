@@ -15,6 +15,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EditSuggestionsPanel } from "@/components/domain/events/edit-suggestions-panel";
+import { IdentityClaimsPanel } from "@/components/domain/events/identity-claims-panel";
+import { PaymentReceiptsPanel } from "@/components/domain/events/payment-receipts-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchCategoryDetail } from "@/lib/events/api";
@@ -284,16 +286,26 @@ export function IntakeRequestsTab({
   onChanged,
   canOverrideCap = false,
   pendingEditsCount = 0,
+  pendingClaimsCount = 0,
+  pendingReceiptsCount = 0,
   onEditCountsChange,
+  onClaimCountsChange,
+  onReceiptCountsChange,
   onRefreshEditsCount,
+  onRefreshExtraCounts,
 }: {
   festivalId: string;
   slug: string;
   onChanged?: (counts: FestivalRequestsResponse["counts"]) => void;
   canOverrideCap?: boolean;
   pendingEditsCount?: number;
+  pendingClaimsCount?: number;
+  pendingReceiptsCount?: number;
   onEditCountsChange?: (counts: { pending: number; approved: number; rejected: number }) => void;
+  onClaimCountsChange?: (counts: { pending: number; approved: number; rejected: number }) => void;
+  onReceiptCountsChange?: (counts: { pending: number; verified: number; rejected: number }) => void;
   onRefreshEditsCount?: () => void | Promise<void>;
+  onRefreshExtraCounts?: () => void | Promise<void>;
 }) {
   const t = useTranslations("requests");
   const tEdits = useTranslations("editSuggestionsInbox");
@@ -301,12 +313,24 @@ export function IntakeRequestsTab({
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
 
-  const [inboxSection, setInboxSection] = useState<"intake" | "edits">("intake");
+  const [inboxSection, setInboxSection] = useState<"intake" | "edits" | "claims" | "receipts">(
+    "intake",
+  );
   const [editPendingCount, setEditPendingCount] = useState<number>(pendingEditsCount);
+  const [claimPendingCount, setClaimPendingCount] = useState<number>(pendingClaimsCount);
+  const [receiptPendingCount, setReceiptPendingCount] = useState<number>(pendingReceiptsCount);
 
   useEffect(() => {
     setEditPendingCount(pendingEditsCount);
   }, [pendingEditsCount]);
+
+  useEffect(() => {
+    setClaimPendingCount(pendingClaimsCount);
+  }, [pendingClaimsCount]);
+
+  useEffect(() => {
+    setReceiptPendingCount(pendingReceiptsCount);
+  }, [pendingReceiptsCount]);
 
   const handleEditCountsChange = useCallback(
     (next: { pending: number; approved: number; rejected: number }) => {
@@ -314,6 +338,22 @@ export function IntakeRequestsTab({
       onEditCountsChange?.(next);
     },
     [onEditCountsChange],
+  );
+
+  const handleClaimCountsChange = useCallback(
+    (next: { pending: number; approved: number; rejected: number }) => {
+      setClaimPendingCount(next.pending);
+      onClaimCountsChange?.(next);
+    },
+    [onClaimCountsChange],
+  );
+
+  const handleReceiptCountsChange = useCallback(
+    (next: { pending: number; verified: number; rejected: number }) => {
+      setReceiptPendingCount(next.pending);
+      onReceiptCountsChange?.(next);
+    },
+    [onReceiptCountsChange],
   );
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("WAITING");
@@ -1046,7 +1086,7 @@ export function IntakeRequestsTab({
       <div
         role="tablist"
         aria-label={tEdits("toggleLabel")}
-        className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+        className="grid grid-cols-1 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-2 lg:grid-cols-4"
       >
         <button
           type="button"
@@ -1074,6 +1114,32 @@ export function IntakeRequestsTab({
         >
           {tEdits("toggleEditSuggestions")} ({editPendingCount})
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inboxSection === "claims"}
+          onClick={() => setInboxSection("claims")}
+          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
+            inboxSection === "claims"
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {tEdits("toggleIdentityClaims")} ({claimPendingCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inboxSection === "receipts"}
+          onClick={() => setInboxSection("receipts")}
+          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
+            inboxSection === "receipts"
+              ? "bg-background text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {tEdits("togglePaymentReceipts")} ({receiptPendingCount})
+        </button>
       </div>
 
       {inboxSection === "edits" ? (
@@ -1081,6 +1147,16 @@ export function IntakeRequestsTab({
           festivalSlug={slug}
           canOverrideCap={Boolean(canOverrideCap)}
           onCountsChange={handleEditCountsChange}
+        />
+      ) : inboxSection === "claims" ? (
+        <IdentityClaimsPanel
+          festivalSlug={slug}
+          onCountsChange={handleClaimCountsChange}
+        />
+      ) : inboxSection === "receipts" ? (
+        <PaymentReceiptsPanel
+          festivalSlug={slug}
+          onCountsChange={handleReceiptCountsChange}
         />
       ) : (
         <>
@@ -1108,6 +1184,7 @@ export function IntakeRequestsTab({
           onClick={() => {
             void load();
             void onRefreshEditsCount?.();
+            void onRefreshExtraCounts?.();
           }}
           className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
         >

@@ -245,6 +245,7 @@ SPECTACULAR_SETTINGS = {
         "EditSuggestionStatusEnum": "events.models.RegistrationEditSuggestion.Status",
         "FeedbackTopicEnum": "events.models.EventFeedbackNote.Topic",
         "FeedbackStatusEnum": "events.models.EventFeedbackNote.Status",
+        "PaymentReceiptStatusEnum": "events.models.PaymentReceipt.Status",
         "ParticipantPaymentStatusEnum": "events.models.ParticipantPaymentStatus.Status",
     },
 }

@@ -674,3 +674,123 @@ def test_combine_categories_dedupes_cross_column_en_hi_names():
     )
     assert [c.name for c in created] == ["बैच गामा"]
     assert skipped == 3
+
+
+def test_delete_event_category_guards_and_success():
+    from core.models import HistoryEntry
+    from events.models import (
+        BracketTemplate,
+        Draw,
+        EventRegistration,
+        Match,
+        PerformanceEntry,
+        RegistrationRequest,
+    )
+
+    fest = Festival.objects.create(title="Cleanup Meet", slug="cleanup-meet")
+    other_fest = Festival.objects.create(title="Other Meet", slug="other-meet")
+    mod = ActivityModule.objects.create(
+        festival=fest,
+        name="Badminton",
+        template_type=ActivityModule.TemplateType.SETS_POINTS,
+    )
+    cat_empty = EventCategory.objects.create(
+        module=mod, name="Mix Singles", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_withdrawn = EventCategory.objects.create(
+        module=mod, name="Withdrawn Only", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_active = EventCategory.objects.create(
+        module=mod, name="Men Singles", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_draw = EventCategory.objects.create(
+        module=mod, name="Locked Draw Cat", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_match = EventCategory.objects.create(
+        module=mod, name="Match Cat", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_perf = EventCategory.objects.create(
+        module=mod, name="Perf Cat", entry_type=EventCategory.EntryType.SOLO
+    )
+    cat_waiting = EventCategory.objects.create(
+        module=mod, name="Waiting Cat", entry_type=EventCategory.EntryType.SOLO
+    )
+
+    player = MemberProfile.objects.create(full_name="Test Player", is_guest_profile=True)
+    EventRegistration.objects.create(
+        category=cat_withdrawn, member=player, status=EventRegistration.Status.WITHDRAWN
+    )
+    EventRegistration.objects.create(
+        category=cat_active, member=player, status=EventRegistration.Status.REGISTERED
+    )
+    Draw.objects.create(
+        category=cat_draw,
+        kind=BracketTemplate.Kind.KNOCKOUT,
+        state=Draw.State.LOCKED,
+    )
+    Match.objects.create(category=cat_match, round_label="R1", round_number=1)
+    reg_perf = EventRegistration.objects.create(
+        category=cat_perf, member=player, status=EventRegistration.Status.WITHDRAWN
+    )
+    PerformanceEntry.objects.create(category=cat_perf, registration=reg_perf)
+    RegistrationRequest.objects.create(
+        festival=fest,
+        full_name="Pending Person",
+        status=RegistrationRequest.Status.WAITING,
+        items=[{"category_id": str(cat_waiting.id)}],
+    )
+
+    # 1. Anonymous -> 401; non-manager & other-festival organizer -> 403.
+    anon = APIClient()
+    assert anon.delete(f"/api/v1/categories/{cat_empty.id}/").status_code == 401
+
+    scorer_client, _ = _client_with_role("scorer@cleanup.test", RoleAssignment.Role.SCORER, fest)
+    assert scorer_client.delete(f"/api/v1/categories/{cat_empty.id}/").status_code == 403
+
+    other_org, _ = _client_with_role(
+        "other-org@cleanup.test", RoleAssignment.Role.ORGANIZER, other_fest
+    )
+    assert other_org.delete(f"/api/v1/categories/{cat_empty.id}/").status_code == 403
+
+    org_client, _ = _client_with_role("org@cleanup.test", RoleAssignment.Role.ORGANIZER, fest)
+
+    # 2. Guards return 409 with specific error codes.
+    res_entries = org_client.delete(f"/api/v1/categories/{cat_active.id}/")
+    assert res_entries.status_code == 409
+    assert res_entries.json()["code"] == "has_entries"
+
+    res_draw = org_client.delete(f"/api/v1/categories/{cat_draw.id}/")
+    assert res_draw.status_code == 409
+    assert res_draw.json()["code"] == "has_matches"
+
+    res_match = org_client.delete(f"/api/v1/categories/{cat_match.id}/")
+    assert res_match.status_code == 409
+    assert res_match.json()["code"] == "has_matches"
+
+    res_perf = org_client.delete(f"/api/v1/categories/{cat_perf.id}/")
+    assert res_perf.status_code == 409
+    assert res_perf.json()["code"] == "has_performances"
+
+    res_waiting = org_client.delete(f"/api/v1/categories/{cat_waiting.id}/")
+    assert res_waiting.status_code == 409
+    assert res_waiting.json()["code"] == "has_waiting_requests"
+
+    # 3. LIVE activity blocks deleting even an empty category.
+    mod.live_status = ActivityModule.LiveStatus.LIVE
+    mod.save(update_fields=["live_status"])
+    res_live = org_client.delete(f"/api/v1/categories/{cat_empty.id}/")
+    assert res_live.status_code == 409
+    assert res_live.json()["code"] == "activity_live_locked"
+
+    mod.live_status = ActivityModule.LiveStatus.UPCOMING
+    mod.save(update_fields=["live_status"])
+
+    # 4. Empty category and withdrawn-only category delete cleanly with audit log.
+    res_ok = org_client.delete(f"/api/v1/categories/{cat_empty.id}/")
+    assert res_ok.status_code == 204
+    assert not EventCategory.objects.filter(pk=cat_empty.id).exists()
+    assert HistoryEntry.objects.filter(action="event.category.deleted").exists()
+
+    res_withdrawn_ok = org_client.delete(f"/api/v1/categories/{cat_withdrawn.id}/")
+    assert res_withdrawn_ok.status_code == 204
+    assert not EventCategory.objects.filter(pk=cat_withdrawn.id).exists()

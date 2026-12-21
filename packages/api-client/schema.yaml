@@ -739,6 +739,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventCategory'
           description: ''
+    delete:
+      operationId: deleteEventCategory
+      summary: Delete an empty category/list from an activity
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/v1/categories/{category_id}/cultural-results/:
     get:
       operationId: getCategoryCulturalResults

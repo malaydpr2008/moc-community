@@ -336,7 +336,8 @@ export interface paths {
         get: operations["getEventCategoryDetail"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete an empty category/list from an activity */
+        delete: operations["deleteEventCategory"];
         options?: never;
         head?: never;
         /** Update category settings or registration open state */
@@ -6739,6 +6740,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CategoryDetail"];
                 };
+            };
+        };
+    };
+    deleteEventCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

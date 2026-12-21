@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Layers, Plus, RotateCcw } from "lucide-react";
+import { Check, Layers, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
@@ -12,6 +12,15 @@ import { cn } from "@/lib/utils";
 
 const EMPTY_NAMES: ReadonlySet<string> = new Set();
 
+export interface ExistingCategorySummary {
+  id: string;
+  name: string;
+  name_hi?: string;
+  registrations_count: number;
+}
+
+const EMPTY_EXISTING_MAP: ReadonlyMap<string, ExistingCategorySummary> = new Map();
+
 /**
  * Spec 022 US1 & Spec 025: combine reusable Play format × Group × Age tier building blocks
  * into a game's participant lists in one step (plain wording, inline rename, ≥ 48 px targets).
@@ -20,18 +29,22 @@ export function CategoryCombiner({
   moduleId,
   gameName,
   existingSignatures,
+  existingBySignature = EMPTY_EXISTING_MAP,
   existingNames = EMPTY_NAMES,
   existingNamesHi = EMPTY_NAMES,
   fallbackEntryType = "SOLO",
   onCreated,
+  onRequestRemoveExisting,
 }: {
   moduleId: string;
   gameName: string;
   existingSignatures: ReadonlySet<string>;
+  existingBySignature?: ReadonlyMap<string, ExistingCategorySummary>;
   existingNames?: ReadonlySet<string>;
   existingNamesHi?: ReadonlySet<string>;
   fallbackEntryType?: string;
   onCreated: () => void | Promise<void>;
+  onRequestRemoveExisting?: (cat: ExistingCategorySummary) => void;
 }) {
   const t = useTranslations("listBuilder");
   const tLib = useTranslations("library");
@@ -314,33 +327,57 @@ export function CategoryCombiner({
                           : "border-border bg-card text-muted-foreground",
                   )}
                 >
-                  <button
-                    type="button"
-                    disabled={p.alreadyExists}
-                    onClick={() => togglePreview(p.key)}
-                    className={cn(
-                      "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-base",
-                      p.alreadyExists && "cursor-default",
-                      checked && !p.alreadyExists && "font-semibold",
-                    )}
-                  >
-                    <span
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      disabled={p.alreadyExists}
+                      onClick={() => togglePreview(p.key)}
                       className={cn(
-                        "flex h-6 w-6 shrink-0 items-center justify-center rounded border",
-                        checked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background",
+                        "flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-base",
+                        p.alreadyExists && "cursor-default",
+                        checked && !p.alreadyExists && "font-semibold",
                       )}
                     >
-                      {(checked || p.alreadyExists) && <Check className="h-4 w-4" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{label}</span>
-                      <span className="block text-base font-normal text-muted-foreground">
-                        {p.alreadyExists
-                          ? t("alreadyAdded")
-                          : tLib(`entry.${p.entryType === "DOUBLES" || p.entryType === "TEAM" ? p.entryType : "SOLO"}`)}
+                      <span
+                        className={cn(
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded border",
+                          checked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background",
+                        )}
+                      >
+                        {(checked || p.alreadyExists) && <Check className="h-4 w-4" />}
                       </span>
-                    </span>
-                  </button>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{label}</span>
+                        <span className="block text-base font-normal text-muted-foreground">
+                          {p.alreadyExists
+                            ? (() => {
+                                const ex = existingBySignature.get(p.signature);
+                                return ex && ex.registrations_count > 0
+                                  ? t("alreadyAddedCount", { count: ex.registrations_count })
+                                  : t("alreadyAdded");
+                              })()
+                            : tLib(`entry.${p.entryType === "DOUBLES" || p.entryType === "TEAM" ? p.entryType : "SOLO"}`)}
+                        </span>
+                      </span>
+                    </button>
+                    {p.alreadyExists &&
+                      onRequestRemoveExisting &&
+                      (() => {
+                        const ex = existingBySignature.get(p.signature);
+                        if (!ex || ex.registrations_count > 0) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onRequestRemoveExisting(ex)}
+                            aria-label={t("removeExistingAria", { name: label })}
+                            className="mr-2 inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-base font-semibold text-muted-foreground hover:border-destructive hover:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            <span>{t("removeExisting")}</span>
+                          </button>
+                        );
+                      })()}
+                  </div>
 
                   {checked && !p.alreadyExists && (
                     <div className="space-y-2 border-t border-border/60 px-3 pb-3 pt-2">

@@ -241,6 +241,10 @@ export async function updateCategory(
   });
 }
 
+export async function deleteCategory(categoryId: string) {
+  return apiFetch<null>(`/api/v1/categories/${categoryId}/`, { method: "DELETE" });
+}
+
 export async function fetchCategoryDetail(categoryId: string) {
   return apiFetch<CategoryDetail>(`/api/v1/categories/${categoryId}/`);
 }

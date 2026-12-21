@@ -26,6 +26,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     ActivityType,
+    Draw,
     EventAward,
     EventCategory,
     EventInfo,
@@ -37,6 +38,7 @@ from events.models import (
     Match,
     PerformanceEntry,
     PushSubscription,
+    RegistrationRequest,
     ScheduleTrack,
     Team,
     TeamMember,
@@ -614,6 +616,97 @@ class CategoryDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         category = serializer.save(version=category.version + 1)
         return Response(EventCategorySerializer(category).data)
+
+    @extend_schema(
+        operation_id="deleteEventCategory",
+        summary="Delete an empty category/list from an activity",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, category_id: str) -> Response:
+        profile = _request_profile(request)
+        if profile is None:
+            return Response(
+                {"detail": "Authentication required."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+        )
+        module = category.module
+        if not can_manage_festival(profile, module.festival_id):
+            return Response(
+                {"detail": "You do not have permission to delete this category."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if module.live_status in (
+            ActivityModule.LiveStatus.LIVE,
+            ActivityModule.LiveStatus.COMPLETED,
+        ):
+            return Response(
+                {
+                    "code": "activity_live_locked",
+                    "detail": "Cannot delete a list while this activity is live or completed.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES).exists():
+            return Response(
+                {
+                    "code": "has_entries",
+                    "detail": "Cannot delete a list that already has registered participants.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if (
+            Match.objects.filter(category=category).exists()
+            or Draw.objects.filter(category=category, state=Draw.State.LOCKED).exists()
+        ):
+            return Response(
+                {
+                    "code": "has_matches",
+                    "detail": "Cannot delete a list that already has matches or a locked draw.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if PerformanceEntry.objects.filter(category=category).exists():
+            return Response(
+                {
+                    "code": "has_performances",
+                    "detail": "Cannot delete a list that already has performance entries.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        cat_id_str = str(category.id)
+        has_waiting = any(
+            isinstance(item, dict) and str(item.get("category_id") or "") == cat_id_str
+            for items in RegistrationRequest.objects.filter(
+                festival_id=module.festival_id,
+                status=RegistrationRequest.Status.WAITING,
+            ).values_list("items", flat=True)
+            for item in (items or [])
+        )
+        if has_waiting:
+            return Response(
+                {
+                    "code": "has_waiting_requests",
+                    "detail": "Cannot delete a list that has pending registration requests.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        cat_name = category.display_name
+        category.delete()
+        record(
+            profile,
+            "event.category.deleted",
+            "module",
+            module.pk,
+            module.display_name,
+            {"category_id": cat_id_str, "category_name": cat_name},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CategoryRegistrationListCreateView(APIView):

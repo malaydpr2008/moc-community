@@ -149,12 +149,12 @@ def _member_activities_map(
 def _compute_age(member: MemberProfile | None) -> int | None:
     if member is None:
         return None
-    if member.approx_age is not None:
-        return int(member.approx_age)
     if member.date_of_birth is not None:
         today = community_today()
         dob = member.date_of_birth
         return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    if member.approx_age is not None:
+        return int(member.approx_age)
     return None
 
 

@@ -77,6 +77,8 @@ class ParticipantSheetFiltersSerializer(serializers.Serializer):
 
 class ParticipantSheetMemberPublicSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(allow_null=True)
+    # The person's place in the pair or team; names someone who has no profile yet.
+    team_member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()
     display_name_hi = serializers.CharField()
     village_unit = serializers.CharField()
@@ -549,6 +551,7 @@ class PaymentReceiptDecisionSerializer(serializers.Serializer):
 
 class AdminDirectEditSerializer(serializers.Serializer):
     target_member_id = serializers.UUIDField(required=False, allow_null=True)
+    target_team_member_id = serializers.UUIDField(required=False, allow_null=True)
     full_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
     full_name_hi = serializers.CharField(required=False, allow_blank=True, max_length=150)
     village_unit = serializers.CharField(required=False, allow_blank=True, max_length=120)
@@ -577,6 +580,10 @@ class AdminDirectEditSerializer(serializers.Serializer):
         choices=ParticipantPaymentStatus.Status.choices, required=False
     )
     payment_note = serializers.CharField(required=False, allow_blank=True, max_length=300)
+    # What the form showed when it was opened. If it is no longer true, nothing is saved.
+    payment_status_seen = serializers.ChoiceField(
+        choices=ParticipantPaymentStatus.Status.choices, required=False
+    )
     confirm_locked_structural = serializers.BooleanField(required=False, default=False)
     override_cap = serializers.BooleanField(required=False, default=True)
 

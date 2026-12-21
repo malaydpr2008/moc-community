@@ -163,6 +163,7 @@ from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
+from events.services.participant_sheet import has_active_registration_conflict
 from events.services.schedule import mark_linked_blocks_completed
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
@@ -1196,6 +1197,26 @@ class RegistrationUpdateView(APIView):
                 for tm in data["teammates"]
             ]
 
+        if is_reactivating:
+            roster_member_ids = (
+                [tm_member.id for tm_member, _, _ in resolved_teammates if tm_member is not None]
+                if resolved_teammates is not None
+                else None
+            )
+            if has_active_registration_conflict(
+                registration,
+                registration.category_id,
+                team_member_ids=roster_member_ids,
+            ):
+                return Response(
+                    {
+                        "code": "restore_conflict_active_entry",
+                        "detail": "restore_conflict_active_entry",
+                        "category_id": str(registration.category_id),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
         overridden_entries: list[dict[str, Any]] = []
         members_to_check: list[MemberProfile] = []
         if not registration.category.module.festival.is_casual_bucket:
@@ -1339,7 +1360,9 @@ class RegistrationUpdateView(APIView):
     )
     def delete(self, request: Request, registration_id: str) -> Response:
         registration = get_object_or_404(
-            EventRegistration.objects.select_related("category__module", "member", "team"),
+            EventRegistration.objects.select_related(
+                "category__module__festival", "member", "team"
+            ),
             pk=registration_id,
         )
         profile = _request_profile(request)
@@ -1348,8 +1371,13 @@ class RegistrationUpdateView(APIView):
                 {"detail": "You do not have permission to remove entries from this list."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        confirm_payment = str(request.query_params.get("confirm_payment", "")).lower() in (
+            "1",
+            "true",
+            "yes",
+        )
         try:
-            draws.remove_registration(registration, actor=profile)
+            draws.remove_registration(registration, actor=profile, confirm_payment=confirm_payment)
         except draws.DrawError as exc:
             if exc.code == "bracket_locked":
                 return Response(
@@ -1357,6 +1385,16 @@ class RegistrationUpdateView(APIView):
                         "code": "bracket_locked",
                         "detail": "This entry is already in a locked bracket.",
                         "match_ids": exc.params.get("match_ids", []),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if exc.code == "payment_exists":
+                return Response(
+                    {
+                        "code": "payment_exists",
+                        "detail": "This entry has a pending or verified payment.",
+                        "has_verified": bool(exc.params.get("has_verified")),
+                        "has_pending": bool(exc.params.get("has_pending")),
                     },
                     status=status.HTTP_409_CONFLICT,
                 )

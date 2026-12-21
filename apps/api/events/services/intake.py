@@ -26,6 +26,7 @@ from events.models import (
     Festival,
     Match,
     PerformanceEntry,
+    RegistrationEditSuggestion,
     RegistrationRequest,
     Team,
     TeamMember,
@@ -38,7 +39,8 @@ from events.services.caps import (
     is_cultural_module,
 )
 from events.services.entry_moves import reclaim_withdrawn_payments
-from events.services.pairing import carry_into_pair
+from events.services.member_payments import move_member_payments
+from events.services.pairing import carry_into_pair, move_payments
 from events.services.payment_receipts import effective_fee_billing_basis
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -1354,6 +1356,14 @@ def approve_request(
     return req
 
 
+def _keep_payments_of_repeated_entry(
+    repeated: EventRegistration, kept: EventRegistration, person: MemberProfile
+) -> None:
+    """Before a repeated entry is removed, hand its payments and suggestions to the kept one."""
+    move_payments(repeated, kept, member_id=person.pk)
+    RegistrationEditSuggestion.objects.filter(registration=repeated).update(registration=kept)
+
+
 @transaction.atomic
 def merge_request(
     request_id: uuid.UUID | str,
@@ -1436,6 +1446,7 @@ def merge_request(
 
     if old_guest is not None and old_guest.pk != target.pk:
         removed_ids: set[str] = set()
+        kept_ids: list[uuid.UUID] = []
         for reg in transfer_regs:
             reg_id_str = str(reg.pk)
             if reg.member_id == old_guest.pk:
@@ -1448,6 +1459,8 @@ def merge_request(
                     .first()
                 )
                 if dup is not None:
+                    _keep_payments_of_repeated_entry(reg, dup, old_guest)
+                    kept_ids.append(dup.pk)
                     try:
                         draws.remove_registration(reg, actor=actor)
                         removed_ids.add(reg_id_str)
@@ -1464,15 +1477,17 @@ def merge_request(
                     reg.version += 1
                     reg.save(update_fields=["member", "version", "updated_at"])
             elif reg.team is not None:
-                target_already_in_cat = (
+                kept = (
                     EventRegistration.objects.filter(
                         category_id=reg.category_id, status__in=ACTIVE_STATUSES
                     )
                     .filter(Q(member=target) | Q(team__members__member=target))
                     .exclude(pk=reg.pk)
-                    .exists()
+                    .first()
                 )
-                if target_already_in_cat:
+                if kept is not None:
+                    _keep_payments_of_repeated_entry(reg, kept, old_guest)
+                    kept_ids.append(kept.pk)
                     try:
                         draws.remove_registration(reg, actor=actor)
                         removed_ids.add(reg_id_str)
@@ -1498,6 +1513,10 @@ def merge_request(
                 reg.team.save(update_fields=update_team_fields)
         if removed_ids:
             created_ids = [cid for cid in created_ids if cid not in removed_ids]
+        move_member_payments(old_guest, target)
+        RegistrationEditSuggestion.objects.filter(
+            target_member=old_guest, registration__in=[*created_ids, *kept_ids]
+        ).update(target_member=target)
         has_other_activity = (
             EventRegistration.objects.filter(member=old_guest).exists()
             or TeamMember.objects.filter(member=old_guest).exists()
@@ -1580,7 +1599,7 @@ def apply_correction(
         if reg is None:
             raise IntakeError("registration_not_found", http_status=404)
         try:
-            draws.remove_registration(reg, actor=actor)
+            draws.remove_registration(reg, actor=actor, confirm_payment=True)
         except draws.DrawError as exc:
             if exc.code == "bracket_locked":
                 raise IntakeError(
@@ -1718,7 +1737,7 @@ def undo_auto_added(
     )
     for reg in regs:
         try:
-            draws.remove_registration(reg, actor=actor)
+            draws.remove_registration(reg, actor=actor, confirm_payment=True)
             removed += 1
         except draws.DrawError as exc:
             if exc.code == "bracket_locked":

@@ -2122,6 +2122,9 @@
     "lockedBody": "{name} is already placed in the locked draw. Unlock the draw to edit the list, or award a win on their match instead.",
     "unlockDraw": "Unlock draw",
     "markWalkover": "Go to draws & award win",
+    "paymentGuardTitle": "This entry already has a payment",
+    "paymentGuardBody": "{name} has a pending or verified payment for this entry. Removing them will mark the entry withdrawn so the payment record stays visible and carries over if they are added back.",
+    "paymentGuardConfirm": "Remove & keep payment record",
     "unlockFailed": "Could not unlock the draw (a match may already have started).",
     "drawUnlocked": "Draw unlocked. You can now remove or change entries on this list.",
     "lookingForPartner": "Looking for a partner",
@@ -3359,6 +3362,9 @@
     "referenceCode": "Ref {code}"
   },
   "paymentReceipt": {
+    "whoPaidLabel": "Who is this payment for?",
+    "whoPaidHint": "Untick anyone who is paying separately.",
+    "entriesChangedError": "The entry list has changed. Please close this form, refresh the page and try again.",
     "alreadyPaidHint": "You have already paid for this entry.",
     "ownSharePaidBadge": "Your share is paid",
     "ownSharePaidHint": "Tick this only to pay for your partner or teammates.",
@@ -3418,6 +3424,9 @@
     "submitError": "Could not upload your receipt right now. Please try again."
   },
   "adminDirectEdit": {
+    "restoreConflictError": "This entry cannot be restored because this player (or a teammate) already has another active entry in this group.",
+    "approxAgeFromDobHint": "Age is calculated from the date of birth.",
+    "paymentChangedError": "The payment status changed after you opened this form, so nothing was saved. Close the form, refresh the list and check the payment again.",
     "otherActivityHint": "This is another activity. Its fee must be checked again. The earlier payment and answers stay in the notes.",
     "editButton": "Edit",
     "showWithdrawnToggle": "Show withdrawn",

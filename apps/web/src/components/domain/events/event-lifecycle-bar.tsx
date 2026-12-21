@@ -401,16 +401,16 @@ export function EventLifecycleBar({
         {/* Copyable /register link when open */}
         {festival.public_intake_open && slug && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-950/30">
-            <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+            <span className="text-base font-semibold text-emerald-950 dark:text-emerald-100">
               {t("registerLinkLabel")}:
             </span>
-            <code className="max-w-full break-all rounded bg-background px-2 py-1 text-sm text-foreground">
+            <code className="max-w-full break-all rounded bg-background px-2 py-1 text-base text-foreground">
               {registerPath}
             </code>
             <button
               type="button"
               onClick={() => void copyRegisterLink()}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
             >
               {copied ? (
                 <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -420,7 +420,7 @@ export function EventLifecycleBar({
               {copied ? t("copied") : t("copyLink")}
             </button>
             {copyFailed && (
-              <p role="alert" className="w-full text-sm font-medium text-rose-700 dark:text-rose-300">
+              <p role="alert" className="w-full text-base font-medium text-rose-700 dark:text-rose-300">
                 {t("copyFailed")}
               </p>
             )}

@@ -1,6 +1,8 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist } from "serwist";
+import { ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
+
+import { mayKeepAnswer, PUBLIC_ANSWERS_CACHE, removeOldAnswers } from "../lib/offline-copies";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -15,7 +17,22 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  runtimeCaching: [
+    {
+      // Must come first: the default rules store every API answer, private ones too.
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
+      method: "GET",
+      handler: new NetworkFirst({
+        cacheName: PUBLIC_ANSWERS_CACHE,
+        networkTimeoutSeconds: 10,
+        plugins: [
+          { cacheWillUpdate: async ({ response }) => (mayKeepAnswer(response) ? response : null) },
+          new ExpirationPlugin({ maxEntries: 32, maxAgeSeconds: 24 * 60 * 60 }),
+        ],
+      }),
+    },
+    ...defaultCache,
+  ],
   fallbacks: {
     entries: [
       {
@@ -37,6 +54,10 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+self.addEventListener("activate", (event: ExtendableEvent) => {
+  event.waitUntil(removeOldAnswers(self.caches));
+});
 
 // Phone alerts (spec 019, Part C): show what the server sent and open the event when tapped.
 type AlertPayload = { title?: string; body?: string; url?: string; tag?: string };

@@ -21,15 +21,47 @@ export function ownPaymentMark(
   return row.members.length > 1 ? "OWN_SHARE_PAID" : "PAID";
 }
 
+/** By entry id: people on that entry whose share this receipt does not pay. */
+export type LeftOutPeople = Readonly<Record<string, readonly string[]>>;
+
+type SheetPerson = ParticipantSheetRow["members"][number];
+
+/** The person's profile, or their place in the pair or team when only a name is known. */
+export function personId(person: SheetPerson): string | null {
+  return person.member_id ?? person.team_member_id ?? null;
+}
+
+/** People on the entry who still have a share to pay: all but the member who already paid. */
+export function payablePeople(
+  row: ParticipantSheetRow,
+  ownStatuses: OwnPaymentStatuses,
+): SheetPerson[] {
+  const ownPaid = ownStatuses[row.registration_id] === "VERIFIED";
+  return row.members.filter((m) => !(ownPaid && m.is_current_user));
+}
+
+function coveredPeople(
+  row: ParticipantSheetRow,
+  ownStatuses: OwnPaymentStatuses,
+  leftOut: LeftOutPeople,
+): SheetPerson[] {
+  const out = leftOut[row.registration_id] ?? [];
+  return payablePeople(row, ownStatuses).filter((m) => {
+    const id = personId(m);
+    return id === null || !out.includes(id);
+  });
+}
+
 /**
  * Mirrors the server's compute_expected_receipt_fee: each payable unit counts once, that is
  * (member, activity) for PER_ACTIVITY or (member, activity, entry) for PER_ENTRY. The signed-in
- * member's own share is left out where it is already paid.
+ * member's own share is left out where it is already paid, and so is everybody in `leftOut`.
  */
 export function computeExpectedFeeForRows(
   rows: ParticipantSheetRow[],
   festivalBillingBasis?: FeeBillingBasisEnum,
   ownStatuses: OwnPaymentStatuses = {},
+  leftOut: LeftOutPeople = {},
 ): { expectedTotal: number; unitCount: number } {
   const seenUnits = new Set<string>();
   let total = 0;
@@ -40,12 +72,11 @@ export function computeExpectedFeeForRows(
 
     const basis: FeeBillingBasisEnum =
       row.effective_fee_billing_basis ?? festivalBillingBasis ?? "PER_ACTIVITY";
-    const ownPaid = ownStatuses[row.registration_id] === "VERIFIED";
     const subjectKeys =
       row.members && row.members.length > 0
-        ? row.members
-            .filter((m) => !(ownPaid && m.is_current_user))
-            .map((m) => m.member_id ?? `anon:${row.registration_id}:${m.display_name}`)
+        ? coveredPeople(row, ownStatuses, leftOut).map(
+            (m) => personId(m) ?? `anon:${row.registration_id}:${m.display_name}`,
+          )
         : [`anon:${row.registration_id}`];
 
     for (const subjectKey of subjectKeys) {
@@ -63,26 +94,21 @@ export function computeExpectedFeeForRows(
 }
 
 /**
- * The people this receipt is for, when the signed-in member is only paying a partner's share.
- * Null means everybody on the chosen entries, which is the server's default.
+ * Who this receipt pays for, entry by entry. Null means everybody on the chosen entries, which is
+ * also what the server assumes for an entry that is not listed.
  */
-export function receiptMemberIds(
+export function receiptEntryPeople(
   rows: ParticipantSheetRow[],
   ownStatuses: OwnPaymentStatuses,
-): string[] | null {
-  const ids = new Set<string>();
-  let ownShareLeftOut = false;
+  leftOut: LeftOutPeople,
+): Record<string, string[]> | null {
+  const chosen: Record<string, string[]> = {};
   for (const row of rows) {
-    const ownPaid = ownStatuses[row.registration_id] === "VERIFIED";
-    for (const m of row.members) {
-      if (!m.member_id) return null;
-      if (m.is_current_user) {
-        if (!ownPaid) return null;
-        ownShareLeftOut = true;
-      } else {
-        ids.add(m.member_id);
-      }
-    }
+    const covered = coveredPeople(row, ownStatuses, leftOut);
+    if (covered.length === 0 || covered.length === row.members.length) continue;
+    chosen[row.registration_id] = covered
+      .map(personId)
+      .filter((id): id is string => id !== null);
   }
-  return ownShareLeftOut && ids.size > 0 ? [...ids] : null;
+  return Object.keys(chosen).length > 0 ? chosen : null;
 }

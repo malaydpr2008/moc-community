@@ -29,7 +29,10 @@ import {
 import {
   computeExpectedFeeForRows,
   ownPaymentMark,
-  receiptMemberIds,
+  payablePeople,
+  personId,
+  receiptEntryPeople,
+  type LeftOutPeople,
   type OwnPaymentStatuses,
 } from "@/lib/events/receipt-rows";
 import {
@@ -74,6 +77,7 @@ export function PaymentReceiptSheet({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const [selectedRegIds, setSelectedRegIds] = React.useState<string[]>([]);
+  const [leftOut, setLeftOut] = React.useState<LeftOutPeople>({});
   const [imageFile, setImageFile] = React.useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [compressing, setCompressing] = React.useState(false);
@@ -157,6 +161,7 @@ export function PaymentReceiptSheet({
         ? [initialRow.registration_id]
         : [];
     setSelectedRegIds(initialSelectable);
+    setLeftOut({});
     setImageFile(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -182,8 +187,8 @@ export function PaymentReceiptSheet({
   );
 
   const expectedSummary = React.useMemo(
-    () => computeExpectedFeeForRows(selectedRows, festivalBillingBasis, ownStatuses),
-    [selectedRows, festivalBillingBasis, ownStatuses],
+    () => computeExpectedFeeForRows(selectedRows, festivalBillingBasis, ownStatuses, leftOut),
+    [selectedRows, festivalBillingBasis, ownStatuses, leftOut],
   );
 
   const usesPerEntryBasis = React.useMemo(
@@ -252,6 +257,22 @@ export function PaymentReceiptSheet({
     }
     setSelectedRegIds((prev) => [...prev, regId]);
     setError((prev) => (prev === t("noPayableEntriesError") ? null : prev));
+  };
+
+  /** Tick or untick one person of a pair or team; at least one always stays ticked. */
+  const togglePerson = (row: ParticipantSheetRow, id: string) => {
+    setLeftOut((prev) => {
+      const out = prev[row.registration_id] ?? [];
+      if (out.includes(id)) {
+        return { ...prev, [row.registration_id]: out.filter((x) => x !== id) };
+      }
+      const stillTicked = payablePeople(row, ownStatuses).filter((m) => {
+        const other = personId(m);
+        return other !== null && other !== id && !out.includes(other);
+      });
+      if (stillTicked.length === 0) return prev;
+      return { ...prev, [row.registration_id]: [...out, id] };
+    });
   };
 
   const handleSelectSameVillage = () => {
@@ -353,8 +374,8 @@ export function PaymentReceiptSheet({
     const formData = new FormData();
     formData.append("image", imageFile);
     formData.append("registration_ids", JSON.stringify(activeSelectedIds));
-    const onlyFor = receiptMemberIds(selectedRows, ownStatuses);
-    if (onlyFor) formData.append("member_ids", JSON.stringify(onlyFor));
+    const onlyFor = receiptEntryPeople(selectedRows, ownStatuses, leftOut);
+    if (onlyFor) formData.append("entry_people", JSON.stringify(onlyFor));
     if (amountText.trim()) formData.append("amount_text", amountText.trim());
     if (transactionNote.trim()) {
       formData.append("transaction_note", transactionNote.trim());
@@ -375,6 +396,8 @@ export function PaymentReceiptSheet({
           setError(t("rateLimitError"));
         } else if (code === "no_payable_entries_selected") {
           setError(t("noPayableEntriesError"));
+        } else if (code === "invalid_members" || code === "invalid_registrations") {
+          setError(t("entriesChangedError"));
         } else if (code === "invalid_submitter_phone") {
           setError(t("invalidPhoneError"));
         } else if (code === "image_required") {
@@ -587,9 +610,14 @@ export function PaymentReceiptSheet({
                   const activityLabel = pickField(locale, row, "activity_name");
                   const categoryLabel = pickField(locale, row, "category_name");
                   const villageLabel = pickField(locale, row, "village_unit");
+                  const people = checked ? payablePeople(row, ownStatuses) : [];
+                  const leftOutHere = leftOut[row.registration_id] ?? [];
+                  const tickedCount = people.filter(
+                    (m) => !leftOutHere.includes(personId(m) ?? ""),
+                  ).length;
                   return (
+                    <div key={row.registration_id} className="space-y-2">
                     <label
-                      key={row.registration_id}
                       className={cn(
                         "flex min-h-12 items-start gap-3 rounded-lg border px-3 py-2.5 text-base transition-colors",
                         disabled
@@ -653,6 +681,36 @@ export function PaymentReceiptSheet({
                         ) : null}
                       </span>
                     </label>
+                    {people.length > 1 ? (
+                      <fieldset className="ml-4 space-y-1 border-l-2 border-primary/40 pl-3">
+                        <legend className="text-base font-semibold text-foreground">
+                          {t("whoPaidLabel")}
+                        </legend>
+                        <p className="text-base text-muted-foreground">{t("whoPaidHint")}</p>
+                        {people.map((person, idx) => {
+                          const id = personId(person);
+                          const ticked = id === null || !leftOutHere.includes(id);
+                          return (
+                            <label
+                              key={id ?? `person-${idx}`}
+                              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-2 text-base text-foreground hover:bg-secondary/50"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={ticked}
+                                disabled={id === null || (ticked && tickedCount === 1)}
+                                onChange={() => id && togglePerson(row, id)}
+                                className="h-5 w-5 shrink-0 accent-primary disabled:cursor-not-allowed"
+                              />
+                              <span className="min-w-0 break-words">
+                                {pickField(locale, person, "display_name")}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </fieldset>
+                    ) : null}
+                    </div>
                   );
                 })}
               </div>

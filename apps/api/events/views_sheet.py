@@ -725,6 +725,7 @@ class FestivalPaymentReceiptListCreateView(APIView):
                     "image": {"type": "string", "format": "binary"},
                     "registration_ids": {"type": "string"},
                     "member_ids": {"type": "string"},
+                    "entry_people": {"type": "string"},
                     "amount_text": {"type": "string"},
                     "transaction_note": {"type": "string"},
                     "submitter_name": {"type": "string"},
@@ -748,12 +749,17 @@ class FestivalPaymentReceiptListCreateView(APIView):
         reg_ids = _parse_id_list(request.data, "registration_ids")
         member_ids = _parse_id_list(request.data, "member_ids") or None
         try:
+            entry_people = json.loads(str(request.data.get("entry_people") or "{}"))
+        except ValueError:
+            entry_people = "invalid"
+        try:
             receipt, covered_count = receipt_svc.submit_payment_receipt(
                 festival,
                 actor=_request_profile(request),
                 image_file=image_file,
                 registration_ids=reg_ids,
                 member_ids=member_ids,
+                entry_people=entry_people,
                 amount_text=str(request.data.get("amount_text") or ""),
                 transaction_note=str(request.data.get("transaction_note") or ""),
                 submitter_name=str(request.data.get("submitter_name") or ""),

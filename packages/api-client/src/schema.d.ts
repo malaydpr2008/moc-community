@@ -5538,6 +5538,8 @@ export interface components {
         ParticipantSheetMemberPublic: {
             /** Format: uuid */
             member_id: string | null;
+            /** Format: uuid */
+            team_member_id: string | null;
             display_name: string;
             display_name_hi: string;
             village_unit: string;
@@ -5712,6 +5714,8 @@ export interface components {
         PatchedAdminDirectEdit: {
             /** Format: uuid */
             target_member_id?: string | null;
+            /** Format: uuid */
+            target_team_member_id?: string | null;
             full_name?: string;
             full_name_hi?: string;
             village_unit?: string;
@@ -5736,6 +5740,7 @@ export interface components {
             notes?: string;
             payment_status?: components["schemas"]["ParticipantPaymentStatusEnum"];
             payment_note?: string;
+            payment_status_seen?: components["schemas"]["ParticipantPaymentStatusEnum"];
             /** @default false */
             confirm_locked_structural: boolean;
             /** @default true */
@@ -10254,6 +10259,7 @@ export interface operations {
                     image: string;
                     registration_ids: string;
                     member_ids?: string;
+                    entry_people?: string;
                     amount_text?: string;
                     transaction_note?: string;
                     submitter_name?: string;

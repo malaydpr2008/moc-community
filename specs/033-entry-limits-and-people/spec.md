@@ -6,6 +6,8 @@
 
 **Status**: Built on the feature branch, not yet released. [tasks.md](tasks.md) lists what is built and what is not
 
+**Replaced in part**: FR-002 to FR-006 are replaced by decision [0002](../../docs/adr/0002-invoices-only-no-payment-tracking.md) and [spec 034](../034-invoices-only/spec.md), once that is built.
+
 **Input**: Owner request of 2026-12-22: "cultural events are not free and charge 100 rs per person. we can allow receipt upload or provide invoice to be paid at event venue. any person can participate one cultural event together with 2 games or three cultural events if no games. I am not sure how to track these event duplications and multiple entries and prevent people to enter in many events. we need to come up with some concrete plan for that. check how cultural event and fun game sheet import export looks like. We'll soon import all participants in bulk."
 
 **Related**: [gaps.md](gaps.md) shows what the site does today, with test results. This spec replaces three rules in spec 032: FR-009 (cultural events are free), FR-013 (cultural events have no limit) and the choice of a single payment method for the event.

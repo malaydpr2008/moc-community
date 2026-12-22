@@ -17,6 +17,8 @@ Read the ones that touch your task. If they disagree, the higher one wins.
 2. `specs/<number>-<name>/`: spec, plan and tasks for each feature. The checkboxes in `tasks.md` show progress.
 3. `docs/00` to `docs/11`: architecture, domain model, sync, roles, UI, operations. Some parts are older than the code:
    status lines in `README.md` and `docs/07`, and the 44 px touch target in `docs/09` (the constitution says 48 px).
+4. `docs/adr/`: why larger decisions were made. Write a new record when a decision crosses features or is hard to undo;
+   `docs/adr/README.md` has the rules.
 
 ## Layout
 

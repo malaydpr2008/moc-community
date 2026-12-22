@@ -26,16 +26,16 @@ CASUAL_GROUP = "Casual Open"
 
 
 def _casual_category(festival: Festival, activity: ActivityType) -> EventCategory:
-    module = ActivityModule.objects.filter(festival=festival, slug=activity.slug).first()
-    if module is None:
-        module = ActivityModule.objects.create(
-            festival=festival,
-            slug=activity.slug,
-            activity_type=activity,
-            display_order=activity.display_order,
+    module, made = ActivityModule.objects.get_or_create(
+        festival=festival,
+        slug=activity.slug,
+        defaults={
+            "activity_type": activity,
+            "display_order": activity.display_order,
             **module_values(activity),
-        )
-    elif module.activity_type_id is None:
+        },
+    )
+    if not made and module.activity_type_id is None:
         module.activity_type = activity
         module.save(update_fields=["activity_type"])
     category, _ = EventCategory.objects.get_or_create(
@@ -55,13 +55,16 @@ def get_or_create_casual_festival() -> Festival:
     """Ensure the Casual bucket and a casual game for each active library game (spec 011)."""
     festival = Festival.objects.filter(is_casual_bucket=True).first()
     if festival is None:
-        festival = Festival.objects.create(
-            title="Casual Community Matches",
-            slug=CASUAL_SLUG,
-            description="Standalone friendly matches logged by members.",
-            is_published=True,
+        # Two first visitors can arrive together on a new site; the second takes the first's row.
+        festival, _ = Festival.objects.get_or_create(
             is_casual_bucket=True,
-            status=Festival.Status.LIVE,
+            defaults={
+                "slug": CASUAL_SLUG,
+                "title": "Casual Community Matches",
+                "description": "Standalone friendly matches logged by members.",
+                "is_published": True,
+                "status": Festival.Status.LIVE,
+            },
         )
     for activity in casual_activities():
         _casual_category(festival, activity)

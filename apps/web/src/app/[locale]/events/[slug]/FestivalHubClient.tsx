@@ -69,8 +69,8 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
   if (!festival) {
     return (
       <div className="rounded-xl border border-border bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">{t("festivalNotFound")}</p>
-        <Link href="/events" className="mt-4 inline-flex text-sm font-semibold text-primary">
+        <p className="text-base text-muted-foreground">{t("festivalNotFound")}</p>
+        <Link href="/events" className="mt-4 inline-flex min-h-12 items-center text-base font-semibold text-primary">
           {t("backToEvents")}
         </Link>
       </div>
@@ -117,7 +117,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
         <>
       <Link
         href="/events"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("backToEvents")}
@@ -126,18 +126,18 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
       <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="inline-flex rounded-full bg-orange-50 px-3 py-0.5 text-xs font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+            <span className="inline-flex rounded-full bg-orange-50 px-3 py-0.5 text-sm font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
               {t(`festivalStatus.${festival.status}`, { defaultValue: festival.status })}
             </span>
             <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
               {pickField(locale, festival, "title")}
             </h1>
             {pickField(locale, festival, "description") && (
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              <p className="mt-2 max-w-2xl text-base text-muted-foreground">
                 {pickField(locale, festival, "description")}
               </p>
             )}
-            <div className="mt-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
+            <div className="mt-4 flex flex-wrap gap-4 text-base text-muted-foreground">
               {festival.start_date && (
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar className="h-4 w-4" />
@@ -269,7 +269,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
       )}
 
       {modules.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
           {t("noModulesYet")}
         </div>
       ) : (
@@ -279,7 +279,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
                 <Trophy className="h-5 w-5 text-primary" />
                 {t("sportsAndGames")}
-                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                <span className="text-base font-semibold text-muted-foreground tabular-nums">
                   ({sportsModules.length})
                 </span>
               </h2>
@@ -290,7 +290,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                       key={mod.id}
                       className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
                     >
-                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-sm font-bold text-white">
                         <Radio className="h-3.5 w-3.5 animate-pulse" />
                         {tLive("liveNowBadge")}
                       </div>
@@ -309,7 +309,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
                 <PartyPopper className="h-5 w-5 text-primary" />
                 {t("funGames")}
-                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                <span className="text-base font-semibold text-muted-foreground tabular-nums">
                   ({funModules.length})
                 </span>
               </h2>
@@ -320,7 +320,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                       key={mod.id}
                       className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
                     >
-                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-sm font-bold text-white">
                         <Radio className="h-3.5 w-3.5 animate-pulse" />
                         {tLive("liveNowBadge")}
                       </div>
@@ -339,7 +339,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
                 <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 {t("culturalAndStage")}
-                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                <span className="text-base font-semibold text-muted-foreground tabular-nums">
                   ({culturalModules.length})
                 </span>
               </h2>
@@ -350,7 +350,7 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
                       key={mod.id}
                       className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
                     >
-                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-sm font-bold text-white">
                         <Radio className="h-3.5 w-3.5 animate-pulse" />
                         {tLive("liveNowBadge")}
                       </div>

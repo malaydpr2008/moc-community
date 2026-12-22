@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from events.models import Festival
+from events.models import EntryPaymentStatus, Festival
 
 STATE_CHOICES = [
     ("WAITING", "Waiting for approval"),
@@ -107,6 +107,80 @@ class GiveInvoiceSerializer(serializers.Serializer):
 class InvoiceLinkSerializer(serializers.Serializer):
     number = serializers.CharField()
     token = serializers.CharField()
+
+
+class MarkInvoicesPaidSerializer(serializers.Serializer):
+    numbers = serializers.ListField(
+        child=serializers.CharField(max_length=12), min_length=1, max_length=60
+    )
+    paid_by = serializers.ChoiceField(
+        choices=EntryPaymentStatus.PaidBy.choices, required=False, default="CASH"
+    )
+    paper_receipt_number = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=40
+    )
+    note = serializers.CharField(required=False, allow_blank=True, default="", max_length=300)
+
+
+class MarkedPaidSerializer(serializers.Serializer):
+    invoices = serializers.IntegerField()
+    games = serializers.IntegerField()
+    amount = serializers.IntegerField()
+
+
+class UndoPaidSerializer(serializers.Serializer):
+    number = serializers.CharField(max_length=12)
+    reason = serializers.CharField(max_length=300, allow_blank=True)
+
+
+class UndonePaidSerializer(serializers.Serializer):
+    amount = serializers.IntegerField()
+
+
+class MoneyBucketSerializer(serializers.Serializer):
+    expected = serializers.IntegerField()
+    cash = serializers.IntegerField()
+    online = serializers.IntegerField()
+    other = serializers.IntegerField(help_text="Marked paid without saying how.")
+    due = serializers.IntegerField()
+    payers = serializers.IntegerField()
+    unpaid = serializers.IntegerField()
+
+
+class MoneyGameSerializer(MoneyBucketSerializer):
+    module_id = serializers.UUIDField()
+    module_name = serializers.CharField()
+    module_name_hi = serializers.CharField()
+    fee = serializers.IntegerField()
+
+
+class MoneyDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    staff_name = serializers.CharField()
+    amount = serializers.IntegerField()
+    games = serializers.IntegerField()
+
+
+class MoneyTotalsSerializer(serializers.Serializer):
+    total = MoneyBucketSerializer()
+    games = MoneyGameSerializer(many=True)
+    days = MoneyDaySerializer(many=True)
+
+
+class CashSheetRowSerializer(serializers.Serializer):
+    number = serializers.CharField(allow_blank=True)
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    team_name = serializers.CharField(allow_blank=True)
+    games = InvoiceGroupSerializer(many=True)
+    amount = serializers.IntegerField()
+
+
+class CashSheetSerializer(serializers.Serializer):
+    rows = CashSheetRowSerializer(many=True)
+    total = serializers.IntegerField()
 
 
 class ReadinessItemSerializer(serializers.Serializer):

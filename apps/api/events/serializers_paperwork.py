@@ -128,6 +128,7 @@ class PaperworkPackCategorySerializer(serializers.Serializer):
     heats = PaperworkPackHeatSerializer(many=True)
     podium = PaperworkPackPodiumPlaceSerializer(many=True)
     performances = PaperworkPackPerformanceSerializer(many=True)
+    winners = PaperworkPackPodiumPlaceSerializer(many=True)
 
 
 class PaperworkPackModuleSerializer(serializers.Serializer):
@@ -141,6 +142,27 @@ class PaperworkPackModuleSerializer(serializers.Serializer):
     categories = PaperworkPackCategorySerializer(many=True)
 
 
+class PaperworkPackScheduleRowSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=[("MATCH", "Match"), ("SESSION", "Session")])
+    starts_at = serializers.DateTimeField(allow_null=True)
+    ends_at = serializers.DateTimeField(allow_null=True)
+    place = serializers.CharField(allow_blank=True)
+    place_hi = serializers.CharField(allow_blank=True)
+    title = serializers.CharField(allow_blank=True)
+    title_hi = serializers.CharField(allow_blank=True)
+    module_name = serializers.CharField(allow_blank=True)
+    module_name_hi = serializers.CharField(allow_blank=True)
+    group_name = serializers.CharField(allow_blank=True)
+    group_name_hi = serializers.CharField(allow_blank=True)
+    round_label = serializers.CharField(allow_blank=True)
+    round_label_hi = serializers.CharField(allow_blank=True)
+    match_number = serializers.IntegerField(allow_null=True)
+    side_a = serializers.CharField(allow_blank=True)
+    side_a_hi = serializers.CharField(allow_blank=True)
+    side_b = serializers.CharField(allow_blank=True)
+    side_b_hi = serializers.CharField(allow_blank=True)
+
+
 class PaperworkPackResponseSerializer(serializers.Serializer):
     festival = PaperworkPackFestivalSerializer()
     generated_at = serializers.DateTimeField()
@@ -149,3 +171,4 @@ class PaperworkPackResponseSerializer(serializers.Serializer):
     blank_count = serializers.IntegerField()
     judge_copies = serializers.IntegerField()
     modules = PaperworkPackModuleSerializer(many=True)
+    schedule = PaperworkPackScheduleRowSerializer(many=True)

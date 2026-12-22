@@ -1186,6 +1186,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/cash-sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone who still has to pay, for the printed sheet at the cash counter */
+        get: operations["getCashSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -1515,6 +1532,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/invoices/paid/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark everything still due on one or more invoices as paid
+         * @description Organizers, Admins and Member Managers note the money; only organizers take it back.
+         */
+        post: operations["markInvoicesPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/invoices/paid/undo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a paid mark, with a reason */
+        post: operations["undoInvoicePaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/library-activities/": {
         parameters: {
             query?: never;
@@ -1595,6 +1649,23 @@ export interface paths {
         };
         /** Retrieve a module and its categories inside a festival */
         get: operations["getFestivalModuleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/money/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fees expected, paid and due, for the event, each game and each day */
+        get: operations["getMoneyTotals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3825,6 +3896,20 @@ export interface components {
             category_version: number;
             performances: components["schemas"]["PerformanceEntry"][];
         };
+        CashSheet: {
+            rows: components["schemas"]["CashSheetRow"][];
+            total: number;
+        };
+        CashSheetRow: {
+            number: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            team_name: string;
+            games: components["schemas"]["InvoiceGroup"][];
+            amount: number;
+        };
         CasualMatchCreate: {
             game_preset: string;
             /** Format: uuid */
@@ -4790,8 +4875,9 @@ export interface components {
             receipt_code: string;
         };
         FeeRegisterRow: {
-            /** Format: uuid */
+            /** @description Empty for a player known only by name. */
             member_id: string;
+            team_member_id?: string;
             display_name: string;
             display_name_hi: string;
             father_or_spouse_name: string;
@@ -5898,6 +5984,20 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        MarkInvoicesPaid: {
+            numbers: string[];
+            /** @default CASH */
+            paid_by: components["schemas"]["PaidByEnum"];
+            /** @default  */
+            paper_receipt_number: string;
+            /** @default  */
+            note: string;
+        };
+        MarkedPaid: {
+            invoices: number;
+            games: number;
+            amount: number;
+        };
         /**
          * @description Spec 031 Part D: a live match's score for the match page (names only). With
          *     ``unchanged`` true only ``version`` is sent.
@@ -6121,6 +6221,43 @@ export interface components {
             live_ended_at: string | null;
             version: number;
         };
+        MoneyBucket: {
+            expected: number;
+            cash: number;
+            online: number;
+            /** @description Marked paid without saying how. */
+            other: number;
+            due: number;
+            payers: number;
+            unpaid: number;
+        };
+        MoneyDay: {
+            /** Format: date */
+            date: string;
+            staff_name: string;
+            amount: number;
+            games: number;
+        };
+        MoneyGame: {
+            expected: number;
+            cash: number;
+            online: number;
+            /** @description Marked paid without saying how. */
+            other: number;
+            due: number;
+            payers: number;
+            unpaid: number;
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            fee: number;
+        };
+        MoneyTotals: {
+            total: components["schemas"]["MoneyBucket"];
+            games: components["schemas"]["MoneyGame"][];
+            days: components["schemas"]["MoneyDay"][];
+        };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
             /** Format: uuid */
@@ -6326,6 +6463,12 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description * `CASH` - Cash at the venue
+         *     * `ONLINE` - Online earlier
+         * @enum {string}
+         */
+        PaidByEnum: "CASH" | "ONLINE";
         PairCombine: {
             /** Format: uuid */
             registration_a_id: string;
@@ -6374,9 +6517,13 @@ export interface components {
          *     * `heats` - Mass-Start Heats
          *     * `stage_queue` - Stage Calling Queue
          *     * `innings` - Innings game sheets
+         *     * `set_points` - Point-by-point set sheets
+         *     * `team_sheets` - Team sheets
+         *     * `schedule` - Day schedule
+         *     * `winners` - Winners sheet
          * @enum {string}
          */
-        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings";
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings" | "set_points" | "team_sheets" | "schedule" | "winners";
         PaperworkPackCategory: {
             /** Format: uuid */
             id: string;
@@ -6398,6 +6545,7 @@ export interface components {
             heats: components["schemas"]["PaperworkPackHeat"][];
             podium: components["schemas"]["PaperworkPackPodiumPlace"][];
             performances: components["schemas"]["PaperworkPackPerformance"][];
+            winners: components["schemas"]["PaperworkPackPodiumPlace"][];
         };
         PaperworkPackFestival: {
             /** Format: uuid */
@@ -6510,6 +6658,29 @@ export interface components {
             blank_count: number;
             judge_copies: number;
             modules: components["schemas"]["PaperworkPackModule"][];
+            schedule: components["schemas"]["PaperworkPackScheduleRow"][];
+        };
+        PaperworkPackScheduleRow: {
+            kind: components["schemas"]["PaperworkScheduleKindEnum"];
+            /** Format: date-time */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            place: string;
+            place_hi: string;
+            title: string;
+            title_hi: string;
+            module_name: string;
+            module_name_hi: string;
+            group_name: string;
+            group_name_hi: string;
+            round_label: string;
+            round_label_hi: string;
+            match_number: number | null;
+            side_a: string;
+            side_a_hi: string;
+            side_b: string;
+            side_b_hi: string;
         };
         /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
         PaperworkPackTeamPlayer: {
@@ -6520,6 +6691,12 @@ export interface components {
             role_label: string;
             is_captain: boolean;
         };
+        /**
+         * @description * `MATCH` - Match
+         *     * `SESSION` - Session
+         * @enum {string}
+         */
+        PaperworkScheduleKindEnum: "MATCH" | "SESSION";
         /**
          * @description * `FULL_FESTIVAL` - Full Festival
          *     * `ASSIGNED_ACTIVITIES` - Assigned Activities
@@ -8606,12 +8783,19 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        UndoPaid: {
+            number: string;
+            reason: string;
+        };
         UndoRequest: {
             base_version?: number | null;
             /** @default  */
             review_note: string;
             /** @default false */
             confirm_payment: boolean;
+        };
+        UndonePaid: {
+            amount: number;
         };
         UnpublishWinnersResponse: {
             winners_published: boolean;
@@ -10941,6 +11125,29 @@ export interface operations {
             };
         };
     };
+    getCashSheet: {
+        parameters: {
+            query?: {
+                module_id?: string[];
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSheet"];
+                };
+            };
+        };
+    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -11494,6 +11701,60 @@ export interface operations {
             };
         };
     };
+    markInvoicesPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkInvoicesPaid"];
+                "application/x-www-form-urlencoded": components["schemas"]["MarkInvoicesPaid"];
+                "multipart/form-data": components["schemas"]["MarkInvoicesPaid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkedPaid"];
+                };
+            };
+        };
+    };
+    undoInvoicePaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoPaid"];
+                "application/x-www-form-urlencoded": components["schemas"]["UndoPaid"];
+                "multipart/form-data": components["schemas"]["UndoPaid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndonePaid"];
+                };
+            };
+        };
+    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -11621,6 +11882,27 @@ export interface operations {
             };
         };
     };
+    getMoneyTotals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyTotals"];
+                };
+            };
+        };
+    };
     getMyInvoice: {
         parameters: {
             query?: never;
@@ -11740,7 +12022,7 @@ export interface operations {
                 /** @description Optional repeatable category UUID filter. */
                 category_id?: string[];
                 /** @description Document section filter (default: 'all'). */
-                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "scorecards" | "stage_queue";
+                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "schedule" | "scorecards" | "set_points" | "stage_queue" | "team_sheets" | "winners";
                 /** @description Number of judge rubric sheet copies (1..10). */
                 judge_copies?: number;
                 /** @description Optional repeatable activity module UUID filter. */

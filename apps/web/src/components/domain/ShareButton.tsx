@@ -107,7 +107,7 @@ export function ShareButton({
         size="sm"
         onClick={() => void handleShare()}
         aria-label={t("shareAriaLabel")}
-        className="min-h-9 gap-1.5"
+        className="min-h-12 gap-1.5 text-base"
       >
         {copied ? (
           <>
@@ -129,7 +129,7 @@ export function ShareButton({
           size="sm"
           onClick={handleWhatsApp}
           aria-label={t("whatsappAriaLabel")}
-          className="min-h-9 gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+          className="min-h-12 gap-1.5 text-base border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
         >
           <MessageCircle className="h-4 w-4" />
           <span>{t("whatsapp")}</span>

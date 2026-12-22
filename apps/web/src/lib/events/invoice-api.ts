@@ -1,9 +1,13 @@
 import {
   apiFetch,
   type BuildTeam,
+  type CashSheet,
   type HideEmptyGroups,
   type Invoice,
   type InvoiceLink,
+  type MarkedPaid,
+  type MarkInvoicesPaid,
+  type MoneyTotals,
   type Readiness,
   type StaffInvoiceList,
 } from "@moc-community/api-client";
@@ -42,6 +46,31 @@ export function giveInvoiceAgain(slug: string, who: { member_id?: string; number
   return apiFetch<InvoiceLink>(`${event(slug)}/invoices/`, {
     method: "POST",
     body: JSON.stringify(who),
+  });
+}
+
+export function fetchMoney(slug: string) {
+  return apiFetch<MoneyTotals>(`${event(slug)}/money/`, { cache: "no-store" });
+}
+
+export function fetchCashSheet(slug: string, moduleIds: readonly string[] = []) {
+  const qs = new URLSearchParams(moduleIds.map((id) => ["module_id", id]));
+  return apiFetch<CashSheet>(`${event(slug)}/cash-sheet/${moduleIds.length > 0 ? `?${qs}` : ""}`, {
+    cache: "no-store",
+  });
+}
+
+export function markInvoicesPaid(slug: string, body: MarkInvoicesPaid) {
+  return apiFetch<MarkedPaid>(`${event(slug)}/invoices/paid/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function undoInvoicePaid(slug: string, body: { number: string; reason: string }) {
+  return apiFetch<{ amount: number }>(`${event(slug)}/invoices/paid/undo/`, {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }
 

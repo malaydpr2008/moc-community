@@ -7,7 +7,7 @@ Pages used:
 | What | Where |
 |---|---|
 | Teams and their players | Work → Teams → the game → the team entry |
-| Paper set (fixtures, team sheets, score sheets) | Work → the event → Print paperwork pack → Innings game sheets |
+| Paper set (fixtures, team sheets, score sheets) | Work → the event → Print papers → Innings sheets |
 | Playing XI for a match | Work → the match → Playing XI |
 | Ball-by-ball scoring | Work → the match → Score ball by ball |
 | Full scorecard, decision, finish on paper | Work → the match → Scorecard |

@@ -2128,6 +2128,10 @@ class EntryPaymentStatus(models.Model):
         VERIFIED = "VERIFIED", "Verified"
         REJECTED = "REJECTED", "Rejected"
 
+    class PaidBy(models.TextChoices):
+        CASH = "CASH", "Cash at the venue"
+        ONLINE = "ONLINE", "Online earlier"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(
         Festival,
@@ -2169,9 +2173,18 @@ class EntryPaymentStatus(models.Model):
         related_name="+",
     )
     note = models.CharField(max_length=300, blank=True, default="")
+    # Spec 032: how staff noted the money, and the organizing body's own paper receipt.
+    paid_by = models.CharField(max_length=8, choices=PaidBy.choices, blank=True, default="")
+    paper_receipt_number = models.CharField(max_length=40, blank=True, default="")
+    paid_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def clear_paid_mark(self) -> None:
+        self.paid_by = ""
+        self.paper_receipt_number = ""
+        self.paid_at = None
 
     class Meta:
         indexes = [

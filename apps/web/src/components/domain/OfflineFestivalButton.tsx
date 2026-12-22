@@ -38,7 +38,7 @@ export function OfflineFestivalButton({ slug }: OfflineFestivalButtonProps) {
       type="button"
       onClick={handleDownload}
       disabled={downloading}
-      className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+      className={`inline-flex min-h-12 items-center gap-2 rounded-lg border px-4 py-2 text-base font-semibold transition-colors ${
         meta
           ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
           : "border-border bg-card text-foreground hover:border-orange-300 hover:bg-orange-50/50 dark:hover:bg-orange-950/30"

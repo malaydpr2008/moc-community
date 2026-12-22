@@ -2558,6 +2558,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventAward'
           description: ''
+  /api/v1/festivals/{slug}/cash-sheet/:
+    get:
+      operationId: getCashSheet
+      summary: Everyone who still has to pay, for the printed sheet at the cash counter
+      parameters:
+      - in: query
+        name: module_id
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashSheet'
+          description: ''
   /api/v1/festivals/{slug}/dashboard/:
     get:
       operationId: getEventDashboard
@@ -3264,6 +3292,74 @@ paths:
               schema:
                 $ref: '#/components/schemas/InvoiceLink'
           description: ''
+  /api/v1/festivals/{slug}/invoices/paid/:
+    post:
+      operationId: markInvoicesPaid
+      description: Organizers, Admins and Member Managers note the money; only organizers
+        take it back.
+      summary: Mark everything still due on one or more invoices as paid
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkInvoicesPaid'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarkInvoicesPaid'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarkInvoicesPaid'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkedPaid'
+          description: ''
+  /api/v1/festivals/{slug}/invoices/paid/undo/:
+    post:
+      operationId: undoInvoicePaid
+      summary: Take back a paid mark, with a reason
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoPaid'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UndoPaid'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UndoPaid'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UndonePaid'
+          description: ''
   /api/v1/festivals/{slug}/library-activities/:
     put:
       operationId: setEventActivities
@@ -3421,6 +3517,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
           description: ''
+  /api/v1/festivals/{slug}/money/:
+    get:
+      operationId: getMoneyTotals
+      summary: Fees expected, paid and due, for the event, each game and each day
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyTotals'
+          description: ''
   /api/v1/festivals/{slug}/my-invoice/:
     get:
       operationId: getMyInvoice
@@ -3573,8 +3690,12 @@ paths:
           - heats
           - innings
           - rubrics
+          - schedule
           - scorecards
+          - set_points
           - stage_queue
+          - team_sheets
+          - winners
         description: 'Document section filter (default: ''all'').'
       - in: query
         name: judge_copies
@@ -8060,6 +8181,48 @@ components:
       - now_on_stage_slot
       - performances
       - up_next_slot
+    CashSheet:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashSheetRow'
+        total:
+          type: integer
+      required:
+      - rows
+      - total
+    CashSheetRow:
+      type: object
+      properties:
+        number:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        team_name:
+          type: string
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceGroup'
+        amount:
+          type: integer
+      required:
+      - amount
+      - games
+      - name
+      - name_hi
+      - number
+      - team_name
+      - village_unit
+      - village_unit_hi
     CasualMatchCreate:
       type: object
       properties:
@@ -10526,7 +10689,9 @@ components:
       properties:
         member_id:
           type: string
-          format: uuid
+          description: Empty for a player known only by name.
+        team_member_id:
+          type: string
         display_name:
           type: string
         display_name_hi:
@@ -13241,6 +13406,43 @@ components:
       required:
       - side_a_registration_id
       - side_b_registration_id
+    MarkInvoicesPaid:
+      type: object
+      properties:
+        numbers:
+          type: array
+          items:
+            type: string
+            maxLength: 12
+          maxItems: 60
+          minItems: 1
+        paid_by:
+          allOf:
+          - $ref: '#/components/schemas/PaidByEnum'
+          default: CASH
+        paper_receipt_number:
+          type: string
+          default: ''
+          maxLength: 40
+        note:
+          type: string
+          default: ''
+          maxLength: 300
+      required:
+      - numbers
+    MarkedPaid:
+      type: object
+      properties:
+        invoices:
+          type: integer
+        games:
+          type: integer
+        amount:
+          type: integer
+      required:
+      - amount
+      - games
+      - invoices
     MatchLive:
       type: object
       description: |-
@@ -13798,6 +14000,105 @@ components:
       - live_started_at
       - live_status
       - version
+    MoneyBucket:
+      type: object
+      properties:
+        expected:
+          type: integer
+        cash:
+          type: integer
+        online:
+          type: integer
+        other:
+          type: integer
+          description: Marked paid without saying how.
+        due:
+          type: integer
+        payers:
+          type: integer
+        unpaid:
+          type: integer
+      required:
+      - cash
+      - due
+      - expected
+      - online
+      - other
+      - payers
+      - unpaid
+    MoneyDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        staff_name:
+          type: string
+        amount:
+          type: integer
+        games:
+          type: integer
+      required:
+      - amount
+      - date
+      - games
+      - staff_name
+    MoneyGame:
+      type: object
+      properties:
+        expected:
+          type: integer
+        cash:
+          type: integer
+        online:
+          type: integer
+        other:
+          type: integer
+          description: Marked paid without saying how.
+        due:
+          type: integer
+        payers:
+          type: integer
+        unpaid:
+          type: integer
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        fee:
+          type: integer
+      required:
+      - cash
+      - due
+      - expected
+      - fee
+      - module_id
+      - module_name
+      - module_name_hi
+      - online
+      - other
+      - payers
+      - unpaid
+    MoneyTotals:
+      type: object
+      properties:
+        total:
+          $ref: '#/components/schemas/MoneyBucket'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyGame'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoneyDay'
+      required:
+      - days
+      - games
+      - total
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -14339,6 +14640,14 @@ components:
       - judge_name
       - total_score
       - updated_at
+    PaidByEnum:
+      enum:
+      - CASH
+      - ONLINE
+      type: string
+      description: |-
+        * `CASH` - Cash at the venue
+        * `ONLINE` - Online earlier
     PairCombine:
       type: object
       properties:
@@ -14438,6 +14747,10 @@ components:
       - heats
       - stage_queue
       - innings
+      - set_points
+      - team_sheets
+      - schedule
+      - winners
       type: string
       description: |-
         * `all` - All
@@ -14447,6 +14760,10 @@ components:
         * `heats` - Mass-Start Heats
         * `stage_queue` - Stage Calling Queue
         * `innings` - Innings game sheets
+        * `set_points` - Point-by-point set sheets
+        * `team_sheets` - Team sheets
+        * `schedule` - Day schedule
+        * `winners` - Winners sheet
     PaperworkPackCategory:
       type: object
       properties:
@@ -14502,6 +14819,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PaperworkPackPerformance'
+        winners:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackPodiumPlace'
       required:
       - calling_queue_locked
       - calling_session_starts_at
@@ -14521,6 +14842,7 @@ components:
       - playing
       - podium
       - squad_max
+      - winners
     PaperworkPackFestival:
       type: object
       properties:
@@ -14826,6 +15148,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PaperworkPackModule'
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackScheduleRow'
       required:
       - blank_count
       - doc_type
@@ -14833,7 +15159,71 @@ components:
       - generated_at
       - judge_copies
       - modules
+      - schedule
       - scope
+    PaperworkPackScheduleRow:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/PaperworkScheduleKindEnum'
+        starts_at:
+          type: string
+          format: date-time
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        place:
+          type: string
+        place_hi:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        group_name:
+          type: string
+        group_name_hi:
+          type: string
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        match_number:
+          type: integer
+          nullable: true
+        side_a:
+          type: string
+        side_a_hi:
+          type: string
+        side_b:
+          type: string
+        side_b_hi:
+          type: string
+      required:
+      - ends_at
+      - group_name
+      - group_name_hi
+      - kind
+      - match_number
+      - module_name
+      - module_name_hi
+      - place
+      - place_hi
+      - round_label
+      - round_label_hi
+      - side_a
+      - side_a_hi
+      - side_b
+      - side_b_hi
+      - starts_at
+      - title
+      - title_hi
     PaperworkPackTeamPlayer:
       type: object
       description: 'Spec 031: one squad player on a team sheet: names, village and
@@ -14858,6 +15248,14 @@ components:
       - role_label
       - village
       - village_hi
+    PaperworkScheduleKindEnum:
+      enum:
+      - MATCH
+      - SESSION
+      type: string
+      description: |-
+        * `MATCH` - Match
+        * `SESSION` - Session
     PaperworkScopeEnum:
       enum:
       - FULL_FESTIVAL
@@ -20018,6 +20416,18 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
+    UndoPaid:
+      type: object
+      properties:
+        number:
+          type: string
+          maxLength: 12
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - number
+      - reason
     UndoRequest:
       type: object
       properties:
@@ -20032,6 +20442,13 @@ components:
         confirm_payment:
           type: boolean
           default: false
+    UndonePaid:
+      type: object
+      properties:
+        amount:
+          type: integer
+      required:
+      - amount
     UnpublishWinnersResponse:
       type: object
       properties:

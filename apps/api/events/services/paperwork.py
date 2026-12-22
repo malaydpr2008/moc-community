@@ -23,6 +23,8 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import _has_full_festival_paperwork_access, get_printable_module_ids
+from events.services.paper_schedule import paper_schedule
+from events.services.winners import category_podium
 
 VALID_DOC_TYPES = (
     "all",
@@ -32,6 +34,10 @@ VALID_DOC_TYPES = (
     "heats",
     "stage_queue",
     "innings",
+    "set_points",
+    "team_sheets",
+    "schedule",
+    "winners",
 )
 
 PAPERWORK_DOC_TYPE_CHOICES = [
@@ -42,6 +48,10 @@ PAPERWORK_DOC_TYPE_CHOICES = [
     ("heats", "Mass-Start Heats"),
     ("stage_queue", "Stage Calling Queue"),
     ("innings", "Innings game sheets"),
+    ("set_points", "Point-by-point set sheets"),
+    ("team_sheets", "Team sheets"),
+    ("schedule", "Day schedule"),
+    ("winners", "Winners sheet"),
 ]
 
 PAPERWORK_SCOPE_CHOICES = [
@@ -233,6 +243,16 @@ def _category_matches_doc_type(
     if doc_type == "innings":
         # Spec 031: fixtures, team sheets, innings scoresheets and squad forms.
         return module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS
+    if doc_type == "set_points":
+        return module.template_type == ActivityModule.TemplateType.SETS_POINTS
+    if doc_type == "team_sheets":
+        # Innings games have their own team sheet with a batting order.
+        return (
+            category.entry_type == EventCategory.EntryType.TEAM
+            and module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS
+        )
+    if doc_type == "winners":
+        return True
     if doc_type == "rubrics":
         return module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC
     if doc_type == "heats":
@@ -248,6 +268,31 @@ def _category_matches_doc_type(
             or category.calling_queue_locked
         )
     return False
+
+
+def _winner_rows(
+    category: EventCategory, regs: list[EventRegistration], *, may_have: bool
+) -> list[dict[str, Any]]:
+    """Published places for the winners sheet; empty while there are none."""
+    if not may_have:
+        return []
+    known = {str(r.id): r for r in regs}
+    rows = []
+    for place in category_podium(category):
+        reg = known.get(place["registration_id"])
+        ident = _reg_identity(reg) if reg is not None else {}
+        rows.append(
+            {
+                "rank": place["rank"],
+                "registration_id": place["registration_id"],
+                "display_name": ident.get("display_name") or place["name"],
+                "display_name_hi": ident.get("display_name_hi", ""),
+                "village_unit": ident.get("village_unit", ""),
+                "village_unit_hi": ident.get("village_unit_hi", ""),
+                "result_note": place["result_note"],
+            }
+        )
+    return rows
 
 
 def build_festival_paperwork_pack(
@@ -448,7 +493,13 @@ def build_festival_paperwork_pack(
         .order_by("display_order", "name")
     )
 
-    include_matches = normalized_doc_type in ("all", "brackets", "scorecards", "innings")
+    include_matches = normalized_doc_type in (
+        "all",
+        "brackets",
+        "scorecards",
+        "innings",
+        "set_points",
+    )
     include_heats_and_podium = normalized_doc_type in ("all", "heats")
     include_performances = normalized_doc_type in ("all", "rubrics", "stage_queue")
 
@@ -461,6 +512,13 @@ def build_festival_paperwork_pack(
             heats = getattr(cat, "paperwork_heats", [])
             podium_rows = getattr(cat, "paperwork_podium", [])
             performances = getattr(cat, "paperwork_performances", [])
+
+            if (
+                not cat.registration_open
+                and cat.id not in requested_category_ids
+                and not (regs or matches or heats or podium_rows or performances)
+            ):
+                continue  # A hidden group nobody joined needs no paper.
 
             if not _category_matches_doc_type(
                 module,
@@ -574,6 +632,15 @@ def build_festival_paperwork_pack(
                         }
                     )
 
+            winners_payload = []
+            if normalized_doc_type in ("all", "winners"):
+                winners_payload = _winner_rows(
+                    cat,
+                    regs,
+                    may_have=cat.winners_published
+                    or any(m.winner_registration_id for m in matches),
+                )
+
             performances_payload = []
             if include_performances:
                 for perf in performances:
@@ -612,6 +679,7 @@ def build_festival_paperwork_pack(
                     "heats": heats_payload,
                     "podium": podium_payload,
                     "performances": performances_payload,
+                    "winners": winners_payload,
                 }
             )
 
@@ -631,6 +699,17 @@ def build_festival_paperwork_pack(
             }
         )
 
+    schedule = []
+    if normalized_doc_type in ("all", "schedule"):
+        schedule = paper_schedule(
+            festival,
+            module_ids=target_module_ids,
+            category_ids=requested_category_ids,
+            whole_event=scope == "FULL_FESTIVAL"
+            and not requested_module_ids
+            and not requested_category_ids,
+        )
+
     return {
         "festival": {
             "id": festival.id,
@@ -648,4 +727,5 @@ def build_festival_paperwork_pack(
         "blank_count": blank_count,
         "judge_copies": judge_copies,
         "modules": modules_payload,
+        "schedule": schedule,
     }

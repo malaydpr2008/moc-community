@@ -16,6 +16,7 @@ from core.history import record
 from events.models import (
     EventCategory,
     EventRegistration,
+    Festival,
     LastingTeam,
     LastingTeamPlayer,
     Team,
@@ -23,10 +24,10 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival
-from events.services.caps import evaluate_member_combined_caps
+from events.services.caps import evaluate_member_combined_caps, place_limit
 from events.services.eligibility import effective_entries_close_at
 from events.services.entry_moves import reclaim_withdrawn_payments
-from events.services.intake import IntakeError, validate_module_intake_extras
+from events.services.intake import IntakeError, taken_places, validate_module_intake_extras
 from events.services.teams import TeamError, can_manage_team, squad
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
 
@@ -211,6 +212,8 @@ def enter_team(
 ) -> EventRegistration:
     if category.entry_type not in TEAM_TYPES:
         raise TeamError("not_team_group")
+    # Spec 032 FR-019: places are counted while nobody else can take one.
+    Festival.objects.select_for_update().filter(pk=category.module.festival_id).first()
     staff = _need(actor, category, team)
     if not team.active:
         raise TeamError("team_hidden")
@@ -228,9 +231,9 @@ def enter_team(
         [open_squad[m].member for m in chosen],
         override_cap=override_cap,
     )
-    if not staff and category.max_participants:
-        taken = category.registrations.filter(status__in=ACTIVE).count()
-        if taken >= category.max_participants:
+    limit = place_limit(category)
+    if not staff and limit is not None:
+        if taken_places(category) >= limit:
             raise TeamError("group_full")
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     try:

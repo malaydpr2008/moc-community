@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 
 from events.models import (
     ActivityModule,
@@ -259,6 +261,21 @@ def module_values(activity: ActivityType) -> dict[str, Any]:
         "rules_summary": activity.rules_summary,
         "rules_summary_hi": activity.rules_summary_hi,
     }
+
+
+def add_missing_activities(activity_model: Any, slugs: Iterable[str]) -> int:
+    """Spec 032: add these starter activities unless the library already has one like it."""
+    wanted, added = set(slugs), 0
+    for row in starter_data()["activities"]:
+        if row["slug"] not in wanted:
+            continue
+        names = Q(slug=row["slug"]) | Q(name__iexact=row["name"]) | Q(name_hi=row["name_hi"])
+        if not activity_model.objects.filter(names).exists():
+            activity_model.objects.create(
+                slug=row["slug"], **{f: row[f] for f in ACTIVITY_FIELDS if f in row}
+            )
+            added += 1
+    return added
 
 
 def find_activity(key: str) -> ActivityType | None:

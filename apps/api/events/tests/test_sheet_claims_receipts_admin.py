@@ -31,6 +31,8 @@ from events.models import (
     TeamMember,
 )
 
+pytestmark = pytest.mark.usefixtures("photo_payments")
+
 
 def _make_member(
     email: str,

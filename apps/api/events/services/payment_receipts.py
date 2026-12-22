@@ -765,6 +765,9 @@ def submit_payment_receipt(
     submitter_phone: str = "",
 ) -> tuple[PaymentReceipt, int]:
     """Sanitize and store a private payment receipt covering 1..20 festival registrations."""
+    if festival.payment_mode == Festival.PaymentMode.CASH_AT_VENUE:
+        # Spec 032 FR-008: the fee is paid in cash; photos sent earlier stay with staff.
+        raise PaymentReceiptError("cash_at_venue", http_status=409)
     if not isinstance(registration_ids, (list, tuple)) or not registration_ids:
         raise PaymentReceiptError("invalid_registrations", http_status=400)
 

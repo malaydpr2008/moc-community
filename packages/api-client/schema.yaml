@@ -757,6 +757,40 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/categories/{category_id}/build-team/:
+    post:
+      operationId: buildCategoryTeam
+      summary: Make a team from players looking for one, or add them to a team
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildTeam'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BuildTeam'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BuildTeam'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventRegistrationWithWarnings'
+          description: ''
   /api/v1/categories/{category_id}/calling-queue/:
     put:
       operationId: configureCategoryCallingQueue
@@ -2893,6 +2927,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/FollowState'
           description: ''
+  /api/v1/festivals/{slug}/hide-empty-groups/:
+    post:
+      operationId: hideEmptyGroups
+      summary: Take groups that nobody joined off the sign-up form
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HideEmptyGroups'
+          description: ''
   /api/v1/festivals/{slug}/identity-claims/:
     get:
       operationId: listFestivalIdentityClaims
@@ -3141,6 +3196,74 @@ paths:
               schema:
                 $ref: '#/components/schemas/IntakeReceipt'
           description: ''
+  /api/v1/festivals/{slug}/invoices/:
+    get:
+      operationId: listFestivalInvoices
+      summary: Invoices of an event for staff to print (without the private links)
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - PERSON
+          - TEAM
+      - in: query
+        name: module_id
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Name, village, phone or number
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffInvoiceList'
+          description: ''
+    post:
+      operationId: giveInvoiceAgain
+      summary: Give a person their private invoice link again (recorded in the history)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveInvoice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveInvoice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveInvoice'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceLink'
+          description: ''
   /api/v1/festivals/{slug}/library-activities/:
     put:
       operationId: setEventActivities
@@ -3297,6 +3420,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
+          description: ''
+  /api/v1/festivals/{slug}/my-invoice/:
+    get:
+      operationId: getMyInvoice
+      description: A signed-in member opens their own invoice from My Entries.
+      summary: My invoice link for an event
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceLink'
           description: ''
   /api/v1/festivals/{slug}/my-sheet-status/:
     get:
@@ -3658,6 +3803,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentReconciliationResponse'
+          description: ''
+  /api/v1/festivals/{slug}/readiness/:
+    get:
+      operationId: getFestivalReadiness
+      summary: What is missing before registration can open
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
           description: ''
   /api/v1/festivals/{slug}/registration-state/:
     post:
@@ -4413,6 +4579,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InningsStatsPage'
+          description: ''
+  /api/v1/invoices/{token}/:
+    get:
+      operationId: getInvoice
+      description: 'The link itself is the key: it cannot be guessed, and nothing
+        else opens an invoice.'
+      summary: Open an invoice by its private link
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
           description: ''
   /api/v1/library/{kind}/:
     get:
@@ -7013,6 +7203,18 @@ paths:
           description: ''
 components:
   schemas:
+    ActivityKindEnum:
+      enum:
+      - GAME
+      - CULTURAL
+      - FUN
+      - OTHER
+      type: string
+      description: |-
+        * `GAME` - Game
+        * `CULTURAL` - Cultural
+        * `FUN` - Fun game
+        * `OTHER` - Other
     ActivityLiveStatusEnum:
       enum:
       - UPCOMING
@@ -7045,7 +7247,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindC41Enum'
+          $ref: '#/components/schemas/ActivityKindEnum'
         entry_kind:
           type: string
           readOnly: true
@@ -7075,6 +7277,8 @@ components:
           format: date-time
           nullable: true
         counts_toward_cap:
+          type: boolean
+        on_entry_form:
           type: boolean
         intake_prompts: {}
         rules_declaration_required:
@@ -7178,7 +7382,7 @@ components:
           type: string
           maxLength: 9
         kind:
-          $ref: '#/components/schemas/KindC41Enum'
+          $ref: '#/components/schemas/ActivityKindEnum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -7396,6 +7600,10 @@ components:
         override_cap:
           type: boolean
           default: false
+        confirm_draw_made:
+          type: boolean
+          default: false
+          description: Add the person although the draw is made.
         confirm_payment:
           type: boolean
           default: false
@@ -7429,6 +7637,19 @@ components:
         override_cap:
           type: boolean
           default: false
+        player_links:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: string
+              format: uuid
+          description: 'Who a name in a team is: {group id: {place in the list: member
+            id}}.'
+        confirm_draw_made:
+          type: boolean
+          default: false
+          description: Add the person although the draw is made.
     AssignedCulturalCategory:
       type: object
       properties:
@@ -7712,6 +7933,30 @@ components:
           format: uuid
       required:
       - copy_from
+    BuildTeam:
+      type: object
+      properties:
+        registration_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 40
+          minItems: 1
+        team_name:
+          type: string
+          default: ''
+          maxLength: 120
+        captain_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        team_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - registration_ids
     BulkEntryRequest:
       type: object
       properties:
@@ -10481,6 +10726,14 @@ components:
           type: string
         fee_instructions_hi:
           type: string
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
+        organizer_name:
+          type: string
+          maxLength: 200
+        organizer_name_hi:
+          type: string
+          maxLength: 200
         confirm_billing_basis_change:
           type: boolean
           writeOnly: true
@@ -10648,6 +10901,14 @@ components:
           type: string
         fee_instructions_hi:
           type: string
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
+        organizer_name:
+          type: string
+          maxLength: 200
+        organizer_name_hi:
+          type: string
+          maxLength: 200
         confirm_billing_basis_change:
           type: boolean
           writeOnly: true
@@ -10880,6 +11141,17 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GiveInvoice:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        number:
+          type: string
+          default: ''
+          maxLength: 12
     GroupStandings:
       type: object
       properties:
@@ -11025,6 +11297,18 @@ components:
       description: |-
         * `healthy` - healthy
         * `unhealthy` - unhealthy
+    HideEmptyGroups:
+      type: object
+      properties:
+        hidden:
+          type: integer
+        games_left_open:
+          type: array
+          items:
+            type: string
+      required:
+      - games_left_open
+      - hidden
     HistoryEntry:
       type: object
       properties:
@@ -11744,19 +12028,36 @@ components:
           type: string
         fee_instructions_hi:
           type: string
+        entries_open_at:
+          type: string
+          format: date-time
+          nullable: true
         entries_close_at:
           type: string
           format: date-time
           nullable: true
+        intake_state:
+          $ref: '#/components/schemas/IntakeStateEnum'
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
+        organizer_name:
+          type: string
+        organizer_name_hi:
+          type: string
       required:
       - end_date
       - entries_close_at
+      - entries_open_at
       - fee_billing_basis
       - fee_instructions
       - fee_instructions_hi
       - id
+      - intake_state
       - max_cultural_per_person
       - max_sports_per_person
+      - organizer_name
+      - organizer_name_hi
+      - payment_mode
       - public_intake_open
       - slug
       - start_date
@@ -11764,6 +12065,16 @@ components:
       - title_hi
       - venue
       - venue_hi
+    IntakeInvoiceLink:
+      type: object
+      properties:
+        number:
+          type: string
+        token:
+          type: string
+      required:
+      - number
+      - token
     IntakeModuleOption:
       type: object
       properties:
@@ -11792,6 +12103,8 @@ components:
           nullable: true
         is_registration_closed:
           type: boolean
+        intake_state:
+          $ref: '#/components/schemas/IntakeStateEnum'
         counts_toward_cap:
           type: boolean
         intake_prompts:
@@ -11821,6 +12134,7 @@ components:
       - entry_fee_amount
       - id
       - intake_prompts
+      - intake_state
       - is_cultural
       - is_registration_closed
       - kind
@@ -11933,10 +12247,19 @@ components:
           type: boolean
         review_note:
           type: string
+        is_late:
+          type: boolean
+        invoice:
+          allOf:
+          - $ref: '#/components/schemas/IntakeInvoiceLink'
+          nullable: true
+          description: Only in the answer to the phone that sent the form, never by
+            reference code.
       required:
       - created_at
       - full_name
       - has_warnings
+      - is_late
       - items
       - reference_code
       - request_type
@@ -11961,6 +12284,18 @@ components:
       - category_label
       - module_label
       - partner_mode
+    IntakeStateEnum:
+      enum:
+      - OPEN
+      - NOT_YET
+      - LATE
+      - CLOSED
+      type: string
+      description: |-
+        * `OPEN` - Open
+        * `NOT_YET` - Not open yet
+        * `LATE` - Late requests only
+        * `CLOSED` - Closed
     IntakeSubmit:
       type: object
       properties:
@@ -12012,6 +12347,10 @@ components:
         is_on_behalf:
           type: boolean
           default: false
+        for_self:
+          type: boolean
+          default: false
+          description: 'Signed-in people only: enter my own profile.'
         submitted_by_name:
           type: string
           default: ''
@@ -12048,6 +12387,27 @@ components:
           type: string
           default: ''
           maxLength: 40
+        team_mode:
+          allOf:
+          - $ref: '#/components/schemas/TeamModeEnum'
+          default: NONE
+          description: |-
+            Team games: bring a team, or join the list of players looking for one.
+
+            * `NONE` - Not a team game
+            * `HAVE_TEAM` - I have a team
+            * `FIND_TEAM` - Find me a team
+        team_name:
+          type: string
+          default: ''
+          maxLength: 120
+        team_players:
+          type: array
+          items:
+            type: string
+            maxLength: 150
+          description: The other players' names, without the person signing up.
+          maxItems: 40
         performance_title:
           type: string
           default: ''
@@ -12062,6 +12422,242 @@ components:
           default: false
       required:
       - category_id
+    Invoice:
+      type: object
+      description: No phone, age, birth date, father's name or district (FR-005).
+      properties:
+        number:
+          type: string
+        kind:
+          $ref: '#/components/schemas/InvoiceKindEnum'
+        state:
+          $ref: '#/components/schemas/InvoiceStateEnum'
+        created_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        captain_name:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLine'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePlayer'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceTeam'
+        total:
+          type: integer
+        paid_amount:
+          type: integer
+        balance_due:
+          type: integer
+        event:
+          $ref: '#/components/schemas/InvoiceEvent'
+      required:
+      - balance_due
+      - captain_name
+      - created_at
+      - kind
+      - lines
+      - name
+      - name_hi
+      - number
+      - paid_amount
+      - players
+      - state
+      - teams
+      - total
+      - village_unit
+      - village_unit_hi
+    InvoiceEvent:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        venue:
+          type: string
+        venue_hi:
+          type: string
+        organizer_name:
+          type: string
+        organizer_name_hi:
+          type: string
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
+        fee_instructions:
+          type: string
+        fee_instructions_hi:
+          type: string
+      required:
+      - end_date
+      - fee_instructions
+      - fee_instructions_hi
+      - organizer_name
+      - organizer_name_hi
+      - payment_mode
+      - slug
+      - start_date
+      - title
+      - title_hi
+      - venue
+      - venue_hi
+    InvoiceGroup:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+    InvoiceKindEnum:
+      enum:
+      - PERSON
+      - TEAM
+      type: string
+      description: |-
+        * `PERSON` - Person
+        * `TEAM` - Team
+    InvoiceLine:
+      type: object
+      properties:
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceGroup'
+        team_name:
+          type: string
+        looking_for:
+          oneOf:
+          - $ref: '#/components/schemas/LookingForEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        amount:
+          type: integer
+        state:
+          $ref: '#/components/schemas/InvoiceStateEnum'
+        fee_changed:
+          type: boolean
+      required:
+      - amount
+      - fee_changed
+      - groups
+      - looking_for
+      - module_name
+      - module_name_hi
+      - state
+      - team_name
+    InvoiceLink:
+      type: object
+      properties:
+        number:
+          type: string
+        token:
+          type: string
+      required:
+      - number
+      - token
+    InvoicePlayer:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        captain:
+          type: boolean
+        amount:
+          type: integer
+        state:
+          $ref: '#/components/schemas/InvoiceStateEnum'
+      required:
+      - amount
+      - captain
+      - name
+      - name_hi
+      - state
+    InvoiceStateEnum:
+      enum:
+      - WAITING
+      - NOT_PAID
+      - PAID
+      - FREE
+      - CANCELLED
+      type: string
+      description: |-
+        * `WAITING` - Waiting for approval
+        * `NOT_PAID` - Not paid
+        * `PAID` - Paid
+        * `FREE` - Free
+        * `CANCELLED` - Cancelled
+    InvoiceTeam:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        group:
+          $ref: '#/components/schemas/InvoiceGroup'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePlayer'
+        total:
+          type: integer
+        paid_amount:
+          type: integer
+        balance_due:
+          type: integer
+        number:
+          type: string
+        token:
+          type: string
+          description: Opens the team's own invoice; empty while waiting.
+      required:
+      - balance_due
+      - group
+      - module_name
+      - module_name_hi
+      - name
+      - name_hi
+      - number
+      - paid_amount
+      - players
+      - token
+      - total
     JoinCheck:
       type: object
       description: 'Spec 011 Part B: what the Join button says for the person asking.'
@@ -12224,16 +12820,6 @@ components:
         * `staff` - staff
         * `results` - results
         * `winners` - winners
-    KindC41Enum:
-      enum:
-      - GAME
-      - CULTURAL
-      - OTHER
-      type: string
-      description: |-
-        * `GAME` - Game
-        * `CULTURAL` - Cultural
-        * `OTHER` - Other
     LanguageEnum:
       enum:
       - en
@@ -12366,6 +12952,14 @@ components:
       - member_id
       - name
       - value
+    LevelEnum:
+      enum:
+      - BLOCK
+      - WARN
+      type: string
+      description: |-
+        * `BLOCK` - Blocks opening
+        * `WARN` - Warning
     LibraryItem:
       oneOf:
       - $ref: '#/components/schemas/ActivityType'
@@ -12597,6 +13191,14 @@ components:
           description: The main site's sign-out page; the browser goes there next.
       required:
       - redirect
+    LookingForEnum:
+      enum:
+      - PARTNER
+      - TEAM
+      type: string
+      description: |-
+        * `PARTNER` - Partner
+        * `TEAM` - Team
     MakeCurrent:
       type: object
       properties:
@@ -13136,6 +13738,19 @@ components:
         override_cap:
           type: boolean
           default: false
+        player_links:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: string
+              format: uuid
+          description: 'Who a name in a team is: {group id: {place in the list: member
+            id}}.'
+        confirm_draw_made:
+          type: boolean
+          default: false
+          description: Add the person although the draw is made.
         confirm_payment:
           type: boolean
           default: false
@@ -14073,7 +14688,7 @@ components:
         name_hi:
           type: string
         kind:
-          $ref: '#/components/schemas/KindC41Enum'
+          $ref: '#/components/schemas/ActivityKindEnum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config:
@@ -14734,7 +15349,7 @@ components:
           maxLength: 120
           pattern: ^[-a-zA-Z0-9_]+$
         kind:
-          $ref: '#/components/schemas/KindC41Enum'
+          $ref: '#/components/schemas/ActivityKindEnum'
         entry_kind:
           type: string
           readOnly: true
@@ -14764,6 +15379,8 @@ components:
           format: date-time
           nullable: true
         counts_toward_cap:
+          type: boolean
+        on_entry_form:
           type: boolean
         intake_prompts: {}
         rules_declaration_required:
@@ -14853,7 +15470,7 @@ components:
           type: string
           maxLength: 9
         kind:
-          $ref: '#/components/schemas/KindC41Enum'
+          $ref: '#/components/schemas/ActivityKindEnum'
         template_type:
           $ref: '#/components/schemas/TemplateTypeEnum'
         template_config: {}
@@ -15491,6 +16108,14 @@ components:
           type: string
         fee_instructions_hi:
           type: string
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
+        organizer_name:
+          type: string
+          maxLength: 200
+        organizer_name_hi:
+          type: string
+          maxLength: 200
         confirm_billing_basis_change:
           type: boolean
           writeOnly: true
@@ -15882,6 +16507,14 @@ components:
           maxLength: 120
         active:
           type: boolean
+    PaymentModeEnum:
+      enum:
+      - CASH_AT_VENUE
+      - PAYMENT_PHOTO
+      type: string
+      description: |-
+        * `CASH_AT_VENUE` - Cash at the venue
+        * `PAYMENT_PHOTO` - Payment photos
     PaymentReceiptApprove:
       type: object
       properties:
@@ -16783,6 +17416,48 @@ components:
       - games
       - year
       - years
+    Readiness:
+      type: object
+      properties:
+        can_open:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReadinessItem'
+      required:
+      - can_open
+      - items
+    ReadinessItem:
+      type: object
+      properties:
+        code:
+          type: string
+        level:
+          $ref: '#/components/schemas/LevelEnum'
+        target:
+          $ref: '#/components/schemas/TargetEnum'
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        module_slug:
+          type: string
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        value:
+          type: string
+      required:
+      - code
+      - level
+      - module_id
+      - module_name
+      - module_name_hi
+      - module_slug
+      - target
+      - value
     RegistrationEditSuggestionCreate:
       type: object
       properties:
@@ -17287,6 +17962,14 @@ components:
             type: object
             additionalProperties: {}
           readOnly: true
+        team_player_matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamPlayerMatch'
+          readOnly: true
+        is_late:
+          type: boolean
+          readOnly: true
         created_registration_ids:
           readOnly: true
         reviewed_by_name:
@@ -17324,6 +18007,7 @@ components:
       - full_name
       - gender
       - id
+      - is_late
       - is_on_behalf
       - items
       - matched_member_id
@@ -17339,6 +18023,7 @@ components:
       - submitted_by_name
       - submitted_by_phone
       - submitted_by_phone_raw
+      - team_player_matches
       - updated_at
       - version
       - village_unit
@@ -17373,6 +18058,16 @@ components:
         partner_phone_raw:
           type: string
           default: ''
+        team_mode:
+          type: string
+          default: NONE
+        team_name:
+          type: string
+          default: ''
+        team_players:
+          type: array
+          items:
+            type: string
         performance_title:
           type: string
           default: ''
@@ -18312,6 +19007,81 @@ components:
       - value
       - value_label
       - value_label_hi
+    StaffInvoice:
+      type: object
+      description: No phone, age, birth date, father's name or district (FR-005).
+      properties:
+        number:
+          type: string
+        kind:
+          $ref: '#/components/schemas/InvoiceKindEnum'
+        state:
+          $ref: '#/components/schemas/InvoiceStateEnum'
+        created_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        captain_name:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLine'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePlayer'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceTeam'
+        total:
+          type: integer
+        paid_amount:
+          type: integer
+        balance_due:
+          type: integer
+        event:
+          $ref: '#/components/schemas/InvoiceEvent'
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - balance_due
+      - captain_name
+      - created_at
+      - kind
+      - lines
+      - name
+      - name_hi
+      - number
+      - paid_amount
+      - players
+      - state
+      - teams
+      - total
+      - village_unit
+      - village_unit_hi
+    StaffInvoiceList:
+      type: object
+      properties:
+        event:
+          $ref: '#/components/schemas/InvoiceEvent'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffInvoice'
+      required:
+      - event
+      - results
     StandingsRow:
       type: object
       properties:
@@ -18918,6 +19688,16 @@ components:
         * `SHORTLISTED` - Shortlisted
         * `APPROVED` - Approved
         * `REJECTED` - Rejected
+    TargetEnum:
+      enum:
+      - games
+      - settings
+      - contacts
+      type: string
+      description: |-
+        * `games` - Games
+        * `settings` - Settings
+        * `contacts` - Contacts
     TeamEntryInput:
       type: object
       properties:
@@ -19123,6 +19903,16 @@ components:
       - bronze
       - gold
       - silver
+    TeamModeEnum:
+      enum:
+      - NONE
+      - HAVE_TEAM
+      - FIND_TEAM
+      type: string
+      description: |-
+        * `NONE` - Not a team game
+        * `HAVE_TEAM` - I have a team
+        * `FIND_TEAM` - Find me a team
     TeamPerson:
       type: object
       properties:
@@ -19144,6 +19934,30 @@ components:
       - id
       - in_squad
       - is_card
+    TeamPlayerMatch:
+      type: object
+      description: People on the list with the same name as a player in a team sign-up.
+      properties:
+        category_id:
+          type: string
+        index:
+          type: integer
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        father_or_spouse_name:
+          type: string
+        village_unit:
+          type: string
+      required:
+      - category_id
+      - father_or_spouse_name
+      - full_name
+      - id
+      - index
+      - village_unit
     TeamProblem:
       type: object
       properties:

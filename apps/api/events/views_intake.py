@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
+from accounts.services.phones import normalize_phone
 from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
 from events.permissions import can_enter_people, can_manage_festival
 from events.serializers import EventRegistrationWithWarningsSerializer
@@ -39,6 +40,7 @@ from events.serializers_intake import (
 )
 from events.services import eligibility
 from events.services import intake as svc
+from events.services.invoices import invoice_for_request
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -68,6 +70,22 @@ def _intake_error_response(exc: svc.IntakeError) -> Response:
         {"code": exc.code, "detail": exc.code, **exc.params},
         status=exc.http_status,
     )
+
+
+class IntakePhoneThrottle(SimpleRateThrottle):
+    """Spec 032 FR-020: a flood from one phone number stops; a hall on one address does not."""
+
+    scope = "intake_phone"
+
+    def get_cache_key(self, request: Request, view: APIView) -> str | None:
+        data = request.data if isinstance(request.data, dict) else {}
+        raw = str(data.get("phone") or data.get("submitted_by_phone") or "").strip()
+        if not raw:
+            return None
+        phone = normalize_phone(raw) or raw[:40]
+        # The number itself is never written to the cache.
+        ident = hashlib.sha256(phone.encode()).hexdigest()[:32]
+        return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
 class IntakeOptionsView(APIView):
@@ -123,7 +141,7 @@ class IntakeSubmitView(APIView):
     """Public no-login multi-event registration, add-event, or correction submission."""
 
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, IntakePhoneThrottle]
     throttle_scope = "intake_submit"
 
     @extend_schema(
@@ -138,29 +156,22 @@ class IntakeSubmitView(APIView):
         serializer = IntakeSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            req, is_replay = svc.submit_intake(festival=festival, data=serializer.validated_data)
+            data = serializer.validated_data
+            req, is_replay = svc.submit_intake(
+                festival=festival,
+                data=data,
+                # FR-023: only when the person says the sign-up is for themselves.
+                member=_request_profile(request) if data["for_self"] else None,
+            )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
-
-        if req is None:
-            # Honeypot triggered — return harmless dummy receipt without writing anything.
-            return Response(
-                {
-                    "reference_code": "REG-000000",
-                    "request_type": serializer.validated_data.get("request_type", "NEW"),
-                    "status": RegistrationRequest.Status.WAITING,
-                    "full_name": serializer.validated_data.get("full_name", ""),
-                    "village_unit": serializer.validated_data.get("village_unit", ""),
-                    "items": [],
-                    "created_at": timezone.now(),
-                    "has_warnings": False,
-                },
-                status=status.HTTP_201_CREATED,
-            )
-        return Response(
-            build_receipt_payload(req),
+        # The private link goes only to the phone that sent this form (FR-005, FR-006).
+        response = Response(
+            build_receipt_payload(req, invoice=invoice_for_request(req)),
             status=status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED,
         )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class IntakeStatusView(APIView):
@@ -227,6 +238,8 @@ class FestivalRequestsListView(APIView):
         status_filter = (request.query_params.get("status") or "").strip().upper()
         if status_filter:
             qs = qs.filter(status=status_filter)
+        if status_filter == RegistrationRequest.Status.WAITING:
+            qs = qs.order_by("created_at")  # FR-024: whoever waited longest comes first.
         type_filter = (request.query_params.get("type") or "").strip().upper()
         if type_filter:
             qs = qs.filter(request_type=type_filter)
@@ -317,6 +330,8 @@ class RequestApproveView(APIView):
                 if d.get("category_ids") is not None
                 else None,
                 partner_links={str(k): str(v) for k, v in (d.get("partner_links") or {}).items()},
+                player_links=d["player_links"],
+                confirm_draw_made=d["confirm_draw_made"],
                 allow_non_new=bool(d.get("allow_non_new", False)),
                 review_note=d.get("review_note", ""),
                 override_cap=override_cap,
@@ -365,6 +380,8 @@ class RequestMergeView(APIView):
                 review_note=d.get("review_note", ""),
                 override_cap=override_cap,
                 confirm_payment=d["confirm_payment"],
+                player_links=d["player_links"],
+                confirm_draw_made=d["confirm_draw_made"],
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -415,6 +432,7 @@ class RequestApplyCorrectionView(APIView):
                 review_note=d.get("review_note", ""),
                 override_cap=override_cap,
                 confirm_payment=d["confirm_payment"],
+                confirm_draw_made=d["confirm_draw_made"],
             )
         except MemberProfile.DoesNotExist:
             return Response({"detail": "target_not_found"}, status=status.HTTP_404_NOT_FOUND)

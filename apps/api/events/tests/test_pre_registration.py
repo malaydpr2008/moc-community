@@ -8,7 +8,6 @@ from datetime import date
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment
 from core.models import HistoryEntry
@@ -23,6 +22,7 @@ from events.models import (
     Team,
 )
 from events.services import draws
+from events.tests.intake_client import IntakeClient
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -59,7 +59,7 @@ def _user_client(email: str, name: str, role: str | None = None, scope_festival_
         RoleAssignment.objects.create(
             member=profile, role=role, scope_festival_id=scope_festival_id
         )
-    client = APIClient()
+    client = IntakeClient()
     client.force_authenticate(user=user)
     return client, profile
 
@@ -105,7 +105,7 @@ def _setup_event(*, intake_open: bool = True):
 
 def test_clean_public_submission_auto_adds_and_protects_privacy():
     fest, _, cat_open, _, cat_doubles, cat_stage = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
 
     # Options endpoint exposes zero private fields.
     opt_res = anon.get(f"/api/v1/festivals/{fest.slug}/intake/options/")
@@ -180,7 +180,7 @@ def test_clean_public_submission_auto_adds_and_protects_privacy():
 
 def test_named_doubles_auto_add_keeps_partner_phone_out_of_team_and_requires_name():
     fest, _, _, _, cat_doubles, _ = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
 
     bad = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/",
@@ -222,7 +222,7 @@ def test_named_doubles_auto_add_keeps_partner_phone_out_of_team_and_requires_nam
 
 def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
     fest, _, cat_open, cat_senior, _, _ = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
 
     # Closed intake -> 403
     fest.public_intake_open = False
@@ -251,7 +251,7 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
     assert bad_dob.status_code == 400
     assert bad_dob.json()["code"] == "invalid_date_of_birth"
 
-    # Honeypot silently returns 201 without creating DB rows
+    # A filled hidden box is kept for staff, never shown as done (spec 032 FR-021)
     bot = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/",
         {
@@ -262,7 +262,11 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
         format="json",
     )
     assert bot.status_code == 201
-    assert RegistrationRequest.objects.filter(full_name="Spam Bot").count() == 0
+    assert bot.json()["status"] == "WAITING"
+    kept = RegistrationRequest.objects.get(full_name="Spam Bot")
+    assert bot.json()["reference_code"] == kept.reference_code
+    assert {"code": "robot_check"} in kept.warnings
+    assert not EventRegistration.objects.filter(category=cat_open).exists()
 
     # Existing member triggers privacy-safe duplicate boolean ONLY
     MemberProfile.objects.create(
@@ -315,9 +319,9 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
 
 def test_throttle_blocks_burst_submissions():
     fest, _, cat_open, _, _, _ = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
     statuses = []
-    for i in range(16):
+    for i in range(59):
         r = anon.post(
             f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
             {"full_name": f"Person {i}"},
@@ -349,7 +353,7 @@ def test_staff_review_merge_undo_rbac_conflict_and_offline_sync():
         village_unit="Central",
         phone="+919000011111",
     )
-    anon = APIClient()
+    anon = IntakeClient()
 
     # Submit duplicate with conflicting phone -> WAITING
     r1 = anon.post(
@@ -551,7 +555,7 @@ def test_convergence_stale_conflict_sync_and_scoped_organizer_isolation():
     )
     editor, _ = _user_client("editor@test.com", "Editor", RoleAssignment.Role.EDITOR)
     tm, _ = _user_client("tm@test.com", "TM", RoleAssignment.Role.TEAM_MANAGER)
-    anon = APIClient()
+    anon = IntakeClient()
 
     rb = anon.post(
         f"/api/v1/festivals/{fest_b.slug}/intake/",
@@ -625,7 +629,7 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
     other_reg = EventRegistration.objects.create(category=other_cat, member=other_member)
     own_reg = EventRegistration.objects.create(category=cat_open, member=existing)
 
-    anon = APIClient()
+    anon = IntakeClient()
     # T054: Dummy name + real phone MUST NOT reveal phone registration.
     probe = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
@@ -643,7 +647,7 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
     )
     assert legit.json() == {"possible_match": True}
 
-    # T066: Missing gender & missing DOB route to WAITING; performance_title preserved.
+    # T066, changed by spec 032 FR-022: a group for women asks for the gender.
     cat_f = EventCategory.objects.create(
         module=cat_open.module,
         name="Women",
@@ -658,10 +662,9 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
         },
         format="json",
     )
-    assert w_res.status_code == 201
-    assert w_res.json()["status"] == "WAITING"
-    w_obj = RegistrationRequest.objects.get(reference_code=w_res.json()["reference_code"])
-    assert any(w["code"] == "missing_gender" for w in w_obj.warnings)
+    assert w_res.status_code == 400
+    assert w_res.json()["code"] == "details_required"
+    assert w_res.json()["fields"] == ["gender"]
 
     # T052: apply_correction rejects removing another festival's / member's registration
     c_res = anon.post(
@@ -750,12 +753,16 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
 
 def test_convergence_throttles_submit_and_status():
     fest, _, cat_open, _, _, _ = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
     codes = []
-    for i in range(16):
+    for i in range(61):
         r = anon.post(
             f"/api/v1/festivals/{fest.slug}/intake/",
-            {"full_name": f"Burst {i}", "items": [{"category_id": str(cat_open.id)}]},
+            {
+                "full_name": f"Burst {i}",
+                "phone": f"98000{i:05d}",
+                "items": [{"category_id": str(cat_open.id)}],
+            },
             format="json",
         )
         codes.append(r.status_code)
@@ -763,7 +770,7 @@ def test_convergence_throttles_submit_and_status():
     cache.clear()
     st_codes = [
         anon.get(f"/api/v1/festivals/{fest.slug}/intake/status/REG-ABCDEF/").status_code
-        for _ in range(31)
+        for _ in range(61)
     ]
     assert 429 in st_codes
 
@@ -776,7 +783,7 @@ def test_phase11_idempotency_integrity_error_and_permanent_replay():
     from django.utils import timezone
 
     fest, _, cat_open, _, _, cat_stage = _setup_event()
-    anon = APIClient()
+    anon = IntakeClient()
     idem_key = str(uuid.uuid4())
     payload = {
         "idempotency_key": idem_key,
@@ -866,7 +873,7 @@ def test_phase11_waiting_routes_phone_matching_timezone_and_approx_age_validator
         gender_filter="FEMALE",
         module_signature="group:women",
     )
-    anon = APIClient()
+    anon = IntakeClient()
 
     # T094 (2): WAITING for locked_bracket, gender_mismatch, missing_dob, and ADD_EVENTS.
     Draw.objects.create(category=cat_open, kind="KNOCKOUT", state=Draw.State.LOCKED)
@@ -899,16 +906,15 @@ def test_phase11_waiting_routes_phone_matching_timezone_and_approx_age_validator
         {"full_name": "Missing Dob", "items": [{"category_id": str(cat_senior.id)}]},
         format="json",
     )
-    assert r_dob.status_code == 201
-    assert r_dob.json()["status"] == "WAITING"
-    req_dob = RegistrationRequest.objects.get(reference_code=r_dob.json()["reference_code"])
-    assert any(w["code"] == "missing_dob" for w in req_dob.warnings)
+    assert r_dob.status_code == 400
+    assert r_dob.json()["fields"] == ["age"]
 
     r_add = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/",
         {
             "request_type": "ADD_EVENTS",
             "full_name": "Add Event User",
+            "gender": "FEMALE",
             "items": [{"category_id": str(cat_women.id)}],
         },
         format="json",
@@ -971,7 +977,7 @@ def test_phase11_waiting_routes_phone_matching_timezone_and_approx_age_validator
 def test_phase11_approve_partner_links_merge_prune_phone_guard_and_locked_409():
     fest, _, cat_open, _, cat_doubles, cat_stage = _setup_event()
     org, _ = _user_client("org_p11@test.com", "Org P11", RoleAssignment.Role.ORGANIZER)
-    anon = APIClient()
+    anon = IntakeClient()
 
     partner = MemberProfile.objects.create(
         full_name="Partner Free", village_unit="West", phone="+919500011111"
@@ -1181,7 +1187,7 @@ def test_phase11_sync_actions_conflict_revert_validation_and_forbidden():
     fest, _, cat_open, _, cat_doubles, cat_stage = _setup_event()
     org, _ = _user_client("org_sync@test.com", "Org Sync", RoleAssignment.Role.ORGANIZER)
     member_client, _ = _user_client("mem_sync@test.com", "Plain Member", RoleAssignment.Role.MEMBER)
-    anon = APIClient()
+    anon = IntakeClient()
 
     partner = MemberProfile.objects.create(full_name="Sync Partner", village_unit="V1")
     target = MemberProfile.objects.create(
@@ -1362,7 +1368,7 @@ def test_phase11_pairs_combine_audit_guards_and_full_verification_summary():
     fest, _, cat_open, _, cat_doubles, _ = _setup_event()
     org, _ = _user_client("org_sum@test.com", "Org Sum", RoleAssignment.Role.ORGANIZER)
     member_client, _ = _user_client("mem_sum@test.com", "Plain Mem", RoleAssignment.Role.MEMBER)
-    anon = APIClient()
+    anon = IntakeClient()
 
     p1 = MemberProfile.objects.create(
         full_name="Pair One", village_unit="Alpha", phone="+919400011111"
@@ -1496,7 +1502,7 @@ def test_receipt_and_status_include_hindi_labels_and_fallback_for_old_snapshots(
     cat_open.name_hi = "ओपन एकल"
     cat_open.save(update_fields=["name_hi"])
 
-    anon = APIClient()
+    anon = IntakeClient()
     res = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/",
         {

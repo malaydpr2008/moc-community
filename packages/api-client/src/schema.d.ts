@@ -344,6 +344,23 @@ export interface paths {
         patch: operations["updateEventCategory"];
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/build-team/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a team from players looking for one, or add them to a team */
+        post: operations["buildCategoryTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/calling-queue/": {
         parameters: {
             query?: never;
@@ -1341,6 +1358,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/hide-empty-groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take groups that nobody joined off the sign-up form */
+        post: operations["hideEmptyGroups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/identity-claims/": {
         parameters: {
             query?: never;
@@ -1463,6 +1497,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/invoices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invoices of an event for staff to print (without the private links) */
+        get: operations["listFestivalInvoices"];
+        put?: never;
+        /** Give a person their private invoice link again (recorded in the history) */
+        post: operations["giveInvoiceAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/library-activities/": {
         parameters: {
             query?: never;
@@ -1543,6 +1595,26 @@ export interface paths {
         };
         /** Retrieve a module and its categories inside a festival */
         get: operations["getFestivalModuleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/my-invoice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My invoice link for an event
+         * @description A signed-in member opens their own invoice from My Entries.
+         */
+        get: operations["getMyInvoice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1702,6 +1774,23 @@ export interface paths {
          * @description Organizer/Admin-only live payment reconciliation dashboard endpoint.
          */
         get: operations["getFestivalPaymentReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/readiness/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is missing before registration can open */
+        get: operations["getFestivalReadiness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2134,6 +2223,26 @@ export interface paths {
          * @description Leaders from full scorecards (public; names only). Filters: event slug, year.
          */
         get: operations["getInningsStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{token}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open an invoice by its private link
+         * @description The link itself is the key: it cannot be guessed, and nothing else opens an invoice.
+         */
+        get: operations["getInvoice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3377,6 +3486,14 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * @description * `GAME` - Game
+         *     * `CULTURAL` - Cultural
+         *     * `FUN` - Fun game
+         *     * `OTHER` - Other
+         * @enum {string}
+         */
+        ActivityKindEnum: "GAME" | "CULTURAL" | "FUN" | "OTHER";
+        /**
          * @description * `UPCOMING` - Upcoming
          *     * `LIVE` - Live
          *     * `COMPLETED` - Completed
@@ -3391,7 +3508,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["KindC41Enum"];
+            kind?: components["schemas"]["ActivityKindEnum"];
             /** @description Default entry style copied from the linked library activity (default: SOLO). */
             readonly entry_kind: string;
             template_type?: components["schemas"]["TemplateTypeEnum"];
@@ -3405,6 +3522,7 @@ export interface components {
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
+            on_entry_form?: boolean;
             intake_prompts?: unknown;
             rules_declaration_required?: boolean;
             rules_declaration_text?: string;
@@ -3440,7 +3558,7 @@ export interface components {
             name_hi?: string;
             icon?: string;
             colour?: string;
-            kind?: components["schemas"]["KindC41Enum"];
+            kind?: components["schemas"]["ActivityKindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -3517,6 +3635,11 @@ export interface components {
             review_note: string;
             /** @default false */
             override_cap: boolean;
+            /**
+             * @description Add the person although the draw is made.
+             * @default false
+             */
+            confirm_draw_made: boolean;
             /** @default false */
             confirm_payment: boolean;
         };
@@ -3532,6 +3655,17 @@ export interface components {
             allow_non_new: boolean;
             /** @default false */
             override_cap: boolean;
+            /** @description Who a name in a team is: {group id: {place in the list: member id}}. */
+            player_links?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /**
+             * @description Add the person although the draw is made.
+             * @default false
+             */
+            confirm_draw_made: boolean;
         };
         AssignedCulturalCategory: {
             /** Format: uuid */
@@ -3645,6 +3779,15 @@ export interface components {
         BracketTemplateCopy: {
             /** Format: uuid */
             copy_from: string;
+        };
+        BuildTeam: {
+            registration_ids: string[];
+            /** @default  */
+            team_name: string;
+            /** Format: uuid */
+            captain_member_id?: string | null;
+            /** Format: uuid */
+            team_registration_id?: string | null;
         };
         BulkEntryRequest: {
             member_ids: string[];
@@ -4729,6 +4872,9 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
+            payment_mode?: components["schemas"]["PaymentModeEnum"];
+            organizer_name?: string;
+            organizer_name_hi?: string;
             confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
@@ -4789,6 +4935,9 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
+            payment_mode?: components["schemas"]["PaymentModeEnum"];
+            organizer_name?: string;
+            organizer_name_hi?: string;
             confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
@@ -4883,6 +5032,12 @@ export interface components {
          * @enum {string}
          */
         GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+        GiveInvoice: {
+            /** Format: uuid */
+            member_id?: string | null;
+            /** @default  */
+            number: string;
+        };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
@@ -4949,6 +5104,10 @@ export interface components {
          * @enum {string}
          */
         HealthStatusStatusEnum: "healthy" | "unhealthy";
+        HideEmptyGroups: {
+            hidden: number;
+            games_left_open: string[];
+        };
         HistoryEntry: {
             id: number;
             actor_name: string;
@@ -5238,7 +5397,17 @@ export interface components {
             fee_instructions: string;
             fee_instructions_hi: string;
             /** Format: date-time */
+            entries_open_at: string | null;
+            /** Format: date-time */
             entries_close_at: string | null;
+            intake_state: components["schemas"]["IntakeStateEnum"];
+            payment_mode: components["schemas"]["PaymentModeEnum"];
+            organizer_name: string;
+            organizer_name_hi: string;
+        };
+        IntakeInvoiceLink: {
+            number: string;
+            token: string;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -5254,6 +5423,7 @@ export interface components {
             /** Format: date-time */
             entries_close_at: string | null;
             is_registration_closed: boolean;
+            intake_state: components["schemas"]["IntakeStateEnum"];
             counts_toward_cap: boolean;
             intake_prompts: components["schemas"]["IntakePromptOption"][];
             rules_declaration_required: boolean;
@@ -5310,6 +5480,9 @@ export interface components {
             updated_at?: string;
             has_warnings: boolean;
             review_note?: string;
+            is_late: boolean;
+            /** @description Only in the answer to the phone that sent the form, never by reference code. */
+            invoice?: components["schemas"]["IntakeInvoiceLink"] | null;
         };
         IntakeReceiptItem: {
             module_label: string;
@@ -5320,6 +5493,14 @@ export interface components {
             category_label_hi: string;
             partner_mode: string;
         };
+        /**
+         * @description * `OPEN` - Open
+         *     * `NOT_YET` - Not open yet
+         *     * `LATE` - Late requests only
+         *     * `CLOSED` - Closed
+         * @enum {string}
+         */
+        IntakeStateEnum: "OPEN" | "NOT_YET" | "LATE" | "CLOSED";
         IntakeSubmit: {
             /** @default  */
             idempotency_key: string;
@@ -5342,6 +5523,11 @@ export interface components {
             phone: string;
             /** @default false */
             is_on_behalf: boolean;
+            /**
+             * @description Signed-in people only: enter my own profile.
+             * @default false
+             */
+            for_self: boolean;
             /** @default  */
             submitted_by_name: string;
             /** @default  */
@@ -5359,6 +5545,19 @@ export interface components {
             partner_name: string;
             /** @default  */
             partner_phone: string;
+            /**
+             * @description Team games: bring a team, or join the list of players looking for one.
+             *
+             *     * `NONE` - Not a team game
+             *     * `HAVE_TEAM` - I have a team
+             *     * `FIND_TEAM` - Find me a team
+             * @default NONE
+             */
+            team_mode: components["schemas"]["TeamModeEnum"];
+            /** @default  */
+            team_name: string;
+            /** @description The other players' names, without the person signing up. */
+            team_players?: string[];
             /** @default  */
             performance_title: string;
             custom_responses?: {
@@ -5366,6 +5565,96 @@ export interface components {
             };
             /** @default false */
             rules_declaration_accepted: boolean;
+        };
+        /** @description No phone, age, birth date, father's name or district (FR-005). */
+        Invoice: {
+            number: string;
+            kind: components["schemas"]["InvoiceKindEnum"];
+            state: components["schemas"]["InvoiceStateEnum"];
+            /** Format: date-time */
+            created_at: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            captain_name: string;
+            lines: components["schemas"]["InvoiceLine"][];
+            players: components["schemas"]["InvoicePlayer"][];
+            teams: components["schemas"]["InvoiceTeam"][];
+            total: number;
+            paid_amount: number;
+            balance_due: number;
+            event?: components["schemas"]["InvoiceEvent"];
+        };
+        InvoiceEvent: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            venue: string;
+            venue_hi: string;
+            organizer_name: string;
+            organizer_name_hi: string;
+            payment_mode: components["schemas"]["PaymentModeEnum"];
+            fee_instructions: string;
+            fee_instructions_hi: string;
+        };
+        InvoiceGroup: {
+            name: string;
+            name_hi: string;
+        };
+        /**
+         * @description * `PERSON` - Person
+         *     * `TEAM` - Team
+         * @enum {string}
+         */
+        InvoiceKindEnum: "PERSON" | "TEAM";
+        InvoiceLine: {
+            module_name: string;
+            module_name_hi: string;
+            groups: components["schemas"]["InvoiceGroup"][];
+            team_name: string;
+            looking_for: components["schemas"]["LookingForEnum"] | components["schemas"]["BlankEnum"];
+            amount: number;
+            state: components["schemas"]["InvoiceStateEnum"];
+            fee_changed: boolean;
+        };
+        InvoiceLink: {
+            number: string;
+            token: string;
+        };
+        InvoicePlayer: {
+            name: string;
+            name_hi: string;
+            captain: boolean;
+            amount: number;
+            state: components["schemas"]["InvoiceStateEnum"];
+        };
+        /**
+         * @description * `WAITING` - Waiting for approval
+         *     * `NOT_PAID` - Not paid
+         *     * `PAID` - Paid
+         *     * `FREE` - Free
+         *     * `CANCELLED` - Cancelled
+         * @enum {string}
+         */
+        InvoiceStateEnum: "WAITING" | "NOT_PAID" | "PAID" | "FREE" | "CANCELLED";
+        InvoiceTeam: {
+            name: string;
+            name_hi: string;
+            module_name: string;
+            module_name_hi: string;
+            group: components["schemas"]["InvoiceGroup"];
+            players: components["schemas"]["InvoicePlayer"][];
+            total: number;
+            paid_amount: number;
+            balance_due: number;
+            number: string;
+            /** @description Opens the team's own invoice; empty while waiting. */
+            token: string;
         };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
@@ -5443,13 +5732,6 @@ export interface components {
          */
         KeyEnum: "entries" | "draws" | "schedule" | "staff" | "results" | "winners";
         /**
-         * @description * `GAME` - Game
-         *     * `CULTURAL` - Cultural
-         *     * `OTHER` - Other
-         * @enum {string}
-         */
-        KindC41Enum: "GAME" | "CULTURAL" | "OTHER";
-        /**
          * @description * `en` - en
          *     * `hi` - hi
          * @enum {string}
@@ -5499,6 +5781,12 @@ export interface components {
             name: string;
             value: string;
         };
+        /**
+         * @description * `BLOCK` - Blocks opening
+         *     * `WARN` - Warning
+         * @enum {string}
+         */
+        LevelEnum: "BLOCK" | "WARN";
         LibraryItem: components["schemas"]["ActivityType"] | components["schemas"]["Division"] | components["schemas"]["EventType"] | components["schemas"]["CategoryModule"];
         LibraryProblem: {
             /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
@@ -5583,6 +5871,12 @@ export interface components {
             /** @description The main site's sign-out page; the browser goes there next. */
             redirect: string;
         };
+        /**
+         * @description * `PARTNER` - Partner
+         *     * `TEAM` - Team
+         * @enum {string}
+         */
+        LookingForEnum: "PARTNER" | "TEAM";
         MakeCurrent: {
             is_current: boolean;
         };
@@ -5796,6 +6090,17 @@ export interface components {
             review_note: string;
             /** @default false */
             override_cap: boolean;
+            /** @description Who a name in a team is: {group id: {place in the list: member id}}. */
+            player_links?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /**
+             * @description Add the person although the draw is made.
+             * @default false
+             */
+            confirm_draw_made: boolean;
             /** @default false */
             confirm_payment: boolean;
         };
@@ -6153,7 +6458,7 @@ export interface components {
             slug: string;
             name: string;
             name_hi: string;
-            kind: components["schemas"]["KindC41Enum"];
+            kind: components["schemas"]["ActivityKindEnum"];
             template_type: components["schemas"]["TemplateTypeEnum"];
             template_config: {
                 [key: string]: unknown;
@@ -6396,7 +6701,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             slug?: string;
-            kind?: components["schemas"]["KindC41Enum"];
+            kind?: components["schemas"]["ActivityKindEnum"];
             /** @description Default entry style copied from the linked library activity (default: SOLO). */
             readonly entry_kind?: string;
             template_type?: components["schemas"]["TemplateTypeEnum"];
@@ -6410,6 +6715,7 @@ export interface components {
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
+            on_entry_form?: boolean;
             intake_prompts?: unknown;
             rules_declaration_required?: boolean;
             rules_declaration_text?: string;
@@ -6445,7 +6751,7 @@ export interface components {
             name_hi?: string;
             icon?: string;
             colour?: string;
-            kind?: components["schemas"]["KindC41Enum"];
+            kind?: components["schemas"]["ActivityKindEnum"];
             template_type?: components["schemas"]["TemplateTypeEnum"];
             template_config?: unknown;
             rules_summary?: string;
@@ -6702,6 +7008,9 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
+            payment_mode?: components["schemas"]["PaymentModeEnum"];
+            organizer_name?: string;
+            organizer_name_hi?: string;
             confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
@@ -6861,6 +7170,12 @@ export interface components {
             area?: string;
             active?: boolean;
         };
+        /**
+         * @description * `CASH_AT_VENUE` - Cash at the venue
+         *     * `PAYMENT_PHOTO` - Payment photos
+         * @enum {string}
+         */
+        PaymentModeEnum: "CASH_AT_VENUE" | "PAYMENT_PHOTO";
         PaymentReceiptApprove: {
             /** @default  */
             review_note: string;
@@ -7202,6 +7517,21 @@ export interface components {
             years: number[];
             games: components["schemas"]["GameRanking"][];
         };
+        Readiness: {
+            can_open: boolean;
+            items: components["schemas"]["ReadinessItem"][];
+        };
+        ReadinessItem: {
+            code: string;
+            level: components["schemas"]["LevelEnum"];
+            target: components["schemas"]["TargetEnum"];
+            /** Format: uuid */
+            module_id: string | null;
+            module_slug: string;
+            module_name: string;
+            module_name_hi: string;
+            value: string;
+        };
         RegistrationEditSuggestionCreate: {
             /** Format: uuid */
             registration_id: string;
@@ -7404,6 +7734,8 @@ export interface components {
             readonly candidate_matches: {
                 [key: string]: unknown;
             }[];
+            readonly team_player_matches: components["schemas"]["TeamPlayerMatch"][];
+            readonly is_late: boolean;
             readonly created_registration_ids: unknown;
             readonly reviewed_by_name: string;
             /** Format: date-time */
@@ -7434,6 +7766,11 @@ export interface components {
             partner_phone: string;
             /** @default  */
             partner_phone_raw: string;
+            /** @default NONE */
+            team_mode: string;
+            /** @default  */
+            team_name: string;
+            team_players?: string[];
             /** @default  */
             performance_title: string;
             custom_responses?: {
@@ -7835,6 +8172,32 @@ export interface components {
             value_label_hi: string;
             is_public: boolean;
         };
+        /** @description No phone, age, birth date, father's name or district (FR-005). */
+        StaffInvoice: {
+            number: string;
+            kind: components["schemas"]["InvoiceKindEnum"];
+            state: components["schemas"]["InvoiceStateEnum"];
+            /** Format: date-time */
+            created_at: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            captain_name: string;
+            lines: components["schemas"]["InvoiceLine"][];
+            players: components["schemas"]["InvoicePlayer"][];
+            teams: components["schemas"]["InvoiceTeam"][];
+            total: number;
+            paid_amount: number;
+            balance_due: number;
+            event?: components["schemas"]["InvoiceEvent"];
+            /** Format: uuid */
+            member_id?: string | null;
+        };
+        StaffInvoiceList: {
+            event: components["schemas"]["InvoiceEvent"];
+            results: components["schemas"]["StaffInvoice"][];
+        };
         StandingsRow: {
             /** Format: uuid */
             registration_id: string;
@@ -8095,6 +8458,13 @@ export interface components {
          * @enum {string}
          */
         TalentNominationStatusEnum: "PENDING" | "SHORTLISTED" | "APPROVED" | "REJECTED";
+        /**
+         * @description * `games` - Games
+         *     * `settings` - Settings
+         *     * `contacts` - Contacts
+         * @enum {string}
+         */
+        TargetEnum: "games" | "settings" | "contacts";
         TeamEntryInput: {
             /** Format: uuid */
             team_id: string;
@@ -8182,6 +8552,13 @@ export interface components {
             silver: number;
             bronze: number;
         };
+        /**
+         * @description * `NONE` - Not a team game
+         *     * `HAVE_TEAM` - I have a team
+         *     * `FIND_TEAM` - Find me a team
+         * @enum {string}
+         */
+        TeamModeEnum: "NONE" | "HAVE_TEAM" | "FIND_TEAM";
         TeamPerson: {
             /** Format: uuid */
             id: string;
@@ -8189,6 +8566,16 @@ export interface components {
             avatar_url: string | null;
             is_card: boolean;
             in_squad: boolean;
+        };
+        /** @description People on the list with the same name as a player in a team sign-up. */
+        TeamPlayerMatch: {
+            category_id: string;
+            index: number;
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            father_or_spouse_name: string;
+            village_unit: string;
         };
         TeamProblem: {
             detail: string;
@@ -8995,6 +9382,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventCategory"];
+                };
+            };
+        };
+    };
+    buildCategoryTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildTeam"];
+                "application/x-www-form-urlencoded": components["schemas"]["BuildTeam"];
+                "multipart/form-data": components["schemas"]["BuildTeam"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRegistrationWithWarnings"];
                 };
             };
         };
@@ -10802,6 +11216,27 @@ export interface operations {
             };
         };
     };
+    hideEmptyGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HideEmptyGroups"];
+                };
+            };
+        };
+    };
     listFestivalIdentityClaims: {
         parameters: {
             query?: {
@@ -11005,6 +11440,59 @@ export interface operations {
             };
         };
     };
+    listFestivalInvoices: {
+        parameters: {
+            query?: {
+                kind?: "PERSON" | "TEAM";
+                module_id?: string;
+                /** @description Name, village, phone or number */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffInvoiceList"];
+                };
+            };
+        };
+    };
+    giveInvoiceAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GiveInvoice"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveInvoice"];
+                "multipart/form-data": components["schemas"]["GiveInvoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceLink"];
+                };
+            };
+        };
+    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -11128,6 +11616,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    getMyInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceLink"];
                 };
             };
         };
@@ -11389,6 +11898,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentReconciliationResponse"];
+                };
+            };
+        };
+    };
+    getFestivalReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
         };
@@ -12023,6 +12553,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InningsStatsPage"];
+                };
+            };
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
                 };
             };
         };

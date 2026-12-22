@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from decimal import Decimal
 
@@ -29,6 +30,11 @@ class Festival(models.Model):
         PER_ENTRY = "PER_ENTRY", "Per category entry"
         # Spec 031: one fee for a whole team entry, paid by its captain (or first carded player).
         PER_TEAM = "PER_TEAM", "One fee per team entry"
+
+    class PaymentMode(models.TextChoices):
+        # Spec 032 FR-008: the site gives an invoice; the organizing body takes the cash.
+        CASH_AT_VENUE = "CASH_AT_VENUE", "Cash at the venue"
+        PAYMENT_PHOTO = "PAYMENT_PHOTO", "Payment photos"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is
@@ -72,7 +78,8 @@ class Festival(models.Model):
     max_cultural_per_person = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
-        default=1,
+        # Spec 032 FR-013: no limit on cultural events unless an organizer sets one.
+        default=None,
         validators=[MinValueValidator(1), MaxValueValidator(50)],
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
@@ -85,6 +92,12 @@ class Festival(models.Model):
     )
     fee_instructions = models.TextField(blank=True, default="")
     fee_instructions_hi = models.TextField(blank=True, default="")
+    payment_mode = models.CharField(
+        max_length=16, choices=PaymentMode.choices, default=PaymentMode.CASH_AT_VENUE
+    )
+    # Spec 032 FR-016: who runs the event, at the top of every document. Data, never code.
+    organizer_name = models.CharField(max_length=200, blank=True, default="")
+    organizer_name_hi = models.CharField(max_length=200, blank=True, default="")
     nominations_open = models.BooleanField(default=False)
     nominations_close_at = models.DateTimeField(null=True, blank=True)
     nomination_instructions = models.TextField(blank=True, default="")
@@ -156,6 +169,8 @@ class ActivityModule(models.Model):
     class Kind(models.TextChoices):
         GAME = "GAME", "Game"
         CULTURAL = "CULTURAL", "Cultural"
+        # Spec 032 FR-011: never counts toward a limit, no maximum, one open group.
+        FUN = "FUN", "Fun game"
         OTHER = "OTHER", "Other"
 
     class TemplateType(models.TextChoices):
@@ -194,6 +209,8 @@ class ActivityModule(models.Model):
     )
     entries_close_at = models.DateTimeField(null=True, blank=True)
     counts_toward_cap = models.BooleanField(default=True)
+    # Spec 032 FR-015: an organizer can keep a game off the public sign-up form.
+    on_entry_form = models.BooleanField(default=True)
     intake_prompts = models.JSONField(default=list, blank=True)
     rules_declaration_required = models.BooleanField(default=False)
     rules_declaration_text = models.CharField(max_length=300, blank=True, default="")
@@ -1395,6 +1412,8 @@ class RegistrationRequest(models.Model):
     )
     created_registration_ids = models.JSONField(default=list, blank=True)
     idempotency_key = models.CharField(max_length=64, blank=True, default="")
+    # Spec 032 FR-029: sent after the last date; only staff can add it.
+    is_late = models.BooleanField(default=False)
 
     reviewed_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -1434,6 +1453,83 @@ class RegistrationRequest(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference_code} — {self.full_name} ({self.status})"
+
+
+def new_invoice_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+class EntryInvoice(models.Model):
+    """Spec 032: what one person or one team owes for an event, behind a private link.
+
+    It stores no amounts. Lines and state are worked out from entries, fees and payment
+    statuses (``events/services/invoices.py``), so it cannot disagree with the fee list.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="invoices")
+    number = models.CharField(max_length=12, unique=True)
+    token = models.CharField(max_length=64, unique=True, default=new_invoice_token)
+    # Exactly one owner, unless this one was joined to another invoice.
+    member = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="entry_invoices",
+    )
+    registration = models.ForeignKey(
+        "events.EventRegistration",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="team_invoices",
+    )
+    request = models.ForeignKey(
+        RegistrationRequest,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )
+    # The person already had an invoice: this link opens that one.
+    merged_into = models.ForeignKey(
+        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="merged_from"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "member"],
+                condition=Q(member__isnull=False),
+                name="unique_invoice_per_festival_member",
+            ),
+            models.UniqueConstraint(
+                fields=["registration"],
+                condition=Q(registration__isnull=False),
+                name="unique_invoice_per_team_entry",
+            ),
+            models.UniqueConstraint(
+                fields=["request"],
+                condition=Q(request__isnull=False),
+                name="unique_invoice_per_request",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(member__isnull=False, registration=None, request=None, merged_into=None)
+                    | Q(member=None, registration__isnull=False, request=None, merged_into=None)
+                    | Q(member=None, registration=None, request__isnull=False, merged_into=None)
+                    | Q(member=None, registration=None, request=None, merged_into__isnull=False)
+                ),
+                name="invoice_has_one_owner",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.number
 
 
 class ScheduleBreak(models.Model):

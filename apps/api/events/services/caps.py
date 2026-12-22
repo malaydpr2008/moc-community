@@ -46,8 +46,27 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
+def is_fun_module(module: ActivityModule) -> bool:
+    """Spec 032 FR-011: open to everyone, never counted, no limit on places."""
+    return module.kind == ActivityModule.Kind.FUN
+
+
+def counts_toward_limit(module: ActivityModule) -> bool:
+    """A fun game never counts, whatever ``counts_toward_cap`` says."""
+    return bool(module.counts_toward_cap) and not is_fun_module(module)
+
+
+def place_limit(category: EventCategory) -> int | None:
+    """How many entries the group takes; ``None`` when there is no limit (always in fun games)."""
+    if is_fun_module(category.module):
+        return None
+    return category.max_participants or None
+
+
 def is_cultural_module(module: ActivityModule) -> bool:
     """Return True if the activity counts toward the cultural bucket (else sports)."""
+    if is_fun_module(module):
+        return False  # Spec 032: a fun game may use a no-marks style and still isn't cultural.
     return module.kind in CULTURAL_KINDS or module.template_type in CULTURAL_TEMPLATES
 
 
@@ -68,7 +87,7 @@ def _split_distinct_modules(
     for module in modules:
         if module is None or module.festival_id != festival.id:
             continue
-        if not getattr(module, "counts_toward_cap", True):
+        if not counts_toward_limit(module):
             continue
         buckets[_bucket_for_module(module)].add(module.id)
     return buckets
@@ -260,6 +279,22 @@ def evaluate_member_combined_caps(
     }
 
 
+def assert_ready_to_open(festival: Festival) -> None:
+    """Spec 032 FR-028: a game nobody could join must be fixed or taken off the form first."""
+    from events.services.readiness import BLOCK, check
+
+    blocking = [i for i in check(festival)["items"] if i["level"] == BLOCK]
+    if blocking:
+        raise CapError(
+            "not_ready_to_open",
+            http_status=409,
+            games=[
+                {"name": i["module_name"], "name_hi": i["module_name_hi"], "code": i["code"]}
+                for i in blocking
+            ],
+        )
+
+
 def set_festival_registration_state(
     festival: Festival,
     action: str,
@@ -290,6 +325,7 @@ def set_festival_registration_state(
                     status=locked.status,
                     action=action,
                 )
+            assert_ready_to_open(locked)
             if not locked.public_intake_open:
                 locked.public_intake_open = True
                 stamps["public_intake_open"] = now_iso

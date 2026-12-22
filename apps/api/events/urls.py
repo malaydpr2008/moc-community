@@ -93,6 +93,14 @@ from events.views_intake import (
     RequestRejectView,
     RequestUndoView,
 )
+from events.views_invoice import (
+    CategoryBuildTeamView,
+    FestivalInvoicesView,
+    FestivalReadinessView,
+    HideEmptyGroupsView,
+    InvoiceByTokenView,
+    MyInvoiceView,
+)
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
 from events.views_ops import (
     CategoryDrawImportCommitView,
@@ -478,6 +486,29 @@ urlpatterns = [
         "festivals/<slug:slug>/intake/",
         IntakeSubmitView.as_view(),
         name="intake-submit",
+    ),
+    # Spec 032: invoices, ready-to-open check, hiding empty groups and building teams
+    path("invoices/<str:token>/", InvoiceByTokenView.as_view(), name="invoice-by-token"),
+    path(
+        "festivals/<slug:slug>/invoices/",
+        FestivalInvoicesView.as_view(),
+        name="festival-invoices",
+    ),
+    path("festivals/<slug:slug>/my-invoice/", MyInvoiceView.as_view(), name="my-invoice"),
+    path(
+        "festivals/<slug:slug>/readiness/",
+        FestivalReadinessView.as_view(),
+        name="festival-readiness",
+    ),
+    path(
+        "festivals/<slug:slug>/hide-empty-groups/",
+        HideEmptyGroupsView.as_view(),
+        name="festival-hide-empty-groups",
+    ),
+    path(
+        "categories/<uuid:category_id>/build-team/",
+        CategoryBuildTeamView.as_view(),
+        name="category-build-team",
     ),
     path(
         "festivals/<slug:slug>/intake/status/<str:reference_code>/",

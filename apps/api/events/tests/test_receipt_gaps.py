@@ -42,7 +42,7 @@ from events.tests.test_moves_and_rejoins import (
 )
 from events.tests.test_registration_excel import _user_client
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("photo_payments")]
 
 
 @pytest.fixture(autouse=True)
@@ -71,6 +71,7 @@ def _sign_up(env: dict[str, Any], cat: str, **item: Any) -> Any:
             "gender": "MALE",
             "approx_age": 30,
             "village_unit": "Village One",
+            "father_or_spouse_name": "Father First",
             "items": [{"category_id": str(env["cats"][cat].id), **item}],
         },
     )

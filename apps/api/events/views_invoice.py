@@ -1,0 +1,203 @@
+"""Spec 032: the private invoice page, staff invoices, the ready check and building teams."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
+
+from accounts.models import MemberProfile
+from accounts.permissions import IsAuthenticatedMember
+from events.models import EventCategory, Festival
+from events.permissions import can_enter_people, can_manage_festival
+from events.serializers import EventRegistrationWithWarningsSerializer
+from events.serializers_invoice import (
+    BuildTeamSerializer,
+    GiveInvoiceSerializer,
+    HideEmptyGroupsSerializer,
+    InvoiceLinkSerializer,
+    InvoiceSerializer,
+    ReadinessSerializer,
+    StaffInvoiceListSerializer,
+)
+from events.services import intake as intake_svc
+from events.services import invoices as svc
+from events.services import readiness
+from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
+
+FORBIDDEN = {"code": "forbidden", "detail": "forbidden"}
+NOT_FOUND = {"code": "not_found", "detail": "not_found"}
+
+
+def _private(payload: Any, http_status: int = status.HTTP_200_OK) -> Response:
+    response = Response(payload, status=http_status)
+    response["Cache-Control"] = "private, no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
+class InvoiceByTokenView(APIView):
+    """The link itself is the key: it cannot be guessed, and nothing else opens an invoice."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "invoice_view"
+
+    @extend_schema(
+        operation_id="getInvoice",
+        summary="Open an invoice by its private link",
+        tags=["Invoices"],
+        responses={200: InvoiceSerializer},
+    )
+    def get(self, request: Request, token: str) -> Response:
+        invoice = svc.find_by_token(token)
+        if invoice is None:
+            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        return _private(InvoiceSerializer(svc.build_invoice(invoice)).data)
+
+
+class FestivalInvoicesView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listFestivalInvoices",
+        summary="Invoices of an event for staff to print (without the private links)",
+        tags=["Invoices"],
+        parameters=[
+            OpenApiParameter(name="kind", type=str, enum=["PERSON", "TEAM"], required=False),
+            OpenApiParameter(name="module_id", type=str, required=False),
+            OpenApiParameter(
+                name="q", type=str, required=False, description="Name, village, phone or number"
+            ),
+        ],
+        responses={200: StaffInvoiceListSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        module_id = None
+        raw_module = request.query_params.get("module_id")
+        if raw_module:
+            module_id = get_object_or_404(festival.modules, pk=raw_module).pk
+        kind = "TEAM" if request.query_params.get("kind") == "TEAM" else "PERSON"
+        rows = svc.list_invoices(
+            festival,
+            kind=kind,
+            module_id=module_id,
+            words=str(request.query_params.get("q") or "")[:80],
+        )
+        payload = {"event": svc.event_payload(festival), "results": rows}
+        return _private(StaffInvoiceListSerializer(payload).data)
+
+    @extend_schema(
+        operation_id="giveInvoiceAgain",
+        summary="Give a person their private invoice link again (recorded in the history)",
+        tags=["Invoices"],
+        request=GiveInvoiceSerializer,
+        responses={200: InvoiceLinkSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not _can_review_intake(profile, festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = GiveInvoiceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        member = None
+        if d["member_id"] is not None:
+            member = get_object_or_404(MemberProfile, pk=d["member_id"], deleted_at__isnull=True)
+        invoice = svc.give_again(festival, actor=profile, member=member, number=d["number"].strip())
+        if invoice is None:
+            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        return _private({"number": invoice.number, "token": invoice.token})
+
+
+class MyInvoiceView(APIView):
+    """A signed-in member opens their own invoice from My Entries."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getMyInvoice",
+        summary="My invoice link for an event",
+        tags=["Invoices"],
+        responses={200: InvoiceLinkSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not svc.is_entered(festival, profile):
+            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        invoice = svc.invoice_for_member(festival, profile)
+        return _private({"number": invoice.number, "token": invoice.token})
+
+
+class FestivalReadinessView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getFestivalReadiness",
+        summary="What is missing before registration can open",
+        tags=["Events Operations"],
+        responses={200: ReadinessSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not can_manage_festival(_request_profile(request), festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return Response(ReadinessSerializer(readiness.check(festival)).data)
+
+
+class HideEmptyGroupsView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="hideEmptyGroups",
+        summary="Take groups that nobody joined off the sign-up form",
+        tags=["Events Operations"],
+        request=None,
+        responses={200: HideEmptyGroupsSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return Response(readiness.hide_empty_groups(festival, actor=profile))
+
+
+class CategoryBuildTeamView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="buildCategoryTeam",
+        summary="Make a team from players looking for one, or add them to a team",
+        tags=["Events"],
+        request=BuildTeamSerializer,
+        responses={201: EventRegistrationWithWarningsSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if profile is None or not can_enter_people(profile, category.module):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = BuildTeamSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            entry = intake_svc.build_team(category, actor=profile, **serializer.validated_data)
+        except intake_svc.IntakeError as exc:
+            return _intake_error_response(exc)
+        data = EventRegistrationWithWarningsSerializer(entry, context={"request": request}).data
+        return Response({**data, "warnings": []}, status=status.HTTP_201_CREATED)

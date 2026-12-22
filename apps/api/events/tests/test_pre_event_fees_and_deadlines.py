@@ -37,6 +37,9 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
+from events.tests.intake_client import IntakeClient
+
+pytestmark = pytest.mark.usefixtures("photo_payments")
 
 
 def _make_member(
@@ -193,9 +196,9 @@ def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[st
     reg_d = EventRegistration.objects.create(category=seed_env["g1_doubles"], team=team)
     reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
 
-    p1_client = APIClient()
+    p1_client = IntakeClient()
     p1_client.force_authenticate(user=u1)
-    org_client = APIClient()
+    org_client = IntakeClient()
     org_client.force_authenticate(user=seed_env["org_user"])
 
     receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
@@ -348,9 +351,9 @@ def test_partial_payment_isolation_and_rejection_rules(seed_env: dict[str, Any])
     reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
     reg_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p1)
 
-    p1_client = APIClient()
+    p1_client = IntakeClient()
     p1_client.force_authenticate(user=u1)
-    org_client = APIClient()
+    org_client = IntakeClient()
     org_client.force_authenticate(user=seed_env["org_user"])
 
     receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
@@ -436,8 +439,8 @@ def test_multi_game_and_family_receipt_deduplication(seed_env: dict[str, Any]) -
     r_p2_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p2)
     r_p2_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p2)
 
-    anon = APIClient()
-    org_client = APIClient()
+    anon = IntakeClient()
+    org_client = IntakeClient()
     org_client.force_authenticate(user=seed_env["org_user"])
     receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
 
@@ -515,7 +518,7 @@ def test_zero_fee_only_receipt_rejected_when_fees_configured(seed_env: dict[str,
     reg_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p1)
     reg_paid = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
 
-    anon = APIClient()
+    anon = IntakeClient()
     receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
 
     with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
@@ -566,9 +569,9 @@ def test_legacy_zero_fee_festival_backward_compatibility() -> None:
     )
     reg = EventRegistration.objects.create(category=cat, member=p1)
 
-    p_client = APIClient()
+    p_client = IntakeClient()
     p_client.force_authenticate(user=p_user)
-    org_client = APIClient()
+    org_client = IntakeClient()
     org_client.force_authenticate(user=org_user)
     receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
 
@@ -608,7 +611,7 @@ def test_billing_basis_change_confirmation_and_validation(seed_env: dict[str, An
     mod_g1 = seed_env["mod_g1"]
     _, p1 = _make_member("s28-basis@example.test", "Player Basis", phone="+919800000061")
 
-    org_client = APIClient()
+    org_client = IntakeClient()
     org_client.force_authenticate(user=seed_env["org_user"])
     fest_url = f"/api/v1/festivals/{fest.slug}/"
     mod_url = f"/api/v1/modules/{mod_g1.id}/"
@@ -666,7 +669,7 @@ def test_entry_scoped_site_admin_direct_edit(seed_env: dict[str, Any]) -> None:
     reg_g1 = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
     reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
 
-    admin_client = APIClient()
+    admin_client = IntakeClient()
     admin_client.force_authenticate(user=seed_env["admin_user"])
     edit_g1_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/{reg_g1.id}/direct-edit/"
 
@@ -849,12 +852,12 @@ def test_strict_payment_privacy_and_history_masking(seed_env: dict[str, Any]) ->
 
     reg = EventRegistration.objects.create(category=seed_env["g1_singles"], member=owner)
 
-    anon = APIClient()
-    owner_c = APIClient()
+    anon = IntakeClient()
+    owner_c = IntakeClient()
     owner_c.force_authenticate(user=u_owner)
-    other_c = APIClient()
+    other_c = IntakeClient()
     other_c.force_authenticate(user=u_other)
-    org_c = APIClient()
+    org_c = IntakeClient()
     org_c.force_authenticate(user=seed_env["org_user"])
 
     sheet_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/"
@@ -1022,7 +1025,7 @@ def test_us3_staggered_per_activity_deadlines() -> None:
         module=mod_inherit, name="Open", entry_type=EventCategory.EntryType.SOLO
     )
 
-    anon = APIClient()
+    anon = IntakeClient()
     opts = anon.get(f"/api/v1/festivals/{fest.slug}/intake/options/")
     assert opts.status_code == 200
     mods_by_id = {str(m["id"]): m for m in opts.data["modules"]}
@@ -1032,7 +1035,7 @@ def test_us3_staggered_per_activity_deadlines() -> None:
 
     submit_url = f"/api/v1/festivals/{fest.slug}/intake/"
 
-    # Closed module rejected with 409 activity_registration_closed + module_id.
+    # After the last date only a late request is saved, for staff to decide (spec 032 FR-029).
     res_closed = anon.post(
         submit_url,
         _us3_intake_payload(
@@ -1042,11 +1045,11 @@ def test_us3_staggered_per_activity_deadlines() -> None:
         ),
         format="json",
     )
-    assert res_closed.status_code == 409
-    assert res_closed.data["code"] == "activity_registration_closed"
-    assert str(res_closed.data["module_id"]) == str(mod_closed.id)
+    assert res_closed.status_code == 201
+    assert res_closed.data["status"] == "WAITING"
+    assert res_closed.data["is_late"] is True
 
-    # Module inheriting past festival.entries_close_at also rejected with 409.
+    # Module inheriting past festival.entries_close_at: the same.
     res_inherit = anon.post(
         submit_url,
         _us3_intake_payload(
@@ -1056,9 +1059,9 @@ def test_us3_staggered_per_activity_deadlines() -> None:
         ),
         format="json",
     )
-    assert res_inherit.status_code == 409
-    assert res_inherit.data["code"] == "activity_registration_closed"
-    assert str(res_inherit.data["module_id"]) == str(mod_inherit.id)
+    assert res_inherit.status_code == 201
+    assert res_inherit.data["is_late"] is True
+    assert not EventRegistration.objects.filter(category__in=[cat_closed, cat_inherit]).exists()
 
     # Module with later override stays open even though festival.entries_close_at is in the past.
     res_open = anon.post(
@@ -1148,7 +1151,7 @@ def test_us3_cap_enforcement_and_cap_exemption() -> None:
     assert evaluate_member_combined_caps(fest, member, [cult_2])["ok"] is False
 
     # Intake API allows 2 Sports + 1 competitive Cultural + cap-exempt Showcase in one submit.
-    anon = APIClient()
+    anon = IntakeClient()
     submit_url = f"/api/v1/festivals/{fest.slug}/intake/"
     ok_res = anon.post(
         submit_url,
@@ -1231,9 +1234,9 @@ def test_us3_intake_prompts_and_rules_declaration_validation() -> None:
         module=mod, name="Open", entry_type=EventCategory.EntryType.SOLO
     )
 
-    org_c = APIClient()
+    org_c = IntakeClient()
     org_c.force_authenticate(user=org_user)
-    anon = APIClient()
+    anon = IntakeClient()
     submit_url = f"/api/v1/festivals/{fest.slug}/intake/"
 
     # ActivityModuleSerializer rejects >10 prompts and duplicate keys.
@@ -1435,12 +1438,12 @@ def test_us3_intake_responses_propagation_and_privacy() -> None:
         ],
     )
 
-    anon = APIClient()
-    org_c = APIClient()
+    anon = IntakeClient()
+    org_c = IntakeClient()
     org_c.force_authenticate(user=org_user)
-    owner_c = APIClient()
+    owner_c = IntakeClient()
     owner_c.force_authenticate(user=u_owner)
-    other_c = APIClient()
+    other_c = IntakeClient()
     other_c.force_authenticate(user=u_other)
 
     # Verify intake/options coordinators[] strictly strips phone when show_phone=False.
@@ -1556,7 +1559,7 @@ def _joiner(seed_env: dict[str, Any]) -> tuple[APIClient, MemberProfile, EventCa
     fest.who_can_join = Festival.WhoCanJoin.MEMBERS
     fest.save(update_fields=["who_can_join"])
     user, member = _make_member("s28-joiner@example.test", "Joining Member", phone="+919100000088")
-    client = APIClient()
+    client = IntakeClient()
     client.force_authenticate(user=user)
     category = EventCategory.objects.get(
         module__festival=fest, name="Singles", module__name="Game One"
@@ -1565,7 +1568,7 @@ def _joiner(seed_env: dict[str, Any]) -> tuple[APIClient, MemberProfile, EventCa
 
 
 def _organizer(seed_env: dict[str, Any]) -> APIClient:
-    client = APIClient()
+    client = IntakeClient()
     client.force_authenticate(user=User.objects.get(email="s28-org@example.test"))
     return client
 
@@ -1632,7 +1635,7 @@ def test_self_join_asks_the_questions_and_the_rules(seed_env: dict[str, Any]) ->
     assert entry.custom_intake_responses == {"style": "Secret style"}
     assert entry.rules_declaration_accepted_at is not None
     fest = seed_env["fest"]
-    public = APIClient().get(f"/api/v1/festivals/{fest.slug}/participant-sheet/")
+    public = IntakeClient().get(f"/api/v1/festivals/{fest.slug}/participant-sheet/")
     assert "Secret style" not in str(public.data)
 
 
@@ -1665,8 +1668,8 @@ def test_correction_request_is_not_asked_for_the_rules_again(seed_env: dict[str,
             "items": [{"category_id": str(category.id), **item}],
         }
 
-    assert APIClient().post(url, body(), format="json").status_code == 201
-    wrong = APIClient().post(url, body(custom_responses={"style": "zzz"}), format="json")
+    assert IntakeClient().post(url, body(), format="json").status_code == 201
+    wrong = IntakeClient().post(url, body(custom_responses={"style": "zzz"}), format="json")
     assert wrong.status_code == 400
     assert wrong.data["code"] == "invalid_intake_prompt_value"
 
@@ -1722,7 +1725,7 @@ def test_old_verified_payment_is_kept_when_fees_start(legacy_env: dict[str, Any]
     assert _staff_status(env) == {"Game One": "VERIFIED", "Old Game": "UNVERIFIED"}
     kept = EntryPaymentStatus.objects.get(festival=env["fest"], member=env["member"])
     assert kept.note == "Paid in cash"
-    public = APIClient().get(f"/api/v1/festivals/{env['fest'].slug}/participant-sheet/")
+    public = IntakeClient().get(f"/api/v1/festivals/{env['fest'].slug}/participant-sheet/")
     assert "VERIFIED" not in str(public.data)
     assert "Paid in cash" not in str(public.data)
 
@@ -1825,7 +1828,9 @@ def test_public_sheet_has_dates_and_venue_for_the_printout(seed_env: dict[str, A
     fest.venue, fest.venue_hi = "Main Ground", "मुख्य मैदान"
     fest.entries_close_at = timezone.now() + datetime.timedelta(days=3)
     fest.save()
-    data = APIClient().get(f"/api/v1/festivals/{fest.slug}/participant-sheet/").json()["festival"]
+    data = (
+        IntakeClient().get(f"/api/v1/festivals/{fest.slug}/participant-sheet/").json()["festival"]
+    )
     assert data["start_date"] == "2030-01-05"
     assert data["end_date"] is None
     assert (data["venue"], data["venue_hi"]) == ("Main Ground", "मुख्य मैदान")
@@ -1839,7 +1844,7 @@ def test_guests_on_one_network_can_send_sixty_receipts_an_hour() -> None:
     cache.clear()
     fest = Festival.objects.create(title="Limit Meet", slug="limit-meet", is_published=True)
     url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-    guest = APIClient()
+    guest = IntakeClient()
     codes = [guest.post(url, {}, format="multipart").status_code for _ in range(61)]
     cache.clear()
     assert 429 not in codes[:60]

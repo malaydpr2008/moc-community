@@ -88,8 +88,8 @@ def test_an_event_keeps_its_copy_when_the_library_activity_changes():
     res = c.post(
         f"{LIB}activities/",
         {
-            "name": "Tug of war",
-            "name_hi": "रस्साकशी",
+            "name": "Sack relay",
+            "name_hi": "बोरा दौड़",
             "template_type": "GENERIC_SCORE",
             "rules_summary": "Best of three pulls.",
             "entry_kind": "TEAM",
@@ -99,7 +99,7 @@ def test_an_event_keeps_its_copy_when_the_library_activity_changes():
     )
     assert res.status_code == 201, res.json()
     act = res.json()
-    assert act["slug"] == "tug-of-war" and act["template_config"]["score_unit"] == "Points"
+    assert act["slug"] == "sack-relay" and act["template_config"]["score_unit"] == "Points"
 
     fest = Festival.objects.create(title="Sports day", is_published=True)
     mod = c.post(
@@ -108,7 +108,7 @@ def test_an_event_keeps_its_copy_when_the_library_activity_changes():
         format="json",
     )
     assert mod.status_code == 201, mod.json()
-    assert mod.json()["name_hi"] == "रस्साकशी" and mod.json()["activity_type_id"] == act["id"]
+    assert mod.json()["name_hi"] == "बोरा दौड़" and mod.json()["activity_type_id"] == act["id"]
     assert mod.json()["entry_kind"] == "TEAM"
     # Unlinked module defaults entry_kind to SOLO (Spec 025 T064)
     unlinked = c.post(
@@ -137,9 +137,9 @@ def test_an_event_keeps_its_copy_when_the_library_activity_changes():
         == 200
     )
     public = {a["slug"] for a in APIClient().get(f"{LIB}activities/").json()}
-    assert "tug-of-war" not in public
+    assert "sack-relay" not in public
     everything = {a["slug"] for a in c.get(f"{LIB}activities/?all=1").json()}
-    assert "tug-of-war" in everything
+    assert "sack-relay" in everything
 
 
 @pytest.mark.django_db

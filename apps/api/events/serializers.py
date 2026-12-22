@@ -10,7 +10,7 @@ from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, community_day_end
 from events.models import (
     ActivityModule,
     DirectPodiumHeat,
@@ -40,6 +40,18 @@ def require_one_of(attrs: dict[str, Any], instance: Any, en: str, hi: str) -> No
     ]
     if not any(v.strip() for v in values):
         raise serializers.ValidationError({en: ONE_OF_TWO_MESSAGE, hi: ONE_OF_TWO_MESSAGE})
+
+
+class LastDateField(serializers.DateTimeField):
+    """Spec 032 FR-029: a bare date (``2026-12-23``) means the whole of that day."""
+
+    def to_internal_value(self, value: Any) -> Any:
+        if isinstance(value, str) and len(value.strip()) == 10:
+            try:
+                return community_day_end(date.fromisoformat(value.strip()))
+            except ValueError:
+                pass
+        return super().to_internal_value(value)
 
 
 def _member_avatar_url(member: MemberProfile | None, request: Any = None) -> str | None:
@@ -193,6 +205,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     has_existing_scores = serializers.SerializerMethodField()
     coordinators = serializers.SerializerMethodField()
     confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
+    entries_close_at = LastDateField(required=False, allow_null=True)
     preset_key = serializers.CharField(
         write_only=True,
         required=False,
@@ -224,6 +237,7 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "confirm_billing_basis_change",
             "entries_close_at",
             "counts_toward_cap",
+            "on_entry_form",
             "intake_prompts",
             "rules_declaration_required",
             "rules_declaration_text",
@@ -255,8 +269,8 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "slug": {"required": False, "allow_blank": True},
             "entry_fee_amount": {"required": False, "min_value": 0},
             "fee_billing_basis_override": {"required": False, "allow_blank": True},
-            "entries_close_at": {"required": False, "allow_null": True},
             "counts_toward_cap": {"required": False},
+            "on_entry_form": {"required": False},
             "intake_prompts": {"required": False},
             "rules_declaration_required": {"required": False},
             "rules_declaration_text": {"required": False, "allow_blank": True, "max_length": 300},
@@ -433,6 +447,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
     cover_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
     confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
+    entries_close_at = LastDateField(required=False, allow_null=True)
 
     class Meta:
         model = Festival
@@ -467,6 +482,9 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "fee_billing_basis",
             "fee_instructions",
             "fee_instructions_hi",
+            "payment_mode",
+            "organizer_name",
+            "organizer_name_hi",
             "confirm_billing_basis_change",
             "nominations_open",
             "nominations_close_at",

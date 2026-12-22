@@ -71,7 +71,7 @@ The About page explains the purpose in a few sentences. Every shared card and me
 | | English | Hindi |
 |---|---|---|
 | Line | Digital Event Simulation & Management Platform | डिजिटल इवेंट सिमुलेशन एवं प्रबंधन मंच |
-| About | This is a digital simulation and management platform for our community events. We keep the entries, draws, schedules, scores and results in one place, so that every event runs smoothly. The platform does not collect any fees. | यह हमारे सामुदायिक आयोजनों का डिजिटल सिमुलेशन एवं प्रबंधन मंच है। हम प्रविष्टियाँ, ड्रॉ, समय-सारणी, स्कोर और परिणाम एक ही जगह रखते हैं, ताकि हर आयोजन सुचारु रूप से चले। यह मंच कोई शुल्क नहीं लेता। |
+| About | This is a digital simulation and management platform for our community events. We keep the entries, draws, schedules, scores and results in one place, so that every event runs smoothly. The platform does not collect any fees and does not decide anything about an event. That is up to the event organizer. | यह हमारे सामुदायिक आयोजनों का डिजिटल सिमुलेशन एवं प्रबंधन मंच है। हम प्रविष्टियाँ, ड्रॉ, समय-सारणी, स्कोर और परिणाम एक ही जगह रखते हैं, ताकि हर आयोजन सुचारु रूप से चले। यह मंच कोई शुल्क नहीं लेता और आयोजन से जुड़ा कोई निर्णय नहीं करता। वे निर्णय आयोजक करते हैं। |
 
 ### Edge Cases
 

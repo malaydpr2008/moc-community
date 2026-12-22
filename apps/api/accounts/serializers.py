@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
 from accounts.models import MemberProfile, RoleAssignment, derive_age_group, validate_e164_phone
+from accounts.services.person_numbers import person_number
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MB
 ALLOWED_AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
@@ -30,6 +31,7 @@ class RoleAssignmentSerializer(serializers.ModelSerializer):
 
 class SelfMemberProfileSerializer(serializers.ModelSerializer):
     avatar_url = serializers.SerializerMethodField()
+    person_number = serializers.SerializerMethodField()
     roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
     phone = serializers.CharField(
         required=False, allow_blank=True, max_length=20, validators=[validate_e164_phone]
@@ -51,6 +53,7 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
             "phone",
             "email",
             "avatar_url",
+            "person_number",
             "date_of_birth",
             "approx_age",
             "age_group",
@@ -73,12 +76,16 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
             "id",
             "email",
             "avatar_url",
+            "person_number",
             "is_guest_profile",
             "version",
             "roles",
             "created_at",
             "updated_at",
         ]
+
+    def get_person_number(self, obj: MemberProfile) -> str:
+        return person_number(obj)
 
     def get_avatar_url(self, obj: MemberProfile) -> str | None:
         if not obj.avatar:
@@ -137,6 +144,7 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
     """Full member & guest view for member staff (Admin, Organizer, Member manager)."""
 
     avatar_url = serializers.SerializerMethodField()
+    person_number = serializers.SerializerMethodField()
     roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
     signed_in = serializers.SerializerMethodField()
 
@@ -152,6 +160,7 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
             "phone",
             "email",
             "avatar_url",
+            "person_number",
             "date_of_birth",
             "approx_age",
             "age_group",
@@ -174,6 +183,9 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
             "signed_in",
         ]
         read_only_fields = fields
+
+    def get_person_number(self, obj: MemberProfile) -> str:
+        return person_number(obj)
 
     def get_avatar_url(self, obj: MemberProfile) -> str | None:
         if not obj.avatar:

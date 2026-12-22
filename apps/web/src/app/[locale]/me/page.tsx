@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 
 import { Link, useRouter } from "@/i18n/routing";
+import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
@@ -38,6 +39,7 @@ export default function ProfilePage() {
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [dob, setDob] = React.useState("");
+  const [approxAge, setApproxAge] = React.useState("");
   const [ageGroup, setAgeGroup] = React.useState("");
   const [gender, setGender] = React.useState("");
   const [address, setAddress] = React.useState("");
@@ -69,6 +71,7 @@ export default function ProfilePage() {
       setFullName(src.full_name || "");
       setPhone(src.phone || "");
       setDob(src.date_of_birth || "");
+      setApproxAge(!src.date_of_birth && src.approx_age ? String(src.approx_age) : "");
       setAgeGroup(src.age_group || "");
       setGender(src.gender || "");
       setAddress(src.address || "");
@@ -115,6 +118,12 @@ export default function ProfilePage() {
     e.preventDefault();
     const currentProfile = session.profile;
     if (!currentProfile) return;
+    const years = approxAge.trim() ? Number(approxAge) : null;
+    if (!dob && years !== null && !(Number.isInteger(years) && years >= 1 && years <= 120)) {
+      setMessage(null);
+      setError(t("ageInvalid"));
+      return;
+    }
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -128,6 +137,7 @@ export default function ProfilePage() {
       full_name: fullName,
       phone,
       date_of_birth: dob || null,
+      approx_age: dob ? null : years,
       age_group: ageGroup,
       gender,
       address,
@@ -303,18 +313,16 @@ export default function ProfilePage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="dob" className="inline-flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-                  {t("dateOfBirth")}
-                </Label>
-                <Input
-                  id="dob"
-                  type="date"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                />
-              </div>
+              <BirthDateField
+                id="dob"
+                label={t("dateOfBirth")}
+                icon={<Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
+                value={dob}
+                onChange={setDob}
+                ageId="approx-age"
+                age={approxAge}
+                onAgeChange={setApproxAge}
+              />
 
               <div className="space-y-1.5">
                 <Label htmlFor="age-group">{t("ageGroup")}</Label>

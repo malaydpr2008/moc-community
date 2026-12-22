@@ -75,6 +75,7 @@ class ParticipantSheetFiltersSerializer(serializers.Serializer):
 
 class ParticipantSheetMemberPublicSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(allow_null=True)
+    person_number = serializers.CharField(allow_blank=True)
     # The person's place in the pair or team; names someone who has no profile yet.
     team_member_id = serializers.UUIDField(allow_null=True)
     display_name = serializers.CharField()

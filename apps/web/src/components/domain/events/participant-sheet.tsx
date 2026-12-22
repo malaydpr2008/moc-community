@@ -24,6 +24,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { AdminDirectEditSheet } from "@/components/domain/events/admin-direct-edit-sheet";
 import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sheet";
 import { MySheetStatusStrip } from "@/components/domain/events/my-sheet-status-strip";
+import { SheetInvoiceLinks } from "@/components/domain/events/sheet-invoice-links";
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,9 @@ import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
+import { dateInWords } from "@/lib/birth-date";
 import { answerValue } from "@/lib/events/intake";
+import { personNumbers } from "@/lib/events/print-share";
 import {
   fetchMySheetStatus,
   fetchParticipantSheet,
@@ -136,6 +139,7 @@ function toPublicOfflineSnapshot(
         team_member_id: m.team_member_id ?? null,
         display_name: m.display_name,
         display_name_hi: m.display_name_hi ?? "",
+        person_number: m.person_number ?? "",
         village_unit: m.village_unit ?? "",
         village_unit_hi: m.village_unit_hi ?? "",
         is_unclaimed_guest: Boolean(m.is_unclaimed_guest),
@@ -240,6 +244,7 @@ async function loadPublicOfflineSheet(
               team_member_id: null,
               display_name: tm.display_name,
               display_name_hi: "",
+              person_number: "",
               village_unit: tm.village_unit ?? "",
               village_unit_hi: "",
               is_unclaimed_guest: false,
@@ -252,6 +257,7 @@ async function loadPublicOfflineSheet(
                 team_member_id: null,
                 display_name: reg.display_name,
                 display_name_hi: "",
+                person_number: "",
                 village_unit: reg.village_unit ?? "",
                 village_unit_hi: "",
                 is_unclaimed_guest: false,
@@ -569,6 +575,7 @@ export function ParticipantSheet({
         ...row.members.flatMap((m) => [
           m.display_name,
           m.display_name_hi,
+          m.person_number,
           m.village_unit,
           m.village_unit_hi,
         ]),
@@ -1118,9 +1125,11 @@ export function ParticipantSheet({
                       ) : null}
                     </div>
 
-                    {villageLabel ? (
+                    {villageLabel || personNumbers(row) ? (
                       <p className="break-words text-base text-muted-foreground">
                         {villageLabel}
+                        {villageLabel && personNumbers(row) ? " · " : ""}
+                        <span className="whitespace-nowrap font-mono">{personNumbers(row)}</span>
                       </p>
                     ) : null}
 
@@ -1187,6 +1196,13 @@ export function ParticipantSheet({
                     )}
                   </span>
                 </button>
+
+                <SheetInvoiceLinks
+                  slug={festivalSlug}
+                  row={row}
+                  all={expanded}
+                  className="px-4 pb-4"
+                />
 
                 {expanded ? (
                   <div className="space-y-4 border-t border-border bg-secondary/20 p-4">
@@ -1315,7 +1331,7 @@ export function ParticipantSheet({
                               {t("colDob")}
                             </dt>
                             <dd className="text-foreground">
-                              {displayValue(row.staff_fields.date_of_birth)}
+                              {displayValue(dateInWords(row.staff_fields.date_of_birth, locale))}
                             </dd>
                           </div>
                           <div>
@@ -1412,7 +1428,7 @@ export function ParticipantSheet({
                                     {[
                                       member.gender,
                                       member.age != null ? String(member.age) : "",
-                                      member.date_of_birth,
+                                      dateInWords(member.date_of_birth, locale),
                                       member.father_or_spouse_name,
                                       member.phone,
                                       member.district,
@@ -1567,6 +1583,9 @@ export function ParticipantSheet({
                     </>
                   ) : null}
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
+                    {t("invoice")}
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
                     {t("colAction")}
                   </th>
                 </tr>
@@ -1582,7 +1601,7 @@ export function ParticipantSheet({
                     isStaffView &&
                     Boolean(row.staff_members && row.staff_members.length > 1);
                   const staffExpanded = Boolean(expandedStaffRows[row.registration_id]);
-                  const totalCols = isStaffView ? 21 : 10;
+                  const totalCols = isStaffView ? 19 : 11;
 
                   return (
                     <React.Fragment key={row.registration_id}>
@@ -1606,6 +1625,9 @@ export function ParticipantSheet({
                                 </Badge>
                               ) : null}
                             </div>
+                            {personNumbers(row) ? (
+                              <p className="font-mono text-muted-foreground">{personNumbers(row)}</p>
+                            ) : null}
                             {hasMultiStaff ? (
                               <button
                                 type="button"
@@ -1685,7 +1707,7 @@ export function ParticipantSheet({
                               {displayValue(row.staff_fields?.age)}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                              {displayValue(row.staff_fields?.date_of_birth)}
+                              {displayValue(dateInWords(row.staff_fields?.date_of_birth, locale))}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-foreground">
                               {displayValue(row.staff_fields?.father_or_spouse_name)}
@@ -1704,6 +1726,9 @@ export function ParticipantSheet({
                             </td>
                           </>
                         ) : null}
+                        <td className="px-4 py-3">
+                          <SheetInvoiceLinks slug={festivalSlug} row={row} className="flex-nowrap whitespace-nowrap" />
+                        </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <div className="flex items-center gap-2">
                             {canDirectEdit ? (
@@ -1796,7 +1821,7 @@ export function ParticipantSheet({
                                       <dt className="text-muted-foreground">{t("colAge")}</dt>
                                       <dd className="text-foreground">{displayValue(member.age)}</dd>
                                       <dt className="text-muted-foreground">{t("colDob")}</dt>
-                                      <dd className="text-foreground">{displayValue(member.date_of_birth)}</dd>
+                                      <dd className="text-foreground">{displayValue(dateInWords(member.date_of_birth, locale))}</dd>
                                       <dt className="text-muted-foreground">{t("colFatherSpouse")}</dt>
                                       <dd className="break-words text-foreground">{displayValue(member.father_or_spouse_name)}</dd>
                                       <dt className="text-muted-foreground">{t("colPhone")}</dt>

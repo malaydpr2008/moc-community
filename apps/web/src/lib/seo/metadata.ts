@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import type { FestivalList } from "@moc-community/api-client";
 
 import { absoluteUrl, fetchPublicJson, getSite, SITE_URL } from "@/lib/site/server";
-import { mediaPath, siteAbout, siteName, siteTagline } from "@/lib/site/shared";
+import { previewDescription } from "@/lib/share-text";
+import { mediaPath, siteAbout, siteName, sitePlatformLine, siteTagline } from "@/lib/site/shared";
 import { pickField } from "@/lib/pick";
 
 const DEFAULT_OG_IMAGE = {
@@ -45,6 +46,7 @@ export async function getBrand(locale: string) {
         (isHindi ? `${name} — कार्यक्रम, परिणाम और समाचार।` : `${name} — events, results and news.`),
       160,
     ),
+    platformLine: sitePlatformLine(site, locale),
     ogImage: absoluteUrl(site.coverUrl),
   };
 }
@@ -65,6 +67,8 @@ export async function buildPageMetadata(options: {
   const pageTitle = truncateWordSafe(options.title, 60);
   const title = options.isHome ? brand.siteName : `${pageTitle} | ${brand.siteName}`;
   const description = truncateWordSafe(options.description || brand.defaultDescription, 160);
+  // What a shared link shows in WhatsApp also says what this website is (spec 036 FR-010).
+  const shared = previewDescription(description, brand.platformLine, truncateWordSafe);
   const url = buildCanonicalUrl(options.locale, options.path);
   const image = options.image || brand.ogImage;
   const images = image ? [{ url: image, alt: title }] : [{ ...DEFAULT_OG_IMAGE, alt: title }];
@@ -85,13 +89,13 @@ export async function buildPageMetadata(options: {
       locale: brand.ogLocale,
       url,
       title,
-      description,
+      description: shared,
       images,
     },
     twitter: {
       card: "summary_large_image",
       title,
-      description,
+      description: shared,
       images: images.map((i) => i.url),
     },
   };

@@ -159,6 +159,8 @@ class MemberProfile(models.Model):
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # Spec 037: the permanent public number, given on the first save (see ``PersonNumber``).
+    person_no = models.PositiveIntegerField(null=True, blank=True, unique=True, editable=False)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -182,10 +184,29 @@ class MemberProfile(models.Model):
         if self.is_guest_profile:
             self.directory_opt_in = False
         super().save(*args, **kwargs)
+        if self.person_no is None:
+            self.person_no = PersonNumber.objects.create(member=self).pk
+            MemberProfile.objects.filter(pk=self.pk).update(person_no=self.person_no)
 
     def __str__(self) -> str:
         suffix = " (Guest)" if self.is_guest_profile else ""
         return f"{self.full_name}{suffix}"
+
+
+class PersonNumber(models.Model):
+    """Spec 037: every number ever given (ADR 0008). The database counts, so none comes twice.
+
+    A person has more than one after two cards were joined. A number whose card is gone stays here
+    without a person, and is not given to anybody else.
+    """
+
+    number = models.BigAutoField(primary_key=True)
+    member = models.ForeignKey(
+        MemberProfile, null=True, on_delete=models.SET_NULL, related_name="numbers"
+    )
+
+    def __str__(self) -> str:
+        return f"P-{self.number:04d}"
 
 
 class GuardianLink(models.Model):

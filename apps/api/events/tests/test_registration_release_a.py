@@ -138,7 +138,7 @@ def test_two_paid_games_and_a_free_one_make_an_invoice_of_200(fest: Festival) ->
     sent = _signed(fest, one, two, free)
     assert sent["status"] == "AUTO_ADDED"
     # One number to remember, and the amount. Nothing that opens the invoice.
-    assert sent["invoice"] == {"number": sent["reference_code"], "total": 200}
+    assert sent["invoice"] == {"number": sent["reference_code"], "total": 200, "amount_open": False}
     page = _mine(fest)
     assert (page["number"], page["state"], page["total"]) == (
         sent["reference_code"],
@@ -247,10 +247,12 @@ def test_refused_and_undone_sign_ups_have_nothing_to_pay(fest: Festival) -> None
 
 
 def test_joining_a_sign_up_to_a_person_keeps_one_invoice(fest: Festival) -> None:
+    # Without a birth date, staff decide whether it is the same person.
+    no_birth_date = {"date_of_birth": None, "approx_age": 36}
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
-    first = _signed(fest, one)
-    second = _signed(fest, two)
+    first = _signed(fest, one, **no_birth_date)
+    second = _signed(fest, two, **no_birth_date)
     assert second["status"] == "WAITING"
     person = MemberProfile.objects.get(full_name="Asha Rao")
     req = RegistrationRequest.objects.get(status="WAITING")
@@ -604,7 +606,9 @@ def test_a_signed_in_member_is_entered_as_themselves(fest: Festival) -> None:
     assert me.village_unit == "My Village"
     assert MemberProfile.objects.filter(user=None).count() == 0
     mine = client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/")
-    assert {k: mine.json()[k] for k in ("number", "total")} == sent.json()["invoice"]
+    assert {k: mine.json()[k] for k in ("number", "total")} == {
+        k: sent.json()["invoice"][k] for k in ("number", "total")
+    }
 
     # The same limit applies, and the same game twice is refused in plain words.
     assert _send(fest, two, three, client=client, for_self=True).json()["code"] == (

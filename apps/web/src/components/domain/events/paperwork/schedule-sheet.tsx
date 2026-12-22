@@ -52,7 +52,7 @@ export function ScheduleSheet({ rows, blankCount = 0, ...c }: PaperCommon & { ro
   return (
     <>
       {scheduleDays(rows).map(({ day, places }) => (
-        <PaperPage key={day}>
+        <PaperPage lang={lang} key={day}>
           <PaperHeader {...c} title={title} sub={day ? undefined : pl(lang, "Time not decided yet", "समय अभी तय नहीं")} />
           {day && <h2 className="text-lg font-extrabold">{formatPaperworkDate(lang, day)}</h2>}
           {places.map(({ place, rows: list }) => (
@@ -69,7 +69,7 @@ export function ScheduleSheet({ rows, blankCount = 0, ...c }: PaperCommon & { ro
         </PaperPage>
       ))}
       {Array.from({ length: rows.length === 0 ? Math.max(1, blankCount) : blankCount }, (_, i) => (
-        <PaperPage key={`blank-${i}`}>
+        <PaperPage lang={lang} key={`blank-${i}`}>
           <PaperHeader {...c} title={title} sub={`${pl(lang, "Date", "तारीख")} ________ · ${pl(lang, "Ground", "मैदान")} ____________`} />
           <table className="w-full border-collapse">
             {heads}

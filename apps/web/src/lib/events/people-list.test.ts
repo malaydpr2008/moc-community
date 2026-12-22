@@ -10,6 +10,11 @@ const person = (name: string, extra: Partial<Parameters<typeof peopleShown>[0][n
   village_unit_hi: "",
   phone: "",
   invoice_number: "",
+  person_number: "",
+  has_birth_date: true,
+  games: [] as { name: string }[],
+  cultural: [] as { name: string }[],
+  fun: [] as { name: string }[],
   over_limit: false,
   total: 0,
   waivers: [],
@@ -35,4 +40,18 @@ test("search looks for every word, in either language, and in the phone", () => 
   assert.deepEqual(peopleShown(people, "all", "उदाहरण").map((p) => p.name), ["Example One"]);
   assert.deepEqual(peopleShown(people, "all", "98000").map((p) => p.name), ["Example Two"]);
   assert.equal(peopleShown(people, "over", "two").length, 0);
+});
+
+test("the lists for planning: several games, no birth date, no mobile, and the person number", () => {
+  const some = [
+    person("One", { games: [{ name: "a" }], fun: [{ name: "b" }], phone: "1", person_number: "P-0007" }),
+    person("Two", { games: [{ name: "a" }, { name: "a" }], has_birth_date: false, phone: "2" }),
+    person("Three"),
+  ];
+  assert.deepEqual(peopleShown(some, "several", "").map((p) => p.name), ["One"]);
+  assert.deepEqual(peopleShown(some, "nodob", "").map((p) => p.name), ["Two"]);
+  assert.deepEqual(peopleShown(some, "nophone", "").map((p) => p.name), ["Three"]);
+  const villages = [person("B", { village_unit: "Y" }), person("C", { village_unit: "X" }), person("A", { village_unit: "Y" })];
+  assert.deepEqual(peopleShown(villages, "nophone", "").map((p) => p.name), ["C", "A", "B"]);
+  assert.deepEqual(peopleShown(some, "all", "p-0007").map((p) => p.name), ["One"]);
 });

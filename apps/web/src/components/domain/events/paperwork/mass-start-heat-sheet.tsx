@@ -1,4 +1,6 @@
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
+import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   formatPaperworkDateRange,
@@ -78,6 +80,7 @@ function HeatParticipantTable({
               </td>
               <td className="border border-stone-600 px-2 py-1 break-words font-semibold">
                 {paperworkText(lang, p.display_name, p.display_name_hi)}
+                <PersonNumber of={p} />
                 {p.team_member_names && p.team_member_names.length > 0 ? (
                   <div className="text-[10px] font-normal text-stone-600">
                     {p.team_member_names.join(", ")}
@@ -388,6 +391,7 @@ export function MassStartHeatSheet({
           </div>
         </div>
       </footer>
+      <DocumentFooter lang={lang} className="mt-2" />
     </section>
   );
 }

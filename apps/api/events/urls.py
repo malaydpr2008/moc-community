@@ -83,7 +83,6 @@ from events.views_intake import (
     CategoryPairCombineView,
     FestivalRequestsListView,
     FestivalVerificationSummaryView,
-    IntakeDuplicateCheckView,
     IntakeOptionsView,
     IntakeStatusView,
     IntakeSubmitView,
@@ -109,6 +108,7 @@ from events.views_invoice import (
     MyChildView,
     MyInvoicesView,
     MyInvoiceView,
+    PublicInvoiceView,
 )
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
 from events.views_ops import (
@@ -480,11 +480,6 @@ urlpatterns = [
         name="intake-options",
     ),
     path(
-        "festivals/<slug:slug>/intake/check-duplicate/",
-        IntakeDuplicateCheckView.as_view(),
-        name="intake-check-duplicate",
-    ),
-    path(
         "festivals/<slug:slug>/intake/",
         IntakeSubmitView.as_view(),
         name="intake-submit",
@@ -529,6 +524,11 @@ urlpatterns = [
     path("festivals/<slug:slug>/cash-sheet/", CashSheetView.as_view(), name="festival-cash-sheet"),
     path("me/invoices/", MyInvoicesView.as_view(), name="my-invoices"),
     path("me/children/<uuid:link_id>/", MyChildView.as_view(), name="my-child"),
+    path(
+        "festivals/<slug:slug>/invoice/",
+        PublicInvoiceView.as_view(),
+        name="public-invoice",
+    ),
     path("festivals/<slug:slug>/my-invoice/", MyInvoiceView.as_view(), name="my-invoice"),
     path(
         "festivals/<slug:slug>/readiness/",

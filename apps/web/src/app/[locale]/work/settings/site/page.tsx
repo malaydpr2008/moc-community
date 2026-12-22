@@ -23,7 +23,11 @@ type TextField =
   | "about_en"
   | "about_hi"
   | "contact_phone"
-  | "whatsapp";
+  | "whatsapp"
+  | "platform_line_en"
+  | "platform_line_hi"
+  | "purpose_en"
+  | "purpose_hi";
 
 const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boolean }[] = [
   // Spec 020: English, Hindi or both; at least one name (checked on save).
@@ -36,6 +40,11 @@ const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boo
   { key: "about_hi", long: true, max: 5000 },
   { key: "contact_phone", max: 20 },
   { key: "whatsapp", max: 20 },
+  // Spec 036: what this website is, on About, shared messages and printed papers.
+  { key: "platform_line_en", max: 120 },
+  { key: "platform_line_hi", max: 120 },
+  { key: "purpose_en", long: true, max: 5000 },
+  { key: "purpose_hi", long: true, max: 5000 },
 ];
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;

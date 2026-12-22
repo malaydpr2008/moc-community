@@ -15,6 +15,11 @@ export interface SiteInfo {
   aboutHi: string;
   contactPhone: string;
   whatsapp: string;
+  /** Spec 036: what this website is, apart from the community and from every event. */
+  platformLineEn: string;
+  platformLineHi: string;
+  purposeEn: string;
+  purposeHi: string;
   isDefault: boolean;
 }
 
@@ -31,6 +36,10 @@ export const DEFAULT_SITE: SiteInfo = {
   aboutHi: "",
   contactPhone: "",
   whatsapp: "",
+  platformLineEn: "",
+  platformLineHi: "",
+  purposeEn: "",
+  purposeHi: "",
   isDefault: true,
 };
 
@@ -62,6 +71,10 @@ export function toSiteInfo(data: SiteSettings): SiteInfo {
     aboutHi: data.about_hi ?? "",
     contactPhone: data.contact_phone ?? "",
     whatsapp: data.whatsapp ?? "",
+    platformLineEn: data.platform_line_en ?? "",
+    platformLineHi: data.platform_line_hi ?? "",
+    purposeEn: data.purpose_en ?? "",
+    purposeHi: data.purpose_hi ?? "",
     isDefault: data.is_default,
   };
 }
@@ -80,6 +93,14 @@ export function siteTagline(site: SiteInfo, locale: string): string {
 
 export function siteAbout(site: SiteInfo, locale: string): string {
   return pick(locale, site.aboutEn, site.aboutHi);
+}
+
+export function sitePlatformLine(site: SiteInfo, locale: string): string {
+  return pick(locale, site.platformLineEn, site.platformLineHi).trim();
+}
+
+export function sitePurpose(site: SiteInfo, locale: string): string {
+  return pick(locale, site.purposeEn, site.purposeHi).trim();
 }
 
 /** Two letters for the logo spot when no logo is set. */

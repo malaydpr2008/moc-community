@@ -28,6 +28,7 @@ class PaperworkPackFestivalSerializer(serializers.Serializer):
 class PaperworkPackTeamPlayerSerializer(serializers.Serializer):
     """Spec 031: one squad player on a team sheet: names, village and team role only."""
 
+    person_number = serializers.CharField(allow_blank=True)
     name = serializers.CharField(allow_blank=True)
     name_hi = serializers.CharField(allow_blank=True)
     village = serializers.CharField(allow_blank=True)
@@ -39,6 +40,7 @@ class PaperworkPackTeamPlayerSerializer(serializers.Serializer):
 class PaperworkPackParticipantSerializer(serializers.Serializer):
     serial_no = serializers.IntegerField()
     registration_id = serializers.UUIDField()
+    person_number = serializers.CharField(allow_blank=True, help_text="Empty for a team.")
     display_name = serializers.CharField(allow_blank=True)
     display_name_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)

@@ -1,14 +1,17 @@
-"""The one rule for approving something without staff (ADR 0005).
+"""The rules for approving something without staff (ADR 0005 and 0008).
 
-The phone number AND the email must both be the same as on the card. The email compared is the
-account's own, which the main site has checked; a phone number is only what the person typed.
+Either the phone number AND the email are both the same as on the card, or the birth date and the
+name are, together with enough other details (``surely_same``). The email compared is the account's
+own, which the main site has checked; everything else is only what the person typed.
 Every automatic approval must come through here, so that no weaker rule can grow elsewhere.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from accounts.models import MemberProfile, RoleAssignment
-from accounts.services.name_match import similar
+from accounts.services.name_match import Card, card_of, similar, surely_same
 from accounts.services.phones import normalize_phone
 
 
@@ -32,6 +35,32 @@ def contact_matches(account: MemberProfile, card: MemberProfile) -> bool:
     )
 
 
+def _is_free_card(card: MemberProfile) -> bool:
+    return card.user_id is None and card.is_guest_profile and card.deleted_at is None
+
+
+def birth_date_matches(account: MemberProfile, card: MemberProfile) -> bool:
+    """ADR 0008: name and birth date, and the phone number or the checked email."""
+    if account.user is None or not _is_free_card(card):
+        return False
+    checked = (account.user.email or "").strip().casefold()
+    own = replace(card_of(account), email=checked, phone=normalize_phone(account.phone) or "")
+    theirs = replace(card_of(card), phone=normalize_phone(card.phone) or "")
+    return surely_same(own, theirs, by_contact=True)
+
+
+def person_already_here(facts: Card) -> MemberProfile | None:
+    """The one person who is surely meant by a sign-up, or None when nobody or several fit."""
+    if facts.born is None:
+        return None
+    same = [
+        m
+        for m in MemberProfile.objects.filter(date_of_birth=facts.born, deleted_at__isnull=True)
+        if surely_same(facts, card_of(m))
+    ]
+    return same[0] if len(same) == 1 else None
+
+
 def names_alike(account: MemberProfile, card: MemberProfile) -> bool:
     return any(
         similar(a, b)
@@ -51,10 +80,9 @@ def may_join_self(account: MemberProfile, card: MemberProfile) -> bool:
     So the name must be alike too, and a card that carries a staff role always waits for staff.
     """
     return (
-        contact_matches(account, card)
-        and names_alike(account, card)
-        and not RoleAssignment.objects.filter(member=card).exists()
-    )
+        (contact_matches(account, card) and names_alike(account, card))
+        or birth_date_matches(account, card)
+    ) and not RoleAssignment.objects.filter(member=card).exists()
 
 
 def matching_cards(account: MemberProfile) -> list[MemberProfile]:

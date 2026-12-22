@@ -3,6 +3,7 @@
 import { apiFetch, type AdminMemberProfile } from "@moc-community/api-client";
 import {
   AlertTriangle,
+  CheckCircle2,
   Check,
   Clock,
   GitMerge,
@@ -1456,12 +1457,18 @@ export function IntakeRequestsTab({
                         <span
                           key={idx}
                           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${
-                            isCap
+                            code === "same_person"
+                              ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+                              : isCap
                               ? "border border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100"
                               : "bg-amber-100 font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
                           }`}
                         >
-                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {code === "same_person" ? (
+                            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          )}
                           {label}
                         </span>
                       );

@@ -11,7 +11,7 @@ export type IntakeEligibilityWarning =
   | "missing_gender"
   | "gender_mismatch";
 
-function localTodayIso(): string {
+export function localTodayIso(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
@@ -192,6 +192,8 @@ export function buildVerificationShareText(opts: {
   approvedEntries: number;
   listUrl: string;
   registerUrl: string;
+  /** What this website is (spec 036), just before the links. */
+  platformLine?: string;
   locale: string;
   activities: Array<{ name: string; count: number }>;
 }): string {
@@ -203,6 +205,7 @@ export function buildVerificationShareText(opts: {
       `कुल प्रविष्टियाँ: ${opts.approvedEntries}`,
       ...lines,
       "",
+      ...(opts.platformLine ? [opts.platformLine] : []),
       `सूची देखें: ${opts.listUrl}`,
       `नाम जोड़ें / सुधार करें: ${opts.registerUrl}`,
     ].join("\n");
@@ -212,6 +215,7 @@ export function buildVerificationShareText(opts: {
     `Total entries: ${opts.approvedEntries}`,
     ...lines,
     "",
+    ...(opts.platformLine ? [opts.platformLine] : []),
     `View lists: ${opts.listUrl}`,
     `Register / Add event / Fix details: ${opts.registerUrl}`,
   ].join("\n");

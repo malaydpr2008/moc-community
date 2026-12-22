@@ -17,6 +17,13 @@ export default async function EventInvoicePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
-  const { member, team } = await searchParams;
-  return <InvoicePage slug={slug} memberId={one(member)} teamEntryId={one(team)} />;
+  const { person, member, team } = await searchParams;
+  return (
+    <InvoicePage
+      slug={slug}
+      personNumber={one(person)}
+      memberId={one(member)}
+      teamEntryId={one(team)}
+    />
+  );
 }

@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from accounts.models import MemberProfile
+from accounts.services.person_numbers import person_number
 from events.models import EventRegistration, Festival
 from events.services.fees import effective_fee_billing_basis, is_team_fee, team_payer
 from events.services.invoices import _Book, _make_missing, _make_missing_teams
@@ -78,6 +79,7 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
             key,
             {
                 "number": "",
+                "person_number": "",
                 "name": "",
                 "name_hi": "",
                 "village_unit": "",
@@ -102,6 +104,7 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
             member = people[who]
             line.update(
                 number=numbers[who].number if who in numbers else "",
+                person_number=person_number(member),
                 name=member.full_name,
                 name_hi=member.full_name_hi or "",
                 village_unit=member.village_unit or "",

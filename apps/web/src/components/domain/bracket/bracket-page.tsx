@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -271,6 +272,7 @@ function PrintBracket({
             </div>
           ))}
         </div>
+        <DocumentFooter lang={locale === "hi" ? "hi" : "en"} className="mt-2 text-black" />
       </div>
     );
   }

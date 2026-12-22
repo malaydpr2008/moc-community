@@ -13,7 +13,7 @@ import { paperworkText, pl } from "./paperwork-types";
 export function SignupForm({ event, late = false, ...c }: PaperCommon & { event: FestivalDetail; late?: boolean }) {
   const { lang } = c;
   return (
-    <PaperPage>
+    <PaperPage lang={lang}>
       <PaperHeader {...c} title={late ? pl(lang, "Late request form", "देर से नाम देने का फ़ॉर्म") : pl(lang, "Sign-up form", "नाम लिखाने का फ़ॉर्म")} />
       {late && (
         <p className="border border-stone-700 p-1.5 text-xs font-semibold">

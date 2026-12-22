@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from accounts.models import GuardianLink, MemberProfile, RoleAssignment
+from accounts.services.person_numbers import move_numbers
 from accounts.services.roles import sync_django_admin_flags
 
 CLAIM_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -517,6 +518,7 @@ def merge_guest_into_profile(
     move_member_invoices(guest_locked, target_locked)
     move_waivers(guest_locked, target_locked)
     _move_guardian_links(guest_locked, target_locked)
+    move_numbers(guest_locked, target_locked)
 
     for score in JudgeScore.objects.filter(judge_member=guest_locked):
         if not JudgeScore.objects.filter(

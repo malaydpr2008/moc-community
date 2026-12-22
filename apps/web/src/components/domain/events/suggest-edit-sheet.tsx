@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronDown, ChevronUp, Lock, LogIn, WifiOff } from "luci
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -917,36 +918,15 @@ export function SuggestEditSheet({
                     />
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="suggest-edit-dob" className="text-base">
-                        {t("dobLabel")}
-                      </Label>
-                      <Input
-                        id="suggest-edit-dob"
-                        type="date"
-                        value={dateOfBirth}
-                        onChange={(e) => setDateOfBirth(e.target.value)}
-                        className="min-h-12 text-base"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="suggest-edit-age" className="text-base">
-                        {t("approxAgeLabel")}
-                      </Label>
-                      <Input
-                        id="suggest-edit-age"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={120}
-                        value={approxAge}
-                        onChange={(e) => setApproxAge(e.target.value)}
-                        placeholder={t("blankPlaceholder")}
-                        className="min-h-12 text-base"
-                      />
-                    </div>
-                  </div>
+                  <BirthDateField
+                    id="suggest-edit-dob"
+                    label={t("dobLabel")}
+                    value={dateOfBirth}
+                    onChange={setDateOfBirth}
+                    ageId="suggest-edit-age"
+                    age={approxAge}
+                    onAgeChange={setApproxAge}
+                  />
 
                   <div className="space-y-2">
                     <Label htmlFor="suggest-edit-gender" className="text-base">

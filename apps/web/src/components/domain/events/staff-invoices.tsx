@@ -1,13 +1,15 @@
 "use client";
 
 import type { FestivalDetail, StaffInvoiceList } from "@moc-community/api-client";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, MessageCircle, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { DocumentLangPicker } from "@/components/domain/events/document-lang-picker";
+import { invoiceShareText } from "@/components/domain/events/invoice-share";
 import { InvoiceCard } from "@/components/domain/events/invoice-card";
+import { useSite } from "@/components/domain/site-provider";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail } from "@/lib/events/api";
@@ -21,6 +23,7 @@ export function StaffInvoices({ slug }: { slug: string }) {
   const t = useTranslations("staffInvoices");
   const tInvoice = useTranslations("invoice");
   const locale = useLocale();
+  const { site } = useSite();
   const [festival, setFestival] = useState<FestivalDetail | null>(null);
   const [kind, setKind] = useState<"PERSON" | "TEAM">("PERSON");
   const [moduleId, setModuleId] = useState("");
@@ -64,7 +67,7 @@ export function StaffInvoices({ slug }: { slug: string }) {
   }, []);
 
   const shown = useMemo(
-    () => (data?.results ?? []).filter((i) => !onlyWithFee || i.total > 0),
+    () => (data?.results ?? []).filter((i) => !onlyWithFee || i.total > 0 || i.state === "OPEN"),
     [data, onlyWithFee],
   );
   const total = shown.reduce((sum, i) => sum + i.total, 0);
@@ -173,7 +176,7 @@ export function StaffInvoices({ slug }: { slug: string }) {
           </p>
         )}
         <ul className="space-y-2">
-          {shown.map((invoice) => (
+          {data && shown.map((invoice) => (
             <li key={invoice.number} className="space-y-2 rounded-xl border border-border bg-card p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <p className="min-w-0 break-words text-base font-bold">
@@ -187,17 +190,33 @@ export function StaffInvoices({ slug }: { slug: string }) {
                 </p>
               </div>
               <p className="break-words text-base text-muted-foreground">
-                <span className="font-mono">{invoice.number}</span> ·{" "}
+                <span className="font-mono">
+                  {[invoice.person_number, invoice.number].filter(Boolean).join(" · ")}
+                </span>{" "}
+                ·{" "}
                 {invoice.lines.map((l) => pickField(locale, l, "module_name")).join(", ")}
               </p>
-              <button
-                type="button"
-                onClick={() => print(invoice.number)}
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
-              >
-                <Printer className="h-5 w-5" aria-hidden="true" />
-                {t("printOne")}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => print(invoice.number)}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                >
+                  <Printer className="h-5 w-5" aria-hidden="true" />
+                  {t("printOne")}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    invoiceShareText({ t: tInvoice, locale, site, invoice, event: data.event }),
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                >
+                  <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                  {t("sendOne")}
+                </a>
+              </div>
             </li>
           ))}
         </ul>

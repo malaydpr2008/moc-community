@@ -7,6 +7,7 @@ import {
   formatWhatsAppVerificationNotice,
   groupRowsForPublicPrint,
   groupRowsForStaffPrint,
+  personNumbers,
   verificationDeadline,
 } from "./print-share.ts";
 import type { ParticipantSheetRow } from "./sheet-api.ts";
@@ -221,4 +222,13 @@ test("formatWhatsAppVerificationNotice writes the deadline in each language", ()
   });
   assert.match(text, /Please verify before: 27 Dec 2026/);
   assert.match(text, /जाँच लें: 27 दिस॰ 2026/);
+});
+
+test("person numbers are shown for one person or a pair, not as a long row for a team", () => {
+  const of = (...n: string[]) => ({ members: n.map((person_number) => ({ person_number })) });
+  assert.equal(personNumbers(of("P-0001")), "P-0001");
+  assert.equal(personNumbers(of("P-0001", "")), "P-0001");
+  assert.equal(personNumbers(of("P-0001", "P-0002")), "P-0001, P-0002");
+  assert.equal(personNumbers(of("P-0001", "P-0002", "P-0003")), "");
+  assert.equal(personNumbers({}), "");
 });

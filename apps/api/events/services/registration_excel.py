@@ -33,7 +33,8 @@ from accounts.services.member_import import (
 from accounts.services.member_import import (
     _key as normalize_text_key,
 )
-from accounts.services.name_match import Card, Lookalikes, card_of, similar
+from accounts.services.name_match import Card, Lookalikes, card_of, similar, surely_same
+from accounts.services.person_numbers import holders, read_number, show_number
 from accounts.services.phones import normalize_phone
 from core.history import record
 from events.models import (
@@ -333,6 +334,15 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
     ],
     # Spec 033 FR-025: ties a row to a person, so a corrected name still finds them.
     "invoice_number": ["invoice no", "invoice no.", "invoice number", "बिल नंबर", "बिल नं."],
+    # Spec 037 FR-007: the person's own permanent number.
+    "person_number": [
+        "person no",
+        "person no.",
+        "person number",
+        "person id",
+        "व्यक्ति नंबर",
+        "व्यक्ति नं.",
+    ],
     "phone": [
         "mobile no",
         "mobile no.",
@@ -421,6 +431,7 @@ COLUMN_ORDER = [
     "notes",
     "performance_title",
     "invoice_number",
+    "person_number",
 ]
 
 REQUIRED_TEMPLATE_HEADERS = {
@@ -761,6 +772,59 @@ def _try_parse_age(raw: Any) -> tuple[int | None, bool]:
     return None, True
 
 
+_NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}$")
+
+
+def _day_or_month(raw: Any, parsed: date | None) -> list[dict[str, Any]]:
+    """Spec 037 FR-004: ``03/04/1990`` is read day first; staff see how, because it may be wrong."""
+    found = _NUMERIC_DATE_RE.match(_cell_str(raw).translate(_DEVANAGARI_DIGITS).strip())
+    if parsed is None or found is None:
+        return []
+    one, two = int(found.group(1)), int(found.group(2))
+    if one == two or one > 12 or two > 12:
+        return []
+    return [
+        {
+            "code": "day_or_month",
+            "detail": f"Read as {parsed:%d %B %Y}. Check that day and month are not swapped.",
+            "meta": {"value": _cell_str(raw)[:30], "date": parsed.isoformat()},
+        }
+    ]
+
+
+def _unknown_person_number(shown: str) -> dict[str, Any]:
+    return {
+        "code": "person_number_unknown",
+        "detail": f"Person number {shown[:20]} is not used: nobody has it, or the name differs.",
+        "meta": {"number": shown[:20]},
+    }
+
+
+def _can_be(draft: _EntryDraft, member: MemberProfile) -> bool:
+    """A number points at this person; does anything else on the row agree?"""
+    return bool(
+        (draft.phone and draft.phone == member.phone)
+        or (draft.parsed_dob and draft.parsed_dob == member.date_of_birth)
+        or similar(draft.player_name, member.full_name)
+        or (member.full_name_hi and similar(draft.player_name, member.full_name_hi))
+    )
+
+
+def _card_of_draft(draft: _EntryDraft) -> Card:
+    return Card(
+        ref=None,
+        name=draft.player_name,
+        name_hi=draft.player_name_hi,
+        father=draft.father_or_spouse_name,
+        village=draft.village_unit,
+        village_hi=draft.village_unit_hi,
+        phone=draft.phone,
+        gender=draft.gender,
+        born=draft.parsed_dob,
+        email=(draft.email or "").strip().casefold(),
+    )
+
+
 def _parse_age_and_dob(
     raw_age: Any,
     raw_dob: Any,
@@ -850,6 +914,7 @@ def _parse_age_and_dob(
         if computed is not None and abs(computed - parsed_age) > 1:
             uncertain_reasons.append(f"conflict:{parsed_age}_vs_{computed}")
 
+    warnings += _day_or_month(raw_dob if not _is_blank(raw_dob) else raw_combined, parsed_dob)
     if uncertain_reasons:
         warnings.append(
             {
@@ -983,6 +1048,8 @@ class _EntryDraft:
     is_duplicate_in_sheet: bool = False
     pair_conflict: bool = False
     preserve_existing_phone: bool = False
+    # Found by birth date: another spelling in the sheet is no correction.
+    keep_spelling: bool = False
     matched_via: str = ""
     player_name_hi: str = ""
     village_unit_hi: str = ""
@@ -1168,6 +1235,19 @@ def _resolve_bilingual_member_values(
     resolved["village_unit"] = next_village
     resolved["village_unit_hi"] = next_village_hi
     return resolved
+
+
+_SPELLED_FIELDS = (
+    "full_name",
+    "full_name_hi",
+    "father_or_spouse_name",
+    "village_unit",
+    "village_unit_hi",
+)
+
+
+def _without_respelling(existing: MemberProfile, values: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in values.items() if k not in _SPELLED_FIELDS or not getattr(existing, k)}
 
 
 def _member_changes(existing: MemberProfile, values: dict[str, Any]) -> list[str]:
@@ -1635,6 +1715,7 @@ def _analyze_registration_sheet(
     used_row_keys: set[str] = set()
     title_by_row: dict[int, Any] = {}
     number_by_row: dict[int, str] = {}
+    person_no_by_row: dict[int, int] = {}
     drafts: list[_EntryDraft] = []
 
     for offset, cells in enumerate(body, start=2):
@@ -1668,6 +1749,10 @@ def _analyze_registration_sheet(
         raw_notes_full = _cell_str(_get(cells, "notes"))
         title_by_row[offset] = _get(cells, "performance_title")
         number_by_row[offset] = _cell_str(_get(cells, "invoice_number")).upper()
+        raw_person_no = _get(cells, "person_number")
+        person_no = read_number(raw_person_no)
+        if person_no is not None:
+            person_no_by_row[offset] = person_no
         raw_notes = raw_notes_full[:500]
 
         parsed_age, parsed_dob, age_warnings = _parse_age_and_dob(
@@ -1676,6 +1761,8 @@ def _analyze_registration_sheet(
             _get(cells, "age_dob"),
             eval_day,
         )
+        if not _is_blank(raw_person_no) and person_no is None:
+            age_warnings.append(_unknown_person_number(_cell_str(raw_person_no)))
         if len(raw_notes_full) > 500:
             age_warnings.append(
                 {
@@ -2273,6 +2360,16 @@ def _analyze_registration_sheet(
             if owner is not None:
                 by_number[bill.number] = owner
 
+    by_person_no = {
+        no: members_by_id[member_id]
+        for no, member_id in holders(set(person_no_by_row.values())).items()
+        if member_id in members_by_id
+    }
+    by_born: dict[date, list[MemberProfile]] = {}
+    for m in existing_members:
+        if m.date_of_birth is not None:
+            by_born.setdefault(m.date_of_birth, []).append(m)
+
     # Track distinct identities in this sheet so repeat rows share one person_key.
     lookalikes = Lookalikes(card_of(m) for m in existing_members)
     sheet_identities: list[dict[str, Any]] = []
@@ -2293,20 +2390,25 @@ def _analyze_registration_sheet(
 
         matched: MemberProfile | None = None
         matched_via = ""
-        # 0. The invoice number, as long as it can be the same person: a number copied down by
-        #    mistake must not rename somebody else.
-        numbered = by_number.get(number_by_row.get(draft.source_row, ""))
-        if (
-            numbered is not None
-            and draft.split_from is None
-            and (
-                (draft.phone and draft.phone == numbered.phone)
-                or similar(draft.player_name, numbered.full_name)
-                or (numbered.full_name_hi and similar(draft.player_name, numbered.full_name_hi))
-            )
+        # 0. The person number or the invoice number, as long as it can be the same person: a
+        #    number copied down by mistake must not rename somebody else.
+        person_no = person_no_by_row.get(draft.source_row) if draft.split_from is None else None
+        for numbered in (
+            by_person_no.get(person_no) if person_no is not None else None,
+            by_number.get(number_by_row.get(draft.source_row, "")),
         ):
-            matched = numbered
-            matched_via = "number"
+            if (
+                matched is None
+                and numbered is not None
+                and draft.split_from is None
+                and _can_be(draft, numbered)
+            ):
+                matched = numbered
+                matched_via = "number"
+        if person_no is not None and (
+            person_no not in by_person_no or not _can_be(draft, by_person_no[person_no])
+        ):
+            draft.warnings.append(_unknown_person_number(show_number(person_no)))
         # 1. Exact (phone, norm_name) across EN & HI names
         if matched is None and draft.phone and name_keys:
             for cand_nk in name_keys:
@@ -2381,12 +2483,42 @@ def _analyze_registration_sheet(
             if len(strong) == 1:
                 matched = strong[0]
                 matched_via = "identity"
+        # 4. Birth date, name and enough other details (ADR 0008), also when spelled differently.
+        card = _card_of_draft(draft)
+        if matched is None and draft.parsed_dob is not None:
+            same = [
+                m
+                for m in by_born.get(draft.parsed_dob, [])
+                if surely_same(card, replace(card_of(m), phone=normalize_phone(m.phone) or ""))
+            ]
+            if len(same) == 1:
+                matched = same[0]
+                matched_via = "birth_date"
+                if nk not in (
+                    normalize_text_key(matched.full_name),
+                    normalize_text_key(matched.full_name_hi),
+                ):
+                    # The spelling that is here stays: a different one is no correction.
+                    draft.warnings.append(
+                        {
+                            "code": "same_person",
+                            "detail": f"Goes to '{matched.full_name}', who has this birth date.",
+                            "meta": {
+                                "existing_name": matched.full_name,
+                                "person_number": show_number(matched.person_no),
+                            },
+                        }
+                    )
 
         if matched is not None:
             draft.matched_member = matched
             draft.matched_via = matched_via
             draft.person_key = f"db:{matched.id}"
-            draft.member_changes = _member_changes(matched, _merge_member_values(draft))
+            values = _merge_member_values(draft)
+            if matched_via == "birth_date":
+                draft.keep_spelling = True
+                values = _without_respelling(matched, values)
+            draft.member_changes = _member_changes(matched, values)
             if (
                 matched_via in ("email", "identity")
                 and draft.phone
@@ -2418,6 +2550,9 @@ def _analyze_registration_sheet(
         # No DB match: match earlier distinct in-sheet identities (avoid self-dup warnings).
         reused_ident: dict[str, Any] | None = None
         for ident in sheet_identities:
+            if surely_same(card, ident["card"]):
+                reused_ident = ident
+                break
             if ident["nk"] != nk:
                 continue
             if draft.phone and ident["phone"] and draft.phone == ident["phone"]:
@@ -2484,18 +2619,9 @@ def _analyze_registration_sheet(
 
         person_counter += 1
         pk = f"new:{person_counter}"
-        card = Card(
-            ref=pk,
-            name=draft.player_name,
-            name_hi=draft.player_name_hi,
-            father=draft.father_or_spouse_name,
-            village=draft.village_unit,
-            village_hi=draft.village_unit_hi,
-            phone=draft.phone,
-            gender=draft.gender,
-            born=draft.parsed_dob,
-        )
-        alike = next(lookalikes.find(card), None)
+        card = replace(card, ref=pk)
+        # A similar name says more than a possible twin.
+        alike = min(lookalikes.find(card), key=lambda found: found[1] == "twins", default=None)
         if alike is not None:
             other, why = alike
             draft.warnings.append(
@@ -2522,6 +2648,7 @@ def _analyze_registration_sheet(
                 "vk": vk,
                 "phone": draft.phone,
                 "email": draft.email,
+                "card": card,
             }
         )
         sheet_seen_names.setdefault(nk, []).append(str(draft.source_row))
@@ -4485,6 +4612,8 @@ def commit_festival_registration_import(
             if existing is not None:
                 if preserve_phone and existing.phone:
                     merged.pop("phone", None)
+                if any(d.keep_spelling for d in person_drafts):
+                    merged = _without_respelling(existing, merged)
                 if on_match == "update":
                     effective = _resolve_bilingual_member_values(existing, merged)
                     changes = _member_changes(existing, merged)

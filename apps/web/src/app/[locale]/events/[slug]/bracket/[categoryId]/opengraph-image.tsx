@@ -7,6 +7,7 @@ import { bracketRounds } from "@/lib/bracket";
 import { loadBracket } from "@/lib/bracket-data";
 import { sideName } from "@/lib/draw";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { getSite } from "@/lib/site/server";
 
 export const runtime = "nodejs";
 export const size = { width: 1200, height: 630 };
@@ -49,7 +50,8 @@ export default async function Image({
   params: Promise<{ locale: string; slug: string; categoryId: string }>;
 }) {
   const { slug, categoryId } = await params;
-  const data = await loadBracket("en", slug, categoryId);
+  const [data, site] = await Promise.all([loadBracket("en", slug, categoryId), getSite()]);
+  const platformLine = latin(site.platformLineEn);
   const matches = (
     (data?.category.matches ?? []) as unknown as LocalMatchRecord[]
   ).filter((m) => !m.score_payload?.bye);
@@ -159,6 +161,11 @@ export default async function Image({
           ))}
         </div>
       )}
+      {platformLine ? (
+        <div style={{ display: "flex", marginTop: "auto", fontSize: 24, color: "#57534e" }}>
+          {platformLine}
+        </div>
+      ) : null}
     </div>,
     { ...size, fonts: await fonts() },
   );

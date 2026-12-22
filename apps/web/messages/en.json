@@ -120,7 +120,8 @@
       "FEMALE": "Female",
       "OTHER": "Other",
       "PREFER_NOT_TO_SAY": "Prefer not to say"
-    }
+    },
+    "ageInvalid": "Write the age as a whole number from 1 to 120."
   },
   "claim": {
     "title": "Claim Guest Profile",
@@ -659,7 +660,8 @@
     "about": {
       "title": "About",
       "empty": "The About text has not been written yet.",
-      "contact": "Contact"
+      "contact": "Contact",
+      "thisWebsite": "About this website"
     }
   },
   "members": {
@@ -694,7 +696,11 @@
       "contact_phone": "Contact phone",
       "whatsapp": "WhatsApp number",
       "logo": "Logo",
-      "cover": "Cover photo"
+      "cover": "Cover photo",
+      "platform_line_en": "What this website is, in one line (English)",
+      "platform_line_hi": "What this website is, in one line (Hindi)",
+      "purpose_en": "Purpose of this website (English)",
+      "purpose_hi": "Purpose of this website (Hindi)"
     },
     "hints": {
       "name_en": "Fill English, Hindi or both. The English pages show this, else the Hindi name.",
@@ -707,7 +713,11 @@
       "contact_phone": "Shown in the footer and on About; optional.",
       "whatsapp": "With country code, e.g. +91…; optional.",
       "logo": "A square picture, up to 5 MB.",
-      "cover": "A wide picture, up to 5 MB."
+      "cover": "A wide picture, up to 5 MB.",
+      "platform_line_en": "In every shared message and link, at the bottom of printed papers and on About.",
+      "platform_line_hi": "The same line for the Hindi pages.",
+      "purpose_en": "Shown on the About page, below the text about the samaj.",
+      "purpose_hi": "The same text for the Hindi pages."
     },
     "needOneName": "Fill the samaj's name in English, Hindi or both."
   },
@@ -2513,9 +2523,6 @@
     "rulesDeclarationRequiredError": "Please tick the rules confirmation checkbox before submitting.",
     "correctionNote": "Note for organizer",
     "correctionPlaceholder": "Tell us what is missing or needs fixing…",
-    "duplicateWarning": "Someone with similar details may already be listed. Do you want to add events / fix details instead?",
-    "switchToAddEvents": "Switch to Add events",
-    "submitAnyway": "Submit as new anyway",
     "submitButton": "Submit",
     "submitting": "Submitting…",
     "receiptTitle": "Submission received",
@@ -2598,7 +2605,7 @@
       "playersHint": "One name on each line. You are the captain and already counted.",
       "count": "{count, plural, one {# player with you} other {# players with you}}"
     },
-    "statusInvoice": "Signed-in members find the invoice in their profile.",
+    "statusInvoice": "Once approved, the invoice is beside the name in the event’s list.",
     "statusNext": {
       "WAITING": "An organizer will look at this request. Nothing more is needed from you now.",
       "LATE": "This came after the last date. An organizer will decide whether you can play.",
@@ -2608,7 +2615,7 @@
       "REJECTED": "You can fill the form again, or ask the organizers.",
       "UNDONE": "Please ask the organizers if you think this is a mistake."
     },
-    "openProfile": "Open my profile"
+    "openList": "Open the list"
   },
   "requests": {
     "status": {
@@ -2642,7 +2649,9 @@
       "already_waiting": "Another request for this person is waiting",
       "late_request": "Sent after the last date",
       "robot_check": "May be an automatic form. Check that this is a real person",
-      "partner_maybe_known": "The partner may already be on the list. Check, then link the right person"
+      "partner_maybe_known": "The partner may already be on the list. Check, then link the right person",
+      "same_person": "Same person as on the list: birth date and other details agree",
+      "already_entered": "Already in this list"
     },
     "field": {
       "full_name": "Full name",
@@ -3051,7 +3060,8 @@
       "notes": "Staff notes",
       "performance_title": "Title / topic",
       "full_name_hi": "Player name (Hindi)",
-      "village_unit_hi": "Village / unit (Hindi)"
+      "village_unit_hi": "Village / unit (Hindi)",
+      "person_number": "Person number"
     },
     "ignoredSensitiveNotice": "Skipped sensitive columns (never saved): {columns}",
     "unknownColumnsNotice": "Extra columns ignored: {columns}",
@@ -3114,7 +3124,10 @@
       "matched_only_group": "No group with this name; the game's only group of this kind is used.",
       "player_in_two_teams": "The same name is also in another team of this game — please check it's not one person in two teams.",
       "team_short": "This team has fewer players than a side; players can be added later.",
-      "maybe_same_person": "May be the same person as {name}. If so, correct the name in the sheet, or join the two later under \"People and limits\"."
+      "maybe_same_person": "May be the same person as {name}. If so, correct the name in the sheet, or join the two later under \"People and limits\".",
+      "same_person": "The birth date and other details agree, so this goes to {name} ({number}). The saved name stays.",
+      "day_or_month": "“{value}” was read as {date}. If day and month are the other way round, correct the sheet.",
+      "person_number_unknown": "Nobody has the person number {number}. The name was used instead."
     },
     "problem": {
       "missing_name": "Player name is missing.",
@@ -3192,7 +3205,7 @@
     "viewInfoTitle": "Two easy ways to read",
     "viewInfoBody": "Card view works best on phones with no sideways scrolling. Sheet view shows every column side by side like a table — swipe sideways on a phone to see more.",
     "swipeHint": "Swipe sideways to see more columns",
-    "searchPlaceholder": "Search by player name, partner, or village/unit (English or Hindi)",
+    "searchPlaceholder": "Search by name, person number, partner, or village/unit (English or Hindi)",
     "searchBilingualHint": "You can type names or villages in either English or Hindi.",
     "clearSearch": "Clear search",
     "filterActivity": "Activity",
@@ -3255,7 +3268,10 @@
     "offlineEmpty": "You are offline and this participant list has not been saved on this device yet. Connect to the internet to load it.",
     "loadError": "Could not load the participant list right now.",
     "retry": "Try again",
-    "billingBasisPerTeam": "One fee for each team, paid by the team."
+    "billingBasisPerTeam": "One fee for each team, paid by the team.",
+    "invoice": "Invoice",
+    "invoiceOf": "Invoice: {name}",
+    "teamInvoice": "Team invoice"
   },
   "suggestEdit": {
     "title": "Suggest an Edit",
@@ -3527,7 +3543,6 @@
   },
   "adminDirectEdit": {
     "restoreConflictError": "This entry cannot be restored because this player (or a teammate) already has another active entry in this group.",
-    "approxAgeFromDobHint": "Age is calculated from the date of birth.",
     "otherActivityHint": "This is another activity, so the fee may be different. The earlier answers stay in the notes.",
     "editButton": "Edit",
     "showWithdrawnToggle": "Show withdrawn",
@@ -4308,13 +4323,19 @@
     "openTeam": "Open the team invoice",
     "tryAgain": "Try again",
     "problem": {
-      "signIn": "Invoices are now in your profile. Sign in to open yours.",
+      "signIn": "Sign in to see your own invoice, also for entries that wait for approval. Without signing in, find your name in the event’s list and press “Invoice”.",
       "none": "There is no invoice here for you. Your profile shows your own invoices and those of children linked to you.",
-      "offline": "The invoice needs internet to open. Please connect and try again."
+      "offline": "The invoice needs internet to open. Please connect and try again.",
+      "notOnList": "This person or team is not on the list of this event. Entries that wait for approval appear after the organizers approve them.",
+      "busy": "Many invoices were opened just now. Please wait a minute and try again."
     },
     "backToProfile": "Back to my profile",
     "openProfile": "Open my profile",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "keepNotePublic": "Print this, save it as a PDF, or take a screenshot, and show it at the venue. You can always open it again from the event’s list of participants.",
+    "backToList": "Back to the list",
+    "findInList": "Find the name in the list",
+    "amountOpen": "the event organizer writes the amount"
   },
   "signup": {
     "title": "Sign up",
@@ -4322,7 +4343,6 @@
     "fatherHint": "Tells apart people with the same name. Never shown publicly.",
     "phone": "Mobile number",
     "phoneHint": "Your own or a relative's. Never shown publicly.",
-    "orAge": "Or age in years",
     "forMe": "For me ({name})",
     "forOther": "For someone else",
     "missing": "Please fill in: {list}.",
@@ -4371,13 +4391,15 @@
     "payAfterApproval": "Pay only after an organizer approves it, to the coordinator at the venue.",
     "keepNumber": "Write this number down or take a screenshot.",
     "invoiceHeading": "Your invoice",
-    "invoiceInProfile": "If you gave your own phone number and email, this entry waits in your profile. Say there who it is, and the invoice opens.",
-    "invoiceSignIn": "Invoices are for signed-in members. Sign in with the email you gave here and add the same phone number to your profile.",
-    "openProfile": "Open my profile",
     "signIn": "Sign in",
     "email": "Email (optional)",
     "emailHint": "The email you sign in with. With the phone number, it brings this entry and its invoice into your profile. Never shown publicly.",
-    "noFee": "No fee"
+    "noFee": "No fee",
+    "dobPrivate": "Only organizers see it. It tells apart people with the same name.",
+    "amountOpen": "the event organizer writes the amount",
+    "invoiceInList": "Your invoice is in the event’s list of participants. Find your name there and press “Invoice”.",
+    "invoiceAfterApproval": "After the organizers approve this, your name is in the event’s list of participants. The invoice is there too: find your name and press “Invoice”.",
+    "openList": "Open the list"
   },
   "teamBuilder": {
     "title": "{count, plural, one {# player is} other {# players are}} looking for a team",
@@ -4401,7 +4423,8 @@
     "state": {
       "WAITING": "Waiting for approval",
       "FREE": "Free",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "OPEN": "Amount left open"
     },
     "title": "Invoices",
     "hint": "Find anyone and print their invoice, for people who do not sign in. The site does not record who has paid.",
@@ -4409,7 +4432,7 @@
     "people": "People",
     "teams": "Teams",
     "search": "Search",
-    "searchHint": "Name, village, phone or number",
+    "searchHint": "Name, village, phone, P-0427 or invoice number",
     "game": "Game",
     "allGames": "All games",
     "printAll": "Print these ({count})",
@@ -4418,7 +4441,8 @@
     "denied": "Only organizers and member managers can see invoices.",
     "loadFailed": "Could not load the invoices. Please check your internet.",
     "onlyWithFee": "Only those with a fee",
-    "feeTotal": "Total fees: {amount}"
+    "feeTotal": "Total fees: {amount}",
+    "sendOne": "Send by WhatsApp"
   },
   "gamesSetup": {
     "title": "Games, fees and dates",
@@ -4551,7 +4575,11 @@
       "over": "Over the limit",
       "same": "Maybe the same person",
       "fee": "With a fee",
-      "nofee": "No fee"
+      "nofee": "No fee",
+      "several": "More than one game",
+      "sharing": "Games sharing players",
+      "nodob": "No birth date",
+      "nophone": "No mobile"
     },
     "kind": {
       "games": "Main games",
@@ -4563,7 +4591,8 @@
       "phone": "Similar name and the same phone",
       "father": "Similar name and father's or husband's name",
       "village": "Similar name and the same village",
-      "name": "Similar name; the rest is not known"
+      "name": "Similar name; the rest is not known",
+      "twins": "Same birth date and family, another name: twins, or the same person?"
     },
     "togetherOver": "If this is one person, they are over the limit.",
     "same": "Same person",
@@ -4578,7 +4607,7 @@
     "makeCards": "Count them as people",
     "cardsMade": "{count, plural, one {# person added to the list.} other {# people added to the list.}}",
     "search": "Search",
-    "searchHint": "Name, village, phone or number",
+    "searchHint": "Name, village, phone or P-0427",
     "print": "Print ({count})",
     "overLimit": "Over the limit",
     "free": "Free",
@@ -4625,7 +4654,11 @@
       "yesTakeBack": "Yes, remove it",
       "given": "{name} pays no fee in this event.",
       "takenBack": "Removed for {name}."
-    }
+    },
+    "sure": "Birth date and other details agree: almost certainly one person",
+    "sharingHint": "These games need the same people. Do not play them at the same time.",
+    "sharingCount": "{count, plural, one {# person} other {# people}}",
+    "noSharing": "No two games share players."
   },
   "pastImports": {
     "title": "Past imports",
@@ -4670,7 +4703,8 @@
     "state": {
       "WAITING": "Waiting for approval",
       "FREE": "Free",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "OPEN": "Organizer writes the amount"
     },
     "remove": "Remove from my profile",
     "removeAsk": "Remove {name} from your profile? Their entries stay as they are.",
@@ -4691,5 +4725,17 @@
     "staffBody": "The site no longer records payments. Print the cash sheet from the papers page and write the payments on it at the venue.",
     "openProfile": "Open my profile",
     "openPapers": "Open the papers"
+  },
+  "birthDate": {
+    "choose": "Choose the date",
+    "clear": "Remove the date",
+    "back": "Back",
+    "pickDecade": "Which years? Choose one",
+    "decade": "{from}–{to}",
+    "pickYear": "Choose the year",
+    "pickMonth": "choose the month",
+    "pickDay": "choose the day",
+    "dontKnow": "I don’t know the date",
+    "age": "Age in years"
   }
 }

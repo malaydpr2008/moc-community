@@ -1414,26 +1414,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/intake/check-duplicate/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Privacy-safe duplicate pre-check (returns boolean only)
-         * @description Privacy-safe duplicate pre-check returning only {possible_match: bool}.
-         */
-        post: operations["checkIntakeDuplicate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/intake/options/": {
         parameters: {
             query?: never;
@@ -1466,6 +1446,26 @@ export interface paths {
          * @description Privacy-safe reference-code-only receipt status checker (zero phone/email lookup).
          */
         get: operations["getIntakeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/invoice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The invoice of a person or team on the public list of an event
+         * @description ADR 0007: anyone may open and print it. It holds what the public list shows, and amounts.
+         */
+        get: operations["getPublicInvoice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3616,6 +3616,7 @@ export interface components {
             /** Format: email */
             readonly email: string;
             readonly avatar_url: string | null;
+            readonly person_number: string;
             /** Format: date */
             readonly date_of_birth: string | null;
             readonly approx_age: number | null;
@@ -3861,6 +3862,7 @@ export interface components {
         };
         CashSheetRow: {
             number: string;
+            person_number: string;
             name: string;
             name_hi: string;
             village_unit: string;
@@ -4654,6 +4656,7 @@ export interface components {
         };
         EventPeople: {
             people: components["schemas"]["EventPerson"][];
+            sharing: components["schemas"]["SharedPlayers"][];
             pairs: components["schemas"]["MaybeSamePair"][];
             typed_only: components["schemas"]["TypedOnly"][];
             counts: components["schemas"]["PeopleCounts"];
@@ -4664,6 +4667,7 @@ export interface components {
         EventPerson: {
             /** Format: uuid */
             member_id: string;
+            person_number: string;
             invoice_number: string;
             name: string;
             name_hi: string;
@@ -4671,6 +4675,7 @@ export interface components {
             village_unit: string;
             village_unit_hi: string;
             phone: string;
+            has_birth_date: boolean;
             has_account: boolean;
             games: components["schemas"]["PersonGame"][];
             cultural: components["schemas"]["PersonGame"][];
@@ -5467,18 +5472,6 @@ export interface components {
             max_participants: number | null;
             active_count: number;
         };
-        IntakeDuplicateCheck: {
-            full_name: string;
-            /** @default  */
-            father_or_spouse_name: string;
-            /** @default  */
-            village_unit: string;
-            /** @default  */
-            phone: string;
-        };
-        IntakeDuplicateCheckResponse: {
-            possible_match: boolean;
-        };
         IntakeFestivalOption: {
             /** Format: uuid */
             id: string;
@@ -5509,6 +5502,8 @@ export interface components {
         IntakeInvoice: {
             number: string;
             total: number;
+            /** @description The event organizer writes the amount. */
+            amount_open: boolean;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -5684,6 +5679,13 @@ export interface components {
             name_hi: string;
             village_unit: string;
             village_unit_hi: string;
+            /** @description Empty for a team. */
+            person_number: string;
+            /**
+             * Format: uuid
+             * @description The entry of a team; it opens the team's invoice.
+             */
+            registration_id: string | null;
             captain_name: string;
             lines: components["schemas"]["InvoiceLine"][];
             players: components["schemas"]["InvoicePlayer"][];
@@ -5724,27 +5726,29 @@ export interface components {
             looking_for: components["schemas"]["LookingForEnum"] | components["schemas"]["BlankEnum"];
             amount: number;
             state: components["schemas"]["InvoiceStateEnum"];
-            /** @description Shown as No fee; the reason is for staff only. */
-            waived: boolean;
+            /** @description Print an empty space: the event organizer writes the amount. */
+            amount_open: boolean;
             fee_changed: boolean;
         };
         InvoicePlayer: {
             name: string;
             name_hi: string;
+            person_number: string;
             captain: boolean;
             amount: number;
             state: components["schemas"]["InvoiceStateEnum"];
-            /** @description Shown as No fee; the reason is for staff only. */
-            waived: boolean;
+            /** @description Print an empty space: the event organizer writes the amount. */
+            amount_open: boolean;
         };
         /**
          * @description * `WAITING` - Waiting for approval
          *     * `TO_PAY` - To pay
          *     * `FREE` - Free
+         *     * `OPEN` - The event organizer writes the amount
          *     * `CANCELLED` - Cancelled
          * @enum {string}
          */
-        InvoiceStateEnum: "WAITING" | "TO_PAY" | "FREE" | "CANCELLED";
+        InvoiceStateEnum: "WAITING" | "TO_PAY" | "FREE" | "OPEN" | "CANCELLED";
         InvoiceTeam: {
             name: string;
             name_hi: string;
@@ -5753,6 +5757,8 @@ export interface components {
             group: components["schemas"]["InvoiceGroup"];
             players: components["schemas"]["InvoicePlayer"][];
             total: number;
+            /** @description Print an empty space: the event organizer writes the amount. */
+            amount_open: boolean;
             number: string;
             /**
              * Format: uuid
@@ -6159,6 +6165,8 @@ export interface components {
             one: components["schemas"]["EventPerson"];
             two: components["schemas"]["EventPerson"];
             why: components["schemas"]["WhyEnum"];
+            /** @description Birth date and enough other details agree. */
+            sure: boolean;
             together_over_limit: boolean;
         };
         Medal: {
@@ -6574,6 +6582,8 @@ export interface components {
             serial_no: number;
             /** Format: uuid */
             registration_id: string;
+            /** @description Empty for a team. */
+            person_number: string;
             display_name: string;
             display_name_hi: string;
             village_unit: string;
@@ -6641,6 +6651,7 @@ export interface components {
         };
         /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
         PaperworkPackTeamPlayer: {
+            person_number: string;
             name: string;
             name_hi: string;
             village: string;
@@ -6715,6 +6726,7 @@ export interface components {
         ParticipantSheetMemberPublic: {
             /** Format: uuid */
             member_id: string | null;
+            person_number: string;
             /** Format: uuid */
             team_member_id: string | null;
             display_name: string;
@@ -7234,6 +7246,7 @@ export interface components {
             /** Format: email */
             readonly email?: string;
             readonly avatar_url?: string | null;
+            readonly person_number?: string;
             /** Format: date */
             date_of_birth?: string | null;
             approx_age?: number | null;
@@ -7270,6 +7283,10 @@ export interface components {
             readonly cover_url?: string | null;
             about_en?: string;
             about_hi?: string;
+            platform_line_en?: string;
+            platform_line_hi?: string;
+            purpose_en?: string;
+            purpose_hi?: string;
             contact_phone?: string;
             whatsapp?: string;
             readonly is_default?: boolean;
@@ -7303,6 +7320,9 @@ export interface components {
             maybe_same: number;
             with_fee: number;
             no_fee: number;
+            several: number;
+            no_birth_date: number;
+            no_phone: number;
         };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
@@ -8102,6 +8122,7 @@ export interface components {
             /** Format: email */
             readonly email: string;
             readonly avatar_url: string | null;
+            readonly person_number: string;
             /** Format: date */
             date_of_birth?: string | null;
             approx_age?: number | null;
@@ -8135,6 +8156,11 @@ export interface components {
             removed: number;
             kept: string[];
         };
+        SharedPlayers: {
+            one: components["schemas"]["InvoiceGroup"];
+            two: components["schemas"]["InvoiceGroup"];
+            member_ids: string[];
+        };
         /** @description Public site settings (spec 015); Admins send the same fields to change them. */
         SiteSettings: {
             name_en?: string;
@@ -8150,6 +8176,10 @@ export interface components {
             readonly cover_url: string | null;
             about_en?: string;
             about_hi?: string;
+            platform_line_en?: string;
+            platform_line_hi?: string;
+            purpose_en?: string;
+            purpose_hi?: string;
             contact_phone?: string;
             whatsapp?: string;
             readonly is_default: boolean;
@@ -8197,6 +8227,13 @@ export interface components {
             name_hi: string;
             village_unit: string;
             village_unit_hi: string;
+            /** @description Empty for a team. */
+            person_number: string;
+            /**
+             * Format: uuid
+             * @description The entry of a team; it opens the team's invoice.
+             */
+            registration_id: string | null;
             captain_name: string;
             lines: components["schemas"]["InvoiceLine"][];
             players: components["schemas"]["InvoicePlayer"][];
@@ -8691,9 +8728,10 @@ export interface components {
          *     * `father` - Same father or husband
          *     * `village` - Same village
          *     * `name` - Same name only
+         *     * `twins` - Same birth date and phone or father, another name
          * @enum {string}
          */
-        WhyEnum: "phone" | "father" | "village" | "name";
+        WhyEnum: "phone" | "father" | "village" | "name" | "twins";
         WinnersFilterOption: {
             slug: string;
             name: string;
@@ -11364,33 +11402,6 @@ export interface operations {
             };
         };
     };
-    checkIntakeDuplicate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntakeDuplicateCheck"];
-                "application/x-www-form-urlencoded": components["schemas"]["IntakeDuplicateCheck"];
-                "multipart/form-data": components["schemas"]["IntakeDuplicateCheck"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntakeDuplicateCheckResponse"];
-                };
-            };
-        };
-    };
     getIntakeOptions: {
         parameters: {
             query?: never;
@@ -11430,6 +11441,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntakeReceipt"];
+                };
+            };
+        };
+    };
+    getPublicInvoice: {
+        parameters: {
+            query?: {
+                /** @description Person number, such as P-0427 */
+                person?: string;
+                /** @description A team's entry */
+                registration_id?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
                 };
             };
         };

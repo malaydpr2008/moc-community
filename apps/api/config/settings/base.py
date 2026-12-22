@@ -201,8 +201,9 @@ REST_FRAMEWORK = {
         # Spec 032 FR-020: a hall or a village shares one address, so these must fit a crowd.
         "intake_submit": "60/min",
         "intake_phone": "30/hour",  # Per phone number: one helper may enter many relatives.
-        "intake_duplicate_check": "60/min",
         "intake_status": "60/min",
+        # Spec 036: a crowd in a hall opens these; a program that copies all of them is slowed.
+        "public_invoice": "120/min",
         "edit_suggestions": "20/hour",
         "feedback_post": "15/hour",
         "identity_claims": "15/hour",
@@ -260,6 +261,7 @@ SPECTACULAR_SETTINGS = {
             ("WAITING", "Waiting for approval"),
             ("TO_PAY", "To pay"),
             ("FREE", "Free"),
+            ("OPEN", "The event organizer writes the amount"),
             ("CANCELLED", "Cancelled"),
         ],
         "InvoiceKindEnum": [("PERSON", "Person"), ("TEAM", "Team")],

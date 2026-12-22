@@ -17,8 +17,8 @@ from events.models import (
     Festival,
     RegistrationRequest,
 )
-from events.services.intake import find_member_matches
-from events.services.invoices import total_for_signup
+from events.services.intake import SAME_PERSON, find_member_matches
+from events.services.invoices import amount_for_signup
 
 PARTNER_MODE_CHOICES = [
     ("NONE", "None"),
@@ -133,21 +133,6 @@ class IntakeOptionsSerializer(serializers.Serializer):
     age_on = serializers.DateField()
 
 
-class IntakeDuplicateCheckSerializer(serializers.Serializer):
-    full_name = serializers.CharField(min_length=3, max_length=150)
-    father_or_spouse_name = serializers.CharField(
-        required=False, allow_blank=True, default="", max_length=150
-    )
-    village_unit = serializers.CharField(
-        required=False, allow_blank=True, default="", max_length=120
-    )
-    phone = serializers.CharField(required=False, allow_blank=True, default="", max_length=40)
-
-
-class IntakeDuplicateCheckResponseSerializer(serializers.Serializer):
-    possible_match = serializers.BooleanField()
-
-
 class IntakeSubmitItemSerializer(serializers.Serializer):
     category_id = serializers.UUIDField()
     partner_mode = serializers.ChoiceField(
@@ -239,6 +224,7 @@ class IntakeSubmitSerializer(serializers.Serializer):
 class IntakeInvoiceSerializer(serializers.Serializer):
     number = serializers.CharField()
     total = serializers.IntegerField()
+    amount_open = serializers.BooleanField(help_text="The event organizer writes the amount.")
 
 
 class IntakeReceiptItemSerializer(serializers.Serializer):
@@ -323,11 +309,12 @@ def build_receipt_payload(
         "village_unit": req.village_unit,
         "items": items_out,
         "created_at": req.created_at,
-        "has_warnings": bool(req.warnings),
+        # Whoever signed up is not told that the person was already here (spec 037 FR-011).
+        "has_warnings": any(w.get("code") != SAME_PERSON for w in req.warnings or []),
         "is_late": req.is_late,
     }
     if invoice is not None:
-        out["invoice"] = {"number": invoice.number, "total": total_for_signup(invoice)}
+        out["invoice"] = {"number": invoice.number, **amount_for_signup(invoice, req)}
     if include_updated:
         out["updated_at"] = req.updated_at
         out["review_note"] = (

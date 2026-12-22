@@ -12,6 +12,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { dateInWords } from "@/lib/birth-date";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,7 @@ function ProfileComparisonCard({
     { label: t("fields.phone"), value: profile.phone },
     { label: t("fields.village"), value: profile.village_unit },
     { label: t("fields.villageHi"), value: profile.village_unit_hi },
-    { label: t("fields.dob"), value: profile.date_of_birth },
+    { label: t("fields.dob"), value: dateInWords(profile.date_of_birth, locale) },
     {
       label: t("fields.age"),
       value: profile.age != null ? String(profile.age) : null,

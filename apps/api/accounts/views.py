@@ -24,7 +24,7 @@ from rest_framework.views import APIView
 
 from accounts import oidc
 from accounts.adapters import ensure_member_profile_for_user
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile, PersonNumber, RoleAssignment
 from accounts.permissions import (
     IsAuthenticatedMember,
     IsGlobalAdmin,
@@ -54,6 +54,7 @@ from accounts.services.guests import (
     create_guest_profile,
     merge_guest_into_profile,
 )
+from accounts.services.person_numbers import read_number
 from accounts.services.phones import normalize_phone
 from accounts.services.roles import (
     assign_role,
@@ -323,6 +324,7 @@ class AdminMemberListView(APIView):
                 | Q(email__icontains=q)
                 | Q(phone__icontains=q)
                 | Q(claim_code__icontains=q)
+                | Q(pk__in=PersonNumber.objects.filter(pk=read_number(q) or 0).values("member_id"))
             )
         return Response(AdminMemberProfileSerializer(qs, many=True).data)
 

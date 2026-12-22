@@ -395,6 +395,9 @@ export default function WorkMembersPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold">{m.full_name}</span>
+                      {m.person_number && (
+                        <span className="font-mono text-base text-muted-foreground">{m.person_number}</span>
+                      )}
                       {!m.signed_in && <Badge variant="preview">{tm("notSignedIn")}</Badge>}
                       {m.claim_code && (
                         <Badge variant="outline" className="font-mono">

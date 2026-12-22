@@ -4,6 +4,7 @@ import { AlertTriangle, ShieldAlert, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -681,38 +682,15 @@ export function AdminDirectEditSheet({
                     className="min-h-12 bg-card text-base"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="admin-edit-dob" className="text-base">
-                    {t("dobLabel")}
-                  </Label>
-                  <Input
-                    id="admin-edit-dob"
-                    type="date"
-                    value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="min-h-12 bg-card text-base"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="admin-edit-age" className="text-base">
-                    {t("approxAgeLabel")}
-                  </Label>
-                  <Input
-                    id="admin-edit-age"
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={dateOfBirth.trim() ? "" : approxAge}
-                    disabled={Boolean(dateOfBirth.trim())}
-                    onChange={(e) => setApproxAge(e.target.value)}
-                    className="min-h-12 bg-card text-base"
-                  />
-                  {dateOfBirth.trim() ? (
-                    <p className="text-base text-muted-foreground">
-                      {t("approxAgeFromDobHint")}
-                    </p>
-                  ) : null}
-                </div>
+                <BirthDateField
+                  id="admin-edit-dob"
+                  label={t("dobLabel")}
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  ageId="admin-edit-age"
+                  age={approxAge}
+                  onAgeChange={setApproxAge}
+                />
                 <div className="space-y-2">
                   <Label htmlFor="admin-edit-gender" className="text-base">
                     {t("genderLabel")}

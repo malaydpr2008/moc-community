@@ -107,8 +107,8 @@ def test_an_organizer_frees_someone_from_every_fee_and_takes_it_back(fest: Festi
     # A game joined later has no fee either.
     _enter(me, _game(fest, "Epsilon")[SOLO])
     page = me_client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()
-    assert (page["total"], page["state"], len(page["lines"])) == (0, "FREE", 4)
-    assert all(line["waived"] and line["amount"] == 0 for line in page["lines"])
+    assert (page["total"], page["state"], len(page["lines"])) == (0, "OPEN", 4)
+    assert all(line["amount_open"] and line["amount"] == 0 for line in page["lines"])
     strip = me_client.get(f"/api/v1/festivals/{fest.slug}/my-sheet-status/").json()
     assert (strip["total_fee"], strip["no_fee"]) == (0, True)
     assert _sheet_agrees_with_invoices(fest) == 100
@@ -165,13 +165,14 @@ def test_in_a_team_where_everyone_pays_only_their_share_is_zero(fest: Festival) 
     _waive(fest, b)
     page = my_invoice(fest, a, registration_id=reg.pk)
     assert page is not None
-    assert [(p["name"], p["amount"], p["waived"]) for p in page["players"]] == [
+    assert [(p["name"], p["amount"], p["amount_open"]) for p in page["players"]] == [
         ("Asha Rao", 100, False),
         ("Bela Rao", 0, True),
         ("Chitra Rao", 100, False),
         ("Typed Only", 100, False),
     ]
-    assert (page["total"], page["lines"][0]["waived"]) == (300, False)
+    # One empty space makes the total one too; the cash sheet still knows the sum.
+    assert (page["total"], page["state"], page["lines"][0]["amount_open"]) == (300, "OPEN", True)
     assert cash_sheet(fest)["total"] == 300
 
 
@@ -179,7 +180,7 @@ def test_a_free_game_is_free_for_everyone_and_not_a_waiver(fest: Festival) -> No
     me = _person("Asha Rao")
     _enter(me, _game(fest, "Alpha", fee=0)[SOLO])
     _waive(fest, me)
-    assert list_invoices(fest)[0]["lines"][0]["waived"] is False
+    assert list_invoices(fest)[0]["lines"][0]["amount_open"] is False
     assert cash_sheet(fest)["rows"] == []
 
 
@@ -201,13 +202,13 @@ def test_a_freed_captain_passes_the_team_fee_on(fest: Festival) -> None:  # noqa
     ]
     assert _sheet_agrees_with_invoices(fest) == 100
     page = my_invoice(fest, a, registration_id=reg.pk)
-    assert page is not None and page["total"] == 100
+    assert page is not None and (page["total"], page["state"]) == (100, "TO_PAY")
 
     _waive(fest, b, c)
     assert _sheet_agrees_with_invoices(fest) == 0
     page = my_invoice(fest, a, registration_id=reg.pk)
     assert page is not None
-    assert (page["total"], page["lines"][0]["waived"]) == (0, True)
+    assert (page["total"], page["lines"][0]["amount_open"]) == (0, True)
 
 
 def test_a_team_known_only_by_names_owes_its_one_fee_once(fest: Festival) -> None:  # noqa: F811
@@ -233,8 +234,9 @@ def test_the_sign_up_total_of_a_freed_person_is_zero(fest: Festival) -> None:  #
     sent = _send(fest, _game(fest, "Alpha")[SOLO], client=client, for_self=True)
     assert sent.status_code == 201, sent.content
     assert sent.json()["invoice"]["total"] == 0
+    assert sent.json()["invoice"]["amount_open"] is True
     page = client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()
-    assert page["total"] == 0 and all(line["waived"] for line in page["lines"])
+    assert page["total"] == 0 and all(line["amount_open"] for line in page["lines"])
     # The same sign-up without signing in is not known to be theirs.
     anon = _send(fest, _game(fest, "Beta")[SOLO], full_name="Someone Else", phone="9876500009")
     assert anon.json()["invoice"]["total"] == 100

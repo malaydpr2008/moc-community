@@ -26,7 +26,17 @@ import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-const FILTERS: PeopleFilter[] = ["all", "over", "same", "fee", "nofee"];
+const FILTERS: PeopleFilter[] = [
+  "all",
+  "same",
+  "over",
+  "several",
+  "sharing",
+  "nodob",
+  "nophone",
+  "fee",
+  "nofee",
+];
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60";
 const MAIN_BUTTON =
@@ -68,6 +78,9 @@ function Who({ person }: { person: EventPerson }) {
             · {pickField(locale, person, "village_unit")}
           </span>
         )}
+        {person.person_number && (
+          <span className="font-mono font-normal text-muted-foreground"> · {person.person_number}</span>
+        )}
       </p>
       {person.father_or_spouse_name && (
         <p className="break-words text-base text-muted-foreground print:hidden">
@@ -101,7 +114,7 @@ function PairCard({
   return (
     <li className="space-y-3 rounded-xl border border-amber-300 bg-card p-4 dark:border-amber-800">
       <p className="text-base font-semibold">
-        {t(`why.${pair.why}`)}
+        {t(pair.sure ? "sure" : `why.${pair.why}`)}
         {pair.together_over_limit && (
           <span className="block text-rose-700 dark:text-rose-300">{t("togetherOver")}</span>
         )}
@@ -137,6 +150,42 @@ function PairCard({
         </div>
       )}
     </li>
+  );
+}
+
+/** Spec 037 (FR-012): two games cannot be at the same time when they share players. */
+function Sharing({ data }: { data: EventPeople }) {
+  const t = useTranslations("eventPeople");
+  const locale = useLocale();
+  const byId = new Map(data.people.map((p) => [p.member_id, p]));
+  if (data.sharing.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-border p-6 text-center text-base">
+        {t("noSharing")}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-base">{t("sharingHint")}</p>
+      <ul className="space-y-2">
+        {data.sharing.map((pair, i) => (
+          <li key={i} className="rounded-xl border border-border bg-card p-3 print:break-inside-avoid">
+            <p className="break-words text-base font-bold">
+              {pickField(locale, pair.one, "name")} + {pickField(locale, pair.two, "name")}:{" "}
+              {t("sharingCount", { count: pair.member_ids.length })}
+            </p>
+            <p className="break-words text-base text-muted-foreground">
+              {pair.member_ids
+                .map((id) => byId.get(id))
+                .filter((p) => p !== undefined)
+                .map((p) => pickField(locale, p, "name"))
+                .join(", ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -242,6 +291,10 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     all: data.counts.people,
     over: data.counts.over_limit,
     same: data.counts.maybe_same,
+    several: data.counts.several,
+    sharing: data.sharing.length,
+    nodob: data.counts.no_birth_date,
+    nophone: data.counts.no_phone,
     fee: data.counts.with_fee,
     nofee: data.counts.no_fee,
   };
@@ -321,7 +374,9 @@ export function EventPeoplePage({ slug }: { slug: string }) {
             </section>
           )}
 
-          {filter === "same" ? (
+          {filter === "sharing" ? (
+            <Sharing data={data} />
+          ) : filter === "same" ? (
             data.pairs.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border p-6 text-center text-base">
                 {t("noPairs")}

@@ -20,7 +20,7 @@ export function WinnersSheet({
 }: PaperCommon & { modules: readonly PaperworkModule[]; winners: ReadonlyMap<string, readonly Winner[]> }) {
   const { lang } = c;
   return (
-    <PaperPage>
+    <PaperPage lang={lang}>
       <PaperHeader {...c} module={modules.length === 1 ? modules[0] : undefined} title={pl(lang, "Winners sheet", "विजेता सूची")} />
       {modules.flatMap((module) => module.categories.map((cat) => {
         const places = winners.get(cat.id) ?? [];

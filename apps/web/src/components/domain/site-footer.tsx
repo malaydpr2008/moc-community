@@ -4,7 +4,7 @@ import { MessageCircle, Phone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/routing";
-import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
+import { siteAbout, siteName, sitePlatformLine, siteTagline } from "@/lib/site/shared";
 import { useSite } from "@/components/domain/site-provider";
 import { LanguageToggle } from "@/components/domain/language-toggle";
 import { ThemeToggle } from "@/components/domain/theme-toggle";
@@ -27,6 +27,7 @@ export function SiteFooter() {
   const { site } = useSite();
   const name = siteName(site, locale);
   const line = siteTagline(site, locale) || firstSentence(siteAbout(site, locale));
+  const platformLine = sitePlatformLine(site, locale);
   const whatsapp = digits(site.whatsapp).replace(/^\+/, "");
 
   return (
@@ -35,6 +36,7 @@ export function SiteFooter() {
         <div className="space-y-2">
           <p className="font-heading text-base font-extrabold">{name}</p>
           {line && <p className="max-w-xl text-sm text-muted-foreground">{line}</p>}
+          {platformLine && <p className="max-w-xl text-base text-muted-foreground">{platformLine}</p>}
           <div className="flex flex-wrap gap-2 pt-1">
             {site.contactPhone && (
               <a

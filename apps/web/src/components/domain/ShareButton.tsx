@@ -4,7 +4,10 @@ import { Check, MessageCircle, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
+import { useSite } from "@/components/domain/site-provider";
 import { Button } from "@/components/ui/button";
+import { shareMessage } from "@/lib/share-text";
+import { sitePlatformLine } from "@/lib/site/shared";
 
 interface ShareButtonProps {
   title: string;
@@ -25,6 +28,7 @@ export function ShareButton({
 }: ShareButtonProps) {
   const t = useTranslations("share");
   const locale = useLocale();
+  const line = sitePlatformLine(useSite().site, locale);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,7 +63,8 @@ export function ShareButton({
 
   async function handleShare() {
     const url = getShareUrl();
-    const shareText = text || title;
+    // The link goes in its own field, which every phone puts after the text.
+    const shareText = shareMessage({ title, text, line });
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
@@ -94,7 +99,7 @@ export function ShareButton({
 
   function handleWhatsApp() {
     const url = getShareUrl();
-    const message = text ? `${title} — ${text}\n${url}` : `${title}\n${url}`;
+    const message = shareMessage({ title, text, line, url });
     const waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
   }

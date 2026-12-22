@@ -8,6 +8,21 @@ import type {
 export type PrintLangMode = "en" | "hi" | "both";
 export type PrintViewMode = "public" | "staff";
 
+/**
+ * The numbers of one person or a pair. A larger team would be a long row of numbers, so its players
+ * have theirs beside their own names. Older copies on a phone do not have numbers.
+ */
+export function personNumbers(row: {
+  members?: readonly { person_number?: string }[];
+}): string {
+  const members = row.members ?? [];
+  if (members.length > 2) return "";
+  return members
+    .map((m) => m.person_number)
+    .filter(Boolean)
+    .join(", ");
+}
+
 export interface PublicPrintRow {
   registration_id: string;
   serial_no: number;
@@ -21,6 +36,8 @@ export interface PublicPrintRow {
   seed_number: number | null;
   entry_fee_amount: number;
   status: string;
+  /** Spec 037: such as P-0427, one for each person of the entry. */
+  person_numbers: string;
   public_intake_responses?: PublicIntakeResponse[];
 }
 
@@ -69,6 +86,7 @@ export function toPublicPrintRow(
     seed_number: row.seed_number ?? null,
     entry_fee_amount: Math.max(0, Math.trunc(row.entry_fee_amount ?? 0)),
     status: row.status,
+    person_numbers: personNumbers(row),
     ...(Array.isArray(rawPublicPrompts) && rawPublicPrompts.length > 0
       ? {
           public_intake_responses: rawPublicPrompts.map((p) => ({

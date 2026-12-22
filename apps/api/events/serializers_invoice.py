@@ -10,6 +10,7 @@ STATE_CHOICES = [
     ("WAITING", "Waiting for approval"),
     ("TO_PAY", "To pay"),
     ("FREE", "Free"),
+    ("OPEN", "The event organizer writes the amount"),
     ("CANCELLED", "Cancelled"),
 ]
 LOOKING_CHOICES = [("PARTNER", "Partner"), ("TEAM", "Team")]
@@ -42,17 +43,22 @@ class InvoiceLineSerializer(serializers.Serializer):
     looking_for = serializers.ChoiceField(choices=LOOKING_CHOICES, allow_blank=True)
     amount = serializers.IntegerField()
     state = serializers.ChoiceField(choices=STATE_CHOICES)
-    waived = serializers.BooleanField(help_text="Shown as No fee; the reason is for staff only.")
+    amount_open = serializers.BooleanField(
+        help_text="Print an empty space: the event organizer writes the amount."
+    )
     fee_changed = serializers.BooleanField()
 
 
 class InvoicePlayerSerializer(serializers.Serializer):
     name = serializers.CharField()
     name_hi = serializers.CharField()
+    person_number = serializers.CharField(allow_blank=True)
     captain = serializers.BooleanField()
     amount = serializers.IntegerField()
     state = serializers.ChoiceField(choices=STATE_CHOICES)
-    waived = serializers.BooleanField(help_text="Shown as No fee; the reason is for staff only.")
+    amount_open = serializers.BooleanField(
+        help_text="Print an empty space: the event organizer writes the amount."
+    )
 
 
 class InvoiceTeamSerializer(serializers.Serializer):
@@ -63,6 +69,9 @@ class InvoiceTeamSerializer(serializers.Serializer):
     group = InvoiceGroupSerializer()
     players = InvoicePlayerSerializer(many=True)
     total = serializers.IntegerField()
+    amount_open = serializers.BooleanField(
+        help_text="Print an empty space: the event organizer writes the amount."
+    )
     number = serializers.CharField()
     registration_id = serializers.UUIDField(help_text="Opens the team's own invoice.")
 
@@ -78,6 +87,10 @@ class InvoiceSerializer(serializers.Serializer):
     name_hi = serializers.CharField()
     village_unit = serializers.CharField()
     village_unit_hi = serializers.CharField()
+    person_number = serializers.CharField(allow_blank=True, help_text="Empty for a team.")
+    registration_id = serializers.UUIDField(
+        allow_null=True, help_text="The entry of a team; it opens the team's invoice."
+    )
     captain_name = serializers.CharField()
     lines = InvoiceLineSerializer(many=True)
     players = InvoicePlayerSerializer(many=True)
@@ -138,6 +151,7 @@ class StaffInvoiceListSerializer(serializers.Serializer):
 
 class CashSheetRowSerializer(serializers.Serializer):
     number = serializers.CharField(allow_blank=True)
+    person_number = serializers.CharField(allow_blank=True)
     name = serializers.CharField(allow_blank=True)
     name_hi = serializers.CharField(allow_blank=True)
     village_unit = serializers.CharField(allow_blank=True)
@@ -206,6 +220,7 @@ class EventPersonSerializer(serializers.Serializer):
     """Staff only: it holds the phone, father's name and why someone owes no fee."""
 
     member_id = serializers.UUIDField()
+    person_number = serializers.CharField()
     invoice_number = serializers.CharField()
     name = serializers.CharField()
     name_hi = serializers.CharField()
@@ -213,6 +228,7 @@ class EventPersonSerializer(serializers.Serializer):
     village_unit = serializers.CharField()
     village_unit_hi = serializers.CharField()
     phone = serializers.CharField()
+    has_birth_date = serializers.BooleanField()
     has_account = serializers.BooleanField()
     games = PersonGameSerializer(many=True)
     cultural = PersonGameSerializer(many=True)
@@ -231,8 +247,10 @@ class MaybeSamePairSerializer(serializers.Serializer):
             ("father", "Same father or husband"),
             ("village", "Same village"),
             ("name", "Same name only"),
+            ("twins", "Same birth date and phone or father, another name"),
         ]
     )
+    sure = serializers.BooleanField(help_text="Birth date and enough other details agree.")
     together_over_limit = serializers.BooleanField()
 
 
@@ -249,10 +267,20 @@ class PeopleCountsSerializer(serializers.Serializer):
     maybe_same = serializers.IntegerField()
     with_fee = serializers.IntegerField()
     no_fee = serializers.IntegerField()
+    several = serializers.IntegerField()
+    no_birth_date = serializers.IntegerField()
+    no_phone = serializers.IntegerField()
+
+
+class SharedPlayersSerializer(serializers.Serializer):
+    one = InvoiceGroupSerializer()
+    two = InvoiceGroupSerializer()
+    member_ids = serializers.ListField(child=serializers.UUIDField())
 
 
 class EventPeopleSerializer(serializers.Serializer):
     people = EventPersonSerializer(many=True)
+    sharing = SharedPlayersSerializer(many=True)
     pairs = MaybeSamePairSerializer(many=True)
     typed_only = TypedOnlySerializer(many=True)
     counts = PeopleCountsSerializer()

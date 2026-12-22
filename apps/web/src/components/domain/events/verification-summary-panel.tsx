@@ -1,14 +1,17 @@
 "use client";
 
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import { Printer, RefreshCw, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
+import { useSite } from "@/components/domain/site-provider";
 import { Link } from "@/i18n/routing";
 import { buildVerificationShareText } from "@/lib/events/intake";
 import { fetchVerificationSummary, type VerificationSummary } from "@/lib/events/intake-api";
 import { pickField } from "@/lib/pick";
+import { sitePlatformLine } from "@/lib/site/shared";
 
 export function VerificationSummaryPanel({
   slug,
@@ -21,6 +24,7 @@ export function VerificationSummaryPanel({
 }) {
   const t = useTranslations("verification");
   const locale = useLocale();
+  const { site } = useSite();
   const [data, setData] = useState<VerificationSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [groupBy, setGroupBy] = useState<"activity" | "village">("activity");
@@ -76,6 +80,7 @@ export function VerificationSummaryPanel({
     approvedEntries: data.counts.approved_entries,
     listUrl,
     registerUrl,
+    platformLine: sitePlatformLine(site, locale),
     locale,
     activities: data.by_activity.map((a) => ({
       name: `${pickField(locale, a, "module_name")} — ${pickField(locale, a, "category_name")}`,
@@ -285,6 +290,7 @@ export function VerificationSummaryPanel({
           ))}
         </div>
       )}
+      <DocumentFooter lang={locale === "hi" ? "hi" : "en"} className="mt-4 hidden print:block" />
     </div>
   );
 }

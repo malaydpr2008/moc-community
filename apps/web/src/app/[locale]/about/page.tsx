@@ -4,7 +4,13 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getSite } from "@/lib/site/server";
-import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
+import {
+  siteAbout,
+  siteName,
+  sitePlatformLine,
+  sitePurpose,
+  siteTagline,
+} from "@/lib/site/shared";
 
 export async function generateMetadata({
   params,
@@ -25,6 +31,8 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   const name = siteName(site, locale);
   const about = siteAbout(site, locale);
   const tagline = siteTagline(site, locale);
+  const platformLine = sitePlatformLine(site, locale);
+  const purpose = sitePurpose(site, locale);
   const whatsapp = site.whatsapp.replace(/\D/g, "");
 
   return (
@@ -55,6 +63,13 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
         <p className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
           {t("empty")}
         </p>
+      )}
+      {(platformLine || purpose) && (
+        <section className="space-y-2 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-heading text-lg font-bold">{t("thisWebsite")}</h2>
+          {platformLine && <p className="text-base font-semibold text-primary">{platformLine}</p>}
+          {purpose && <p className="whitespace-pre-line text-base leading-relaxed">{purpose}</p>}
+        </section>
       )}
       {(site.contactPhone || whatsapp) && (
         <section className="space-y-3">

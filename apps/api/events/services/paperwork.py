@@ -10,6 +10,7 @@ from uuid import UUID
 from django.db.models import Prefetch
 
 from accounts.models import MemberProfile
+from accounts.services.person_numbers import person_number
 from events.models import (
     ActivityModule,
     CategoryPodium,
@@ -103,6 +104,7 @@ def _team_player(tm: TeamMember, captain_id: Any) -> dict[str, Any]:
         "village": (m.village_unit or "") if m is not None else "",
         "village_hi": (m.village_unit_hi or "") if m is not None else "",
         "role_label": tm.role_label or "",
+        "person_number": person_number(m),
         "is_captain": tm.member_id is not None and tm.member_id == captain_id,
     }
 
@@ -150,6 +152,7 @@ def _reg_identity(reg: EventRegistration | None) -> dict[str, Any]:
 
     if reg.member is not None:
         return {
+            "person_number": person_number(reg.member),
             "display_name": reg.member.full_name,
             "display_name_hi": reg.member.full_name_hi or "",
             "village_unit": reg.member.village_unit or "",
@@ -544,6 +547,7 @@ def build_festival_paperwork_pack(
                     {
                         "serial_no": serial_no,
                         "registration_id": reg.id,
+                        "person_number": ident.get("person_number", ""),
                         "display_name": ident["display_name"],
                         "display_name_hi": ident["display_name_hi"],
                         "village_unit": ident["village_unit"],

@@ -37,6 +37,8 @@ export interface PaperworkFestivalInfo {
 export interface PaperworkParticipant {
   serial_no: number;
   registration_id: string;
+  /** Spec 037: empty for a team. */
+  person_number?: string;
   display_name: string;
   display_name_hi?: string | null;
   village_unit?: string | null;
@@ -49,6 +51,7 @@ export interface PaperworkParticipant {
 }
 
 export interface PaperworkTeamPlayer {
+  person_number?: string;
   name: string;
   name_hi?: string | null;
   village?: string | null;

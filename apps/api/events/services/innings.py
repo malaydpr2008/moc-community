@@ -343,6 +343,11 @@ def _main_result(
     return first["side"], False, f"{names[first['side']]} won by {margin} {word}"
 
 
+def _one_of(value: Any, allowed: tuple[str, ...]) -> str:
+    text = str(value or "").upper()
+    return text if text in allowed else ""
+
+
 def normalize(
     payload: dict[str, Any],
     *,
@@ -451,8 +456,8 @@ def normalize(
     ]
     out = {
         "mode": "FULL" if full else "QUICK",
-        "toss_winner": payload.get("toss_winner", ""),
-        "toss_decision": payload.get("toss_decision", ""),
+        "toss_winner": _one_of(payload.get("toss_winner"), ("A", "B")),
+        "toss_decision": _one_of(payload.get("toss_decision"), ("BAT", "BOWL")),
         "innings": innings,
         "reduced_overs": reduced_overs,
         "target": target,

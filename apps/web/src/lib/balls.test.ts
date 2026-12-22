@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ballLabel, ballsLeftOut, nextBatters, replay, withLocalBalls, type Ball, type BallSetup, type Card, type Side } from "./balls.ts";
+import { ballLabel, ballsLeftOut, firstAfterToss, nextBatters, replay, tossFrom, withLocalBalls, type Ball, type BallSetup, type Card, type Side } from "./balls.ts";
 
 interface Script {
   name: string;
@@ -79,4 +79,15 @@ test("spec 031: a slim match copy never replaces the phone's balls", () => {
   assert.equal(withLocalBalls({ ...slim, version: 2 }, local), local);
   const full: Copy = { version: 4, score_payload: { balls } };
   assert.equal(withLocalBalls(full, local), full);
+});
+
+test("spec 031: the toss decides who bats first, and a half-recorded toss is not shown", () => {
+  assert.equal(firstAfterToss({ winner: "A", decision: "BAT" }), "A");
+  assert.equal(firstAfterToss({ winner: "A", decision: "BOWL" }), "B");
+  assert.equal(firstAfterToss({ winner: "B", decision: "BAT" }), "B");
+  assert.equal(firstAfterToss({ winner: "B", decision: "BOWL" }), "A");
+  assert.deepEqual(tossFrom({ toss_winner: "B", toss_decision: "BOWL" }), { winner: "B", decision: "BOWL" });
+  assert.equal(tossFrom({ toss_winner: "B", toss_decision: "" }), null);
+  assert.equal(tossFrom({ toss_winner: "", toss_decision: "BAT" }), null);
+  assert.equal(tossFrom(null), null);
 });

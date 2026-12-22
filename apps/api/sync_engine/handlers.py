@@ -271,6 +271,7 @@ def _build_handlers() -> dict[str, Any]:
         ScheduleBreakSyncHandler,
         ScheduleTrackSyncHandler,
     )
+    from events.services.team_entries import TeamEntryPlayerSyncHandler
 
     return {
         "MemberProfile": MemberProfileSyncHandler(),
@@ -281,6 +282,7 @@ def _build_handlers() -> dict[str, Any]:
         "PerformanceEntry": PerformanceEntrySyncHandler(),
         "JudgeScore": JudgeScoreSyncHandler(),
         "MatchLineup": MatchLineupSyncHandler(),
+        "TeamEntryPlayer": TeamEntryPlayerSyncHandler(),
         "RegistrationRequest": RegistrationRequestSyncHandler(),
         "ScheduleTrack": ScheduleTrackSyncHandler(),
         "ScheduleBlock": ScheduleBlockSyncHandler(),

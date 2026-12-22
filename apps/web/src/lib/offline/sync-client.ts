@@ -25,6 +25,7 @@ import {
   type LocalScheduleTrackRecord,
 } from "./db";
 import { withLocalBalls } from "../balls";
+import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
 
@@ -146,6 +147,15 @@ async function rollbackRejectedEntity(
     .count();
   if (remainingPending > 0) {
     // Preserve newer queued optimistic edits; unsyncedFields protects them during pull.
+    return true;
+  }
+  if (sent.entity_type === ENTRY_PLAYER) {
+    // Take back only this player: others added to the same squad meanwhile stay.
+    const reg = await localDb.registrations.get(String(sent.payload.registration_id ?? ""));
+    if (reg) {
+      const team_members = (reg.team_members ?? []).filter((m) => m.member_id !== sent.entity_id);
+      await localDb.registrations.put({ ...reg, team_members });
+    }
     return true;
   }
   if (forceFullPullOnConflict) {
@@ -380,6 +390,54 @@ export async function enqueueRegistrationMutation(params: {
   );
 
   return item;
+}
+
+/**
+ * Spec 031 FR-005: add a player to an entered team by name, on this phone first. The new card's
+ * id is made here, so the player can be picked and scored before the phone is online again.
+ */
+export async function enqueueEntryPlayer(params: {
+  registration: LocalRegistrationRecord;
+  name: string;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const payload = { registration_id: params.registration.id, name: params.name.trim() };
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: ENTRY_PLAYER,
+    entity_id: generateUuidV4(),
+    operation: "UPSERT",
+    base_version: 0,
+    payload,
+    field_timestamps: { registration_id: nowIso, name: nowIso },
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.transaction("rw", localDb.registrations, localDb.sync_outbox, async () => {
+    const reg = (await localDb.registrations.get(params.registration.id)) ?? params.registration;
+    await localDb.registrations.put({
+      ...reg,
+      team_members: withWaitingPlayers(reg.id, reg.team_members, [item]),
+    });
+    await localDb.sync_outbox.put(item);
+  });
+  return item;
+}
+
+/** An entry as this phone knows it, with the players added here that still wait to sync (another
+ * screen may have stored a newer copy from the server without them). */
+export async function localRegistration(id: string): Promise<LocalRegistrationRecord | undefined> {
+  const reg = await localDb.registrations.get(id);
+  if (!reg) return undefined;
+  const waiting = await localDb.sync_outbox
+    .where("status")
+    .anyOf("QUEUED", "RETRYING")
+    .filter((i) => i.entity_type === ENTRY_PLAYER && i.payload.registration_id === id)
+    .toArray();
+  return waiting.length > 0 ? { ...reg, team_members: withWaitingPlayers(id, reg.team_members, waiting) } : reg;
 }
 
 /** Spec 024: queue an offline Festival lifecycle or participation-cap update. */
@@ -1291,6 +1349,11 @@ export async function pullDeltaFromServer(options?: {
     return pullDeltaFromServer({ fullPull: true });
   }
   const unsyncedLineups = await getUnsyncedLineupFields();
+  const waitingPlayers = await localDb.sync_outbox
+    .where("status")
+    .anyOf("QUEUED", "RETRYING")
+    .filter((i) => i.entity_type === ENTRY_PLAYER)
+    .toArray();
   const rejectedEntityErrors = await getRejectedEntityErrors();
   const pendingTrackIds = new Set<string>();
   const pendingBlockIds = new Set<string>();
@@ -1432,7 +1495,11 @@ export async function pullDeltaFromServer(options?: {
             if (f in existing) merged[f] = (existing as unknown as Record<string, unknown>)[f];
           }
         }
-        await localDb.registrations.put(merged as unknown as LocalRegistrationRecord);
+        const reg = merged as unknown as LocalRegistrationRecord;
+        if (waitingPlayers.some((i) => i.payload.registration_id === id)) {
+          reg.team_members = withWaitingPlayers(id, reg.team_members, waitingPlayers);
+        }
+        await localDb.registrations.put(reg);
       }
       for (const mt of data.matches || []) {
         const id = String(mt.id || "");
@@ -1655,10 +1722,9 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
   const rejected: SyncRejectedItem[] = [];
 
   while (true) {
-    const pending = await localDb.sync_outbox
-      .where("status")
-      .anyOf("QUEUED", "RETRYING")
-      .sortBy("created_at");
+    const pending = pushOrder(
+      await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray(),
+    );
 
     if (pending.length === 0) break;
 

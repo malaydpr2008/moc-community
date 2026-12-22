@@ -55,3 +55,38 @@ export function inningsGameSettings(config: Record<string, unknown> | null | und
     playing: whole(config?.players_per_team, 11, 2, 15),
   };
 }
+
+interface PrintableMatch {
+  match_number: number;
+  is_bye?: boolean;
+}
+interface PrintableGroup<M extends PrintableMatch> {
+  id: string;
+  matches: M[];
+}
+
+/** A match's key on the print page: its number is only unique within its group. */
+export function printMatchKey(groupId: string, matchNumber: number): string {
+  return `${groupId}:${matchNumber}`;
+}
+
+/** Every match that has sheets to print (a BYE has none), with its group. */
+export function printableMatches<M extends PrintableMatch, G extends PrintableGroup<M>>(
+  groups: Array<G & PrintableGroup<M>>,
+): Array<{ key: string; group: G; match: M }> {
+  return groups.flatMap((group) =>
+    group.matches
+      .filter((m) => !m.is_bye)
+      .map((match) => ({ key: printMatchKey(group.id, match.match_number), group, match })),
+  );
+}
+
+/** Only the chosen match, in its group; no groups when it isn't one of these. */
+export function onlyMatch<M extends PrintableMatch, G extends PrintableGroup<M>>(
+  groups: Array<G & PrintableGroup<M>>,
+  key: string,
+): G[] {
+  return groups
+    .map((g) => ({ ...g, matches: g.matches.filter((m) => !m.is_bye && printMatchKey(g.id, m.match_number) === key) }))
+    .filter((g) => g.matches.length > 0);
+}

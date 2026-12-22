@@ -11,8 +11,8 @@ import { useSync } from "@/components/domain/sync-provider";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
-import { orOffline } from "@/lib/connection";
-import { addEntryPlayer, fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
+import { addProblem } from "@/lib/entry-players";
+import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { changedFields, movePlayer, setMark, startFromSquad, togglePlayer, type Lineup } from "@/lib/lineup";
 import {
   localDb,
@@ -22,8 +22,10 @@ import {
 } from "@/lib/offline/db";
 import {
   dismissRejectedMutation,
+  enqueueEntryPlayer,
   enqueueLineupMutation,
   generateUuidV4,
+  localRegistration,
   pullDeltaFromServer,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -31,6 +33,7 @@ import { roleLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 type Side = "A" | "B";
+type EntriesOpen = { groupOpen: boolean; closesAt: string | null };
 
 function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
   if (session.is_global_admin) return true;
@@ -57,7 +60,17 @@ export default function LineupPage() {
   const [lineups, setLineups] = useState<Record<Side, LocalLineupRecord | undefined>>({ A: undefined, B: undefined });
   const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
   const [isCasual, setIsCasual] = useState(false);
+  const [entries, setEntries] = useState<EntriesOpen>({ groupOpen: true, closesAt: null });
   const [loaded, setLoaded] = useState(false);
+
+  /** The squads as they are on this phone now (a player was added or refused). */
+  const refreshSquads = async () => {
+    const [a, b] = await Promise.all([
+      regs.A ? localRegistration(regs.A.id) : undefined,
+      regs.B ? localRegistration(regs.B.id) : undefined,
+    ]);
+    setRegs((cur) => ({ A: a ?? cur.A, B: b ?? cur.B }));
+  };
 
   const load = useCallback(async () => {
     let m = await localDb.matches.get(matchId);
@@ -72,10 +85,19 @@ export default function LineupPage() {
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localDb.registrations.get(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localDb.registrations.get(m.side_b_registration_id) : undefined,
+        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
       ]);
       setRegs({ A: a, B: b });
+      const [group, game, event] = await Promise.all([
+        localDb.categories.get(m.category_id),
+        m.module_id ? localDb.modules.get(m.module_id) : undefined,
+        m.festival_id ? localDb.festivals.get(m.festival_id) : undefined,
+      ]);
+      setEntries({
+        groupOpen: group?.registration_open ?? true,
+        closesAt: game?.entries_close_at ?? event?.entries_close_at ?? null,
+      });
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
       setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
       if (m.is_casual) {
@@ -188,7 +210,10 @@ export default function LineupPage() {
                 editable={canEdit(side)}
                 nonLiveMessage={nonLiveMessage}
                 onSaved={(rec) => setLineups((l) => ({ ...l, [side]: rec }))}
-                onSquadChanged={() => void load()}
+                organizer={canOverride}
+                manager={Boolean(regs[side]?.lasting_team_id && myTeams.has(String(regs[side]?.lasting_team_id)))}
+                entries={entries}
+                onSquadChanged={() => void refreshSquads()}
               />
             ) : null,
           )}
@@ -205,6 +230,9 @@ function SideEditor({
   saved,
   editable,
   nonLiveMessage,
+  organizer,
+  manager,
+  entries,
   onSaved,
   onSquadChanged,
 }: {
@@ -214,6 +242,9 @@ function SideEditor({
   saved: LocalLineupRecord | undefined;
   editable: boolean;
   nonLiveMessage: string;
+  organizer: boolean;
+  manager: boolean;
+  entries: EntriesOpen;
   onSaved: (rec: LocalLineupRecord | undefined) => void;
   onSquadChanged: () => void;
 }) {
@@ -253,26 +284,52 @@ function SideEditor({
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
   const [addNote, setAddNote] = useState<string | null>(null);
+  const whyNot = (name: string) =>
+    addProblem({
+      name,
+      squadSize: reg.team_members?.length ?? 0,
+      squadMax: reg.squad_max,
+      hasTeamPage: Boolean(reg.lasting_team_id),
+      organizer,
+      manager,
+      ...entries,
+      now: Date.now(),
+    });
   const addPlayer = async () => {
     const name = newName.trim();
-    if (!name) return;
-    if (!isOnline) {
-      setAddNote(t("addNeedsInternet"));
+    if (!name || adding) return;
+    const problem = whyNot(name);
+    if (problem) {
+      setAddNote(t(`addProblem.${problem}`));
       return;
     }
     setAdding(true);
     setAddNote(null);
-    const res = await orOffline(addEntryPlayer(reg.id, { name }));
-    if (res.ok) {
-      await pullDeltaFromServer().catch(() => null);
+    try {
+      const item = await enqueueEntryPlayer({
+        registration: reg,
+        name,
+        summary: t("addSummary", { name, team: reg.display_name }),
+      });
       setNewName("");
-      setAddNote(t("added", { name }));
+      await refreshLocalState();
+      if (isOnline) await syncNow().catch(() => null);
+      const waiting = await localDb.sync_outbox.get(item.mutation_id);
+      if (waiting?.status === "REJECTED") {
+        const code = (waiting.error_message ?? "").trim();
+        await dismissRejectedMutation(item.mutation_id).catch(() => {});
+        await refreshLocalState();
+        setNewName(name);
+        setAddNote(t.has(`addProblem.${code}`) ? t(`addProblem.${code}`) : t("addProblem.other"));
+      } else {
+        setAddNote(t(waiting ? "addedOffline" : "added", { name }));
+      }
       onSquadChanged();
-    } else {
-      const code = (res.error ?? "").trim();
-      setAddNote(t.has(`addProblem.${code}`) ? t(`addProblem.${code}`) : t("addProblem.other"));
+    } catch {
+      setAddNote(t("addProblem.other"));
+    } finally {
+      setAdding(false);
     }
-    setAdding(false);
   };
 
   const save = async (
@@ -488,7 +545,10 @@ function SideEditor({
         </p>
       ) : null}
 
-      {editable && (
+      {editable && !organizer && !manager && (
+        <p className="text-base text-muted-foreground">{t("addAsk")}</p>
+      )}
+      {editable && (organizer || manager) && (
         <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
           <label className="block text-base font-semibold" htmlFor={`add-${side}`}>
             {t("addLabel")}
@@ -506,7 +566,6 @@ function SideEditor({
               {t("add")}
             </button>
           </div>
-          {!isOnline && <p className="text-sm text-muted-foreground">{t("addNeedsInternet")}</p>}
           {addNote && <p className="text-base font-semibold" role="status">{addNote}</p>}
         </div>
       )}

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -26,6 +28,7 @@ from events.services.eligibility import effective_entries_close_at
 from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.intake import IntakeError, validate_module_intake_extras
 from events.services.teams import TeamError, can_manage_team, squad
+from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 TEAM_TYPES = (EventCategory.EntryType.TEAM, EventCategory.EntryType.DOUBLES)
@@ -448,8 +451,10 @@ def add_entry_player(
     member: MemberProfile | None = None,
     name: str = "",
     override_cap: bool = False,
+    card_id: UUID | None = None,
 ) -> MemberProfile:
-    """Add one player to a team entry, and to its team's squad: a new name gets a guest card."""
+    """Add one player to a team entry, and to its team's squad: a new name gets a guest card
+    (with ``card_id`` when a phone already gave the card its id offline)."""
     entry_team = registration.team
     lasting = entry_team.lasting_team if entry_team else None
     if lasting is None:
@@ -460,7 +465,7 @@ def add_entry_player(
         name = name.strip()
         if not name:
             raise TeamError("name_needed")
-        member = create_guest_profile(full_name=name[:150])
+        member = create_guest_profile(full_name=name[:150], card_id=card_id)
     if entry_team.members.filter(member=member).exists():
         raise TeamError("already_in", value=member.full_name)
     current = [m.member for m in entry_team.members.select_related("member") if m.member_id]
@@ -481,3 +486,62 @@ def add_entry_player(
         {"group": str(category.pk), "player": member.full_name},
     )
     return member
+
+
+class TeamEntryPlayerSyncHandler:
+    """Spec 031 FR-005: a player added by name on a phone with no internet.
+
+    The phone gives the new card its id (the entity id), so the playing XI and the balls saved
+    after it already point at the right person. It only ever creates: there is nothing to merge.
+    The rules are those of ``add_entry_player``; a refusal's detail is the ``TeamError`` code.
+    """
+
+    entity_type = "TeamEntryPlayer"
+
+    def get_instance(self, entity_id: UUID) -> None:
+        return None
+
+    def _registration(self, payload: dict[str, Any]) -> EventRegistration:
+        try:
+            found = (
+                EventRegistration.objects.select_related(
+                    "category__module__festival", "team__lasting_team__game"
+                )
+                .filter(pk=payload.get("registration_id"), status__in=ACTIVE)
+                .first()
+            )
+        except (ValueError, TypeError, ValidationError):
+            found = None
+        if found is None or found.team is None or found.team.lasting_team is None:
+            raise ForbiddenSyncError("not_team_entry")
+        return found
+
+    def check_permission(self, actor: MemberProfile, instance: None, payload: dict) -> None:
+        registration = self._registration(payload)
+        try:
+            _need(actor, registration.category, registration.team.lasting_team)
+        except TeamError as exc:
+            raise ForbiddenSyncError(exc.code) from exc
+
+    def create_instance(
+        self,
+        entity_id: UUID,
+        payload: dict[str, Any],
+        field_timestamps: dict[str, str],
+        actor: MemberProfile | None = None,
+    ) -> MemberProfile:
+        registration = self._registration(payload)
+        card = MemberProfile.objects.filter(pk=entity_id).first()
+        if card is not None:
+            # Sent again under a new mutation id: done already. Any other card can't be used.
+            if registration.team.members.filter(member=card).exists():
+                return card
+            raise InvalidSyncPayloadError("invalid_payload")
+        try:
+            return add_entry_player(
+                actor, registration, name=str(payload.get("name") or ""), card_id=entity_id
+            )
+        except TeamError as exc:
+            raise InvalidSyncPayloadError(exc.code) from exc
+        except ValidationError as exc:
+            raise InvalidSyncPayloadError("invalid_payload") from exc

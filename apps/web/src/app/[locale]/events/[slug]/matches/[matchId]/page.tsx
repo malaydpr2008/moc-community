@@ -5,6 +5,7 @@ import type { MatchScorecard } from "@moc-community/api-client";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
 import { Link } from "@/i18n/routing";
+import { tossFrom } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
 import {
   EXTRAS,
@@ -88,6 +89,8 @@ export default async function MatchScorecardPage({ params }: { params: Params })
       return inningsFrom(raw, side, []);
     });
   const line = await resultLine(locale, data);
+  // A quick score fills the toss in by itself; ball by ball a Scorer recorded it.
+  const toss = p.ball_setup ? tossFrom(p) : null;
   const potmId = String(p.player_of_the_match_member_id ?? "");
   const potm = potmId ? players[potmId] ?? (/^[0-9a-f-]{36}$/.test(potmId) ? "" : potmId) : "";
   const title = `${sideLabel("A")} vs ${sideLabel("B")}`;
@@ -118,6 +121,9 @@ export default async function MatchScorecardPage({ params }: { params: Params })
             </li>
           ))}
         </ul>
+        {toss && (
+          <p className="text-base text-muted-foreground">{tp(`toss.${toss.decision}`, { side: sideLabel(toss.winner) })}</p>
+        )}
         {line && <p className="text-base font-semibold">{line}</p>}
         {!line && m.status !== "COMPLETED" && <p className="text-base text-muted-foreground">{tp("live")}</p>}
         {potm && <p className="text-base">{tp("potm", { name: potm })}</p>}

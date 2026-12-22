@@ -23,6 +23,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { ENTRY_PLAYER } from "@/lib/entry-players";
 import { pickField } from "@/lib/pick";
 
 interface SyncDrawerProps {
@@ -33,6 +34,7 @@ interface SyncDrawerProps {
 
 export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
   const t = useTranslations("sync");
+  const tLineup = useTranslations("teams.lineup");
   const locale = useLocale();
   const {
     isOnline,
@@ -178,7 +180,9 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                       </div>
                       {item.error_message && (
                         <p className="text-[11px] text-rose-600 dark:text-rose-400">
-                          {item.error_message}
+                          {item.entity_type === ENTRY_PLAYER && tLineup.has(`addProblem.${item.error_message}`)
+                            ? tLineup(`addProblem.${item.error_message}`)
+                            : item.error_message}
                         </p>
                       )}
                     </div>

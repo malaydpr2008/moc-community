@@ -13,15 +13,18 @@ import {
   ballLabel,
   ballsLeftOut,
   ballsFrom,
+  firstAfterToss,
   nextBatters,
   oversText,
   replay,
+  tossFrom,
   type Ball,
   type BallHow,
   type BallSetup,
   type Card,
   type Extra,
   type Side,
+  type Toss,
 } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
@@ -32,7 +35,7 @@ import {
   type LocalMatchRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueMatchBallsMutation, pullDeltaFromServer } from "@/lib/offline/sync-client";
+import { dismissRejectedMutation, enqueueMatchBallsMutation, localRegistration, pullDeltaFromServer } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +70,10 @@ export default function BallByBallPage() {
   const [loaded, setLoaded] = useState(false);
   const [hold, setHold] = useState<Hold>({ state: "checking" });
   const [first, setFirst] = useState<Side | null>(null);
+  // The toss, asked before the first ball: its winner, then what they chose; or it isn't known.
+  const [tossWinner, setTossWinner] = useState<Side | null>(null);
+  const [tossUnknown, setTossUnknown] = useState(false);
+  const [toss, setToss] = useState<Toss | null>(null);
   const [crease, setCrease] = useState<Crease>({});
   const [extra, setExtra] = useState<Extra>("");
   const [wicket, setWicket] = useState<WicketDraft | null>(null);
@@ -96,8 +103,8 @@ export default function BallByBallPage() {
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localDb.registrations.get(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localDb.registrations.get(m.side_b_registration_id) : undefined,
+        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
       ]);
       setRegs({ A: a, B: b });
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
@@ -165,6 +172,15 @@ export default function BallByBallPage() {
   const sideLabel = (s: Side) => sideName(s === "A" ? match.side_a_name : match.side_b_name, locale);
   const noLineup = xi.A.length === 0 || xi.B.length === 0;
   const finished = match.status === "COMPLETED";
+  const shownToss = toss ?? (savedSetup ? tossFrom(payload) : null);
+  /** Before the first ball a wrong toss can still be put right. */
+  const resetToss = () => {
+    setFirst(null);
+    setToss(null);
+    setTossWinner(null);
+    setTossUnknown(false);
+    setCrease({});
+  };
 
   const striker = crease.striker ?? (started ? live.striker : "");
   const nonStriker = crease.non_striker ?? (started ? live.non_striker : "");
@@ -236,6 +252,9 @@ export default function BallByBallPage() {
         super_over: after.super_over,
         live: after.live,
         result_text: "",
+        ...(toss ? { toss_winner: toss.winner, toss_decision: toss.decision } : {}),
+        // An old quick score may hold a toss nobody chose: the Scorer says it isn't known.
+        ...(tossUnknown ? { toss_winner: "", toss_decision: "" } : {}),
       };
       const change: Record<string, unknown> = {
         score_payload,
@@ -407,16 +426,57 @@ export default function BallByBallPage() {
   let picker: ReactNode = null;
   if (!finished && !live.complete && !noLineup && hold.state !== "other") {
     if (!savedSetup && balls.length === 0 && first === null) {
+      const sides = (onPick: (s: Side) => void) => (
+        <div className="grid grid-cols-2 gap-2">
+          {(["A", "B"] as Side[]).map((s) => (
+            <button key={s} type="button" className={cn(big, "border-primary text-base")} onClick={() => onPick(s)}>
+              {sideLabel(s)}
+            </button>
+          ))}
+        </div>
+      );
       picker = (
         <section className="space-y-2 rounded-xl border-2 border-primary/40 bg-card p-4">
-          <h2 className="text-lg font-bold">{t("whoBatsFirst")}</h2>
-          <div className="grid grid-cols-2 gap-2">
-            {(["A", "B"] as Side[]).map((s) => (
-              <button key={s} type="button" className={cn(big, "border-primary text-base")} onClick={() => setFirst(s)}>
-                {sideLabel(s)}
+          {tossUnknown ? (
+            <>
+              <h2 className="text-lg font-bold">{t("whoBatsFirst")}</h2>
+              {sides(setFirst)}
+              <button type="button" className={small} onClick={() => setTossUnknown(false)}>
+                {t("toss.back")}
               </button>
-            ))}
-          </div>
+            </>
+          ) : tossWinner === null ? (
+            <>
+              <h2 className="text-lg font-bold">{t("toss.who")}</h2>
+              {sides(setTossWinner)}
+              <button type="button" className={small} onClick={() => setTossUnknown(true)}>
+                {t("toss.unknown")}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold">{t("toss.chose", { side: sideLabel(tossWinner) })}</h2>
+              <div className="grid grid-cols-2 gap-2">
+                {(["BAT", "BOWL"] as const).map((decision) => (
+                  <button
+                    key={decision}
+                    type="button"
+                    className={cn(big, "border-primary text-base")}
+                    onClick={() => {
+                      const chosen: Toss = { winner: tossWinner, decision };
+                      setToss(chosen);
+                      setFirst(firstAfterToss(chosen));
+                    }}
+                  >
+                    {t(`toss.${decision}`)}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className={small} onClick={() => setTossWinner(null)}>
+                {t("toss.back")}
+              </button>
+            </>
+          )}
         </section>
       );
     } else if (!striker) {
@@ -507,6 +567,21 @@ export default function BallByBallPage() {
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
           {problem}
         </p>
+      )}
+
+      {(shownToss || (first !== null && balls.length === 0 && !savedSetup)) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-base text-muted-foreground">
+            {shownToss
+              ? t(`toss.line.${shownToss.decision}`, { side: sideLabel(shownToss.winner) })
+              : first && t("toss.batsFirst", { side: sideLabel(first) })}
+          </p>
+          {balls.length === 0 && !savedSetup && !saving && (
+            <button type="button" className={small} onClick={resetToss}>
+              {t("toss.change")}
+            </button>
+          )}
+        </div>
       )}
 
       {/* The score */}

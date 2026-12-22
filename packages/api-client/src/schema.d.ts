@@ -4510,6 +4510,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
@@ -4549,6 +4551,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
@@ -4592,6 +4596,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];

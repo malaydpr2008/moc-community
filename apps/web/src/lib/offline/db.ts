@@ -156,6 +156,8 @@ export interface LocalRegistrationRecord {
   /** Spec 017: the team game's roles, how many play, and the lasting team. */
   team_roles?: Array<{ code?: string; en: string; hi: string; one?: boolean }>;
   lineup_size?: number | null;
+  /** Spec 031: most players in the squad, checked on the phone when a player is added offline. */
+  squad_max?: number | null;
   lasting_team_id?: string | null;
   status: string;
   seed_number?: number | null;

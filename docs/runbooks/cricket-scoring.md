@@ -24,15 +24,17 @@ Pages used:
 4. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).
 5. **Roles.** Give each Scorer the Scorer role for this game. Only Organizers can decide a tied or unfinished knockout.
 6. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over
-   sheets. This is the backup if a phone or the server fails.
+   sheets. For one match only, choose it under "Which match?" on the innings sheets. This is the backup if a phone or
+   the server fails.
 7. **Phones.** Each Scorer signs in on their phone, opens the event once while online (this saves it for offline use),
    and checks the battery.
 
 ## 2. At the toss
 
 1. Each side picks its **Playing XI** (captain and keeper marked). A side may start short and add players later, up to
-   the players per side. If someone is missing from the squad, use "Add player" on the XI page (needs internet).
-2. The Scorer opens **Score ball by ball**, picks who bats first, the two openers and the first bowler.
+   the players per side. If someone is missing from the squad, an Organizer or the team's manager uses
+   "Add player" on the XI page. It works without internet too; the card is made when the phone is online again.
+2. The Scorer opens **Score ball by ball**, records who won the toss and what they chose, then picks the two openers and the first bowler.
 3. Only one phone scores a match. If another Scorer has to take over, they take over on their phone; the first phone
    is then refused and says so.
 

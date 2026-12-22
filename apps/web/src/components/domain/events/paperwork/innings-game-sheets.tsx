@@ -10,6 +10,7 @@ import {
   SUPER_OVER,
   inningsGameSettings,
   inningsSheetSize,
+  onlyMatch,
   teamSheetLines,
 } from "@/lib/events/innings-sheet";
 
@@ -419,15 +420,18 @@ export function InningsSquadForm({ category, ...c }: Common & { category?: Paper
 }
 
 /** Every chosen sheet for one game, in print order: fixtures, then per match team sheets and
- * innings, then squad forms. `blankCount` adds blank scoresheets and squad forms. */
+ * innings, then squad forms. `blankCount` adds blank scoresheets and squad forms. With
+ * `matchKey` only that match's team sheets and innings print. */
 export function InningsGameSheets({
   parts,
   blankCount = 0,
+  matchKey = "",
   ...c
-}: Common & { parts: ReadonlySet<InningsSheetPart>; blankCount?: number }) {
+}: Common & { parts: ReadonlySet<InningsSheetPart>; blankCount?: number; matchKey?: string }) {
   const nodes: React.ReactNode[] = [];
-  for (const cat of c.module.categories) {
-    if (parts.has("fixtures") && (cat.matches.length > 0 || blankCount > 0)) {
+  const categories = matchKey ? onlyMatch(c.module.categories, matchKey) : c.module.categories;
+  for (const cat of categories) {
+    if (!matchKey && parts.has("fixtures") && (cat.matches.length > 0 || blankCount > 0)) {
       nodes.push(<InningsFixturesSheet key={`fx-${cat.id}`} {...c} category={cat} blankRows={blankCount} />);
     }
     const byId = new Map(cat.participants.map((p) => [p.registration_id, p]));
@@ -466,6 +470,7 @@ export function InningsGameSheets({
       }
     }
   }
+  if (matchKey) return nodes.length > 0 ? <div className="space-y-4 print:space-y-0">{nodes}</div> : null;
   const firstCat = c.module.categories[0];
   for (let i = 0; i < blankCount; i += 1) {
     if (parts.has("innings")) {

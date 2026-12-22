@@ -48,6 +48,7 @@ import {
 import {
   dismissRejectedMutation,
   enqueueMatchMutation,
+  localRegistration,
   pullDeltaFromServer,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -121,8 +122,8 @@ export default function ScorecardPage() {
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localDb.registrations.get(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localDb.registrations.get(m.side_b_registration_id) : undefined,
+        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
       ]);
       setRegs({ A: a, B: b });
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();

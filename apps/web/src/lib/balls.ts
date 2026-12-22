@@ -46,6 +46,26 @@ export interface BallSetup {
   super_over?: boolean;
 }
 
+export type TossDecision = "BAT" | "BOWL";
+export interface Toss {
+  winner: Side;
+  decision: TossDecision;
+}
+
+/** Who bats first after the toss. */
+export function firstAfterToss(toss: Toss): Side {
+  if (toss.decision === "BAT") return toss.winner;
+  return toss.winner === "A" ? "B" : "A";
+}
+
+/** The toss saved with the score, or null when it wasn't recorded in full. */
+export function tossFrom(payload: Record<string, unknown> | null | undefined): Toss | null {
+  const winner = payload?.toss_winner;
+  const decision = payload?.toss_decision;
+  if ((winner !== "A" && winner !== "B") || (decision !== "BAT" && decision !== "BOWL")) return null;
+  return { winner, decision };
+}
+
 export const BOWLER_WICKETS: readonly string[] = ["bowled", "caught", "lbw", "stumped", "hit_wicket"];
 export const OUT_HOW: readonly string[] = [...BOWLER_WICKETS, "run_out", "retired_out"];
 export const NEEDS_FIELDER: readonly string[] = ["caught", "run_out", "stumped"];

@@ -632,6 +632,9 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     lineup_size = serializers.SerializerMethodField(
         help_text="Spec 017: how many play in a match (the group's number, else the team game's)."
     )
+    squad_max = serializers.SerializerMethodField(
+        help_text="Spec 031: most players in the squad, so a phone can check it offline."
+    )
     performance_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -650,6 +653,7 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             "team_members",
             "team_roles",
             "lineup_size",
+            "squad_max",
             "lasting_team_id",
             "status",
             "seed_number",
@@ -707,6 +711,12 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             return int(per_side) if per_side else None
         except (TypeError, ValueError):
             return None
+
+    def get_squad_max(self, obj: EventRegistration) -> int | None:
+        if obj.team is None:
+            return None
+        game = self._game(obj)
+        return obj.category.squad_max or (game.squad_max if game is not None else None)
 
     def get_performance_summary(self, obj: EventRegistration) -> dict[str, Any] | None:
         perf = obj.performance_entries.select_related("category").first()

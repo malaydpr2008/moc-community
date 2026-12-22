@@ -35,6 +35,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalPaperworkPack } from "@/lib/events/api";
+import { printableMatches } from "@/lib/events/innings-sheet";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -143,6 +144,8 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const [inningsParts, setInningsParts] = React.useState<ReadonlySet<InningsSheetPart>>(
     () => new Set<InningsSheetPart>(["fixtures", "team_sheet", "innings", "squad_form"]),
   );
+  // One match of an innings game to print; "" prints them all.
+  const [chosenMatch, setChosenMatch] = React.useState("");
   const [langMode, setLangMode] = React.useState<PaperworkLang>(
     locale === "hi" ? "hi" : "both",
   );
@@ -298,6 +301,25 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     );
   };
 
+  const matchOptions = React.useMemo(() => {
+    const games = (data?.modules ?? []).filter((m) => m.template_type === "CRICKET_INNINGS").map(toPaperworkModule);
+    return games.flatMap((mod) =>
+      printableMatches(mod.categories).map(({ key, group, match }) => {
+        const tbd = t("matchSideUnknown");
+        const sides = `${pick(locale, match.side_a_name ?? "", match.side_a_name_hi ?? "") || tbd} vs ${pick(locale, match.side_b_name ?? "", match.side_b_name_hi ?? "") || tbd}`;
+        const where = [
+          games.length > 1 ? pick(locale, mod.name, mod.name_hi ?? "") : "",
+          mod.categories.length > 1 ? pick(locale, group.name, group.name_hi ?? "") : "",
+          pick(locale, match.round_label ?? "", match.round_label_hi ?? ""),
+        ].filter(Boolean);
+        return { key, label: [`${match.match_number}. ${sides}`, ...where].join(" · ") };
+      }),
+    );
+  }, [data, locale, t]);
+  // Only on the innings sheets, and back to all when the match is no longer in the list.
+  const matchKey =
+    docType === "innings" && matchOptions.some((m) => m.key === chosenMatch) ? chosenMatch : "";
+
   const renderedSheets = React.useMemo(() => {
     if (!data) return [];
     const nodes: React.ReactNode[] = [];
@@ -317,6 +339,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
             generatedAt={data.generated_at}
             parts={docType === "scorecards" ? new Set<InningsSheetPart>(["innings"]) : inningsParts}
             blankCount={effectiveBlankCount}
+            matchKey={matchKey}
           />,
         );
       }
@@ -437,7 +460,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     }
 
     return nodes;
-  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts]);
+  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey]);
 
   const docTypeOptions: Array<{ key: PaperworkDocTypeEnum; label: string }> = [
     { key: "all", label: t("docTypeAll") },
@@ -591,6 +614,28 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
               ))}
             </div>
           </div>
+
+          {docType === "innings" && matchOptions.length > 0 && (
+            <div className="space-y-2">
+              <label htmlFor="innings-match" className="block text-base font-semibold text-foreground">
+                {t("matchLabel")}
+              </label>
+              <select
+                id="innings-match"
+                value={matchKey}
+                onChange={(e) => setChosenMatch(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+              >
+                <option value="">{t("matchAll")}</option>
+                {matchOptions.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              {matchKey && <p className="text-base text-muted-foreground">{t("matchHint")}</p>}
+            </div>
+          )}
 
           {(docType === "innings" || docType === "all") && (
             <fieldset className="space-y-2">

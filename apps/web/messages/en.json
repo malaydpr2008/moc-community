@@ -1501,7 +1501,6 @@
       "addPlaceholder": "Full name",
       "add": "Add player",
       "added": "{name} added to the squad. Pick them below.",
-      "addNeedsInternet": "Adding a new player needs internet. Picking from the list works offline.",
       "addProblem": {
         "forbidden": "Only an Organizer or this team's manager can add a player.",
         "entries_closed": "Entries are closed. Ask an Organizer to add the player.",
@@ -1511,7 +1510,10 @@
         "name_needed": "Type the player's name.",
         "not_team_entry": "This team has no team page yet. An Organizer can make one on the team entry page.",
         "other": "Could not add the player. Try again."
-      }
+      },
+      "addedOffline": "{name} added on this phone. Pick them below; the card is made when there is internet.",
+      "addAsk": "Someone not on the list? Ask an Organizer or this team's manager to add them.",
+      "addSummary": "New player: {name} ({team})"
     },
     "page": {
       "manager": "Team manager: {name}",
@@ -2010,6 +2012,10 @@
       "thisOver": "This over",
       "cannotReach": "Can't reach the server. Showing the last score we got.",
       "lastUpdated": "Can't reach the server. Last updated {minutes, plural, one {# minute} other {# minutes}} ago."
+    },
+    "toss": {
+      "BAT": "{side} won the toss and chose to bat.",
+      "BOWL": "{side} won the toss and chose to bowl."
     }
   },
   "inningsStats": {
@@ -4246,7 +4252,11 @@
       "super_over": "Super over",
       "squad_form": "Squad form"
     },
-    "inningsPartsHint": "Each match gets two team sheets and two innings sheets, sized to its overs. Blank copies add empty scoresheets and squad forms."
+    "inningsPartsHint": "Each match gets two team sheets and two innings sheets, sized to its overs. Blank copies add empty scoresheets and squad forms.",
+    "matchLabel": "Which match?",
+    "matchAll": "All matches",
+    "matchSideUnknown": "To be decided",
+    "matchHint": "Prints only this match's team sheets and innings sheets, as chosen below. For fixtures, squad forms and blank copies choose “All matches”."
   },
   "directPodium": {
     "title": "Direct Podium & Heats",
@@ -4499,6 +4509,20 @@
     "paper": "Finish on paper",
     "paperConfirm": "Stop ball by ball for this match? The card so far stays and can then be filled in by hand. The ball list is kept in the match history only.",
     "paperYes": "Yes, finish on paper",
-    "paperNo": "No, keep ball by ball"
+    "paperNo": "No, keep ball by ball",
+    "toss": {
+      "who": "Who won the toss?",
+      "unknown": "Toss not known",
+      "chose": "{side} won the toss and chose to…",
+      "BAT": "Bat",
+      "BOWL": "Bowl",
+      "back": "Back",
+      "change": "Change",
+      "batsFirst": "{side} bat first.",
+      "line": {
+        "BAT": "{side} won the toss and chose to bat.",
+        "BOWL": "{side} won the toss and chose to bowl."
+      }
+    }
   }
 }

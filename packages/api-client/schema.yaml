@@ -9905,6 +9905,12 @@ components:
           readOnly: true
           description: 'Spec 017: how many play in a match (the group''s number, else
             the team game''s).'
+        squad_max:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 031: most players in the squad, so a phone can check
+            it offline.'
         lasting_team_id:
           type: string
           nullable: true
@@ -9946,6 +9952,7 @@ components:
       - lineup_size
       - member_id
       - performance_summary
+      - squad_max
       - team_id
       - team_members
       - team_roles
@@ -10011,6 +10018,12 @@ components:
           readOnly: true
           description: 'Spec 017: how many play in a match (the group''s number, else
             the team game''s).'
+        squad_max:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 031: most players in the squad, so a phone can check
+            it offline.'
         lasting_team_id:
           type: string
           nullable: true
@@ -10061,6 +10074,7 @@ components:
       - lineup_size
       - member_id
       - performance_summary
+      - squad_max
       - team_id
       - team_members
       - team_roles
@@ -10126,6 +10140,12 @@ components:
           readOnly: true
           description: 'Spec 017: how many play in a match (the group''s number, else
             the team game''s).'
+        squad_max:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: 'Spec 031: most players in the squad, so a phone can check
+            it offline.'
         lasting_team_id:
           type: string
           nullable: true
@@ -10173,6 +10193,7 @@ components:
       - lineup_size
       - member_id
       - performance_summary
+      - squad_max
       - team_id
       - team_members
       - team_roles

@@ -167,6 +167,29 @@ def test_a_tied_knockout_is_won_in_the_super_over() -> None:
     assert saved.winner_side == "A" and "super over" in p["result_text"]
 
 
+@pytest.mark.django_db
+def test_the_toss_is_kept_with_the_balls_and_nonsense_is_dropped() -> None:
+    match, bat, bowl = _with_lineups()
+    admin = _admin()
+    script = SCRIPTS[0]
+    payload = {
+        "balls": _real_ids(script["balls"], bat, bowl)[:3],
+        "ball_setup": script["setup"],
+        "reduced_overs": script["over_limit"],
+        "toss_winner": "B",
+        "toss_decision": "BOWL",
+    }
+    res = _patch(admin, match, payload, status="IN_PROGRESS")
+    assert res.status_code == 200, res.json()
+    saved = Match.objects.get(pk=match.pk).score_payload
+    assert (saved["toss_winner"], saved["toss_decision"]) == ("B", "BOWL")
+
+    odd = {**payload, "toss_winner": "somebody", "toss_decision": {"x": 1}}
+    assert _patch(admin, match, odd, status="IN_PROGRESS").status_code == 200
+    saved = Match.objects.get(pk=match.pk).score_payload
+    assert (saved["toss_winner"], saved["toss_decision"]) == ("", "")
+
+
 def _tie() -> dict[str, Any]:
     return {
         "innings": [
@@ -203,6 +226,34 @@ def test_a_tied_knockout_needs_a_winner_and_only_an_organizer_decides_it() -> No
     # The Scorer may keep saving as long as the decision stays as it is.
     kept = {**decided, "result_text": ""}
     assert _patch(scorer, match, kept, status="COMPLETED").status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_tied_semi_final_decided_by_an_organizer_puts_the_winner_in_the_final() -> None:
+    semi, *_ = _with_lineups()
+    admin = _admin()
+    _knockout(semi)
+    final = Match.objects.create(category=semi.category, round_label="Final", round_number=2)
+    Match.objects.filter(pk=semi.pk).update(
+        round_label="Semi-final", round_number=1, next_match=final, next_match_slot="B"
+    )
+    # A tie alone sends nobody on.
+    assert _patch(admin, semi, _tie(), status="COMPLETED").status_code == 400
+    final.refresh_from_db()
+    assert final.side_a_registration_id is None and final.side_b_registration_id is None
+
+    decided = {
+        **_tie(),
+        "decided_by": "ORGANIZER",
+        "decided_winner": "B",
+        "decided_reason": "More boundaries",
+    }
+    res = _patch(admin, semi, decided, status="COMPLETED")
+    assert res.status_code == 200, res.json()
+    semi.refresh_from_db()
+    final.refresh_from_db()
+    assert final.side_b_registration_id == semi.side_b_registration_id
+    assert final.side_a_registration_id is None
 
 
 @pytest.mark.django_db

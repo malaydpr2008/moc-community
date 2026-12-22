@@ -6,6 +6,9 @@ Each part goes live only after its PR is merged on the owner's yes. Build order 
 first cut of Part B (both for the trial on 23 December), then Part E, then the rest (plan, "Changes on
 2026-12-22").
 
+Checked against the code on 2026-12-22. The code is on `feat/spec-031-cricket-pipeline` (PR #57), not on `main` until
+that PR is merged. A tick means built and its automated checks pass.
+
 ## Part 0 — register the teams, add players later · branch `feat/spec-031-cricket-pipeline` · for 23 Dec
 
 - [x] T028 Import: team rows go into the game's only group of that kind when no group matches the building blocks
@@ -41,7 +44,7 @@ first cut of Part B (both for the trial on 23 December), then Part E, then the r
 - [ ] T038 Owner check on 23 Dec: a trial match on a phone (network off for an over), then the public match page
   and the scorecard show the same numbers
 - [x] T039 Add a player by name from the XI page at the ground (today: on the team-entry page); show "players left
-  to bat" when a side is short. Built 2026-12-22; adding from the XI page needs internet (it says so offline)
+  to bat" when a side is short. Built 2026-12-22; works offline too since T003
 - [x] T040 Slim match lists: leave `balls` out of match list replies (keep them in the match detail and the sync pull)
 
 ## Part E — one fee per team · next
@@ -65,21 +68,24 @@ first cut of Part B (both for the trial on 23 December), then Part E, then the r
   team players
 - [x] T003 Playing XI: may start with fewer players and grow; limit from the group's `playing`, else the module's
   `players_per_team`; add a player by name from the XI screen (card made, added to the entry squad, offline).
-  Adding by name from the XI screen is online only for now
+  Offline adding built 2026-12-22: outbox item `TeamEntryPlayer`, the phone gives the card its id
+  (`lib/entry-players.ts`, `TeamEntryPlayerSyncHandler`); Organizers and the team's manager only (FR-016)
 - [x] T004 Import preview: warn about one person in two teams of the same group; info line for teams with fewer than the
   players per side; plain message for a team row with no player name
 - [x] T005 Tests: tied semi-final decided by the Organizer reaches the final; name added at the ground is pickable and
   synced; XI of 7 then 11; 12th refused; the two import warnings
+  `test_a_tied_semi_final_decided_by_an_organizer_puts_the_winner_in_the_final`
 - [x] T006 Web: decision sheet on the Scorer panel (Organizers only); "Add player" on the XI page and the entry editor;
   en + hi; `just ci`; PR
 
 ## Part B — ball by ball · branch `031-cricket-ball-by-ball-b` · ready by 28 Dec
 
-- [ ] T007 Not built, superseded (plan decision 2026-12-22: balls stay a list in `score_payload`). `CricketBall` model + migration (next free number); `services/balls.py`: legal balls, overs, strike change,
+- T007 **Replaced by T034, nothing left to build** (plan, 2026-12-22: balls stay a list in `score_payload`, no new
+  model). Was: `CricketBall` model + migration (next free number); `services/balls.py`: legal balls, overs, strike change,
   extras, every way out, retired hurt coming back, a bowler finishing another's over, all out with a short side,
   target and chase end, super over (innings 3 and 4), replay into the spec 018 card and the `live` block
-- [ ] T008 Not built, superseded the same way: the match save carries the whole list, refused while another Scorer
-  holds the match (`scoring_taken_over`) or when a short copy is sent (`balls_left_out`). `CricketBallSyncHandler`: only the current Scorer; same UUID ignored; gaps refused; void and change by
+- T008 **Replaced by T036, nothing left to build**: the match save carries the whole list, refused while another Scorer
+  holds the match (`scoring_taken_over`) or when a short copy is sent (`balls_left_out`). Was: `CricketBallSyncHandler`: only the current Scorer; same UUID ignored; gaps refused; void and change by
   sequence; refused balls to the conflict log; `Match.score_payload` rebuilt and `version` bumped after each batch
 - [x] T009 Shared scripted matches `tests/fixtures/cricket_scripts.json`; `tests/test_balls.py` (SC-002) and
   `tests/test_balls_sync.py` (offline, out of order, undo after a gap, taken over; SC-003)
@@ -89,6 +95,7 @@ first cut of Part B (both for the trial on 23 December), then Part E, then the r
   wicket sheet, new batter and next bowler pickers (with "add by name"), swap strike, Undo, ball list with change,
   innings break with target, super over; works offline; en + hi; one thumb at 360 px. "Add by name" is on the XI
   page, not inside the pickers
+  Toss winner and choice are asked before the first ball and shown on the match page
 - [x] T012 Scorer panel links "Score ball by ball"; hand-filled card read-only once balls exist, unless "finish on
   paper"; `just ci`; PR
 
@@ -110,6 +117,7 @@ it lands.
   `innings-game-sheets.tsx`, with sizes in `lib/events/innings-sheet.ts`
 - [x] T015 Hub: a Cricket section in `paperwork-pack-hub.tsx` (choose match or "all matches", sheets, language, blank
   counts); spec 030's summary cricket card replaced by these
+  One match can be chosen on the "innings" document type
 - [x] T016 Tests: zero private fields in the cricket documents (phone, birth date, age, father's or husband's name,
   notes, fees); print rights (Scorer of another game refused); sheet sizes for 6, 8 and 10 overs; `just ci`; PR
 

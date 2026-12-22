@@ -476,7 +476,9 @@ function ModuleDetailInner() {
                   : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
               }`}
             >
-              {moduleData.template_type === "JUDGE_RUBRIC"
+              {moduleData.kind === "FUN"
+                ? t("funGame")
+                : moduleData.template_type === "JUDGE_RUBRIC"
                 ? tCultural("rubricBadge")
                 : moduleData.template_type === "PARTICIPATION"
                   ? tCultural("participationBadge")
@@ -674,7 +676,7 @@ function ModuleDetailInner() {
               group={activeCategory}
               needsForm={
                 activeCategory.entry_type !== "SOLO" ||
-                isCulturalModule ||
+                (isCulturalModule && moduleData.kind !== "FUN") ||
                 intakePrompts.length > 0 ||
                 rulesRequired
               }
@@ -817,7 +819,7 @@ function ModuleDetailInner() {
                 </div>
               )}
 
-              {isCulturalModule && (
+              {isCulturalModule && moduleData.kind !== "FUN" && (
                 <div>
                   <label htmlFor="join-performance-title" className="text-base font-semibold text-muted-foreground">
                     {tCultural("performanceTitleOptional")}
@@ -1069,10 +1071,10 @@ function ModuleDetailInner() {
                 </div>
                 {publicIntakeOpen && (
                   <Link
-                    href={`/events/${slug}/register?mode=${entriesClosed ? "correction" : "add_events"}`}
+                    href={`/events/${slug}/register?mode=add_events`}
                     className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border border-primary bg-background px-4 text-base font-semibold text-primary hover:bg-primary/10"
                   >
-                    {entriesClosed ? t("fixDetails") : t("addEventOrFix")}
+                    {t(entriesClosed ? "lateOrFix" : "addEventOrFix")}
                   </Link>
                 )}
               </div>

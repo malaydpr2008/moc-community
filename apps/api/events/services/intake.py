@@ -13,7 +13,11 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from accounts.models import MemberProfile, community_today, derive_age_group
-from accounts.services.guests import CLAIM_ALPHABET, generate_claim_code
+from accounts.services.guests import (
+    CLAIM_ALPHABET,
+    create_guest_profile,
+    generate_claim_code,
+)
 from accounts.services.member_import import _key as normalize_text_key
 from accounts.services.phones import normalize_phone
 from core.history import diff, record
@@ -34,11 +38,14 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.services import draws, eligibility
 from events.services.caps import (
+    counts_toward_limit,
     evaluate_member_combined_caps,
     evaluate_selection_caps,
     is_cultural_module,
+    place_limit,
 )
 from events.services.entry_moves import reclaim_withdrawn_payments
+from events.services.invoices import invoice_for_request, settle_request_invoice
 from events.services.member_payments import move_member_payments
 from events.services.pairing import carry_from_repeated, carry_into_pair, move_payments
 from events.services.payment_receipts import effective_fee_billing_basis
@@ -55,6 +62,14 @@ IDENTITY_MERGE_FIELDS = (
     "phone",
 )
 DATE_INPUT_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
+TEAM_ENTRY_TYPES = (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP)
+MAX_TEAM_PLAYERS = 30
+
+# Whether people can send the form now (spec 032 FR-029).
+OPEN = "OPEN"
+NOT_YET = "NOT_YET"
+LATE = "LATE"  # Late requests only: staff decide about each one.
+CLOSED = "CLOSED"
 
 
 class IntakeError(Exception):
@@ -165,6 +180,37 @@ def build_member_match_index() -> MemberMatchIndex:
     return MemberMatchIndex(by_phone=by_phone, by_name=by_name)
 
 
+def intake_state(festival: Festival, *, now: datetime | None = None) -> str:
+    """Whether the public form is open, not open yet, taking late requests only, or closed."""
+    if not festival.is_published or festival.status in (
+        Festival.Status.COMPLETED,
+        Festival.Status.ARCHIVED,
+    ):
+        return CLOSED
+    if not festival.public_intake_open:
+        # Closed by an organizer after it was open: a late person can still ask.
+        return LATE if festival.status == Festival.Status.REGISTRATION_CLOSED else CLOSED
+    current = now or timezone.now()
+    if festival.entries_open_at is not None and current < festival.entries_open_at:
+        return NOT_YET
+    return OPEN
+
+
+def module_intake_state(
+    festival: Festival, module: ActivityModule, *, now: datetime | None = None
+) -> str:
+    """The same for one game; its own last date comes before the event's."""
+    state = intake_state(festival, now=now)
+    if state in (CLOSED, NOT_YET):
+        return state
+    if module.live_status != ActivityModule.LiveStatus.UPCOMING or not module.on_entry_form:
+        return CLOSED
+    if state == LATE:
+        return LATE
+    closes_at = module.entries_close_at or festival.entries_close_at
+    return LATE if closes_at is not None and closes_at <= (now or timezone.now()) else OPEN
+
+
 def module_is_registration_closed(
     festival: Festival,
     module: ActivityModule,
@@ -172,13 +218,15 @@ def module_is_registration_closed(
     now: datetime | None = None,
 ) -> bool:
     """Return True when registration for a module is closed (module deadline overrides festival)."""
-    if not festival.public_intake_open:
-        return True
-    if module.live_status != ActivityModule.LiveStatus.UPCOMING:
-        return True
-    current = now or timezone.now()
-    effective_close_at = module.entries_close_at or festival.entries_close_at
-    return bool(effective_close_at is not None and effective_close_at <= current)
+    return module_intake_state(festival, module, now=now) != OPEN
+
+
+def taken_places(category: EventCategory) -> int:
+    """Entries that use a place. Players still looking for a team do not."""
+    active = EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
+    if category.entry_type in TEAM_ENTRY_TYPES:
+        active = active.filter(needs_partner=False)
+    return active.count()
 
 
 def public_coordinators_for_module(
@@ -261,6 +309,7 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
             category__module__festival=festival,
             status__in=ACTIVE_STATUSES,
         )
+        .exclude(category__entry_type__in=TEAM_ENTRY_TYPES, needs_partner=True)
         .values("category_id")
         .annotate(cnt=Count("id"))
     }
@@ -269,7 +318,7 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
     contacts = list(info.contacts) if (info and isinstance(info.contacts, list)) else []
 
     modules_out: list[dict[str, Any]] = []
-    for mod in festival.modules.all().order_by("display_order", "name"):
+    for mod in festival.modules.filter(on_entry_form=True).order_by("display_order", "name"):
         cats_out = []
         for cat in mod.categories.all().order_by("created_at", "name"):
             has_modular = (
@@ -291,7 +340,7 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
                     "gender_filter": gender_filter,
                     "registration_open": cat.registration_open,
                     "is_locked": cat.id in locked_ids,
-                    "max_participants": cat.max_participants,
+                    "max_participants": place_limit(cat),
                     "active_count": active_counts.get(str(cat.id), 0),
                 }
             )
@@ -308,7 +357,8 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
                 "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
                 "entries_close_at": mod.entries_close_at,
                 "is_registration_closed": module_is_registration_closed(festival, mod, now=now),
-                "counts_toward_cap": mod.counts_toward_cap,
+                "intake_state": module_intake_state(festival, mod, now=now),
+                "counts_toward_cap": counts_toward_limit(mod),
                 "intake_prompts": normalize_intake_prompts(mod.intake_prompts),
                 "rules_declaration_required": mod.rules_declaration_required,
                 "rules_declaration_text": mod.rules_declaration_text,
@@ -333,7 +383,12 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
             "fee_billing_basis": festival.fee_billing_basis,
             "fee_instructions": festival.fee_instructions,
             "fee_instructions_hi": festival.fee_instructions_hi,
+            "entries_open_at": festival.entries_open_at,
             "entries_close_at": festival.entries_close_at,
+            "intake_state": intake_state(festival, now=now),
+            "payment_mode": festival.payment_mode,
+            "organizer_name": festival.organizer_name,
+            "organizer_name_hi": festival.organizer_name_hi,
         },
         "modules": modules_out,
         "age_on": festival.start_date or community_today(),
@@ -570,6 +625,95 @@ def _matching_waiting_request_modules(
     )
 
 
+def _same_person_is_waiting(
+    festival: Festival, *, full_name: str, father_or_spouse_name: str, village_unit: str, phone: str
+) -> bool:
+    """Spec 032: this person already has a request that staff have not decided.
+
+    The name must match, so a family that shares one phone is not mixed up.
+    """
+    name_k = normalize_text_key(full_name)
+    father_k = normalize_text_key(father_or_spouse_name)
+    village_k = normalize_text_key(village_unit)
+    for req in RegistrationRequest.objects.filter(
+        festival=festival, status=RegistrationRequest.Status.WAITING
+    ).only("full_name", "father_or_spouse_name", "village_unit", "phone"):
+        if normalize_text_key(req.full_name) != name_k:
+            continue
+        if phone and req.phone == phone:
+            return True
+        r_father = normalize_text_key(req.father_or_spouse_name)
+        r_village = normalize_text_key(req.village_unit)
+        if (father_k and r_father and father_k != r_father) or (
+            village_k and r_village and village_k != r_village
+        ):
+            continue
+        return True
+    return False
+
+
+def _check_required_details(
+    *,
+    request_type: str,
+    father_or_spouse_name: str,
+    village_unit: str,
+    phone: str,
+    submitted_by_phone: str,
+    dob: date | None,
+    approx_age: int | None,
+    gender: str,
+    categories: list[EventCategory],
+) -> None:
+    """FR-022: what staff need to know who it is. Age and gender only where a group needs them."""
+    if request_type == RegistrationRequest.RequestType.CORRECTION:
+        return
+    missing: list[str] = []
+    if not father_or_spouse_name:
+        missing.append("father_or_spouse_name")
+    if not village_unit:
+        missing.append("village_unit")
+    if not phone and not submitted_by_phone:
+        missing.append("phone")
+    for category in categories:
+        codes = _category_age_eligibility(
+            dob=dob, approx_age=approx_age, gender=gender, category=category
+        )
+        if "missing_dob" in codes and "age" not in missing:
+            missing.append("age")
+        if "missing_gender" in codes and "gender" not in missing:
+            missing.append("gender")
+    if missing:
+        raise IntakeError("details_required", http_status=400, fields=missing)
+
+
+def _team_of_item(
+    raw_item: dict[str, Any], category: EventCategory, *, own_name: str
+) -> dict[str, Any]:
+    """FR-014: "I have a team" (its name and players) or "Find me a team"."""
+    if category.entry_type not in TEAM_ENTRY_TYPES:
+        return {"team_mode": "NONE", "team_name": "", "team_players": []}
+    mode = str(raw_item.get("team_mode") or "").upper()
+    if mode != "HAVE_TEAM":
+        return {"team_mode": "FIND_TEAM", "team_name": "", "team_players": []}
+    name = str(raw_item.get("team_name") or "").strip()[:120]
+    players: list[str] = []
+    # The person signing up is the captain already; listed again they would be charged twice.
+    seen: set[str] = {normalize_text_key(own_name)}
+    for raw in raw_item.get("team_players") or []:
+        player = str(raw or "").strip()[:150]
+        key = normalize_text_key(player)
+        if player and key not in seen:
+            seen.add(key)
+            players.append(player)
+    if not name:
+        raise IntakeError("team_name_required", category_id=str(category.id))
+    if not players:
+        raise IntakeError("team_players_required", category_id=str(category.id))
+    if len(players) > MAX_TEAM_PLAYERS:
+        raise IntakeError("team_too_big", category_id=str(category.id), limit=MAX_TEAM_PLAYERS)
+    return {"team_mode": "HAVE_TEAM", "team_name": name, "team_players": players}
+
+
 def check_duplicate_boolean(
     *,
     full_name: str,
@@ -626,6 +770,7 @@ def evaluate_intake(
     phone_raw_input: str = "",
     submitted_by_phone_raw_input: str = "",
     items_input: list[dict[str, Any]] | None = None,
+    member: MemberProfile | None = None,
 ) -> dict[str, Any]:
     """Validate and classify a public intake submission into AUTO_ADDED vs WAITING."""
     phone_norm, phone_raw, phone_ok = _norm_phone_pair(phone_raw_input)
@@ -644,10 +789,22 @@ def evaluate_intake(
         father_or_spouse_name=father_or_spouse_name,
         village_unit=village_unit,
         phone=phone_norm,
+        exclude_member_id=member.pk if member is not None else None,
         limit=5,
     )
+    if member is not None:
+        # Signed in: we know who it is. Only a card that is surely the same person matters.
+        matches = [m for m in matches if len(m["reasons"]) > 1 or "name_father" in m["reasons"]]
     if matches:
         warnings.append({"code": "possible_duplicate", "count": len(matches)})
+    elif request_type == RegistrationRequest.RequestType.NEW and _same_person_is_waiting(
+        festival,
+        full_name=full_name,
+        father_or_spouse_name=father_or_spouse_name,
+        village_unit=village_unit,
+        phone=phone_norm,
+    ):
+        warnings.append({"code": "already_waiting"})
 
     items_input = items_input or []
     cat_ids = [item["category_id"] for item in items_input if item.get("category_id")]
@@ -658,6 +815,19 @@ def evaluate_intake(
         ).select_related("module", "division")
     }
 
+    _check_required_details(
+        request_type=request_type,
+        father_or_spouse_name=father_or_spouse_name,
+        village_unit=village_unit,
+        phone=phone_norm or phone_raw,
+        submitted_by_phone=sub_phone_norm or sub_phone_raw,
+        dob=date_of_birth,
+        approx_age=approx_age,
+        gender=gender,
+        categories=list(categories.values()),
+    )
+
+    is_late = False
     normalized_items: list[dict[str, Any]] = []
     resolved_categories: list[tuple[dict[str, Any], EventCategory]] = []
     seen_cat_ids: set[str] = set()
@@ -674,12 +844,15 @@ def evaluate_intake(
         seen_cat_ids.add(cat_id)
 
         if request_type != RegistrationRequest.RequestType.CORRECTION:
-            if module_is_registration_closed(festival, category.module, now=now_dt):
+            state = module_intake_state(festival, category.module, now=now_dt)
+            if state in (CLOSED, NOT_YET):
                 raise IntakeError(
                     "activity_registration_closed",
                     http_status=409,
                     module_id=str(category.module_id),
                 )
+            if state == LATE:
+                is_late = True
 
         custom_responses, rules_accepted, rules_accepted_at = validate_module_intake_extras(
             category.module,
@@ -704,6 +877,8 @@ def evaluate_intake(
             p_phone_norm = ""
             p_phone_raw = ""
             p_phone_ok = True
+
+        team = _team_of_item(raw_item, category, own_name=full_name)
 
         item_warnings: list[str] = []
         if not category.registration_open:
@@ -744,15 +919,13 @@ def evaluate_intake(
                     item_warnings.append("partner_already_entered")
                     warnings.append({"code": "partner_already_entered", "category_id": cat_id})
 
-        if category.entry_type in (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP):
+        if team["team_mode"] == "HAVE_TEAM":
             item_warnings.append("team_needs_review")
             warnings.append({"code": "team_needs_review", "category_id": cat_id})
 
-        if category.max_participants:
-            active_cnt = EventRegistration.objects.filter(
-                category=category, status__in=ACTIVE_STATUSES
-            ).count()
-            if active_cnt >= category.max_participants:
+        limit = place_limit(category)
+        if limit is not None and team["team_mode"] != "FIND_TEAM":
+            if taken_places(category) >= limit:
                 item_warnings.append("category_full")
                 warnings.append({"code": "category_full", "category_id": cat_id})
 
@@ -766,6 +939,7 @@ def evaluate_intake(
             "partner_name": partner_name,
             "partner_phone": p_phone_norm,
             "partner_phone_raw": p_phone_raw,
+            **team,
             "performance_title": perf_title,
             "custom_responses": custom_responses,
             "rules_declaration_accepted": rules_accepted,
@@ -790,6 +964,17 @@ def evaluate_intake(
                 selected=violation["selected"],
                 limit=violation["limit"],
             )
+        if member is not None:
+            own = evaluate_member_combined_caps(festival, member, incoming_modules)
+            if not own["ok"]:
+                violation = own["violations"][0]
+                raise IntakeError(
+                    "entry_limit_exceeded",
+                    http_status=400,
+                    bucket=violation["bucket"],
+                    selected=violation["combined"],
+                    limit=violation["limit"],
+                )
 
         waiting_modules = _matching_waiting_request_modules(
             festival,
@@ -825,6 +1010,9 @@ def evaluate_intake(
             if bucket in cap_warnings_by_bucket:
                 warnings.append(cap_warnings_by_bucket[bucket])
 
+    if is_late:
+        warnings.append({"code": "late_request"})
+
     can_auto_add = (
         request_type == RegistrationRequest.RequestType.NEW
         and len(normalized_items) > 0
@@ -840,6 +1028,7 @@ def evaluate_intake(
         "resolved_categories": resolved_categories,
         "warnings": warnings,
         "can_auto_add": can_auto_add,
+        "is_late": is_late,
     }
 
 
@@ -850,6 +1039,7 @@ def _create_registration_for_item(
     item: dict[str, Any],
     actor: MemberProfile | None,
     partner_member: MemberProfile | None = None,
+    player_members: dict[int, MemberProfile] | None = None,
 ) -> EventRegistration | None:
     """Enter one person, with any payment left on an entry they withdrew here before."""
     registration = _new_entry_for_item(
@@ -858,6 +1048,7 @@ def _create_registration_for_item(
         item=item,
         actor=actor,
         partner_member=partner_member,
+        player_members=player_members,
     )
     if registration is not None:
         reclaim_withdrawn_payments([registration])
@@ -871,6 +1062,7 @@ def _new_entry_for_item(
     item: dict[str, Any],
     actor: MemberProfile | None,
     partner_member: MemberProfile | None = None,
+    player_members: dict[int, MemberProfile] | None = None,
 ) -> EventRegistration | None:
     """Create one EventRegistration (skipping silently if member is already active here)."""
     already = (
@@ -941,13 +1133,34 @@ def _new_entry_for_item(
             field_updated_at={"status": now},
         )
 
-    if category.entry_type in (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP):
+    if category.entry_type in TEAM_ENTRY_TYPES:
+        if item.get("team_mode") != "HAVE_TEAM":
+            # "Find me a team": a player without a team, never a team of one.
+            return EventRegistration.objects.create(
+                category=category,
+                member=member,
+                status=EventRegistration.Status.REGISTERED,
+                needs_partner=True,
+                performance_title=perf_title,
+                custom_intake_responses=custom_responses,
+                rules_declaration_accepted_at=rules_accepted_at,
+                registered_by=actor,
+                version=1,
+                field_updated_at={"status": now},
+            )
         team = Team.objects.create(
             category=category,
-            name=(partner_name or member.full_name)[:120],
+            name=str(item.get("team_name") or member.full_name)[:120],
             captain_member=member,
         )
         TeamMember.objects.create(team=team, member=member)
+        for index, player_name in enumerate(item.get("team_players") or []):
+            linked = (player_members or {}).get(index)
+            TeamMember.objects.create(
+                team=team,
+                # Like players staff type in (spec 031 FR-005): a card they can claim later.
+                member=linked or create_guest_profile(full_name=str(player_name)[:150]),
+            )
         return EventRegistration.objects.create(
             category=category,
             team=team,
@@ -973,147 +1186,193 @@ def _new_entry_for_item(
     )
 
 
+def _find_replay(festival: Festival, idempotency_key: str) -> RegistrationRequest | None:
+    # Match permanent DB constraint unique_intake_idempotency_per_festival.
+    if not idempotency_key:
+        return None
+    return RegistrationRequest.objects.filter(
+        festival=festival, idempotency_key=idempotency_key
+    ).first()
+
+
+def _own_details(member: MemberProfile, data: dict[str, Any]) -> dict[str, Any]:
+    """FR-023: a signed-in person's own profile comes first; the form fills what it lacks."""
+    out = dict(data)
+    out["full_name"] = member.full_name or data.get("full_name")
+    for field in ("father_or_spouse_name", "gender", "village_unit", "district", "phone"):
+        out[field] = getattr(member, field) or data.get(field) or ""
+    out["date_of_birth"] = member.date_of_birth or data.get("date_of_birth")
+    out["approx_age"] = member.approx_age or data.get("approx_age")
+    out["is_on_behalf"] = False
+    return out
+
+
 def submit_intake(
     *,
     festival: Festival,
     data: dict[str, Any],
-) -> tuple[RegistrationRequest | None, bool]:
-    """Handle public intake submission. Returns (request_obj_or_none_if_honeypot, is_replay)."""
-    if str(data.get("website") or "").strip():
-        return None, False
+    member: MemberProfile | None = None,
+) -> tuple[RegistrationRequest, bool]:
+    """Save one public sign-up. Returns ``(request, is_replay)``.
 
-    if not festival.is_published or not festival.public_intake_open:
-        raise IntakeError("intake_closed", http_status=403)
-
+    ``member`` is the signed-in person signing up themselves. The event's row stays locked while
+    limits are checked and the sign-up is saved, so two people cannot take the last place and a
+    repeated tap finds the first sign-up (FR-018, FR-019).
+    """
     idempotency_key = str(data.get("idempotency_key") or "").strip()[:64]
-    if idempotency_key:
-        # Match permanent DB constraint unique_intake_idempotency_per_festival.
-        existing = RegistrationRequest.objects.filter(
-            festival=festival,
-            idempotency_key=idempotency_key,
-        ).first()
+    existing = _find_replay(festival, idempotency_key)
+    if existing is not None:
+        return existing, True
+    try:
+        with transaction.atomic():
+            locked = Festival.objects.select_for_update().get(pk=festival.pk)
+            existing = _find_replay(locked, idempotency_key)
+            if existing is not None:
+                return existing, True
+            return _save_intake(locked, data, idempotency_key, member), False
+    except IntegrityError:
+        existing = _find_replay(festival, idempotency_key)
         if existing is not None:
             return existing, True
+        raise
+
+
+def _save_intake(
+    festival: Festival,
+    data: dict[str, Any],
+    idempotency_key: str,
+    member: MemberProfile | None,
+) -> RegistrationRequest:
+    state = intake_state(festival)
+    if state == NOT_YET:
+        opens_at = festival.entries_open_at
+        raise IntakeError(
+            "intake_not_open_yet",
+            http_status=403,
+            opens_at=opens_at.isoformat() if opens_at else None,
+        )
+    if state == CLOSED:
+        raise IntakeError("intake_closed", http_status=403)
+
+    request_type = str(data.get("request_type") or RegistrationRequest.RequestType.NEW)
+    if request_type == RegistrationRequest.RequestType.CORRECTION:
+        member = None  # Staff compare a correction with the list by hand.
+    if member is not None:
+        data = _own_details(member, data)
+        request_type = RegistrationRequest.RequestType.NEW
 
     dob = parse_dob(data.get("date_of_birth"))
     approx_age = data.get("approx_age")
     if approx_age is not None and not (1 <= int(approx_age) <= 120):
         raise IntakeError("invalid_approx_age")
-
-    request_type = str(data.get("request_type") or RegistrationRequest.RequestType.NEW)
     full_name = str(data.get("full_name") or "").strip()[:150]
     if not full_name:
         raise IntakeError("full_name_required")
 
-    father = str(data.get("father_or_spouse_name") or "").strip()[:150]
-    gender = str(data.get("gender") or "").strip()
-    village = str(data.get("village_unit") or "").strip()[:120]
-    district = str(data.get("district") or "").strip()[:120]
     is_on_behalf = bool(data.get("is_on_behalf", False))
-    sub_name = str(data.get("submitted_by_name") or "").strip()[:150] if is_on_behalf else ""
-    sub_phone_input = str(data.get("submitted_by_phone") or "") if is_on_behalf else ""
-    correction_note = str(data.get("correction_note") or "").strip()[:1000]
-
+    person: dict[str, Any] = {
+        "full_name": full_name,
+        "father_or_spouse_name": str(data.get("father_or_spouse_name") or "").strip()[:150],
+        "gender": str(data.get("gender") or "").strip(),
+        "date_of_birth": dob,
+        "approx_age": int(approx_age) if approx_age is not None else None,
+        "village_unit": str(data.get("village_unit") or "").strip()[:120],
+        "district": str(data.get("district") or "").strip()[:120],
+    }
     evaluated = evaluate_intake(
         festival=festival,
         request_type=request_type,
-        full_name=full_name,
-        father_or_spouse_name=father,
-        gender=gender,
-        date_of_birth=dob,
-        approx_age=int(approx_age) if approx_age is not None else None,
-        village_unit=village,
-        district=district,
         phone_raw_input=str(data.get("phone") or ""),
-        submitted_by_phone_raw_input=sub_phone_input,
+        submitted_by_phone_raw_input=(
+            str(data.get("submitted_by_phone") or "") if is_on_behalf else ""
+        ),
         items_input=list(data.get("items") or []),
+        member=member,
+        **person,
     )
+    if member is not None and not any(
+        eligibility.my_entry(member, category) is None
+        for _, category in evaluated["resolved_categories"]
+    ):
+        raise IntakeError("already_entered", http_status=409)
+    if str(data.get("website") or "").strip():
+        # FR-021: the hidden box was filled, by a robot or by a phone's automatic filling.
+        # Nobody is told a false "done": it is kept for staff to look at.
+        evaluated["warnings"].append({"code": "robot_check"})
+        evaluated["can_auto_add"] = False
 
     now = _now_iso()
-    try:
-        with transaction.atomic():
-            matched_member: MemberProfile | None = None
-            created_reg_ids: list[str] = []
-            status_val = RegistrationRequest.Status.WAITING
-
-            if evaluated["can_auto_add"]:
-                matched_member = MemberProfile.objects.create(
-                    user=None,
-                    full_name=full_name,
-                    father_or_spouse_name=father,
-                    gender=gender,
-                    date_of_birth=dob,
-                    approx_age=int(approx_age) if approx_age is not None else None,
-                    age_group=derive_age_group(dob) if dob else "",
-                    village_unit=village,
-                    district=district,
-                    phone=evaluated["phone"],
-                    is_guest_profile=True,
-                    directory_opt_in=False,
-                    claim_code=generate_claim_code(),
-                    version=1,
-                    field_updated_at={"full_name": now},
-                )
-                for item_dict, category in evaluated["resolved_categories"]:
-                    reg = _create_registration_for_item(
-                        category=category,
-                        member=matched_member,
-                        item=item_dict,
-                        actor=None,
-                    )
-                    if reg is not None:
-                        created_reg_ids.append(str(reg.id))
-                status_val = RegistrationRequest.Status.AUTO_ADDED
-
-            req = RegistrationRequest.objects.create(
-                festival=festival,
-                reference_code=generate_reference_code(),
-                request_type=request_type,
-                status=status_val,
-                full_name=full_name,
-                father_or_spouse_name=father,
-                gender=gender,
-                date_of_birth=dob,
-                approx_age=int(approx_age) if approx_age is not None else None,
-                village_unit=village,
-                district=district,
+    created_reg_ids: list[str] = []
+    status_val = RegistrationRequest.Status.WAITING
+    entrant = member
+    if evaluated["can_auto_add"]:
+        if entrant is None:
+            entrant = MemberProfile.objects.create(
+                user=None,
+                **person,
+                age_group=derive_age_group(dob) if dob else "",
                 phone=evaluated["phone"],
-                phone_raw=evaluated["phone_raw"],
-                is_on_behalf=is_on_behalf,
-                submitted_by_name=sub_name,
-                submitted_by_phone=evaluated["submitted_by_phone"],
-                submitted_by_phone_raw=evaluated["submitted_by_phone_raw"],
-                items=evaluated["items"],
-                correction_note=correction_note,
-                warnings=evaluated["warnings"],
-                matched_member=matched_member,
-                created_registration_ids=created_reg_ids,
-                idempotency_key=idempotency_key,
+                is_guest_profile=True,
+                directory_opt_in=False,
+                claim_code=generate_claim_code(),
                 version=1,
-                field_updated_at={"status": now},
+                field_updated_at={"full_name": now},
             )
+        for item_dict, category in evaluated["resolved_categories"]:
+            reg = _create_registration_for_item(
+                category=category, member=entrant, item=item_dict, actor=member
+            )
+            if reg is not None:
+                created_reg_ids.append(str(reg.id))
+        status_val = RegistrationRequest.Status.AUTO_ADDED
 
-            if status_val == RegistrationRequest.Status.AUTO_ADDED:
-                record(
-                    None,
-                    "intake.auto_added",
-                    "intake",
-                    req.pk,
-                    req.full_name,
-                    {
-                        "reference_code": req.reference_code,
-                        "registrations_count": len(created_reg_ids),
-                    },
-                )
-            return req, False
-    except IntegrityError:
-        if idempotency_key:
-            existing = RegistrationRequest.objects.filter(
-                festival=festival, idempotency_key=idempotency_key
-            ).first()
-            if existing is not None:
-                return existing, True
-        raise
+    req = RegistrationRequest.objects.create(
+        festival=festival,
+        reference_code=generate_reference_code(),
+        request_type=request_type,
+        status=status_val,
+        **person,
+        phone=evaluated["phone"],
+        phone_raw=evaluated["phone_raw"],
+        is_on_behalf=is_on_behalf,
+        submitted_by_name=(
+            str(data.get("submitted_by_name") or "").strip()[:150] if is_on_behalf else ""
+        ),
+        submitted_by_phone=evaluated["submitted_by_phone"],
+        submitted_by_phone_raw=evaluated["submitted_by_phone_raw"],
+        items=evaluated["items"],
+        correction_note=str(data.get("correction_note") or "").strip()[:1000],
+        warnings=evaluated["warnings"],
+        matched_member=entrant,
+        created_registration_ids=created_reg_ids,
+        idempotency_key=idempotency_key,
+        is_late=evaluated["is_late"],
+        version=1,
+        field_updated_at={"status": now},
+    )
+    if member is not None:
+        locked_member = MemberProfile.objects.select_for_update().get(pk=member.pk)
+        filled = any(
+            getattr(locked_member, f) in ("", None) and getattr(req, f) not in ("", None)
+            for f in IDENTITY_MERGE_FIELDS
+        )
+        if filled:
+            _apply_field_choices(locked_member, req, {}, now)
+
+    if status_val == RegistrationRequest.Status.AUTO_ADDED:
+        record(
+            member,
+            "intake.auto_added",
+            "intake",
+            req.pk,
+            req.full_name,
+            {
+                "reference_code": req.reference_code,
+                "registrations_count": len(created_reg_ids),
+            },
+        )
+    invoice_for_request(req)
+    return req
 
 
 def _assert_can_override_cap(
@@ -1200,6 +1459,55 @@ def _apply_field_choices(
     return diff(before, _snapshot_member(member))
 
 
+def _linked_players(
+    req: RegistrationRequest,
+    cats: dict[str, EventCategory],
+    links: dict[str, dict[str, str]],
+    *,
+    override_cap: bool,
+) -> tuple[dict[str, dict[int, MemberProfile]], bool]:
+    """The people staff picked for the names in a team sign-up; each keeps to the limits."""
+    out: dict[str, dict[int, MemberProfile]] = {}
+    over_cap = False
+    seen: set[tuple[str, Any]] = set()
+    for cid, chosen in links.items():
+        category = cats.get(str(cid))
+        if category is None:
+            continue
+        for raw_index, member_id in (chosen or {}).items():
+            player = MemberProfile.objects.filter(pk=member_id, deleted_at__isnull=True).first()
+            if player is None:
+                raise IntakeError("partner_not_found", http_status=400)
+            if (str(cid), player.pk) in seen or eligibility.my_entry(player, category) is not None:
+                raise IntakeError(
+                    "already_entered",
+                    http_status=409,
+                    category_id=str(cid),
+                    partner_member_id=str(player.pk),
+                    name=player.full_name,
+                )
+            seen.add((str(cid), player.pk))
+            if not req.festival.is_casual_bucket:
+                caps = evaluate_member_combined_caps(
+                    req.festival, player, [category.module], exclude_request_id=req.pk
+                )
+                if not caps["ok"]:
+                    if not override_cap:
+                        violation = caps["violations"][0]
+                        raise IntakeError(
+                            "entry_limit_exceeded",
+                            http_status=409,
+                            name=player.full_name,
+                            bucket=violation["bucket"],
+                            current=violation["current"],
+                            combined=violation["combined"],
+                            limit=violation["limit"],
+                        )
+                    over_cap = True
+            out.setdefault(str(cid), {})[int(raw_index)] = player
+    return out, over_cap
+
+
 @transaction.atomic
 def approve_request(
     request_id: uuid.UUID | str,
@@ -1211,6 +1519,8 @@ def approve_request(
     allow_non_new: bool = False,
     review_note: str = "",
     override_cap: bool = False,
+    player_links: dict[str, dict[str, str]] | None = None,
+    confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
@@ -1234,12 +1544,18 @@ def approve_request(
         ).select_related("module")
     }
     locked_ids = [cid for cid, cat in cats.items() if is_category_locked(cat)]
-    if locked_ids:
+    if locked_ids and not confirm_draw_made:
         raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
 
     cap_overridden = False
     if cats and not req.festival.is_casual_bucket:
-        sel_caps = evaluate_selection_caps(req.festival, [cat.module for cat in cats.values()])
+        # Someone who signed up while signed in is already known.
+        sel_caps = evaluate_member_combined_caps(
+            req.festival,
+            req.matched_member,
+            [cat.module for cat in cats.values()],
+            exclude_request_id=req.pk,
+        )
         if not sel_caps["ok"]:
             if not override_cap:
                 violation = sel_caps["violations"][0]
@@ -1247,8 +1563,8 @@ def approve_request(
                     "entry_limit_exceeded",
                     http_status=409,
                     bucket=violation["bucket"],
-                    current=0,
-                    combined=violation["selected"],
+                    current=violation["current"],
+                    combined=violation["combined"],
                     limit=violation["limit"],
                 )
             cap_overridden = True
@@ -1295,8 +1611,13 @@ def approve_request(
                 cap_overridden = True
         partner_members_by_cat[cid] = partner_member
 
+    team_players, players_over_cap = _linked_players(
+        req, cats, player_links or {}, override_cap=override_cap
+    )
+    cap_overridden = cap_overridden or players_over_cap
+
     now_iso = _now_iso()
-    member = MemberProfile.objects.create(
+    member = req.matched_member or MemberProfile.objects.create(
         user=None,
         full_name=req.full_name,
         father_or_spouse_name=req.father_or_spouse_name,
@@ -1326,6 +1647,7 @@ def approve_request(
             item=item,
             actor=actor,
             partner_member=partner_members_by_cat.get(cid),
+            player_members=team_players.get(cid),
         )
         if reg is not None:
             created_ids.append(str(reg.id))
@@ -1339,12 +1661,15 @@ def approve_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    settle_request_invoice(req)
     audit_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "registrations_count": len(created_ids),
     }
     if cap_overridden:
         audit_changes["override_cap"] = True
+    if locked_ids:
+        audit_changes["after_draw"] = True
     record(
         actor,
         "intake.approved",
@@ -1394,6 +1719,8 @@ def merge_request(
     review_note: str = "",
     override_cap: bool = False,
     confirm_payment: bool = False,
+    player_links: dict[str, dict[str, str]] | None = None,
+    confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
@@ -1419,7 +1746,7 @@ def merge_request(
             )
         )
         for reg in transfer_regs:
-            if is_category_locked(reg.category):
+            if is_category_locked(reg.category) and not confirm_draw_made:
                 raise IntakeError(
                     "bracket_locked",
                     http_status=409,
@@ -1436,7 +1763,7 @@ def merge_request(
             ).select_related("module")
         }
         locked_ids = [cid for cid, cat in cats.items() if is_category_locked(cat)]
-        if locked_ids:
+        if locked_ids and not confirm_draw_made:
             raise IntakeError("bracket_locked", http_status=409, category_ids=locked_ids)
         incoming_modules = [cat.module for cat in cats.values()]
     else:
@@ -1461,6 +1788,10 @@ def merge_request(
                 )
             cap_overridden = True
 
+    team_players, players_over_cap = _linked_players(
+        req, cats, player_links or {}, override_cap=override_cap
+    )
+    cap_overridden = cap_overridden or players_over_cap
     changes = _apply_field_choices(target, req, field_choices or {}, now_iso)
 
     if old_guest is not None and old_guest.pk != target.pk:
@@ -1543,7 +1874,13 @@ def merge_request(
             cat = cats.get(str(item.get("category_id")))
             if cat is None:
                 continue
-            reg = _create_registration_for_item(category=cat, member=target, item=item, actor=actor)
+            reg = _create_registration_for_item(
+                category=cat,
+                member=target,
+                item=item,
+                actor=actor,
+                player_members=team_players.get(str(cat.id)),
+            )
             if reg is not None:
                 created_ids.append(str(reg.id))
 
@@ -1556,6 +1893,7 @@ def merge_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    settle_request_invoice(req)
     merge_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "fields_changed": changes,
@@ -1586,6 +1924,7 @@ def apply_correction(
     review_note: str = "",
     override_cap: bool = False,
     confirm_payment: bool = False,
+    confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
     req = _lock_and_check_version(
@@ -1625,7 +1964,7 @@ def apply_correction(
         ).select_related("module")
     }
     locked_add = [cid for cid, cat in cats.items() if is_category_locked(cat)]
-    if locked_add:
+    if locked_add and not confirm_draw_made:
         raise IntakeError("bracket_locked", http_status=409, category_ids=locked_add)
 
     cap_overridden = False
@@ -1671,6 +2010,7 @@ def apply_correction(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
+    settle_request_invoice(req)
     correction_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "fields_changed": changes,
@@ -1860,6 +2200,96 @@ def combine_pair(
         },
     )
     return combined
+
+
+@transaction.atomic
+def build_team(
+    category: EventCategory,
+    *,
+    registration_ids: list[uuid.UUID | str],
+    actor: MemberProfile,
+    team_name: str = "",
+    captain_member_id: uuid.UUID | str | None = None,
+    team_registration_id: uuid.UUID | str | None = None,
+) -> EventRegistration:
+    """Spec 032 FR-014: players looking for a team become one team, or join an existing one.
+
+    They were checked against the limits when they signed up for this game, and their fee stays
+    their own, so nothing about limits or payments changes here.
+    """
+    if category.entry_type not in TEAM_ENTRY_TYPES:
+        raise IntakeError("not_team_category")
+    wanted = {str(x) for x in registration_ids}
+    singles = list(
+        EventRegistration.objects.select_for_update(of=("self",))
+        .select_related("member", "category__module")
+        .filter(
+            pk__in=wanted,
+            category=category,
+            status__in=ACTIVE_STATUSES,
+            needs_partner=True,
+            member__isnull=False,
+        )
+        .order_by("created_at")
+    )
+    if not wanted or len(singles) != len(wanted):
+        raise IntakeError("unpaired_entry_not_found", http_status=409)
+    members = [r.member for r in singles if r.member is not None]
+    now_iso = _now_iso()
+
+    if team_registration_id is not None:
+        entry = (
+            EventRegistration.objects.select_for_update(of=("self",))
+            .select_related("team")
+            .filter(
+                pk=team_registration_id,
+                category=category,
+                status__in=ACTIVE_STATUSES,
+                team__isnull=False,
+            )
+            .first()
+        )
+        if entry is None or entry.team is None:
+            raise IntakeError("team_not_found", http_status=404)
+        team = entry.team
+        size = team.members.count() + len(members)
+    else:
+        name = team_name.strip()[:120]
+        if not name:
+            raise IntakeError("team_name_required")
+        size = len(members)
+    if category.squad_max and size > category.squad_max:
+        raise IntakeError("team_too_big", http_status=409, limit=category.squad_max)
+
+    if team_registration_id is None:
+        captain = next((m for m in members if str(m.pk) == str(captain_member_id)), members[0])
+        team = Team.objects.create(category=category, name=name, captain_member=captain)
+        entry = EventRegistration.objects.create(
+            category=category,
+            team=team,
+            status=EventRegistration.Status.REGISTERED,
+            registered_by=actor,
+            version=1,
+            field_updated_at={"status": now_iso},
+        )
+    for player in members:
+        TeamMember.objects.create(team=team, member=player)
+    stamps = dict(entry.field_updated_at or {})
+    carry_into_pair(entry, singles, stamps=stamps, now_iso=now_iso)
+    entry.field_updated_at = stamps
+    entry.version += 1
+    entry.save()
+    for single in singles:
+        single.delete()
+    record(
+        actor,
+        "team.built",
+        "category",
+        category.pk,
+        team.name,
+        {"category": category.display_name, "players": [m.full_name for m in members]},
+    )
+    return entry
 
 
 def build_verification_summary(festival: Festival) -> dict[str, Any]:

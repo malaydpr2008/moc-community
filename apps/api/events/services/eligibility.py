@@ -139,7 +139,7 @@ def entries_state(category: EventCategory, now: datetime | None = None) -> str:
     closes_at = effective_entries_close_at(category.module)
     if closes_at and now >= closes_at:
         return "closed"
-    if category.max_participants:
+    if category.max_participants and category.module.kind != ActivityModule.Kind.FUN:
         taken = category.registrations.filter(status__in=ACTIVE).count()
         if taken >= category.max_participants:
             return "full"

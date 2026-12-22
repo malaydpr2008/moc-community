@@ -198,9 +198,12 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "intake_submit": "15/min",
-        "intake_duplicate_check": "20/min",
-        "intake_status": "30/min",
+        # Spec 032 FR-020: a hall or a village shares one address, so these must fit a crowd.
+        "intake_submit": "60/min",
+        "intake_phone": "30/hour",  # Per phone number: one helper may enter many relatives.
+        "intake_duplicate_check": "60/min",
+        "intake_status": "60/min",
+        "invoice_view": "120/min",
         "edit_suggestions": "20/hour",
         "feedback_post": "15/hour",
         "identity_claims": "15/hour",
@@ -251,6 +254,27 @@ SPECTACULAR_SETTINGS = {
         "PaymentReceiptStatusEnum": "events.models.PaymentReceipt.Status",
         "ParticipantPaymentStatusEnum": "events.models.ParticipantPaymentStatus.Status",
         "FeeBillingBasisEnum": "events.models.Festival.FeeBillingBasis",
+        "InvoiceStateEnum": [
+            ("WAITING", "Waiting for approval"),
+            ("NOT_PAID", "Not paid"),
+            ("PAID", "Paid"),
+            ("FREE", "Free"),
+            ("CANCELLED", "Cancelled"),
+        ],
+        "InvoiceKindEnum": [("PERSON", "Person"), ("TEAM", "Team")],
+        "IntakeStateEnum": [
+            ("OPEN", "Open"),
+            ("NOT_YET", "Not open yet"),
+            ("LATE", "Late requests only"),
+            ("CLOSED", "Closed"),
+        ],
+        "TeamModeEnum": [
+            ("NONE", "Not a team game"),
+            ("HAVE_TEAM", "I have a team"),
+            ("FIND_TEAM", "Find me a team"),
+        ],
+        "PaymentModeEnum": "events.models.Festival.PaymentMode",
+        "ActivityKindEnum": "events.models.ActivityModule.Kind",
         "EntryPaymentDisplayStatusEnum": [
             ("FREE", "Free"),
             ("UNVERIFIED", "Unverified"),

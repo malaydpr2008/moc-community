@@ -6,16 +6,36 @@ import uuid
 from typing import Any
 
 from django.db.models import Q
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import MemberProfile
-from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
+from events.models import (
+    EntryInvoice,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    RegistrationRequest,
+)
 from events.services.intake import find_member_matches
 
 PARTNER_MODE_CHOICES = [
     ("NONE", "None"),
     ("NAMED", "I have a partner"),
     ("LOOKING", "Looking for a partner"),
+]
+
+
+TEAM_MODE_CHOICES = [
+    ("NONE", "Not a team game"),
+    ("HAVE_TEAM", "I have a team"),
+    ("FIND_TEAM", "Find me a team"),
+]
+INTAKE_STATE_CHOICES = [
+    ("OPEN", "Open"),
+    ("NOT_YET", "Not open yet"),
+    ("LATE", "Late requests only"),
+    ("CLOSED", "Closed"),
 ]
 
 
@@ -73,6 +93,7 @@ class IntakeModuleOptionSerializer(serializers.Serializer):
     effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     entries_close_at = serializers.DateTimeField(allow_null=True)
     is_registration_closed = serializers.BooleanField()
+    intake_state = serializers.ChoiceField(choices=INTAKE_STATE_CHOICES)
     counts_toward_cap = serializers.BooleanField()
     intake_prompts = IntakePromptOptionSerializer(many=True)
     rules_declaration_required = serializers.BooleanField()
@@ -97,7 +118,12 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     fee_instructions = serializers.CharField(allow_blank=True)
     fee_instructions_hi = serializers.CharField(allow_blank=True)
+    entries_open_at = serializers.DateTimeField(allow_null=True)
     entries_close_at = serializers.DateTimeField(allow_null=True)
+    intake_state = serializers.ChoiceField(choices=INTAKE_STATE_CHOICES)
+    payment_mode = serializers.ChoiceField(choices=Festival.PaymentMode.choices)
+    organizer_name = serializers.CharField(allow_blank=True)
+    organizer_name_hi = serializers.CharField(allow_blank=True)
 
 
 class IntakeOptionsSerializer(serializers.Serializer):
@@ -131,6 +157,20 @@ class IntakeSubmitItemSerializer(serializers.Serializer):
     )
     partner_phone = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=40
+    )
+    team_mode = serializers.ChoiceField(
+        choices=TEAM_MODE_CHOICES,
+        required=False,
+        default="NONE",
+        help_text="Team games: bring a team, or join the list of players looking for one.",
+    )
+    team_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    team_players = serializers.ListField(
+        child=serializers.CharField(allow_blank=True, max_length=150),
+        required=False,
+        default=list,
+        max_length=40,
+        help_text="The other players' names, without the person signing up.",
     )
     performance_title = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=200
@@ -172,6 +212,11 @@ class IntakeSubmitSerializer(serializers.Serializer):
     district = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
     phone = serializers.CharField(required=False, allow_blank=True, default="", max_length=40)
     is_on_behalf = serializers.BooleanField(required=False, default=False)
+    for_self = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Signed-in people only: enter my own profile.",
+    )
     submitted_by_name = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=150
     )
@@ -182,6 +227,11 @@ class IntakeSubmitSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=1000
     )
     items = IntakeSubmitItemSerializer(many=True, required=False, default=list)
+
+
+class IntakeInvoiceLinkSerializer(serializers.Serializer):
+    number = serializers.CharField()
+    token = serializers.CharField()
 
 
 class IntakeReceiptItemSerializer(serializers.Serializer):
@@ -205,10 +255,19 @@ class IntakeReceiptSerializer(serializers.Serializer):
     updated_at = serializers.DateTimeField(required=False)
     has_warnings = serializers.BooleanField()
     review_note = serializers.CharField(required=False, allow_blank=True)
+    is_late = serializers.BooleanField()
+    invoice = IntakeInvoiceLinkSerializer(
+        required=False,
+        allow_null=True,
+        help_text="Only in the answer to the phone that sent the form, never by reference code.",
+    )
 
 
 def build_receipt_payload(
-    req: RegistrationRequest, *, include_updated: bool = False
+    req: RegistrationRequest,
+    *,
+    include_updated: bool = False,
+    invoice: EntryInvoice | None = None,
 ) -> dict[str, Any]:
     raw_items = list(req.items or [])
     missing_cat_ids: set[uuid.UUID] = set()
@@ -258,7 +317,10 @@ def build_receipt_payload(
         "items": items_out,
         "created_at": req.created_at,
         "has_warnings": bool(req.warnings),
+        "is_late": req.is_late,
     }
+    if invoice is not None:
+        out["invoice"] = {"number": invoice.number, "token": invoice.token}
     if include_updated:
         out["updated_at"] = req.updated_at
         out["review_note"] = (
@@ -305,6 +367,11 @@ class RegistrationRequestStaffItemSerializer(serializers.Serializer):
     partner_name = serializers.CharField(required=False, allow_blank=True, default="")
     partner_phone = serializers.CharField(required=False, allow_blank=True, default="")
     partner_phone_raw = serializers.CharField(required=False, allow_blank=True, default="")
+    team_mode = serializers.CharField(required=False, allow_blank=True, default="NONE")
+    team_name = serializers.CharField(required=False, allow_blank=True, default="")
+    team_players = serializers.ListField(
+        child=serializers.CharField(), required=False, default=list
+    )
     performance_title = serializers.CharField(required=False, allow_blank=True, default="")
     custom_responses = serializers.DictField(
         child=serializers.CharField(allow_blank=True),
@@ -318,6 +385,17 @@ class RegistrationRequestStaffItemSerializer(serializers.Serializer):
     warnings = serializers.ListField(child=serializers.CharField(), required=False, default=list)
 
 
+class TeamPlayerMatchSerializer(serializers.Serializer):
+    """People on the list with the same name as a player in a team sign-up."""
+
+    category_id = serializers.CharField()
+    index = serializers.IntegerField()
+    id = serializers.UUIDField()
+    full_name = serializers.CharField()
+    father_or_spouse_name = serializers.CharField()
+    village_unit = serializers.CharField()
+
+
 class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
     matched_member_id = serializers.UUIDField(read_only=True, allow_null=True)
@@ -325,6 +403,7 @@ class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
     reviewed_by_name = serializers.SerializerMethodField()
     matched_member_summary = serializers.SerializerMethodField()
     candidate_matches = serializers.SerializerMethodField()
+    team_player_matches = serializers.SerializerMethodField()
 
     class Meta:
         model = RegistrationRequest
@@ -353,6 +432,8 @@ class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
             "matched_member_id",
             "matched_member_summary",
             "candidate_matches",
+            "team_player_matches",
+            "is_late",
             "created_registration_ids",
             "reviewed_by_name",
             "reviewed_at",
@@ -382,6 +463,34 @@ class RegistrationRequestStaffSerializer(serializers.ModelSerializer):
             "gender": m.gender,
             "signed_in": m.user_id is not None,
         }
+
+    @extend_schema_field(TeamPlayerMatchSerializer(many=True))
+    def get_team_player_matches(self, obj: RegistrationRequest) -> list[dict[str, Any]]:
+        if obj.status != RegistrationRequest.Status.WAITING:
+            return []
+        out: list[dict[str, Any]] = []
+        for item in obj.items or []:
+            if not isinstance(item, dict) or item.get("team_mode") != "HAVE_TEAM":
+                continue
+            for index, name in enumerate(item.get("team_players") or []):
+                for match in find_member_matches(
+                    full_name=str(name),
+                    require_name_match=True,
+                    limit=4,
+                    index=self.context.get("member_index"),
+                ):
+                    member = match["member"]
+                    out.append(
+                        {
+                            "category_id": str(item.get("category_id") or ""),
+                            "index": index,
+                            "id": member.id,
+                            "full_name": member.full_name,
+                            "father_or_spouse_name": member.father_or_spouse_name,
+                            "village_unit": member.village_unit,
+                        }
+                    )
+        return out
 
     def get_candidate_matches(self, obj: RegistrationRequest) -> list[dict[str, Any]]:
         if obj.status not in (
@@ -475,6 +584,15 @@ class ApproveRequestSerializer(serializers.Serializer):
     )
     allow_non_new = serializers.BooleanField(required=False, default=False)
     override_cap = serializers.BooleanField(required=False, default=False)
+    player_links = serializers.DictField(
+        child=serializers.DictField(child=serializers.UUIDField()),
+        required=False,
+        default=dict,
+        help_text="Who a name in a team is: {group id: {place in the list: member id}}.",
+    )
+    confirm_draw_made = serializers.BooleanField(
+        required=False, default=False, help_text="Add the person although the draw is made."
+    )
 
 
 class MergeRequestSerializer(serializers.Serializer):
@@ -490,6 +608,15 @@ class MergeRequestSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=300
     )
     override_cap = serializers.BooleanField(required=False, default=False)
+    player_links = serializers.DictField(
+        child=serializers.DictField(child=serializers.UUIDField()),
+        required=False,
+        default=dict,
+        help_text="Who a name in a team is: {group id: {place in the list: member id}}.",
+    )
+    confirm_draw_made = serializers.BooleanField(
+        required=False, default=False, help_text="Add the person although the draw is made."
+    )
     confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
@@ -511,6 +638,9 @@ class ApplyCorrectionSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=300
     )
     override_cap = serializers.BooleanField(required=False, default=False)
+    confirm_draw_made = serializers.BooleanField(
+        required=False, default=False, help_text="Add the person although the draw is made."
+    )
     confirm_payment = serializers.BooleanField(required=False, default=False)
 
 

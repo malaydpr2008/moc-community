@@ -1,3 +1,4 @@
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   formatPaperworkDateRange,
@@ -167,6 +168,7 @@ export function MassStartHeatSheet({
       <header className="mb-4 border-b-2 border-stone-900 pb-2.5 print:mb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
+            <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
             <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
               {pl(
                 lang,

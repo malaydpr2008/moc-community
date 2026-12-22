@@ -12,6 +12,7 @@ import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { MyInvoiceButton } from "@/components/domain/events/my-invoice-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
@@ -42,12 +43,15 @@ export function MySheetStatusStrip({
   festivalSlug,
   feeInstructions = "",
   feeInstructionsHi = "",
+  asksForPhotos = false,
   onUploadReceipt,
 }: {
   status: MySheetStatusResponse | null;
   festivalSlug?: string;
   feeInstructions?: string;
   feeInstructionsHi?: string;
+  /** False when the fee is paid in cash at the venue: then people get their invoice instead. */
+  asksForPhotos?: boolean;
   onUploadReceipt: () => void;
 }) {
   const t = useTranslations("mySheetStatus");
@@ -402,8 +406,12 @@ export function MySheetStatusStrip({
                     {paymentLabel}
                   </Badge>
                 </div>
-                {status.my_entries.length > 0 ||
-                status.my_payment_receipts.length > 0 ? (
+                {!asksForPhotos ? (
+                  status.my_entries.length > 0 && resolvedSlug ? (
+                    <MyInvoiceButton slug={resolvedSlug} />
+                  ) : null
+                ) : status.my_entries.length > 0 ||
+                  status.my_payment_receipts.length > 0 ? (
                   <Button
                     type="button"
                     variant="outline"

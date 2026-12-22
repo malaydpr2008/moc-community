@@ -25,6 +25,7 @@ import {
 } from "@/lib/events/ops-api";
 import { localDb } from "@/lib/offline/db";
 import { enqueueFestivalUpdate } from "@/lib/offline/sync-client";
+import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 const STAGES = [
@@ -279,7 +280,19 @@ export function EventLifecycleBar({
     try {
       const res = await setFestivalRegistrationState(slug, action, true);
       if (!res.ok || !res.data) {
-        await onChanged(null, t("actionFailed"));
+        const games = Array.isArray(res.errorBody?.games) ? res.errorBody.games : [];
+        const names = games
+          .map((g: { name?: string; name_hi?: string }) => pick(locale, g.name, g.name_hi))
+          .filter(Boolean)
+          .join(", ");
+        await onChanged(
+          null,
+          res.errorBody?.code === "not_ready_to_open"
+            ? names
+              ? t("notReadyGames", { games: names })
+              : t("notReady")
+            : t("actionFailed"),
+        );
         return;
       }
       await onChanged(action === "open" ? t("openedNotice") : t("closedNotice"));

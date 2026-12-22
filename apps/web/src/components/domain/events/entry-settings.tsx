@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { updateFestivalSettings } from "@/lib/events/ops-api";
 import { toLocalInput } from "@/lib/entries";
+import { lastDay } from "@/lib/events/games-setup";
 
 type Fest = {
   slug?: string;
@@ -46,7 +47,7 @@ export function EntrySettings({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [opens, setOpens] = useState(toLocalInput(festival.entries_open_at));
-  const [closes, setCloses] = useState(toLocalInput(festival.entries_close_at));
+  const [closes, setCloses] = useState(lastDay(festival.entries_close_at));
   const [maxSports, setMaxSports] = useState<string>(capToInput(festival.max_sports_per_person));
   const [maxCultural, setMaxCultural] = useState<string>(
     capToInput(festival.max_cultural_per_person),
@@ -57,7 +58,7 @@ export function EntrySettings({
   useEffect(() => {
     setWho(festival.who_can_join ?? "MEMBERS");
     setOpens(toLocalInput(festival.entries_open_at));
-    setCloses(toLocalInput(festival.entries_close_at));
+    setCloses(lastDay(festival.entries_close_at));
     setMaxSports(capToInput(festival.max_sports_per_person));
     setMaxCultural(capToInput(festival.max_cultural_per_person));
   }, [
@@ -71,7 +72,7 @@ export function EntrySettings({
 
   const save = async () => {
     if (!slug) return;
-    if (opens && closes && closes < opens) {
+    if (opens && closes && closes < opens.slice(0, 10)) {
       await onChanged(null, t("error.close_before_open"));
       return;
     }
@@ -85,7 +86,7 @@ export function EntrySettings({
     const res = await updateFestivalSettings(slug, {
       who_can_join: who,
       entries_open_at: opens ? new Date(opens).toISOString() : null,
-      entries_close_at: closes ? new Date(closes).toISOString() : null,
+      entries_close_at: closes || null,
       max_sports_per_person: parsedSports.value,
       max_cultural_per_person: parsedCultural.value,
     });
@@ -190,7 +191,7 @@ export function EntrySettings({
               <label className="block space-y-1">
                 <span className="text-sm font-semibold">{t("closesLabel")}</span>
                 <input
-                  type="datetime-local"
+                  type="date"
                   value={closes}
                   onChange={(e) => setCloses(e.target.value)}
                   className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"

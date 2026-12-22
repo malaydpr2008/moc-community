@@ -27,7 +27,7 @@ build order below, and the home server up for each deploy.
 |---|---|---|
 | 0 | Import into the game's only team group; two-team and short-team warnings; "make team pages" for imported teams; "add player" on an entered team | Built |
 | B (first cut) | Ball-by-ball screen, balls saved in the match's score, card and result worked out on phone and server | Built |
-| E | One fee per team entry, one receipt from the team | Planned |
+| E | One fee per team entry, one receipt from the team | Built, now an option that is off (fee is per player, spec 032) |
 | A rest, C, D | Knockout decision and super over, cricket sheets, live view | As before |
 
 Decisions changed:
@@ -48,7 +48,8 @@ Decisions changed:
   group, `link_imported_teams` in `services/team_entries.py`; it reuses a team page of the same name in the chosen team
   game, turns name-only players into guest cards, and gives the entry's captain the game's captain role. Adding a
   player later is `add_entry_player`: the same squad, clash and cap checks as entering a team.
-- **Decision 7: one fee per team (Part E)**: a new billing basis `PER_TEAM` next to `PER_ACTIVITY` and `PER_ENTRY`
+- **Decision 7 changed later the same day: the fee is per player** (spec 032). What follows describes the option that
+  was built and is now off by default. **One fee per team (Part E)**: a new billing basis `PER_TEAM` next to `PER_ACTIVITY` and `PER_ENTRY`
   (activity override or event default). One payable unit per team entry, owed by the team's payer (the entry's captain,
   else its first player with a card); the `EntryPaymentStatus` row is the payer's with `registration` set, so the
   model needs no new field, only the new choice (migration: next free number). Other team members show "paid with the
@@ -161,8 +162,8 @@ the network off for three overs (SC-005), with one innings also kept on paper an
    paper sheet as backup.]
 6. **Two-sports limit**: does cricket count toward it? [Untick "Counts toward participation cap" for cricket once 028
    is built; until then staff can go past the limit at import.]
-7. **Cricket fee**: per player, like other games, or once per team? **Answered 2026-12-22: per team, one receipt
-   from the team** (Part E).
+7. **Cricket fee**: per player, like other games, or once per team? **Answered 2026-12-22: per player, 100 rupees,
+   cash at the venue** (first answered per team; changed the same day, spec 032).
 8. **Build order**: cricket first, then the Paperwork Pack, then fees and receipts? [Yes, as in "Build order".]
 
 The sheet itself: put "Team Event" in the Category column, and get a contact name for the team that has only a phone

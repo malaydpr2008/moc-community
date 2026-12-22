@@ -26,6 +26,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import is_cultural_module
+from events.tests.intake_client import IntakeClient
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -75,7 +76,7 @@ def _user_client(
             role=role,
             scope_festival_id=scope_festival_id,
         )
-    client = APIClient()
+    client = IntakeClient()
     client.force_authenticate(user=user)
     return client, profile
 
@@ -223,7 +224,7 @@ def test_is_cultural_classification_and_intake_options_expose_caps():
     assert is_cultural_module(env["cult_2"]) is True
     assert is_cultural_module(other_mod) is True
 
-    res = APIClient().get(f"/api/v1/festivals/{fest.slug}/intake/options/")
+    res = IntakeClient().get(f"/api/v1/festivals/{fest.slug}/intake/options/")
     assert res.status_code == 200
     data = res.json()
     assert data["festival"]["max_sports_per_person"] == 2
@@ -239,7 +240,7 @@ def test_is_cultural_classification_and_intake_options_expose_caps():
 def test_q1a_single_form_caps_and_multi_category_same_sport():
     env = _setup_multi_activity_event()
     fest = env["festival"]
-    anon = APIClient()
+    anon = IntakeClient()
 
     # 3 distinct sports in a single form -> 400 entry_limit_exceeded
     too_many_sports = anon.post(
@@ -312,7 +313,7 @@ def test_q1a_single_form_caps_and_multi_category_same_sport():
 def test_repeat_submission_anti_bypass_routes_to_waiting_without_pii_leak():
     env = _setup_multi_activity_event()
     fest = env["festival"]
-    anon = APIClient()
+    anon = IntakeClient()
 
     # First submission fills 2 distinct sports + 1 cultural event and auto-adds.
     first = anon.post(
@@ -412,7 +413,7 @@ def test_repeat_submission_anti_bypass_routes_to_waiting_without_pii_leak():
 def test_namesake_isolation_does_not_falsely_trigger_cap_block():
     env = _setup_multi_activity_event()
     fest = env["festival"]
-    anon = APIClient()
+    anon = IntakeClient()
 
     # Person 1 fills both sports.
     p1 = anon.post(
@@ -757,7 +758,7 @@ def test_custom_and_unlimited_caps_via_patch():
     org_client, _ = _user_client(
         "cap-org@samaj.test", "Cap Org", RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id
     )
-    anon = APIClient()
+    anon = IntakeClient()
 
     # Raise caps to 3 sports / 2 cultural.
     patch_res = org_client.patch(
@@ -932,7 +933,7 @@ def test_registration_state_lifecycle_rbac_audit_and_festival_sync():
     )
 
     # Non-organizers rejected with 403; anonymous rejected with 401/403 (DRF session auth).
-    assert APIClient().post(
+    assert IntakeClient().post(
         f"/api/v1/festivals/{fest.slug}/registration-state/", {"action": "open"}, format="json"
     ).status_code in (401, 403)
     for denied in (scorer_client, member_client, cross_org_client):
@@ -1123,7 +1124,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     EventRegistration.objects.create(category=env["sport_a_doubles"], team=team)
 
     url = f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx"
-    assert APIClient().get(url).status_code in (401, 403)
+    assert IntakeClient().get(url).status_code in (401, 403)
     for denied in (scorer_client, judge_client, member_client, editor_client, cross_org_client):
         assert denied.get(url).status_code == 403
         assert denied.get(f"{url}?mode=staff").status_code == 403

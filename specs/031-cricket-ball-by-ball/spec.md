@@ -22,13 +22,15 @@ individual players ... we may use the same for vollyball in our next spec so you
 What this changes:
 
 - **Order of work**: (0) register every team and add players later, (B) ball by ball for a trial match on
-  23 December, (E) one fee per team, then the rest (A's knockout decision, C, D).
+  23 December, (E) one fee per team (rule changed later, see decision 7), then the rest (A's knockout decision, C, D).
 - **The owner's half-done sheet was tried on a copy of the site (nothing stored)**: 62 rows, 14 teams (4 with full
   squads, 10 with the captain only), every player a member card. Into a group made from the standard building blocks
   ("Men Team") it imports as is. Into the live site's plain group "Team Event" it stopped with "group does not exist
   yet": the import matched on Play Format, Group and Age Tier, not on the game's only team group.
-- **Decision 7 answered**: the fee is **per team**, and the team pays with one receipt (new Part E).
-- **Team games share one pipeline**: register (import or by hand), team page and squad, playing XI, one fee per team,
+- **Decision 7, changed later on 2026-12-22**: the fee is **100 rupees for each player**, not one fee per team, and is
+  paid in cash at the venue (see [spec 032](../032-registration-payment-readiness/spec.md)). Part E was built before the
+  change; it stays as an option that is off.
+- **Team games share one pipeline**: register (import or by hand), team page and squad, playing XI, a fee per player,
   and a scoring screen chosen by the game's result style. Cricket is the first scoring screen; volleyball (sets and
   points) is the next spec and reuses everything except scoring.
 
@@ -63,10 +65,9 @@ some at the ground. Every player becomes a card, so they can be picked for a pla
 - **FR-017**: Ball by ball MUST work offline on one phone for a whole match, keep every ball once, and let the
   Scorer undo, end an innings, and finish the match; the server MUST work out the card and result from the balls the
   same way the phone does.
-- **FR-018**: A game MUST be able to bill **one fee per team entry** (new billing basis), paid with one receipt from
-  the team (captain or manager as payer); team members then owe nothing on their own for that game, and lists say
-  "paid with the team".
-- **FR-019**: The team pipeline (registration, team page, squad, XI, team fee) MUST NOT depend on cricket, so the
+- **FR-018** (changed 2026-12-22): Team games MUST charge the fee **for each player**. The captain MAY pay for the whole
+  team with one invoice that lists every player. One fee per team stays available as an option, off by default.
+- **FR-019**: The team pipeline (registration, team page, squad, XI, fees) MUST NOT depend on cricket, so the
   next team game only adds its own scoring screen.
 
 ## Why
@@ -135,8 +136,7 @@ event working; the rest make it harder than it should be.
   the hub picks them up.
 - **Spec 028 (per-game fees, lists, deadlines, cap flag)**:
   - Fees are tracked per player per game. A cricket player added to a squad later, or at the ground, gets their own
-    fee line like any other entry. Whether cricket is charged per player or once per team is the owner's call (plan,
-    decision 7); 028 has no per-team option yet.
+    fee line like any other entry. Cricket is charged per player (plan, decision 7).
   - 028's per-activity closing date lets cricket squads stay open after other games close.
   - 028's "Counts toward participation cap" flag answers problem 14 as a setting.
   - 028's public verification list and staff check-in sheet must list each team's players under the team, not just the
@@ -202,7 +202,7 @@ no network; pick them, score the innings, and sync: the scorecard shows all 11 b
 4. **Given** a team has fewer than the players per side, **Then** it can still play; it is all out when one batter is
    left (spec 018 edge case).
 5. **Given** fees are on for cricket (spec 028), **When** a player is added to a squad, **Then** they get their own
-   unpaid fee line (or none, if the owner chose one fee per team), visible to staff only.
+   unpaid fee line, visible to staff only.
 
 ### User Story 3 - Follow the match live (Priority: P1)
 
@@ -297,7 +297,7 @@ or husband's name, note or fee status appears anywhere.
 - **FR-011**: Spec 030's Paperwork Pack MUST offer the five cricket documents of US5 for cricket activities (filled or
   blank, EN / HI / EN + HI, A4, zero private data), printable by the event's Organizers and the cricket Scorers.
 - **FR-012**: Players added to a cricket squad after entry MUST be handled by spec 028's per-game fee tracking like any
-  other entry, following the owner's per-player or per-team choice.
+  other entry: each player owes the fee.
 - **FR-013**: Spec 028's public verification list and staff check-in sheet, and spec 029's receipt picker, MUST show a
   team entry's players under the team name, so each player can be checked and paid for.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -27,6 +27,11 @@ def validate_e164_phone(value: str) -> None:
 def community_today() -> date:
     """Today in the community's configured time zone (the server runs in UTC)."""
     return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+
+
+def community_day_end(day: date) -> datetime:
+    """The last second of a day where the community lives (a last date is the whole day)."""
+    return datetime.combine(day, time(23, 59, 59), tzinfo=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
 
 
 def derive_age_group(dob: date | str | None) -> str:

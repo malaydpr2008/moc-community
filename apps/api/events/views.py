@@ -22,7 +22,7 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import IsAuthenticatedMember
-from core.history import record
+from core.history import diff, record
 from events.models import (
     ActivityModule,
     ActivityType,
@@ -153,7 +153,12 @@ from events.services.brackets import (
     generate_round_robin_schedule,
     needs_winner,
 )
-from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
+from events.services.caps import (
+    ACTIVE_STATUSES,
+    CapError,
+    assert_ready_to_open,
+    evaluate_member_combined_caps,
+)
 from events.services.casual import create_casual_match, get_or_create_casual_festival
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
@@ -209,6 +214,42 @@ from events.services.winners import (
     save_quick_podium,
 )
 from events.services.winners import _place as _podium_place
+
+# Spec 032 FR-040: changes to fees, limits and dates say who made them and when.
+FESTIVAL_RULE_FIELDS = (
+    "organizer_name",
+    "organizer_name_hi",
+    "payment_mode",
+    "fee_billing_basis",
+    "max_sports_per_person",
+    "max_cultural_per_person",
+    "entries_open_at",
+    "entries_close_at",
+    "public_intake_open",
+)
+MODULE_RULE_FIELDS = (
+    "kind",
+    "entry_fee_amount",
+    "fee_billing_basis_override",
+    "entries_close_at",
+    "counts_toward_cap",
+    "on_entry_form",
+)
+
+
+def _record_rule_changes(
+    actor: MemberProfile | None,
+    action: str,
+    target_type: str,
+    target: Festival | ActivityModule,
+    before: dict[str, Any],
+    after: dict[str, Any],
+) -> None:
+    changes = diff(before, after)
+    if not changes:
+        return
+    label = target.display_title if isinstance(target, Festival) else target.display_name
+    record(actor, action, target_type, target.pk, label, changes)
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -394,7 +435,26 @@ class FestivalDetailView(APIView):
             ):
                 extra_save["status"] = Festival.Status.OPEN_FOR_REGISTRATION
 
-        festival = serializer.save(version=festival.version + 1, **extra_save)
+        opens = (
+            extra_save.get("public_intake_open", next_intake) and not festival.public_intake_open
+        )
+        if opens:
+            try:
+                assert_ready_to_open(festival)
+            except CapError as exc:
+                return Response(exc.to_payload(), status=exc.http_status)
+
+        before = {f: getattr(festival, f) for f in FESTIVAL_RULE_FIELDS}
+        with transaction.atomic():
+            festival = serializer.save(version=festival.version + 1, **extra_save)
+            _record_rule_changes(
+                profile,
+                "festival.settings_changed",
+                "festival",
+                festival,
+                before,
+                {f: getattr(festival, f) for f in FESTIVAL_RULE_FIELDS},
+            )
         return Response(FestivalDetailSerializer(festival).data)
 
 
@@ -585,6 +645,7 @@ class FestivalModuleCreateView(APIView):
                 festival, serializer.validated_data.get("entry_fee_amount", 0), actor=profile
             )
             module = serializer.save(festival=festival, activity_type=activity)
+            setup.ensure_fun_group(module)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
 
 
@@ -650,7 +711,22 @@ class ModuleDetailUpdateDeleteView(APIView):
                 serializer.validated_data.get("entry_fee_amount", 0),
                 actor=profile,
             )
-            module = serializer.save(version=module.version + 1)
+            before = {f: getattr(module, f) for f in MODULE_RULE_FIELDS}
+            stamps = dict(module.field_updated_at or {})
+            new_fee = serializer.validated_data.get("entry_fee_amount", module.entry_fee_amount)
+            if new_fee != module.entry_fee_amount:
+                # An unpaid invoice says that the fee changed after it was given out.
+                stamps["entry_fee_amount"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+            module = serializer.save(version=module.version + 1, field_updated_at=stamps)
+            setup.ensure_fun_group(module)
+            _record_rule_changes(
+                profile,
+                "module.settings_changed",
+                "module",
+                module,
+                before,
+                {f: getattr(module, f) for f in MODULE_RULE_FIELDS},
+            )
         if module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
             recompute_module_scores(module)
         return Response(ActivityModuleSerializer(module, context={"request": request}).data)
@@ -892,6 +968,7 @@ class CategoryRegistrationListCreateView(APIView):
         request=EventRegistrationCreateSerializer,
         responses={201: EventRegistrationStaffSerializer},
     )
+    @transaction.atomic
     def post(self, request: Request, category_id: str) -> Response:
         profile = _request_profile(request)
         if profile is None:
@@ -901,6 +978,8 @@ class CategoryRegistrationListCreateView(APIView):
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
+        # Spec 032 FR-019: like the public form, so two people cannot take the last place.
+        Festival.objects.select_for_update().filter(pk=category.module.festival_id).first()
         is_staff_scorer = can_enter_people(profile, category.module)
 
         if not is_staff_scorer:

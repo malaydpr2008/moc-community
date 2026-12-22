@@ -6,6 +6,12 @@
 
 **Status**: Ready for Planning
 
+> **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)** (owner decision, replaces "no on-site cash collection" of 2026-12-21): the
+> organizing samaj collects the fee in cash at the venue and gives its own paper receipt. The site gives the invoice, the
+> printed cash sheet and the paid/unpaid list. Everything here about payment photos and the official receipt made from them
+> applies only to events set to take payment photos.
+
+
 **Input**: User decision: no on-site cash collection at the venue; participants submit online payment screenshots (covered by Spec 027 & per-game fee tracking in Spec 028) and once organizers verify a payment, the system generates an official ready-to-use printable/saveable Payment Receipt, provides organizer payment reconciliation and void/correction controls, and prints an offline-ready Paid/Unpaid Fee Verification Register for venue staff in case of server power outages.
 
 ## Clarifications
@@ -74,7 +80,7 @@ Because the home server may experience power outages during the 2-day event, ven
 - **Voided / revoked receipt**: If a receipt is revoked after being generated, opening its receipt view displays an unmistakable **VOID / REVOKED** banner with the revocation date and reason so an outdated receipt can never be mistaken for valid proof; if the participant had a second valid receipt for the same game, that game stays **Verified**.
 - **Guest (unclaimed) participant**: When a receipt is uploaded for an unclaimed guest player, staff can still view and print the official receipt (or hand/forward it via messaging); if the player later claims their identity via **"It's Me"** (Spec 027), all their verified receipts automatically appear in their **My Entries & Status** strip.
 - **Zero-fee (free) activities**: Free activities (`fee = 0`) never generate payment receipts, never inflate expected fee totals, and clearly show **Free** on the Fee Verification Register.
-- **No on-site cash collection & no payment gateway**: This feature strictly covers manual offline verification of uploaded online payment screenshots, official receipt generation, and reconciliation—it introduces neither an online payment gateway nor an on-site cash counter.
+- **No payment gateway** (on-site cash: changed on 2026-12-22, see the top of this spec): This feature covers manual offline verification of uploaded online payment screenshots, official receipt generation, and reconciliation—it introduces no online payment gateway. Cash at the venue is covered by spec 032.
 
 ## Requirements *(mandatory)*
 
@@ -121,6 +127,6 @@ Because the home server may experience power outages during the 2-day event, ven
 ## Assumptions
 
 - **Dependency on Spec 028**: Per-activity fee configuration (`entry_fee_amount`, `fee_billing_basis`) and per-entry payment tracking (`EntryPaymentStatus`) from **Spec 028** (`specs/028-pre-event-fees-lists-nominations/spec.md`) are prerequisites.
-- **No on-site cash collection**: Confirmed by organizer on 2026-12-21 — payments are collected online and verified via uploaded screenshots; no on-site cash counter or online payment gateway is included.
+- **On-site cash**: the 2026-12-21 rule (online payments only) was replaced on 2026-12-22. The fee is paid in cash at the venue; see spec 032. There is still no online payment gateway.
 - **Browser Print / Save as PDF**: Follows Spec 028's print-ready web view approach (zero server-side PDF generator on the 1.4 GiB home server, crisp native Devanagari rendering).
 - **Tournament offline paperwork** (brackets, match scorecards, judge rubric sheets, stage calling sheets, and mass-start direct podium scoring) is cleanly separated into **Spec 030** (`specs/030-offline-paperwork-podium-and-stage/spec.md`).

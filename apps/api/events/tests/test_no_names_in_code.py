@@ -15,8 +15,8 @@ WEB = REPO / "apps" / "web"
 ALLOWED = re.compile(
     r"CRICKET_INNINGS|CricketInnings|cricket_innings|cricket innings|क्रिकेट पारी", re.I
 )
-# Plain words that are also starter names: the catch-all game and a common word.
-COMMON = {"meeting", "custom game", "अन्य खेल"}
+# Plain words that are also starter names: the catch-all game and common words.
+COMMON = {"meeting", "custom game", "अन्य खेल", "drawing"}
 
 
 def _names(key: str) -> list[str]:

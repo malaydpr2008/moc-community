@@ -19,6 +19,7 @@ from events.models import (
     Match,
     PerformanceEntry,
 )
+from events.services.caps import is_fun_module
 from events.services.library import module_values
 from events.services.payment_receipts import has_kept_payments
 from events.services.winners import category_podium
@@ -62,12 +63,13 @@ def set_activities(festival: Festival, activity_ids: list[Any]) -> dict[str, Any
             if activity.pk in have:
                 continue
             values = module_values(activity)
-            ActivityModule.objects.create(
+            module = ActivityModule.objects.create(
                 festival=festival,
                 activity_type=activity,
                 display_order=activity.display_order,
                 **values,
             )
+            ensure_fun_group(module)
             added += 1
         for activity_id, module in have.items():
             if activity_id in wanted_ids:
@@ -88,7 +90,22 @@ def _entry_type(module: ActivityModule) -> str:
     }.get(kind, EventCategory.EntryType.SOLO)
 
 
+def ensure_fun_group(module: ActivityModule) -> EventCategory | None:
+    """Spec 032 FR-011: a fun game starts with one group that is open to everyone."""
+    if not is_fun_module(module) or module.categories.exists():
+        return None
+    return EventCategory.objects.create(
+        module=module,
+        name="Open to all",
+        name_hi="सबके लिए खुला",
+        entry_type=_entry_type(module),
+        format=EventCategory.Format.DIRECT_PODIUM,
+    )
+
+
 def _format(module: ActivityModule) -> str:
+    if is_fun_module(module):
+        return EventCategory.Format.DIRECT_PODIUM
     if module.template_type in STAGE_STYLES:
         return EventCategory.Format.MANUAL
     return EventCategory.Format.KNOCKOUT
@@ -152,7 +169,7 @@ def dashboard(festival: Festival) -> dict[str, Any]:
 
     groups = []
     for c in categories:
-        stage = c.module.template_type in STAGE_STYLES
+        stage = c.module.template_type in STAGE_STYLES and not is_fun_module(c.module)
         groups.append(
             {
                 "id": c.pk,

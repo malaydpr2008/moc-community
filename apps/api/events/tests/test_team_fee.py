@@ -40,6 +40,8 @@ from events.services.payment_receipts import (
 
 FEE = 1100
 
+pytestmark = pytest.mark.usefixtures("photo_payments")
+
 
 @pytest.fixture(autouse=True)
 def _isolated_media() -> Any:

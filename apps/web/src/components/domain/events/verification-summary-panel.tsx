@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { Printer, RefreshCw, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -205,6 +206,11 @@ export function VerificationSummaryPanel({
             {t("print")}
           </button>
         </div>
+      </div>
+
+      <div className="hidden text-center print:block">
+        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} />
+        <p className="font-bold">{eventTitle}</p>
       </div>
 
       {groupBy === "activity" ? (

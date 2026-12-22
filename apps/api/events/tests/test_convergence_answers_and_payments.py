@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from django.utils import timezone
-from rest_framework.test import APIClient
 
 from events.models import (
     ActivityModule,
@@ -25,6 +24,7 @@ from events.services import teams as teams_svc
 from events.services.setup import set_activities
 from events.services.sync_handlers import RegistrationRequestSyncHandler
 from events.services.team_entries import change_entry_squad
+from events.tests.intake_client import IntakeClient
 from events.tests.test_moves_and_rejoins import (
     BASES,
     PER_ACTIVITY,
@@ -72,12 +72,12 @@ def test_chosen_answers_carry_both_labels_and_stay_private(env: dict[str, Any]) 
         "Large",
         "बड़ा",
     )
-    public = APIClient().get(url).content.decode()
+    public = IntakeClient().get(url).content.decode()
     assert "Large" not in public and "बड़ा" not in public
 
     _ask(env, solo, is_public=True)
     row = next(
-        r for r in APIClient().get(url).json()["rows"] if r["registration_id"] == str(reg.id)
+        r for r in IntakeClient().get(url).json()["rows"] if r["registration_id"] == str(reg.id)
     )
     assert row["public_intake_responses"][0]["value_label_hi"] == "बड़ा"
 
@@ -216,7 +216,7 @@ def test_a_merge_keeps_the_answers_of_a_repeated_entry(env: dict[str, Any], own:
     assert kept.notes.startswith("Old note")
     assert ("Zed First – Kit size: Large" in kept.notes) is bool(own)
     sheet = f"/api/v1/festivals/{env['festival'].slug}/participant-sheet/"
-    assert "Kit size" not in APIClient().get(sheet).content.decode()
+    assert "Kit size" not in IntakeClient().get(sheet).content.decode()
 
 
 def test_a_merge_into_a_pair_keeps_answers_and_notes_who_accepted(env: dict[str, Any]) -> None:

@@ -22,6 +22,8 @@ PRIVATE_FIELDS = {
     "nominee_phone",
     "nominator_phone",
     "nominator_name",
+    "invoice_token",
+    "paper_receipt_number",
 }
 CHANGED = "changed"
 

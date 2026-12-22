@@ -40,7 +40,7 @@ from events.services.payment_receipts import (
 )
 from events.views_sheet import PaymentReceiptApproveView, PaymentReceiptRejectView
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("photo_payments")]
 
 
 def _make_member(

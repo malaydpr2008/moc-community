@@ -15,7 +15,9 @@ export function LanguageToggle() {
   const nextLocale = locale === "en" ? "hi" : "en";
 
   const handleToggle = () => {
-    router.replace(pathname, { locale: nextLocale });
+    // Keep what is after `#` (a private invoice link) and `?` (a tab): the page is the same one.
+    const { search, hash } = window.location;
+    router.replace(`${pathname}${search}${hash}`, { locale: nextLocale });
   };
 
   return (

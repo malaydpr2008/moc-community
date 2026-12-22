@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Scoped strictly to online payment verification receipts, reconciliation/revocation, and printable offline fee verification registers per organizer decision on 2026-12-21 (no on-site cash collection).
+- Scoped strictly to online payment verification receipts, reconciliation/revocation, and printable offline fee verification registers per organizer decision on 2026-12-21 (no on-site cash collection; replaced on 2026-12-22 by spec 032).
 - Tournament offline paperwork kit, mass-start direct podium scoring, and locked stage calling queue are cleanly separated into Spec 030 (`specs/030-offline-paperwork-podium-and-stage/spec.md`).
 - Ready for `/speckit-clarify` or `/speckit-plan`.

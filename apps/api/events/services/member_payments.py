@@ -134,6 +134,9 @@ def move_member_payments(source: MemberProfile, target: MemberProfile) -> None:
     Call it after the entries have moved. What belongs to an entry, activity or event that
     ``source`` still takes part in stays.
     """
+    from events.services.invoices import move_member_invoices
+
+    move_member_invoices(source, target)
     kept_entries, kept_modules, kept_festivals = _still_entered(source)
 
     for link in PaymentReceiptTarget.objects.filter(member=source):

@@ -1,3 +1,4 @@
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   categoryFormatLabel,
@@ -279,6 +280,7 @@ export function BracketFixtureSheet({
       <header className="mb-4 border-b-2 border-stone-900 pb-3 print:mb-3 print:pb-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
+            <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
             <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
               {pl(lang, "Bracket & Fixture Sheet", "ड्रॉ एवं मैच सूची")}
             </p>

@@ -1030,6 +1030,7 @@ class RegistrationRequestSyncHandler:
             ("add_category_ids", list, "JSON list"),
             ("remove_registration_ids", list, "JSON list"),
             ("partner_links", dict, "JSON object"),
+            ("player_links", dict, "JSON object"),
         ):
             val = fields.get(key)
             if val is not None and not isinstance(val, expected_type):
@@ -1074,6 +1075,12 @@ class RegistrationRequestSyncHandler:
         note = str(cleaned.get("review_note") or "")[:300]
         override_cap = bool(cleaned.get("override_cap", False))
         confirm_payment = cleaned.get("confirm_payment") is True
+        confirm_draw_made = cleaned.get("confirm_draw_made") is True
+        player_links = {
+            str(category_id): {str(i): str(member) for i, member in links.items()}
+            for category_id, links in (cleaned.get("player_links") or {}).items()
+            if isinstance(links, dict)
+        }
         if (
             action in {"approve", "merge", "apply_correction"}
             and override_cap
@@ -1102,6 +1109,8 @@ class RegistrationRequestSyncHandler:
                     partner_links={str(k): str(v) for k, v in partner_links.items()}
                     if partner_links is not None
                     else None,
+                    player_links=player_links,
+                    confirm_draw_made=confirm_draw_made,
                     allow_non_new=bool(cleaned.get("allow_non_new", False)),
                     review_note=note,
                     override_cap=override_cap,
@@ -1113,6 +1122,8 @@ class RegistrationRequestSyncHandler:
                     target_member_id=cleaned["target_member_id"],
                     field_choices=cleaned.get("field_choices") or {},
                     add_items=bool(cleaned.get("add_items", True)),
+                    player_links=player_links,
+                    confirm_draw_made=confirm_draw_made,
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,
@@ -1126,6 +1137,7 @@ class RegistrationRequestSyncHandler:
                     field_choices=cleaned.get("field_choices") or {},
                     add_category_ids=cleaned.get("add_category_ids"),
                     remove_registration_ids=cleaned.get("remove_registration_ids") or [],
+                    confirm_draw_made=confirm_draw_made,
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,

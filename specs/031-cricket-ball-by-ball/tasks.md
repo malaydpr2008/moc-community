@@ -47,7 +47,10 @@ that PR is merged. A tick means built and its automated checks pass.
   to bat" when a side is short. Built 2026-12-22; works offline too since T003
 - [x] T040 Slim match lists: leave `balls` out of match list replies (keep them in the match detail and the sync pull)
 
-## Part E — one fee per team · next
+## Part E — one fee per team · built, now an option that is off
+
+The owner changed the rule on 2026-12-22: 100 rupees per player, cash at the venue. Follow-up work is in
+[spec 032's tasks](../032-registration-payment-readiness/tasks.md).
 
 - [x] T041 `Festival.FeeBillingBasis.PER_TEAM` ("One fee per team entry") with migration (next free number); event
   default and activity override offer it; `ENUM_NAME_OVERRIDES` keeps the enum name
@@ -140,7 +143,7 @@ it lands.
 
 ## Owner checks
 
-- [ ] T023 Owner decisions 1-8 in [plan.md](plan.md) answered (7 answered on 2026-12-22: per team)
+- [ ] T023 Owner decisions 1-8 in [plan.md](plan.md) answered (7 answered on 2026-12-22: per player)
 - [ ] T024 Sheet fixed (Category "Team Event", a name for the phone-only team), imported, preview warnings decided
 - [ ] T025 Cricket paper set printed and checked on A4 (SC-006)
 - [ ] T026 SC-005 rehearsal: a full match on two phones, network off for 3 overs, nothing lost; one innings also on

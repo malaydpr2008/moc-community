@@ -61,6 +61,7 @@ function toForm(tab: TabKey, item: LibraryItem | null): Form {
       colour: a.colour ?? "",
       template_type: String(a.template_type ?? "SETS_POINTS"),
       entry_kind: String(a.entry_kind ?? "SOLO"),
+      kind: String(a.kind ?? "GAME"),
       rules_summary: a.rules_summary ?? "",
       rules_summary_hi: a.rules_summary_hi ?? "",
       unit_label: String(cfg.unit_label ?? ""),
@@ -140,7 +141,7 @@ function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, 
     name_hi: f.name_hi,
     icon: f.icon,
     colour: f.colour,
-    kind: kindFor(style),
+    kind: String(f.kind || kindFor(style)),
     template_type: style,
     template_config: cfg,
     entry_kind: f.entry_kind,
@@ -152,6 +153,7 @@ function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, 
 /** Spec 011 & Spec 022 US1: Admins keep games, Play formats, Groups, Age tiers, and Event types. */
 export default function LibraryPage() {
   const t = useTranslations("library");
+  const tGames = useTranslations("gamesSetup");
   const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [tab, setTab] = useState<TabKey>("activities");
@@ -479,7 +481,14 @@ export default function LibraryPage() {
                         name="style"
                         className="mt-1 h-5 w-5"
                         checked={style === s}
-                        onChange={() => set("template_type", s)}
+                        onChange={() =>
+                          setForm((f) => ({
+                            ...f,
+                            template_type: s,
+                            // A fun game stays one whatever way its result is kept.
+                            kind: f.kind === "FUN" ? "FUN" : kindFor(s),
+                          }))
+                        }
                       />
                       <span>
                         <span className="block text-base font-semibold">{t(`style.${s}`)}</span>
@@ -546,6 +555,23 @@ export default function LibraryPage() {
                   </Field>
                 )}
                 {style === "JUDGE_RUBRIC" && <p className="text-sm text-muted-foreground">{t("cfg.marksLater")}</p>}
+
+                <Field label={t("gameKind")}>
+                  <select
+                    className={input}
+                    value={String(form.kind ?? "GAME")}
+                    onChange={(e) => set("kind", e.target.value)}
+                  >
+                    {(["GAME", "FUN", "CULTURAL", "OTHER"] as const).map((k) => (
+                      <option key={k} value={k}>
+                        {tGames(`kinds.${k}`)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {form.kind === "FUN" && (
+                  <p className="text-base text-muted-foreground">{tGames("funHint")}</p>
+                )}
 
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-semibold">{t("entryKind")}</legend>

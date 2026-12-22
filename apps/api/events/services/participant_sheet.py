@@ -36,7 +36,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival, is_global_admin
-from events.services.caps import evaluate_member_combined_caps
+from events.services.caps import evaluate_member_combined_caps, place_limit
 from events.services.entry_moves import (
     join_payment_notes,
     reclaim_withdrawn_payments,
@@ -923,6 +923,7 @@ def build_festival_participant_sheet(
             "fee_billing_basis": festival.fee_billing_basis,
             "fee_instructions": festival.fee_instructions,
             "fee_instructions_hi": festival.fee_instructions_hi,
+            "payment_mode": festival.payment_mode,
             "nominations_open": bool(festival.nominations_open),
             "nominations_close_at": (
                 festival.nominations_close_at.isoformat()
@@ -1299,9 +1300,10 @@ def _validate_category_move(
 
     cap_overridden = False
     if check_caps:
-        if target_cat.max_participants:
+        limit = place_limit(target_cat)
+        if limit is not None:
             active_cnt = dup_qs.count()
-            if active_cnt >= target_cat.max_participants:
+            if active_cnt >= limit:
                 if not override_cap:
                     raise ParticipantSheetError(
                         "category_full",
@@ -2484,7 +2486,8 @@ def direct_edit_participant_sheet_row(
                 category_id=str(target_cat.id),
             )
         if not override_cap:
-            if target_cat.max_participants and dup_qs.count() >= target_cat.max_participants:
+            limit = place_limit(target_cat)
+            if limit is not None and dup_qs.count() >= limit:
                 raise ParticipantSheetError("category_full", http_status=409)
 
     if partner_reg_uuid is not None:

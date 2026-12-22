@@ -275,6 +275,250 @@
       "rules_summary_hi": "बिना अंक की प्रस्तुति, खुला मंच या सम्मान समारोह।",
       "entry_kind": "SOLO",
       "display_order": 110
+    },
+    {
+      "slug": "volleyball",
+      "name": "Volleyball",
+      "name_hi": "वॉलीबॉल",
+      "icon": "🏐",
+      "colour": "#0369a1",
+      "kind": "GAME",
+      "template_type": "SETS_POINTS",
+      "template_config": {
+        "unit_label": "Set",
+        "best_of": 3,
+        "points_to_win": 25,
+        "allow_doubles": false,
+        "track_queen": false,
+        "points_win": 2.0,
+        "points_draw": 1.0,
+        "points_loss": 0.0
+      },
+      "rules_summary": "Best of 3 sets to 25 points.",
+      "rules_summary_hi": "3 में से 2 सेट जीतने वाली टीम विजेता, हर सेट 25 अंक तक।",
+      "entry_kind": "TEAM",
+      "display_order": 55
+    },
+    {
+      "slug": "tug-of-war",
+      "name": "Tug of War",
+      "name_hi": "रस्साकशी",
+      "icon": "🪢",
+      "colour": "#92400e",
+      "kind": "FUN",
+      "template_type": "GENERIC_SCORE",
+      "template_config": {
+        "score_unit": "Points",
+        "higher_is_better": true,
+        "allow_draw": false,
+        "points_win": 2.0,
+        "points_draw": 1.0,
+        "points_loss": 0.0
+      },
+      "rules_summary": "Teams pull against each other. First, second and third place are recorded.",
+      "rules_summary_hi": "टीमें एक-दूसरे के सामने रस्सी खींचती हैं। पहला, दूसरा और तीसरा स्थान लिखा जाता है।",
+      "entry_kind": "TEAM",
+      "display_order": 120
+    },
+    {
+      "slug": "musical-chairs",
+      "name": "Musical Chairs",
+      "name_hi": "कुर्सी दौड़",
+      "icon": "🪑",
+      "colour": "#7c3aed",
+      "kind": "FUN",
+      "template_type": "PARTICIPATION",
+      "template_config": {},
+      "rules_summary": "Open to everyone. First, second and third place are recorded.",
+      "rules_summary_hi": "सबके लिए खुला। पहला, दूसरा और तीसरा स्थान लिखा जाता है।",
+      "entry_kind": "SOLO",
+      "display_order": 130
+    },
+    {
+      "slug": "lemon-race",
+      "name": "Lemon Race",
+      "name_hi": "नींबू दौड़",
+      "icon": "🍋",
+      "colour": "#a16207",
+      "kind": "FUN",
+      "template_type": "PARTICIPATION",
+      "template_config": {},
+      "rules_summary": "Open to everyone. Carry the lemon on a spoon to the finish line.",
+      "rules_summary_hi": "सबके लिए खुला। चम्मच पर नींबू लेकर अंत तक पहुँचें।",
+      "entry_kind": "SOLO",
+      "display_order": 140
+    },
+    {
+      "slug": "jalebi-race",
+      "name": "Jalebi Race",
+      "name_hi": "जलेबी दौड़",
+      "icon": "🥨",
+      "colour": "#c2410c",
+      "kind": "FUN",
+      "template_type": "PARTICIPATION",
+      "template_config": {},
+      "rules_summary": "Open to everyone. Eat the hanging jalebi without using hands, then run.",
+      "rules_summary_hi": "सबके लिए खुला। लटकी जलेबी बिना हाथ लगाए खाएँ, फिर दौड़ें।",
+      "entry_kind": "SOLO",
+      "display_order": 150
+    },
+    {
+      "slug": "dance",
+      "name": "Dance",
+      "name_hi": "नृत्य",
+      "icon": "💃",
+      "colour": "#db2777",
+      "kind": "CULTURAL",
+      "template_type": "JUDGE_RUBRIC",
+      "template_config": {
+        "criteria": [
+          {
+            "key": "steps",
+            "label": "Steps & Rhythm",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "expression",
+            "label": "Expression",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "presentation",
+            "label": "Presentation",
+            "max_score": 10,
+            "weight": 1.0
+          }
+        ],
+        "show_individual_judge_scores_publicly": false
+      },
+      "rules_summary": "Judged on steps, expression and presentation.",
+      "rules_summary_hi": "ताल और कदम, भाव और प्रस्तुति पर निर्णय।",
+      "entry_kind": "SOLO",
+      "display_order": 72
+    },
+    {
+      "slug": "drawing",
+      "name": "Drawing",
+      "name_hi": "चित्रकला",
+      "icon": "🎨",
+      "colour": "#2563eb",
+      "kind": "CULTURAL",
+      "template_type": "JUDGE_RUBRIC",
+      "template_config": {
+        "criteria": [
+          {
+            "key": "idea",
+            "label": "Idea",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "skill",
+            "label": "Skill",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "neatness",
+            "label": "Neatness & Colour",
+            "max_score": 10,
+            "weight": 1.0
+          }
+        ],
+        "show_individual_judge_scores_publicly": false
+      },
+      "rules_summary": "Judged on idea, skill and neatness.",
+      "rules_summary_hi": "विचार, कौशल और सफाई पर निर्णय।",
+      "entry_kind": "SOLO",
+      "display_order": 92
+    },
+    {
+      "slug": "mehndi",
+      "name": "Mehndi",
+      "name_hi": "मेहंदी",
+      "icon": "🌿",
+      "colour": "#4d7c0f",
+      "kind": "CULTURAL",
+      "template_type": "JUDGE_RUBRIC",
+      "template_config": {
+        "criteria": [
+          {
+            "key": "design",
+            "label": "Design",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "neatness",
+            "label": "Neatness",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "time",
+            "label": "Finished on time",
+            "max_score": 10,
+            "weight": 1.0
+          }
+        ],
+        "show_individual_judge_scores_publicly": false
+      },
+      "rules_summary": "Judged on design, neatness and finishing on time.",
+      "rules_summary_hi": "डिज़ाइन, सफाई और समय पर पूरा करने पर निर्णय।",
+      "entry_kind": "SOLO",
+      "display_order": 94
+    },
+    {
+      "slug": "rangoli",
+      "name": "Rangoli",
+      "name_hi": "रंगोली",
+      "icon": "🌺",
+      "colour": "#e11d48",
+      "kind": "CULTURAL",
+      "template_type": "JUDGE_RUBRIC",
+      "template_config": {
+        "criteria": [
+          {
+            "key": "design",
+            "label": "Design",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "colour",
+            "label": "Colour",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "neatness",
+            "label": "Neatness",
+            "max_score": 10,
+            "weight": 1.0
+          }
+        ],
+        "show_individual_judge_scores_publicly": false
+      },
+      "rules_summary": "Judged on design, colour and neatness.",
+      "rules_summary_hi": "डिज़ाइन, रंग और सफाई पर निर्णय।",
+      "entry_kind": "SOLO",
+      "display_order": 96
+    },
+    {
+      "slug": "social-discussion",
+      "name": "Social Discussion",
+      "name_hi": "सामाजिक चर्चा",
+      "icon": "💬",
+      "colour": "#475569",
+      "kind": "CULTURAL",
+      "template_type": "PARTICIPATION",
+      "template_config": {},
+      "rules_summary": "An open talk on a topic. No marks are given.",
+      "rules_summary_hi": "किसी विषय पर खुली चर्चा। अंक नहीं दिए जाते।",
+      "entry_kind": "SOLO",
+      "display_order": 98
     }
   ],
   "divisions": [

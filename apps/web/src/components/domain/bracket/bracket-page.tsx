@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -55,6 +56,7 @@ export function BracketPage({
   if (print) {
     return (
       <PrintBracket
+        slug={slug}
         title={title}
         eventTitle={eventTitle}
         matches={tree}
@@ -173,11 +175,13 @@ function LeagueRounds({
 
 /** Black on white, one page: 16 places on A4 landscape, more on A3 (SC-003). */
 function PrintBracket({
+  slug,
   title,
   eventTitle,
   matches,
   backHref,
 }: {
+  slug: string;
   title: string;
   eventTitle: string;
   matches: LocalMatchRecord[];
@@ -237,6 +241,7 @@ function PrintBracket({
   function Sheet() {
     return (
       <div className="mx-auto max-w-6xl overflow-x-auto bg-white p-4 text-black">
+        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} variant="line" />
         <h1 className="text-lg font-bold">{title}</h1>
         <p className="mb-3 text-sm">{eventTitle}</p>
         <div className="flex items-stretch gap-3">

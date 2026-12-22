@@ -26,6 +26,7 @@ from events.models import (
 )
 from events.services.current import phase_of, today
 from events.services.innings import slim_score
+from events.services.rally import live_scored
 
 DELAYED_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(minutes=20)
@@ -179,13 +180,13 @@ def build_feed(festival: Festival) -> dict[str, Any]:
     )
 
     # Spec 022 FR-007 + Spec 024 T071: Live Scoreboard applies strictly to innings-style games
-    # whose activity module is currently LIVE (casual bucket stays exempt).
+    # whose activity module is currently LIVE (casual bucket stays exempt). Spec 032: and to games
+    # in sets that are scored point by point.
     live = [
         match_item(m, now)
-        for m in matches.filter(
-            status=Match.Status.IN_PROGRESS,
-            category__module__template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
-        ).filter(
+        for m in matches.filter(status=Match.Status.IN_PROGRESS)
+        .filter(live_scored())
+        .filter(
             Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
             | Q(category__module__festival__is_casual_bucket=True)
         )

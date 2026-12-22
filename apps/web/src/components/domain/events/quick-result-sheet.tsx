@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Flag, Lock, MapPin, RotateCcw, ShieldAlert, Trophy
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Link } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import {
@@ -24,6 +25,7 @@ import {
   enqueueMatchMutation,
 } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
+import { usesRally } from "@/lib/rally";
 
 type QuickOutcome = "A" | "B" | "DRAW" | "WALKOVER_A" | "WALKOVER_B" | "SCHEDULED";
 
@@ -56,6 +58,7 @@ export function QuickResultSheet({
   onSaved: () => void | Promise<void>;
 }) {
   const t = useTranslations("quickResult");
+  const tRally = useTranslations("rally");
   const tLive = useTranslations("live");
   const tReq = useTranslations("requests");
   const locale = useLocale();
@@ -294,6 +297,18 @@ export function QuickResultSheet({
         </SheetHeader>
 
         <div className="mt-4 space-y-4">
+          {/* Spec 032: point by point, for games that chose it. */}
+          {usesRally(match) && match.status !== "COMPLETED" && match.status !== "WALKOVER" && (
+            <Link
+              href={`/work/score/${match.id}/points`}
+              className="flex min-h-14 items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+            >
+              {tRally("open")}
+            </Link>
+          )}
+          {Array.isArray(match.score_payload?.points) && match.score_payload.points.length > 0 && (
+            <p className="rounded-lg bg-amber-50 p-3 text-base font-semibold dark:bg-amber-950/40">{tRally("typingReplaces")}</p>
+          )}
           {(lockedForUser || lockNotice) && (
             <div
               role="alert"

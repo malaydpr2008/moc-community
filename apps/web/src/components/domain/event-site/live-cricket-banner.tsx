@@ -10,12 +10,13 @@ import { sideName } from "@/lib/draw";
 import { fetchLiveFeed } from "@/lib/events/api";
 import { chaseFrom } from "@/lib/events/live-score";
 import { pickField } from "@/lib/pick";
+import { rallyLiveFrom } from "@/lib/rally";
 
 const POLL_MS = 20_000;
 
 /**
  * Spec 022 FR-007 / SC-005: lightweight Live Scoreboard banner shown ONLY when
- * the event has an innings-style game (`hasInnings`) AND a match is currently live.
+ * the event has an innings-style game or one scored point by point (`hasInnings`) AND a match is currently live.
  * Performs zero network requests when `hasInnings` is false, and renders null when idle.
  */
 export function LiveCricketBanner({
@@ -26,6 +27,7 @@ export function LiveCricketBanner({
   hasInnings: boolean;
 }) {
   const t = useTranslations("liveScoreboard");
+  const tRally = useTranslations("rally");
   const locale = useLocale();
   const [liveMatches, setLiveMatches] = useState<LiveItem[]>([]);
   const versionRef = useRef<string | undefined>(undefined);
@@ -44,7 +46,7 @@ export function LiveCricketBanner({
       if (res.data.unchanged) return;
       versionRef.current = res.data.version;
       const items = (res.data.live ?? []).filter(
-        (item) => item.kind === "match" && item.template_type === "CRICKET_INNINGS",
+        (item) => item.kind === "match" && (item.template_type === "CRICKET_INNINGS" || rallyLiveFrom(item.score_payload)),
       );
       setLiveMatches(items);
     }
@@ -70,6 +72,7 @@ export function LiveCricketBanner({
         const a = sideName(m.side_a_name, locale);
         const b = sideName(m.side_b_name, locale);
         const chase = chaseFrom(m.score_payload);
+        const rally = rallyLiveFrom(m.score_payload);
         return (
           <Link
             key={m.id}
@@ -89,7 +92,13 @@ export function LiveCricketBanner({
               <p className="text-base font-extrabold text-foreground sm:text-lg">
                 {a} <span className="font-semibold text-muted-foreground">vs</span> {b}
               </p>
-              {m.score_summary && (
+              {rally && (
+                <p className="text-2xl font-extrabold text-red-700 tabular-nums dark:text-red-300">
+                  {rally.a}–{rally.b} <span className="text-base font-semibold">· {tRally("setN", { n: rally.set })}</span>
+                  <span className="block text-base font-semibold">{tRally("setsWon", { a: rally.sets_won_a, b: rally.sets_won_b })}</span>
+                </p>
+              )}
+              {m.score_summary && !rally && (
                 <p className="font-mono text-base font-bold text-red-700 tabular-nums dark:text-red-300">
                   {m.score_summary}
                 </p>

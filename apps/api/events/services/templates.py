@@ -11,6 +11,8 @@ from typing import Any
 from django.core.exceptions import ValidationError
 
 from events.models import ActivityModule
+from events.services.rally import is_rally
+from events.services.rally import normalize as rally_normalize
 
 GAME_TEMPLATE_TYPES = {
     ActivityModule.TemplateType.SETS_POINTS,
@@ -92,6 +94,16 @@ def normalize_template_config(
         merged["unit_label"] = str(merged.get("unit_label") or "Set").strip()[:24]
         merged["allow_doubles"] = bool(merged.get("allow_doubles", True))
         merged["track_queen"] = bool(merged.get("track_queen", False))
+        # Spec 032 Release C: score point by point, with a shorter deciding set if asked for.
+        merged["rally_scoring"] = bool(merged.get("rally_scoring", False))
+        merged["win_by_two"] = bool(merged.get("win_by_two", True))
+        if merged.get("last_set_points") in (None, ""):
+            merged.pop("last_set_points", None)
+        else:
+            last = int(merged["last_set_points"])
+            if last < 1 or last > 200:
+                raise ValidationError("last_set_points must be between 1 and 200.")
+            merged["last_set_points"] = last
     elif template_type == ActivityModule.TemplateType.WIN_DRAW_LOSS:
         merged["allow_draw"] = bool(merged.get("allow_draw", True))
         merged["points_win"] = float(merged.get("points_win", 1.0))
@@ -255,6 +267,7 @@ def validate_and_normalize_score_payload(
     """Validate score_payload and return (normalized_payload, inferred_winner_side, is_draw)."""
     config = normalize_template_config(template_type, template_config)
     payload = dict(score_payload or {})
+    rally = template_type == ActivityModule.TemplateType.SETS_POINTS and is_rally(payload)
 
     if payload.get("bye"):
         return {"bye": True, "summary": "BYE"}, explicit_winner_side or "A", False
@@ -264,6 +277,10 @@ def validate_and_normalize_score_payload(
             raise ValidationError("Walkover matches must specify winner_side ('A' or 'B').")
         winner_name = side_a_name if explicit_winner_side == "A" else side_b_name
         note = str(payload.get("summary") or "").strip()[:120]
+        if rally:
+            # The points played before the walkover stay on the card.
+            payload, _, _ = rally_normalize(payload, config, status)
+            note = ""
         payload["summary"] = note or f"Walkover — {winner_name}"
         return payload, explicit_winner_side, False
 
@@ -291,7 +308,10 @@ def validate_and_normalize_score_payload(
     winner_side = explicit_winner_side
     is_draw = False
 
-    if template_type == ActivityModule.TemplateType.SETS_POINTS:
+    if rally:
+        payload, winner_side, is_draw = rally_normalize(payload, config, status)
+
+    elif template_type == ActivityModule.TemplateType.SETS_POINTS:
         raw_sets = payload.get("sets") or []
         if not isinstance(raw_sets, list):
             raise ValidationError("sets must be a list of {a, b} score objects.")

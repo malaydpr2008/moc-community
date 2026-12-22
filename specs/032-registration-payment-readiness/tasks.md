@@ -88,12 +88,12 @@ Every task with a screen or an address also needs: Hindi and English texts (FR-0
 
 ## Release C: live volleyball (Story 7)
 
-- [ ] T044 Shared scripted matches, counted by hand: 25-24 goes on, side-out, last set to 15, undo a set point, walkover
-- [ ] T045 `services/rally.py` and `lib/rally.ts`: the same rules, tested on the same scripts; FR-034
-- [ ] T046 Scoring screen: tap the winning side, serve, sets, undo, take over, offline; FR-034, FR-035
-- [ ] T047 Live block, public match page and TV view; private field test; FR-036
-- [ ] T048 Setting per game, link from the Scorer page, old set scoring unchanged; FR-037
-- [ ] T049 Browser test: ten points offline arrive once and in order; two phones; SC-009
+- [x] T044 Shared scripted matches, counted by hand: 25-24 goes on, side-out, last set to 15, undo a set point, walkover
+- [x] T045 `services/rally.py` and `lib/rally.ts`: the same rules, tested on the same scripts; FR-034
+- [x] T046 Scoring screen: tap the winning side, serve, sets, undo, take over, offline; FR-034, FR-035
+- [x] T047 Live block, public match page and TV view; private field test; FR-036
+- [x] T048 Setting per game, link from the Scorer page, old set scoring unchanged; FR-037
+- [x] T049 Browser test: ten points offline arrive once and in order; two phones; SC-009
 - [ ] T050 `just ci`, pull request, owner's yes, deploy
 
 ## Owner checks

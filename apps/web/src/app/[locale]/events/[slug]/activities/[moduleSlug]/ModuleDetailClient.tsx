@@ -114,6 +114,7 @@ function ModuleDetailInner() {
     entries_close_at?: string | null;
   }>({});
   const [coordinators, setCoordinators] = useState<PublicCoordinatorOption[]>([]);
+  const tRally = useTranslations("rally");
   const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
@@ -1013,6 +1014,14 @@ function ModuleDetailInner() {
                             {tsc("open")}
                           </Link>
                         )}
+                      {Boolean(m.score_payload?.rally_setup) && (
+                        <Link
+                          href={`/events/${slug}/matches/${m.id}`}
+                          className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                        >
+                          {tRally("openPublic")}
+                        </Link>
+                      )}
                       {canScore && !m.score_payload?.bye && (
                         moduleData?.template_type === "CRICKET_INNINGS" ? (
                           <Link

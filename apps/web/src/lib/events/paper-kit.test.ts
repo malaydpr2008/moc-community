@@ -8,6 +8,7 @@ test("the set sheet follows the game's settings, with a shorter deciding set", (
   assert.deepEqual(setSheet({ best_of: 5, points_to_win: 21, last_set_points: 21 }, 4).sets, [21, 21, 21, 21, 21]);
   assert.deepEqual(setSheet({ best_of: 1, points_to_win: 25 }).sets, [25]);
   assert.deepEqual(setSheet({ points_to_win: 11 }).sets, [11, 11, 11]);
+  assert.deepEqual(setSheet({ points_to_win: 21 }).sets, [21, 21, 21]);
   assert.deepEqual(setSheet(null), setSheet({ best_of: "x", points_to_win: 0 }));
 });
 

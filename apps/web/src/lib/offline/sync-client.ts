@@ -296,7 +296,7 @@ export async function enqueueMatchMutation(params: {
 }
 
 /**
- * Spec 031: save a match's balls. Each save carries the whole ball list, so a save that is still
+ * Spec 031: save a match's balls (spec 032: or points). Each save carries the whole list, so a save that is still
  * waiting for this match is replaced instead of piling up (and logging a conflict per ball). The
  * first waiting save's snapshot is kept, so a refusal rolls back to before all of them.
  */
@@ -347,6 +347,31 @@ export async function enqueueMatchBallsMutation(params: {
     await localDb.sync_outbox.put(item);
   });
   return item as unknown as LocalOutboxItem;
+}
+
+/**
+ * Spec 032: a match list (balls or points) reached the server while a newer save of it was already
+ * waiting. The newer save builds on what the server now has: without this it would be logged as a
+ * conflict, and a refusal would roll back too far.
+ */
+async function rebaseWaitingMatchLists(sent: LocalOutboxItem, serverVersion: number): Promise<void> {
+  await localDb.transaction("rw", localDb.matches, localDb.sync_outbox, localDb.sync_meta, async () => {
+    await localDb.matches.update(sent.entity_id, { version: serverVersion });
+    const waiting = await localDb.sync_outbox
+      .where("entity_id")
+      .equals(sent.entity_id)
+      .filter((i) => i.coalesce_key === sent.coalesce_key && (i.status === "QUEUED" || i.status === "RETRYING"))
+      .toArray();
+    for (const item of waiting) {
+      await localDb.sync_outbox.update(item.mutation_id, { base_version: serverVersion });
+      const key = outboxPrevKey(item.mutation_id);
+      const before = (await localDb.sync_meta.get(key))?.value as OutboxSnapshot | undefined;
+      if (before?.existed) {
+        const record = { ...before.record, ...sent.payload, version: serverVersion };
+        await localDb.sync_meta.put({ key, value: { existed: true, record } });
+      }
+    }
+  });
 }
 
 export async function enqueueRegistrationMutation(params: {
@@ -1788,6 +1813,9 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
         await localDb.sync_meta.delete(outboxPrevKey(r.mutation_id));
         if (sent) {
           appliedEntityKeys.add(`${sent.entity_type}:${sent.entity_id}`);
+          if (sent.coalesce_key?.startsWith("balls:") && r.server_version) {
+            await rebaseWaitingMatchLists(sent, r.server_version);
+          }
         }
         if (sent?.entity_type === "RegistrationRequest") {
           const existingReq = await localDb.registration_requests.get(sent.entity_id);

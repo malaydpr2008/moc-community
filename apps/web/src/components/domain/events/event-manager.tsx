@@ -58,6 +58,7 @@ import { RegistrationExcelPanel } from "@/components/domain/events/registration-
 import { ReadyPanel } from "@/components/domain/events/ready-panel";
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
+import { RallySettings } from "@/components/domain/events/rally-settings";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
@@ -1286,6 +1287,9 @@ export function EventManager({ slug }: { slug: string }) {
                   </button>
                 )}
               </div>
+            )}
+            {activeModule && (
+              <RallySettings game={activeModule} name={pickField(locale, activeModule, "name")} onSaved={loadFestival} />
             )}
           </div>
 

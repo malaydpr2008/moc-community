@@ -13,6 +13,7 @@ import { fetchFestivalDetail } from "@/lib/events/api";
 import { closingTime, hasPassed } from "@/lib/events/intake";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { usesRally } from "@/lib/rally";
 import { LiveCricketBanner } from "@/components/domain/event-site/live-cricket-banner";
 
 /** The event's activities; its own header only when the event mini-site's header is not shown (drafts). */
@@ -98,7 +99,11 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
         m.template_type === "PARTICIPATION"),
   );
 
-  const hasInnings = modules.some((m) => m.template_type === "CRICKET_INNINGS");
+  const hasInnings = modules.some(
+    (m) =>
+      m.template_type === "CRICKET_INNINGS" ||
+      usesRally({ module_template_type: m.template_type, module_template_config: m.template_config }),
+  );
   const liveModules = modules.filter((m) => m.live_status === "LIVE");
   const nominateLink =
     festival.nominations_open && !hasPassed(festival.nominations_close_at) ? (

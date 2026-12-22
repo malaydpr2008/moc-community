@@ -49,6 +49,7 @@ from events.services.cultural import (
 from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
+from events.services.rally import may_go_live
 from events.services.schedule import (
     mark_linked_blocks_completed,
     sync_tracks_for_break_transition,
@@ -308,6 +309,9 @@ class MatchSyncHandler:
             new_status == Match.Status.IN_PROGRESS
             and instance.category.module.template_type
             != ActivityModule.TemplateType.CRICKET_INNINGS
+            and not may_go_live(
+                raw_payload, instance.score_payload, instance.category.module.template_config
+            )
         ):
             raise InvalidSyncPayloadError("live_innings_only")
 

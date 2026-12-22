@@ -6007,6 +6007,7 @@ export interface components {
             unchanged: boolean;
             status?: string;
             has_balls?: boolean;
+            rally?: components["schemas"]["MatchLiveRally"] | null;
             innings?: number;
             super_over?: boolean;
             batting_side?: string;
@@ -6037,6 +6038,29 @@ export interface components {
             overs: string;
             runs: number;
             wickets: number;
+        };
+        /**
+         * @description Spec 032 Release C: a match scored point by point. ``set_point`` and ``match_point`` name
+         *     the side (A, B or AB) that wins with the next point.
+         */
+        MatchLiveRally: {
+            sets: components["schemas"]["MatchLiveSet"][];
+            sets_won_a: number;
+            sets_won_b: number;
+            best_of: number;
+            set: number;
+            a: number;
+            b: number;
+            target: number;
+            serving: string;
+            set_point: string;
+            match_point: string;
+            winner: string;
+            match_over: boolean;
+        };
+        MatchLiveSet: {
+            a: number;
+            b: number;
         };
         /**
          * @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.

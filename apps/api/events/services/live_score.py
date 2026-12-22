@@ -1,4 +1,5 @@
-"""Spec 031 Part D: the small public live view of a match scored ball by ball.
+"""Spec 031 Part D: the small public live view of a match scored ball by ball (spec 032: or point
+by point, in ``rally``).
 
 The match page asks for it every 12 seconds while a match is live; when nothing changed since the
 version it already has, the reply is just ``{"version", "unchanged": true}``. Names only: no
@@ -11,6 +12,7 @@ from typing import Any
 
 from events.services.balls import _label
 from events.services.innings import overs_text
+from events.services.rally import live_view
 
 RECENT_BALLS = 12
 
@@ -49,6 +51,7 @@ def live_summary(match: Any, names: dict[str, str]) -> dict[str, Any]:
         "unchanged": False,
         "status": match.status,
         "has_balls": bool(payload.get("balls")),
+        "rally": live_view(payload),
         "innings": inn_no,
         "super_over": inn_no >= 3,
         "batting_side": side,

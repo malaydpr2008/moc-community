@@ -2,6 +2,7 @@
  * Spec 032 (FR-030): sizes and order of the papers for running the event with pen and paper.
  * Pure: tested in plain Node (paper-kit.test.ts).
  */
+import { defaultLastPoints } from "../rally.ts";
 
 function whole(value: unknown, fallback: number, low: number, high: number): number {
   const n = Math.trunc(Number(value ?? NaN));
@@ -25,7 +26,7 @@ export interface SetSheet {
 export function setSheet(config: Record<string, unknown> | null | undefined, playing?: number | null): SetSheet {
   const bestOf = whole(config?.best_of, 3, 1, 9);
   const points = whole(config?.points_to_win, 25, 1, 200);
-  const last = whole(config?.last_set_points, Math.min(points, 15), 1, 200);
+  const last = whole(config?.last_set_points, defaultLastPoints(points), 1, 200);
   return {
     sets: Array.from({ length: bestOf }, (_, i) => (bestOf > 1 && i === bestOf - 1 ? last : points)),
     players: whole(playing ?? config?.players_per_team, 6, 1, 15),

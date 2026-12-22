@@ -374,17 +374,22 @@ export function withLocalBalls<T extends { version?: number | null; score_payloa
   local: T | undefined,
 ): T {
   const p = (incoming.score_payload ?? null) as Record<string, unknown> | null;
-  if (!p || !p.balls_omitted) return incoming;
+  // The balls of an innings game, or the points of a game in sets (spec 032): never both.
+  const key = p?.balls_omitted ? "balls" : p?.points_omitted ? "points" : null;
+  if (!p || !key) return incoming;
   const lp = (local?.score_payload ?? null) as Record<string, unknown> | null;
-  if (!local || !lp || !Array.isArray(lp.balls)) return incoming;
+  if (!local || !lp || !Array.isArray(lp[key])) return incoming;
   if ((local.version ?? 0) < (incoming.version ?? 0)) return incoming;
   if ((local.version ?? 0) > (incoming.version ?? 0)) return local;
-  const rest: Record<string, unknown> = { ...p, balls: lp.balls };
-  delete rest.balls_omitted;
+  const rest: Record<string, unknown> = { ...p, [key]: lp[key] };
+  delete rest[`${key}_omitted`];
   return { ...incoming, score_payload: rest };
 }
 
-/** True when this copy of a match has its balls left out and must be fetched before scoring. */
+/** True when this copy of a match has its balls (or points) left out and must be fetched before scoring. */
 export function ballsLeftOut(payload: Record<string, unknown> | null | undefined): boolean {
-  return Boolean(payload?.balls_omitted) && !(Array.isArray(payload?.balls) && payload.balls.length > 0);
+  return ["balls", "points"].some((key) => {
+    const list = payload?.[key];
+    return Boolean(payload?.[`${key}_omitted`]) && !(Array.isArray(list) && list.length > 0);
+  });
 }

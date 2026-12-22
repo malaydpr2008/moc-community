@@ -85,6 +85,8 @@ class Festival(models.Model):
     organizer_name = models.CharField(max_length=200, blank=True, default="")
     organizer_name_hi = models.CharField(max_length=200, blank=True, default="")
     nominations_open = models.BooleanField(default=False)
+    # Spec 051: tasks the organizers need nobody for (VolunteerRequest.Task); all of them: closed.
+    volunteer_tasks_off = models.JSONField(default=list, blank=True)
     nominations_close_at = models.DateTimeField(null=True, blank=True)
     nomination_instructions = models.TextField(blank=True, default="")
     nomination_instructions_hi = models.TextField(blank=True, default="")
@@ -2020,3 +2022,49 @@ class RegistrationImport(models.Model):
 
     class Meta:
         ordering = ["-made_at"]
+
+
+class VolunteerRequest(models.Model):
+    """Spec 051: a member offers to help at an event. It gives no rights, also once approved.
+
+    Every task is work on this website; chairs, water and guests are the event organizer's matter.
+    """
+
+    class Task(models.TextChoices):
+        SCORER = "SCORER", "Scorer"
+        MEDIA = "MEDIA", "Photos and news"
+        PLACE = "PLACE", "Keep matches up to date"
+        STAGE = "STAGE", "Keep the stage list up to date"
+        HELP = "HELP", "Help people with the website"
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        APPROVED = "APPROVED", "Approved"
+        DECLINED = "DECLINED", "Declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="volunteers")
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="volunteer_requests"
+    )
+    tasks = models.JSONField(default=list)
+    # Tasks an organizer has said yes to; a task added later waits again.
+    approved_tasks = models.JSONField(default=list, blank=True)
+    # "1M" is the morning of day 1, "2A" the afternoon of day 2. Empty: any time.
+    half_days = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
+    # The state before the last decision, for Undo.
+    before = models.JSONField(default=dict, blank=True)
+    decided_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # When the newest task was added: the order of the waiting list.
+    asked_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["asked_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["festival", "member"], name="one_volunteer_per_event")
+        ]

@@ -4387,6 +4387,147 @@ paths:
               schema:
                 $ref: '#/components/schemas/VerificationSummary'
           description: ''
+  /api/v1/festivals/{slug}/volunteer/:
+    get:
+      operationId: getMyVolunteering
+      summary: The tasks of an event, and what I offered to do
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyVolunteering'
+          description: ''
+    put:
+      operationId: offerHelp
+      summary: Offer to help with these tasks; no tasks takes the offer back
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferHelp'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OfferHelp'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OfferHelp'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyVolunteering'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/:
+    get:
+      operationId: listVolunteers
+      summary: Who wants to help at an event (organizers only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/decide/:
+    post:
+      operationId: decideVolunteers
+      summary: Approve or decline requests to help, or undo it
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideVolunteers'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DecideVolunteers'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DecideVolunteers'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/tasks/:
+    put:
+      operationId: setVolunteerTasks
+      summary: Hide tasks nobody is needed for; hiding all closes volunteering
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VolunteerTasksOff'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VolunteerTasksOff'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VolunteerTasksOff'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
   /api/v1/festivals/{slug}/winners/:
     get:
       operationId: getFestivalWinners
@@ -8690,14 +8831,31 @@ components:
       - done
       - key
       - total
-    DecisionEnum:
+    DecideVolunteers:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+          minItems: 1
+        decision:
+          $ref: '#/components/schemas/DecideVolunteersDecisionEnum'
+      required:
+      - decision
+      - ids
+    DecideVolunteersDecisionEnum:
       enum:
-      - SAME
-      - DIFFERENT
+      - APPROVE
+      - DECLINE
+      - UNDO
       type: string
       description: |-
-        * `SAME` - Same person
-        * `DIFFERENT` - Two people
+        * `APPROVE` - Approve
+        * `DECLINE` - Decline
+        * `UNDO` - Undo
     DeleteEvent:
       type: object
       properties:
@@ -10732,6 +10890,9 @@ components:
           maxLength: 200
         nominations_open:
           type: boolean
+        volunteers_open:
+          type: boolean
+          readOnly: true
         nominations_close_at:
           type: string
           format: date-time
@@ -10778,6 +10939,7 @@ components:
       - phase
       - updated_at
       - version
+      - volunteers_open
     FestivalEventType:
       type: object
       properties:
@@ -10901,6 +11063,9 @@ components:
           maxLength: 200
         nominations_open:
           type: boolean
+        volunteers_open:
+          type: boolean
+          readOnly: true
         nominations_close_at:
           type: string
           format: date-time
@@ -10941,6 +11106,7 @@ components:
       - phase
       - updated_at
       - version
+      - volunteers_open
     FestivalRegistrationActionEnum:
       enum:
       - open
@@ -13965,6 +14131,66 @@ components:
       - my_claims
       - my_edit_suggestions
       - my_entries
+    MyVolunteering:
+      type: object
+      properties:
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        days:
+          type: integer
+        offered:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+          description: 'Tasks that can be chosen now. Empty: nobody is needed.'
+        status:
+          description: |-
+            Empty: no offer yet.
+
+            * `WAITING` - Waiting
+            * `APPROVED` - Approved
+            * `DECLINED` - Declined
+          oneOf:
+          - $ref: '#/components/schemas/VolunteerStatusEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+        approved_tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+        half_days:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][MA]$
+          description: '"1M": morning of day 1, "2A": afternoon of day 2. Empty: any
+            time.'
+          maxItems: 18
+        plays:
+          type: array
+          items:
+            $ref: '#/components/schemas/Named'
+          description: Games the person plays in.
+      required:
+      - approved_tasks
+      - days
+      - half_days
+      - offered
+      - plays
+      - start_date
+      - status
+      - tasks
+      - title
+      - title_hi
     Named:
       type: object
       properties:
@@ -13991,6 +14217,25 @@ components:
     NullEnum:
       enum:
       - null
+    OfferHelp:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+          description: 'Empty: take the offer back.'
+          maxItems: 5
+        half_days:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][MA]$
+          description: '"1M": morning of day 1, "2A": afternoon of day 2. Empty: any
+            time.'
+          maxItems: 18
+      required:
+      - tasks
     OfflineBundle:
       type: object
       properties:
@@ -14135,11 +14380,19 @@ components:
           type: string
           format: uuid
         decision:
-          $ref: '#/components/schemas/DecisionEnum'
+          $ref: '#/components/schemas/PairDecisionDecisionEnum'
       required:
       - a
       - b
       - decision
+    PairDecisionDecisionEnum:
+      enum:
+      - SAME
+      - DIFFERENT
+      type: string
+      description: |-
+        * `SAME` - Same person
+        * `DIFFERENT` - Two people
     PairEntry:
       type: object
       description: 'Spec 022 US2: add a Doubles pair by picking two people or typing
@@ -15975,6 +16228,9 @@ components:
           maxLength: 200
         nominations_open:
           type: boolean
+        volunteers_open:
+          type: boolean
+          readOnly: true
         nominations_close_at:
           type: string
           format: date-time
@@ -19737,6 +19993,125 @@ components:
       - entries
       - people_count
       - village_unit
+    VolunteerList:
+      type: object
+      properties:
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        days:
+          type: integer
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerPerson'
+        waiting:
+          type: integer
+        tasks_off:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+      required:
+      - days
+      - people
+      - start_date
+      - tasks_off
+      - title
+      - title_hi
+      - waiting
+    VolunteerPerson:
+      type: object
+      description: What an organizer needs to decide. No phone number, email or age.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+        approved_tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+        half_days:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][MA]$
+          description: '"1M": morning of day 1, "2A": afternoon of day 2. Empty: any
+            time.'
+          maxItems: 18
+        status:
+          $ref: '#/components/schemas/VolunteerStatusEnum'
+        plays:
+          type: array
+          items:
+            $ref: '#/components/schemas/Named'
+        under_18:
+          type: boolean
+        age_known:
+          type: boolean
+      required:
+      - age_known
+      - approved_tasks
+      - half_days
+      - id
+      - name
+      - name_hi
+      - plays
+      - status
+      - tasks
+      - under_18
+      - village_unit
+      - village_unit_hi
+    VolunteerStatusEnum:
+      enum:
+      - WAITING
+      - APPROVED
+      - DECLINED
+      type: string
+      description: |-
+        * `WAITING` - Waiting
+        * `APPROVED` - Approved
+        * `DECLINED` - Declined
+    VolunteerTaskEnum:
+      enum:
+      - SCORER
+      - MEDIA
+      - PLACE
+      - STAGE
+      - HELP
+      type: string
+      description: |-
+        * `SCORER` - Scorer
+        * `MEDIA` - Photos and news
+        * `PLACE` - Keep matches up to date
+        * `STAGE` - Keep the stage list up to date
+        * `HELP` - Help people with the website
+    VolunteerTasksOff:
+      type: object
+      properties:
+        tasks_off:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+          maxItems: 5
+      required:
+      - tasks_off
     WhoCanJoinEnum:
       enum:
       - MEMBERS

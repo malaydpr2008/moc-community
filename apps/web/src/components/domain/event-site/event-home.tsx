@@ -16,6 +16,7 @@ import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
+import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { fetchFestivalDetail } from "@/lib/events/api";
@@ -448,6 +449,7 @@ export function EventHome({
           )}
           {results}
           {games}
+          {festival.volunteers_open && <VolunteerBox slug={festival.slug} />}
           {festival.is_published !== false && <InviteBox title={title} text={shareText} path={base} />}
         </div>
         <aside className="space-y-5">

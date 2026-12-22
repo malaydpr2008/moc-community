@@ -135,7 +135,15 @@ from events.serializers import (
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
-from events.services import category_modules, draws, eligibility, innings_stats, push, setup
+from events.services import (
+    category_modules,
+    draws,
+    eligibility,
+    innings_stats,
+    push,
+    setup,
+    volunteers,
+)
 from events.services import innings as innings_svc
 from events.services import intake as intake_svc
 from events.services import nominations as nominations_svc
@@ -3202,6 +3210,7 @@ class FestivalLiveFeedView(APIView):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         feed = cached_feed(festival)
         push.check_soon(festival)
+        volunteers.tell_organizers(festival)
         live_mods = list(
             ActivityModule.objects.filter(
                 festival=festival,

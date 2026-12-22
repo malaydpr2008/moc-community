@@ -10,6 +10,7 @@ import { LiveItemCard } from "./live-item-card";
 import {
   alertsWanted,
   currentAlertSupport,
+  refreshAlerts,
   turnAlertsOff,
   turnAlertsOn,
   type Follows,
@@ -18,8 +19,11 @@ import {
 
 type AlertState = "loading" | "off" | "on" | "install" | "unsupported" | "denied" | "unavailable" | "failed";
 
-/** "Notify me" for one event, with Home Screen steps on iPhone and iPad. */
-export function AlertsCard({ slug, follows }: { slug: string; follows: Follows }) {
+/**
+ * "Notify me" for one event, with Home Screen steps on iPhone and iPad.
+ * `purpose` says what the alerts are for on a page that is not about following players.
+ */
+export function AlertsCard({ slug, follows, purpose }: { slug: string; follows?: Follows; purpose?: string }) {
   const t = useTranslations("live.alerts");
   const [state, setState] = React.useState<AlertState>("loading");
   const [busy, setBusy] = React.useState(false);
@@ -34,16 +38,18 @@ export function AlertsCard({ slug, follows }: { slug: string; follows: Follows }
       const support = currentAlertSupport();
       if (support !== "ok") return setState(support);
       if (Notification.permission === "denied") return setState("denied");
-      setState(alertsWanted(slug) && Notification.permission === "granted" ? "on" : "off");
-    });
+      const isOn = alertsWanted(slug) && Notification.permission === "granted";
+      setState(isOn ? "on" : "off");
+      if (isOn && purpose) void refreshAlerts(slug);
+    }, () => {}); // Without internet the card stays hidden.
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, purpose]);
 
   if (state === "loading" || state === "unsupported") return null;
 
-  const watching = follows.followed.length + follows.own.length;
+  const watching = follows ? follows.followed.length + follows.own.length : 0;
 
   async function on() {
     setBusy(true);
@@ -68,7 +74,7 @@ export function AlertsCard({ slug, follows }: { slug: string; follows: Follows }
         <div className="min-w-0 flex-1">
           <p className="font-bold">{state === "on" ? t("onTitle") : t("title")}</p>
           <p className="text-sm text-muted-foreground">
-            {state === "on" ? (watching ? t("onWatching", { count: watching }) : t("onNoticesOnly")) : t("what")}
+            {purpose ? purpose : state === "on" ? (watching ? t("onWatching", { count: watching }) : t("onNoticesOnly")) : t("what")}
           </p>
         </div>
         {state === "on" ? (
@@ -101,7 +107,7 @@ export function AlertsCard({ slug, follows }: { slug: string; follows: Follows }
           <li>{t("iphone4")}</li>
         </ol>
       )}
-      {state !== "on" && !watching && <p className="mt-3 text-xs text-muted-foreground">{t("starHint")}</p>}
+      {!purpose && state !== "on" && !watching && <p className="mt-3 text-xs text-muted-foreground">{t("starHint")}</p>}
     </section>
   );
 }

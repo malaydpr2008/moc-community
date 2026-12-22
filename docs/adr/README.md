@@ -22,6 +22,7 @@ site works across several features, or is hard to undo. One decision per file, o
 
 ## Rules
 
+- Every decision, also a small one, goes into the [decision log](../14-decision-log.md) first.
 - Next free number, short name: `docs/adr/0013-short-name.md`. Copy the headings of an existing one.
 - The owner decides. Write "Proposed" until the owner has said yes, then "Accepted" with the date.
 - Never rewrite an accepted decision. Write a new one, and set the old one to "Replaced by 00NN".

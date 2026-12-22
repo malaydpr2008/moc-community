@@ -200,6 +200,11 @@ export async function syncAlerts(slug: string, follows: string[]) {
   if (sub) await sendSubscription(slug, sub, follows);
 }
 
+/** Alerts may have been switched on before the person signed in: tell the server whose phone this is. */
+export async function refreshAlerts(slug: string) {
+  await syncAlerts(slug, deviceIds(slug)).catch(() => {});
+}
+
 /** Stop alerts for this event; the browser subscription goes too when no other event uses it. */
 export async function turnAlertsOff(slug: string) {
   storage()?.removeItem(ALERTS_KEY(slug));

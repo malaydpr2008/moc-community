@@ -4003,6 +4003,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/CardsMade'
           description: ''
+  /api/v1/festivals/{slug}/people/list.xlsx:
+    get:
+      operationId: downloadFestivalPeopleList
+      summary: One row per person with games, limit and fee, as an Excel sheet (staff
+        only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/festivals/{slug}/readiness/:
     get:
       operationId: getFestivalReadiness
@@ -4165,6 +4188,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationImportResult'
+          description: ''
+  /api/v1/festivals/{slug}/registrations/imports/:
+    get:
+      operationId: listRegistrationImports
+      description: 'Spec 033 FR-024: the last sheets uploaded, so a wrong one can
+        be taken back.'
+      summary: The last uploaded registration sheets of an event (organizers only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PastImport'
+          description: ''
+  /api/v1/festivals/{slug}/registrations/imports/{import_id}/undo/:
+    post:
+      operationId: undoRegistrationImport
+      summary: Take back what an uploaded sheet added, except what is already in use
+      parameters:
+      - in: path
+        name: import_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportUndone'
           description: ''
   /api/v1/festivals/{slug}/registrations/template.xlsx:
     get:
@@ -12015,6 +12090,28 @@ components:
       required:
       - status
       - text
+    ImportEntryKept:
+      type: object
+      properties:
+        name:
+          type: string
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        reason:
+          $ref: '#/components/schemas/ReasonEnum'
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - name
+      - reason
     ImportEntryStatusEnum:
       enum:
       - new
@@ -12109,6 +12206,24 @@ components:
         * `same` - same
         * `skip` - skip
         * `problem` - problem
+    ImportUndone:
+      type: object
+      properties:
+        removed:
+          type: integer
+        people_removed:
+          type: integer
+        restored:
+          type: integer
+        kept:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportEntryKept'
+      required:
+      - kept
+      - people_removed
+      - removed
+      - restored
     ImportWarning:
       type: object
       properties:
@@ -16108,6 +16223,35 @@ components:
       - registration_id
       - village_unit
       - village_unit_hi
+    PastImport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        file_name:
+          type: string
+        made_at:
+          type: string
+          format: date-time
+        made_by:
+          type: string
+        entries:
+          type: integer
+        people:
+          type: integer
+        undone_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - entries
+      - file_name
+      - id
+      - made_at
+      - made_by
+      - people
+      - undone_at
     PatchedActivityModule:
       type: object
       properties:
@@ -18286,6 +18430,18 @@ components:
       - module_slug
       - target
       - value
+    ReasonEnum:
+      enum:
+      - paid
+      - drawn
+      - placed
+      - changed
+      type: string
+      description: |-
+        * `paid` - Paid, or a payment photo is waiting
+        * `drawn` - In a draw or a match
+        * `placed` - In a running order or a result
+        * `changed` - Changed after the import
     RegistrationEditSuggestionCreate:
       type: object
       properties:
@@ -18612,6 +18768,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RegistrationImportCreatedCategory'
+        import_id:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - columns
       - counts

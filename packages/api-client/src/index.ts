@@ -121,6 +121,8 @@ export type StaffInvoice = components["schemas"]["StaffInvoice"];
 export type StaffInvoiceList = components["schemas"]["StaffInvoiceList"];
 // Spec 033: one line per person, and people who may be on the list twice
 export type EventPeople = components["schemas"]["EventPeople"];
+export type ImportUndone = components["schemas"]["ImportUndone"];
+export type PastImport = components["schemas"]["PastImport"];
 export type EventPerson = components["schemas"]["EventPerson"];
 export type MaybeSamePair = components["schemas"]["MaybeSamePair"];
 export type PairDecision = components["schemas"]["PairDecision"];

@@ -72,6 +72,8 @@ export function submitIntake(
     village_unit?: string;
     district?: string;
     phone?: string;
+    /** With the phone number, it lets the person link this sign-up to their profile later. */
+    email?: string;
     is_on_behalf?: boolean;
     /** Signed-in people only: enter my own profile (FR-023). */
     for_self?: boolean;
@@ -146,7 +148,6 @@ export function mergeRequest(
     add_items?: boolean;
     confirm_draw_made?: boolean;
     review_note?: string;
-    confirm_payment?: boolean;
     override_cap?: boolean;
   },
 ) {
@@ -166,7 +167,6 @@ export function applyCorrectionRequest(
     remove_registration_ids?: string[];
     confirm_draw_made?: boolean;
     review_note?: string;
-    confirm_payment?: boolean;
     override_cap?: boolean;
   },
 ) {
@@ -188,7 +188,7 @@ export function rejectRequest(
 
 export function undoAutoAddedRequest(
   requestId: string,
-  body: { base_version?: number; review_note?: string; confirm_payment?: boolean },
+  body: { base_version?: number; review_note?: string },
 ) {
   return apiFetch<RegistrationRequestStaff>(
     `/api/v1/requests/${encodeURIComponent(requestId)}/undo/`,

@@ -48,6 +48,19 @@ test("a team of 11 is 1,100 and the person signing up owes only their own 100", 
   });
 });
 
+test("someone honored owes nothing, and their team still pays for the others", () => {
+  const names = "Two\nThree";
+  const team = { ...newChoice("TEAM"), team_mode: "HAVE_TEAM" as const, team_players: names };
+  const chosen = { a0: team, b0: newChoice("SOLO"), c0: newChoice("SOLO") };
+  const games = [game("a", 100), game("b", 100), game("c", 0)];
+  const fees = signupFees(games, chosen, "One", true);
+  assert.equal(fees.total, 0);
+  assert.deepEqual(fees.lines.map((l) => l.noFee), [true, true, false]);
+  assert.deepEqual(fees.lines[0].team, { players: 3, total: 200 });
+  const perTeam = signupFees([game("a", 100, "PER_TEAM")], { a0: team }, "One", true);
+  assert.equal(perTeam.lines[0].team?.total, 100);
+});
+
 test("a named partner makes a pair of 200; looking for one does not", () => {
   const named = { ...newChoice("DOUBLES"), partner_mode: "NAMED" as const, partner_name: "Two" };
   assert.equal(signupFees([game("a", 100)], { a0: named }).lines[0].team?.total, 200);
@@ -96,11 +109,13 @@ test("a draft comes back whole; old or damaged ones are ignored", () => {
   assert.equal(draftHasAnswers(draft), true);
 });
 
-test("invoices kept on the phone are listed once, newest first", () => {
-  const one = { number: "REG-1", token: "t1", name: "A" };
-  const two = { number: "REG-2", token: "t2", name: "B" };
+test("sign-ups kept on the phone are listed once, newest first", () => {
+  const one = { number: "REG-1", name: "A" };
+  const two = { number: "REG-2", name: "B" };
   const list = addKeptInvoice(addKeptInvoice(addKeptInvoice([], one), two), one);
-  assert.deepEqual(list.map((i) => i.token), ["t1", "t2"]);
+  assert.deepEqual(list.map((i) => i.number), ["REG-1", "REG-2"]);
   assert.deepEqual(parseKeptInvoices(JSON.stringify(list)), list);
   assert.deepEqual(parseKeptInvoices("[1,{}]"), []);
+  // Kept before invoices needed signing in: the secret of the old link is dropped.
+  assert.deepEqual(parseKeptInvoices('[{"number":"REG-1","token":"old","name":"A"}]'), [one]);
 });

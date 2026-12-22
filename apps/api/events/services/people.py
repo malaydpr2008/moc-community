@@ -22,8 +22,14 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import is_cultural_module, is_fun_module, limit_problems
-from events.services.invoices import _Book, _make_missing, _member_lines, _totals
-from events.services.member_payments import profile_for_team_member
+from events.services.fee_waivers import (
+    WaiverError,
+    give_waiver,
+    reasons_by_member,
+    take_back_waiver,
+)
+from events.services.invoices import _Book, _make_missing, _member_lines, _total
+from events.services.team_people import profile_for_team_member
 
 
 class PeopleError(Exception):
@@ -64,7 +70,13 @@ def _modules_of(book: _Book, member_id: UUID) -> list[ActivityModule]:
     return list(found.values())
 
 
-def _person(book: _Book, festival: Festival, member: MemberProfile, number: str) -> dict[str, Any]:
+def _person(
+    book: _Book,
+    festival: Festival,
+    member: MemberProfile,
+    number: str,
+    waivers: list[dict[str, Any]],
+) -> dict[str, Any]:
     games: dict[str, list[dict[str, str]]] = {"games": [], "cultural": [], "fun": []}
     seen: set[tuple[UUID, UUID]] = set()
     for reg in book.of_member.get(member.id, []):
@@ -87,7 +99,6 @@ def _person(book: _Book, festival: Festival, member: MemberProfile, number: str)
                 "group_hi": reg.category.name_hi,
             }
         )
-    money = _totals(_member_lines(book, member.id))
     return {
         "member_id": member.id,
         "invoice_number": number,
@@ -100,7 +111,8 @@ def _person(book: _Book, festival: Festival, member: MemberProfile, number: str)
         "has_account": member.user_id is not None,
         **games,
         "over_limit": bool(limit_problems(festival, _modules_of(book, member.id))),
-        **money,
+        "total": _total(_member_lines(book, member.id)),
+        "waivers": waivers,
     }
 
 
@@ -109,8 +121,15 @@ def people_of(festival: Festival) -> dict[str, Any]:
     book = _Book(festival)
     invoices = _make_missing(festival, book)
     members = MemberProfile.objects.in_bulk(list(book.of_member))
+    waivers = reasons_by_member(festival)
     rows = {
-        mid: _person(book, festival, m, invoices[mid].number if mid in invoices else "")
+        mid: _person(
+            book,
+            festival,
+            m,
+            invoices[mid].number if mid in invoices else "",
+            waivers.get(mid, []),
+        )
         for mid, m in members.items()
     }
     settled = {
@@ -159,7 +178,8 @@ def people_of(festival: Festival) -> dict[str, Any]:
             "people": len(people),
             "over_limit": sum(1 for r in people if r["over_limit"]),
             "maybe_same": len(pairs),
-            "fee_due": sum(1 for r in people if r["balance_due"] > 0),
+            "with_fee": sum(1 for r in people if r["total"] > 0),
+            "no_fee": sum(1 for r in people if r["waivers"]),
         },
     }
 
@@ -179,6 +199,25 @@ def _entered_here(festival: Festival, member_id: UUID) -> MemberProfile:
     ):
         raise PeopleError("person_not_found", 404)
     return member
+
+
+def free_from_fees(
+    festival: Festival, member_id: UUID, *, actor: MemberProfile, reason: str, note: str
+) -> None:
+    """Spec 035: an organizer frees someone honored for studies or achievements."""
+    member = _entered_here(festival, member_id)
+    try:
+        give_waiver(festival, member, actor=actor, reason=reason, note=note)
+    except WaiverError as exc:
+        raise PeopleError(exc.code, exc.http_status) from exc
+
+
+def charge_again(festival: Festival, member_id: UUID, *, actor: MemberProfile) -> None:
+    member = _entered_here(festival, member_id)
+    try:
+        take_back_waiver(festival, member, actor=actor)
+    except WaiverError as exc:
+        raise PeopleError(exc.code, exc.http_status) from exc
 
 
 def say_different(festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID) -> None:
@@ -205,7 +244,7 @@ def _active_entries(member: MemberProfile) -> dict[UUID, EventRegistration]:
     return {r.pk: r for r in regs.distinct()}
 
 
-def _refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
+def refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
     """What joining would break: a partner of oneself, two teams in a group, playing oneself."""
     if TeamMember.objects.filter(member=keep).filter(team__members__member=other).exists():
         raise PeopleError("in_same_team")
@@ -244,7 +283,7 @@ def join_people(
     if not actor_is_admin and RoleAssignment.objects.filter(member=other).exists():
         # Joining moves roles, and only an Admin gives roles.
         raise PeopleError("card_has_role")
-    _refuse_clashes(keep, other)
+    refuse_clashes(keep, other)
     moved = sorted(str(pk) for pk in _active_entries(other))
     names = [first.full_name, second.full_name]
     gone = str(other.pk)

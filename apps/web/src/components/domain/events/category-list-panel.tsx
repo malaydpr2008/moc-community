@@ -126,7 +126,6 @@ export function CategoryListPanel({
   const [editingNotesValue, setEditingNotesValue] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<StaffRegistrationRecord | null>(null);
-  const [paymentGuard, setPaymentGuard] = useState<LocalRegistrationRecord | null>(null);
   const [lockedGuard, setLockedGuard] = useState<{
     reg: EventRegistrationPublic;
     matchIds: string[];
@@ -464,20 +463,14 @@ export function CategoryListPanel({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [editingNotesReg, savingNotes]);
 
-  const handleRemove = async (reg: LocalRegistrationRecord, confirmPayment = false) => {
+  const handleRemove = async (reg: LocalRegistrationRecord) => {
     setConfirmRemove(null);
-    setPaymentGuard(null);
     setBusy(true);
     setError(null);
     setNotice(null);
-    const res = await deleteRegistration(reg.id, { confirmPayment });
+    const res = await deleteRegistration(reg.id);
     setBusy(false);
     if (res.status === 409) {
-      const code = String(res.errorBody?.code ?? res.data?.code ?? "");
-      if (code === "payment_exists") {
-        setPaymentGuard(reg);
-        return;
-      }
       setLockedGuard({
         reg: reg as unknown as EventRegistrationPublic,
         matchIds: res.data?.match_ids ?? [],
@@ -885,42 +878,6 @@ export function CategoryListPanel({
                 type="button"
                 onClick={() => setConfirmRemove(null)}
                 className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 font-semibold"
-              >
-                {t("cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Payment exists warning modal (Spec 028 FR-002) */}
-      {paymentGuard && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
-            <div className="space-y-1.5">
-              <h4 className="text-base font-bold">{t("paymentGuardTitle")}</h4>
-              <p className="text-base text-muted-foreground">
-                {t("paymentGuardBody", { name: paymentGuard.display_name })}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleRemove(paymentGuard, true)}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-destructive px-4 text-base font-bold text-white"
-              >
-                {t("paymentGuardConfirm")}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setPaymentGuard(null)}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
               >
                 {t("cancel")}
               </button>

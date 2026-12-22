@@ -32,8 +32,6 @@ from events.models import (
     EventRegistration,
     Festival,
     Match,
-    PaymentReceipt,
-    PaymentReceiptTarget,
     PerformanceEntry,
     Team,
     TeamMember,
@@ -1033,28 +1031,6 @@ def test_paperwork_pack_strict_zero_pii_and_includes_staff_slot_duration(
         heat_number=1,
         participant_registration_ids=[str(reg_f.id)],
         notes="SENTINEL-HEAT-NOTE-44",
-    )
-    receipt = PaymentReceipt.objects.create(
-        reference_code="PAY-SENTINEL9",
-        festival=env["festival"],
-        image=_make_image(),
-        amount_text="987654",
-        transaction_note="SENTINEL-UTR-66",
-        uploaded_by_member=secret_member,
-        submitter_name="Secret Payer",
-        submitter_phone="+919777666555",
-        status=PaymentReceipt.Status.VERIFIED,
-        verified_amount=987654,
-        review_note="SENTINEL-PAY-NOTE-77",
-        void_reason="SENTINEL-VOID-88",
-    )
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt,
-        member=secret_member,
-        registration=reg_a,
-        module=env["mod_a"],
-        participant_name_snapshot="Karan Public Name",
-        fee_amount_snapshot=987654,
     )
 
     url = f"/api/v1/festivals/{env['festival'].slug}/paperwork-pack/"

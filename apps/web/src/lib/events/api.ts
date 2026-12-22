@@ -343,12 +343,8 @@ export async function createCategoryPair(
 }
 
 /** Spec 022 US2 / Spec 028 FR-002: remove an entry from a game list (409 bracket_locked or payment_exists). */
-export async function deleteRegistration(
-  registrationId: string,
-  options?: { confirmPayment?: boolean },
-) {
-  const qs = options?.confirmPayment ? "?confirm_payment=1" : "";
-  return apiFetch<BracketLockedError | null>(`/api/v1/registrations/${registrationId}/${qs}`, {
+export async function deleteRegistration(registrationId: string) {
+  return apiFetch<BracketLockedError | null>(`/api/v1/registrations/${registrationId}/`, {
     method: "DELETE",
   });
 }

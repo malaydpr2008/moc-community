@@ -5,7 +5,6 @@ import { ClipboardList } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
-import { MyInvoiceButton } from "@/components/domain/events/my-invoice-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
@@ -91,16 +90,6 @@ export function MyEntriesCard() {
             </Link>
           </p>
         )}
-        {/* One invoice for each event, however many games. */}
-        {entries
-          .filter((e, i) => entries.findIndex((o) => o.festival_slug === e.festival_slug) === i)
-          .map((e) => (
-            <MyInvoiceButton
-              key={e.festival_slug}
-              slug={e.festival_slug}
-              eventTitle={pickField(locale, e, "festival_title")}
-            />
-          ))}
         {entries.map((e) => (
           <div key={e.registration_id} className="space-y-2 rounded-lg border border-border bg-background p-3">
             <Link

@@ -6,7 +6,7 @@ import type {
 
 /**
  * Spec 028 FR-002: the staff edit form sends only what was changed in it. Anything else may have
- * changed on the server since the form was opened, a payment approval for example.
+ * changed on the server since the form was opened, a correction by another organizer for example.
  */
 export type DirectEditValues = Pick<
   PatchedAdminDirectEdit,
@@ -21,8 +21,6 @@ export type DirectEditValues = Pick<
   | "father_or_spouse_name"
   | "district"
   | "email"
-  | "payment_status"
-  | "payment_note"
   | "team_name"
   | "team_name_hi"
   | "category_id"
@@ -54,10 +52,6 @@ export function changedValues(
   // A known date of birth wins over approximate age, so never save a non-null approx_age beside it.
   if (current.date_of_birth?.trim() && out.approx_age != null) {
     delete out.approx_age;
-  }
-  // Tells the server which status staff were looking at, so a newer one is never replaced.
-  if (("payment_status" in out || "payment_note" in out) && opened.payment_status) {
-    out.payment_status_seen = opened.payment_status;
   }
   return out as Partial<PatchedAdminDirectEdit>;
 }

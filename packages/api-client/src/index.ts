@@ -15,6 +15,13 @@ export type ActivityType = components["schemas"]["ActivityType"];
 export type LibraryProblem = components["schemas"]["LibraryProblem"];
 export type StarterResult = components["schemas"]["StarterResult"];
 export type JoinCheck = components["schemas"]["JoinCheck"];
+export type MyInvoices = components["schemas"]["MyInvoices"];
+export type MyInvoicePerson = components["schemas"]["MyInvoicePerson"];
+export type MyInvoiceEvent = components["schemas"]["MyInvoiceEvent"];
+export type FittingCard = components["schemas"]["FittingCard"];
+export type FeeWaiverStaffReasonEnum = components["schemas"]["FeeWaiverStaffReasonEnum"];
+export type GiveWaiver = components["schemas"]["GiveWaiver"];
+export type ClaimRelationEnum = components["schemas"]["ClaimRelationEnum"];
 export type MyEntry = components["schemas"]["MyEntry"];
 export type CategoryDivision = components["schemas"]["CategoryDivision"];
 export type WinnersPage = components["schemas"]["WinnersPage"];
@@ -111,11 +118,7 @@ export type InvoiceEvent = components["schemas"]["InvoiceEvent"];
 export type InvoiceLine = components["schemas"]["InvoiceLine"];
 export type InvoicePlayer = components["schemas"]["InvoicePlayer"];
 export type InvoiceTeam = components["schemas"]["InvoiceTeam"];
-export type InvoiceLink = components["schemas"]["InvoiceLink"];
-export type MarkedPaid = components["schemas"]["MarkedPaid"];
-export type MarkInvoicesPaid = components["schemas"]["MarkInvoicesPaid"];
 export type CashSheet = components["schemas"]["CashSheet"];
-export type MoneyTotals = components["schemas"]["MoneyTotals"];
 export type InvoiceStateEnum = components["schemas"]["InvoiceStateEnum"];
 export type StaffInvoice = components["schemas"]["StaffInvoice"];
 export type StaffInvoiceList = components["schemas"]["StaffInvoiceList"];
@@ -127,13 +130,11 @@ export type EventPerson = components["schemas"]["EventPerson"];
 export type MaybeSamePair = components["schemas"]["MaybeSamePair"];
 export type PairDecision = components["schemas"]["PairDecision"];
 export type CardsMade = components["schemas"]["CardsMade"];
-export type InvoicePhotoSent = components["schemas"]["InvoicePhotoSent"];
 export type Readiness = components["schemas"]["Readiness"];
 export type ReadinessItem = components["schemas"]["ReadinessItem"];
 export type HideEmptyGroups = components["schemas"]["HideEmptyGroups"];
 export type BuildTeam = components["schemas"]["BuildTeam"];
 export type TeamPlayerMatch = components["schemas"]["TeamPlayerMatch"];
-export type PaymentModeEnum = components["schemas"]["PaymentModeEnum"];
 export type IntakeStateEnum = components["schemas"]["IntakeStateEnum"];
 export type RegistrationRequestStaff = components["schemas"]["RegistrationRequestStaff"];
 export type FestivalRequestsResponse = components["schemas"]["FestivalRequestsResponse"];
@@ -174,13 +175,10 @@ export type PatchedEventFeedbackUpdate = components["schemas"]["PatchedEventFeed
 export type EventFeedbackReply = components["schemas"]["EventFeedbackReply"];
 export type EventFeedbackModerate = components["schemas"]["EventFeedbackModerate"];
 // Spec 027: "It's Me" claims, My Entries strip, payment receipts & Site Admin direct edit
-export type ParticipantPaymentStatusEnum = components["schemas"]["ParticipantPaymentStatusEnum"];
-export type PaymentReceiptStatusEnum = components["schemas"]["PaymentReceiptStatusEnum"];
 export type ClaimActivity = components["schemas"]["ClaimActivity"];
 export type MySheetEntry = components["schemas"]["MySheetEntry"];
 export type MySheetClaim = components["schemas"]["MySheetClaim"];
 export type MySheetEditSuggestion = components["schemas"]["MySheetEditSuggestion"];
-export type MySheetPaymentReceipt = components["schemas"]["MySheetPaymentReceipt"];
 export type MySheetStatusResponse = components["schemas"]["MySheetStatusResponse"];
 export type IdentityClaimCreate = components["schemas"]["IdentityClaimCreate"];
 export type IdentityClaimReceipt = components["schemas"]["IdentityClaimReceipt"];
@@ -189,37 +187,13 @@ export type IdentityClaimStaff = components["schemas"]["IdentityClaimStaff"];
 export type IdentityClaimCounts = components["schemas"]["IdentityClaimCounts"];
 export type IdentityClaimListResponse = components["schemas"]["IdentityClaimListResponse"];
 export type IdentityClaimDecision = components["schemas"]["IdentityClaimDecision"];
-export type PaymentReceiptReceipt = components["schemas"]["PaymentReceiptReceipt"];
-export type PaymentReceiptTargetStaff = components["schemas"]["PaymentReceiptTargetStaff"];
-export type PaymentReceiptStaff = components["schemas"]["PaymentReceiptStaff"];
-export type PaymentReceiptCounts = components["schemas"]["PaymentReceiptCounts"];
-export type PaymentReceiptListResponse = components["schemas"]["PaymentReceiptListResponse"];
-export type PaymentReceiptDecision = components["schemas"]["PaymentReceiptDecision"];
 // Spec 029 (US1 MVP): verified payment amount & Official Payment Receipt
-export type PaymentReceiptApprove = components["schemas"]["PaymentReceiptApprove"];
-export type OfficialPaymentReceiptFestival =
-  components["schemas"]["OfficialPaymentReceiptFestival"];
-export type OfficialPaymentReceiptItem = components["schemas"]["OfficialPaymentReceiptItem"];
-export type OfficialPaymentReceipt = components["schemas"]["OfficialPaymentReceipt"];
 // Spec 029 (US2): payment revocation & reconciliation dashboard
-export type PaymentReceiptVoid = components["schemas"]["PaymentReceiptVoid"];
-export type PaymentReconciliationSummary = components["schemas"]["PaymentReconciliationSummary"];
-export type PaymentReconciliationActivity = components["schemas"]["PaymentReconciliationActivity"];
-export type PaymentReconciliationVerifier = components["schemas"]["PaymentReconciliationVerifier"];
-export type PaymentReconciliationResponse = components["schemas"]["PaymentReconciliationResponse"];
 // Spec 029 (US3): offline printable entry-desk fee verification register
-export type FeeRegisterSummary = components["schemas"]["FeeRegisterSummary"];
-export type FeeRegisterGame = components["schemas"]["FeeRegisterGame"];
-export type FeeRegisterRow = components["schemas"]["FeeRegisterRow"];
-export type FeeVerificationRegisterResponse =
-  components["schemas"]["FeeVerificationRegisterResponse"];
 export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
 export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
 // Spec 028 (US1 MVP): per-game / per-entry fees & private fee summary
 export type FeeBillingBasisEnum = components["schemas"]["FeeBillingBasisEnum"];
-export type EntryPaymentDisplayStatusEnum =
-  components["schemas"]["EntryPaymentDisplayStatusEnum"];
-export type MemberFeeSummary = components["schemas"]["MemberFeeSummary"];
 // Spec 028 (US3): staggered deadlines, cap exemption, custom intake prompts & coordinators
 export type IntakeFestivalOption = components["schemas"]["IntakeFestivalOption"];
 export type IntakeModuleOption = components["schemas"]["IntakeModuleOption"];

@@ -13,7 +13,6 @@ export function FeeSummary({ options, fees }: { options: IntakeOptions; fees: Si
   const locale = useLocale();
   if (fees.lines.length === 0) return null;
   const modules = new Map(options.modules.map((m) => [m.id, m]));
-  const mode = options.festival.payment_mode;
   const note = pickField(locale, options.festival, "fee_instructions");
 
   return (
@@ -33,7 +32,7 @@ export function FeeSummary({ options, fees }: { options: IntakeOptions; fees: Si
                   {pickField(locale, mod, "name")}
                 </span>
                 <span className="whitespace-nowrap font-bold tabular-nums">
-                  {line.amount > 0 ? rupees(line.amount) : t("free")}
+                  {line.amount > 0 ? rupees(line.amount) : t(line.noFee ? "noFee" : "free")}
                 </span>
               </div>
               {line.team && (
@@ -48,14 +47,12 @@ export function FeeSummary({ options, fees }: { options: IntakeOptions; fees: Si
       <p className="flex items-baseline justify-between gap-4 border-t border-border pt-3 text-lg font-bold">
         <span>{t("yourTotal")}</span>
         <span className="text-2xl tabular-nums" data-testid="fee-total">
-          {fees.total > 0 ? rupees(fees.total) : t("free")}
+          {fees.total > 0
+            ? rupees(fees.total)
+            : t(fees.lines.some((l) => l.noFee) ? "noFee" : "free")}
         </span>
       </p>
-      {fees.total > 0 && mode !== "PAYMENT_PHOTO" && (
-        <p className="text-base font-medium">
-          {t(mode === "CASH_OR_PHOTO" ? "cashOrPhotoNote" : "cashNote")}
-        </p>
-      )}
+      {fees.total > 0 && <p className="text-base font-medium">{t("payNote")}</p>}
       {fees.total > 0 && note && (
         <p className="whitespace-pre-line break-words text-base text-muted-foreground">{note}</p>
       )}

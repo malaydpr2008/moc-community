@@ -2561,7 +2561,7 @@ paths:
   /api/v1/festivals/{slug}/cash-sheet/:
     get:
       operationId: getCashSheet
-      summary: Everyone who still has to pay, for the printed sheet at the cash counter
+      summary: Everyone who has a fee, for the printed sheet at the cash counter
       parameters:
       - in: query
         name: module_id
@@ -2695,42 +2695,6 @@ paths:
                 type: string
                 format: binary
           description: ''
-  /api/v1/festivals/{slug}/exports/payment-reconciliation.xlsx:
-    get:
-      operationId: exportFestivalPaymentReconciliation
-      description: Organizer/Admin-only private accounting Excel export (2 sheets,
-        formula-safe).
-      summary: Export payment reconciliation workbook (.xlsx) for organizers and admins
-      parameters:
-      - in: query
-        name: module
-        schema:
-          type: string
-      - in: query
-        name: q
-        schema:
-          type: string
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      - in: query
-        name: status
-        schema:
-          type: string
-      tags:
-      - Events Operations
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
-              schema:
-                type: string
-                format: binary
-          description: ''
   /api/v1/festivals/{slug}/exports/registrations.xlsx:
     get:
       operationId: exportFestivalRegistrations
@@ -2786,41 +2750,6 @@ paths:
               schema:
                 type: string
                 format: binary
-          description: ''
-  /api/v1/festivals/{slug}/fee-verification-register/:
-    get:
-      operationId: getFestivalFeeVerificationRegister
-      description: Staff-only (_can_review_intake) offline-ready printable Fee Verification
-        Register.
-      summary: Offline-ready printable Fee Verification Register (intake staff only)
-      parameters:
-      - in: query
-        name: group_by
-        schema:
-          type: string
-          enum:
-          - activity
-          - player
-          - village
-      - in: query
-        name: module
-        schema:
-          type: string
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Participant Sheet
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FeeVerificationRegisterResponse'
           description: ''
   /api/v1/festivals/{slug}/feedback/:
     get:
@@ -3007,8 +2936,8 @@ paths:
       operationId: submitIdentityClaim
       description: Authenticated POST ('It's Me', throttled) and staff-only GET review
         inbox.
-      summary: Submit an 'It's Me' claim linking your account to an unclaimed guest
-        player
+      summary: Say that an unclaimed card is me or my child; clear cases are approved
+        at once
       parameters:
       - in: path
         name: slug
@@ -3227,7 +3156,7 @@ paths:
   /api/v1/festivals/{slug}/invoices/:
     get:
       operationId: listFestivalInvoices
-      summary: Invoices of an event for staff to print (without the private links)
+      summary: Invoices of an event for staff to print
       parameters:
       - in: query
         name: kind
@@ -3260,105 +3189,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StaffInvoiceList'
-          description: ''
-    post:
-      operationId: giveInvoiceAgain
-      summary: Give a person their private invoice link again (recorded in the history)
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GiveInvoice'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GiveInvoice'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GiveInvoice'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvoiceLink'
-          description: ''
-  /api/v1/festivals/{slug}/invoices/paid/:
-    post:
-      operationId: markInvoicesPaid
-      description: Organizers, Admins and Member Managers note the money; only organizers
-        take it back.
-      summary: Mark everything still due on one or more invoices as paid
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MarkInvoicesPaid'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/MarkInvoicesPaid'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/MarkInvoicesPaid'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MarkedPaid'
-          description: ''
-  /api/v1/festivals/{slug}/invoices/paid/undo/:
-    post:
-      operationId: undoInvoicePaid
-      summary: Take back a paid mark, with a reason
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UndoPaid'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/UndoPaid'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/UndoPaid'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UndonePaid'
           description: ''
   /api/v1/festivals/{slug}/library-activities/:
     put:
@@ -3517,33 +3347,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
           description: ''
-  /api/v1/festivals/{slug}/money/:
-    get:
-      operationId: getMoneyTotals
-      summary: Fees expected, paid and due, for the event, each game and each day
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MoneyTotals'
-          description: ''
   /api/v1/festivals/{slug}/my-invoice/:
     get:
       operationId: getMyInvoice
-      description: A signed-in member opens their own invoice from My Entries.
-      summary: My invoice link for an event
+      description: Only the person and a parent linked to them; anyone else is told
+        that it does not exist.
+      summary: My invoice for an event, my child's, or the one of a team we lead
       parameters:
+      - in: query
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        description: A linked child
+      - in: query
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        description: A team's entry
       - in: path
         name: slug
         schema:
@@ -3558,13 +3380,12 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InvoiceLink'
+                $ref: '#/components/schemas/Invoice'
           description: ''
   /api/v1/festivals/{slug}/my-sheet-status/:
     get:
       operationId: getFestivalMySheetStatus
-      description: Signed-in member's personal entries, claims, edit suggestions,
-        and payment status.
+      description: Signed-in member's personal entries, claims, and edit suggestions.
       summary: Signed-in member's personal status strip on a festival Participant
         Sheet
       parameters:
@@ -3811,120 +3632,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminDirectEditResponse'
           description: ''
-  /api/v1/festivals/{slug}/payment-receipts/:
-    get:
-      operationId: listFestivalPaymentReceipts
-      description: AllowAny multipart upload (throttled, EXIF-stripped); staff-only
-        GET review inbox.
-      summary: List private offline payment receipts for staff verification
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      - in: query
-        name: status
-        schema:
-          type: string
-      - in: query
-        name: village
-        schema:
-          type: string
-      tags:
-      - Participant Sheet
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReceiptListResponse'
-          description: ''
-    post:
-      operationId: submitPaymentReceipt
-      description: AllowAny multipart upload (throttled, EXIF-stripped); staff-only
-        GET review inbox.
-      summary: Upload a private payment receipt screenshot covering 1..20 event entries
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Participant Sheet
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                image:
-                  type: string
-                  format: binary
-                registration_ids:
-                  type: string
-                member_ids:
-                  type: string
-                entry_people:
-                  type: string
-                amount_text:
-                  type: string
-                transaction_note:
-                  type: string
-                submitter_name:
-                  type: string
-                submitter_phone:
-                  type: string
-              required:
-              - image
-              - registration_ids
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReceiptReceipt'
-          description: ''
-  /api/v1/festivals/{slug}/payment-reconciliation/:
-    get:
-      operationId: getFestivalPaymentReconciliation
-      description: Organizer/Admin-only live payment reconciliation dashboard endpoint.
-      summary: Payment reconciliation totals, breakdowns, and receipt ledger
-      parameters:
-      - in: query
-        name: module
-        schema:
-          type: string
-      - in: query
-        name: q
-        schema:
-          type: string
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      - in: query
-        name: status
-        schema:
-          type: string
-      tags:
-      - Participant Sheet
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReconciliationResponse'
-          description: ''
   /api/v1/festivals/{slug}/people/:
     get:
       operationId: listFestivalPeople
@@ -4002,6 +3709,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CardsMade'
+          description: ''
+  /api/v1/festivals/{slug}/people/fee-waivers/:
+    post:
+      operationId: giveFeeWaiver
+      description: 'Spec 035: free someone honored for studies or achievements from
+        every fee of the event.'
+      summary: Free a person from all fees of an event (organizers only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
+          description: ''
+  /api/v1/festivals/{slug}/people/fee-waivers/{member_id}/:
+    delete:
+      operationId: takeBackFeeWaiver
+      summary: Take back a waiver that staff gave (organizers only)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
           description: ''
   /api/v1/festivals/{slug}/people/list.xlsx:
     get:
@@ -4867,6 +4636,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/IdentityClaimStaff'
           description: ''
+  /api/v1/identity-claims/{claim_id}/unlink/:
+    post:
+      operationId: unlinkIdentityClaim
+      description: Staff take back a parent's link to a child.
+      summary: Remove the link between a parent and a child that a claim made
+      parameters:
+      - in: path
+        name: claim_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/innings-stats/:
     get:
       operationId: getInningsStats
@@ -4893,67 +4681,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InningsStatsPage'
-          description: ''
-  /api/v1/invoices/{token}/:
-    get:
-      operationId: getInvoice
-      description: 'The link itself is the key: it cannot be guessed, and nothing
-        else opens an invoice.'
-      summary: Open an invoice by its private link
-      parameters:
-      - in: path
-        name: token
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invoice'
-          description: ''
-  /api/v1/invoices/{token}/photo/:
-    post:
-      operationId: sendInvoicePhoto
-      description: 'Spec 033: "I have already paid": the photo goes with everything
-        still due on the invoice.'
-      summary: Send a payment photo for everything still due on an invoice
-      parameters:
-      - in: path
-        name: token
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                image:
-                  type: string
-                  format: binary
-                transaction_note:
-                  type: string
-              required:
-              - image
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvoicePhotoSent'
           description: ''
   /api/v1/library/{kind}/:
     get:
@@ -5414,9 +5141,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/SelfMemberProfile'
           description: ''
+  /api/v1/me/children/{link_id}/:
+    delete:
+      operationId: unlinkMyChild
+      summary: Remove a child from my profile; the child's entries stay
+      parameters:
+      - in: path
+        name: link_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/me/claim-profile/:
     post:
       operationId: claimGuestProfile
+      description: Staff give the code by hand, so having it is their approval. Guessing
+        is limited.
       summary: Redeem an unclaimed Guest Claim Code into the current user's profile
       tags:
       - Profile
@@ -5459,6 +5206,23 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/MyEntry'
+          description: ''
+  /api/v1/me/invoices/:
+    get:
+      operationId: listMyInvoices
+      description: 'The profile page: my events and my children''s with the amount,
+        and cards that fit us.'
+      summary: My invoices and those of my linked children, and cards that fit me
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyInvoices'
           description: ''
   /api/v1/members/:
     get:
@@ -5773,158 +5537,6 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/v1/payment-receipts/{receipt_id}/approve/:
-    post:
-      operationId: approvePaymentReceipt
-      summary: Approve a payment receipt and mark covered participants VERIFIED
-      parameters:
-      - in: path
-        name: receipt_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Participant Sheet
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptApprove'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptApprove'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptApprove'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReceiptStaff'
-          description: ''
-  /api/v1/payment-receipts/{receipt_id}/image/:
-    get:
-      operationId: getPaymentReceiptImage
-      description: Strictly permission-checked streaming endpoint for EXIF-stripped
-        payment receipts.
-      summary: Stream a private payment receipt image (staff, uploader, or covered
-        member only)
-      parameters:
-      - in: path
-        name: receipt_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Participant Sheet
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            image/jpeg:
-              schema:
-                type: string
-                format: binary
-          description: Private EXIF-stripped JPEG payment receipt image.
-  /api/v1/payment-receipts/{receipt_id}/official/:
-    get:
-      operationId: getOfficialPaymentReceipt
-      description: Strictly permission-checked Official Payment Receipt (zero phone
-        or screenshot URL).
-      summary: Get a verified or voided Official Payment Receipt (staff, uploader,
-        or covered member only)
-      parameters:
-      - in: path
-        name: receipt_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Participant Sheet
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OfficialPaymentReceipt'
-          description: ''
-  /api/v1/payment-receipts/{receipt_id}/reject/:
-    post:
-      operationId: rejectPaymentReceipt
-      summary: Reject a pending payment receipt with an optional reason
-      parameters:
-      - in: path
-        name: receipt_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Participant Sheet
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptDecision'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReceiptStaff'
-          description: ''
-  /api/v1/payment-receipts/{receipt_id}/void/:
-    post:
-      operationId: voidPaymentReceipt
-      description: Organizer/Admin-only auditable revocation (VERIFIED -> VOIDED).
-      summary: Revoke a verified payment receipt and recalculate entry statuses
-      parameters:
-      - in: path
-        name: receipt_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Participant Sheet
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptVoid'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptVoid'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PaymentReceiptVoid'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentReceiptStaff'
-          description: ''
   /api/v1/performances/{entry_id}/:
     patch:
       operationId: updatePerformanceEntry
@@ -6486,13 +6098,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UndoRequest'
+              $ref: '#/components/schemas/RejectUndoRequest'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/UndoRequest'
+              $ref: '#/components/schemas/RejectUndoRequest'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/UndoRequest'
+              $ref: '#/components/schemas/RejectUndoRequest'
       security:
       - cookieAuth: []
       responses:
@@ -7620,9 +7232,6 @@ components:
           oneOf:
           - $ref: '#/components/schemas/FeeBillingBasisEnum'
           - $ref: '#/components/schemas/BlankEnum'
-        confirm_billing_basis_change:
-          type: boolean
-          writeOnly: true
         entries_close_at:
           type: string
           format: date-time
@@ -7955,9 +7564,6 @@ components:
           type: boolean
           default: false
           description: Add the person although the draw is made.
-        confirm_payment:
-          type: boolean
-          default: false
       required:
       - target_member_id
     ApproveRequest:
@@ -8451,6 +8057,9 @@ components:
             $ref: '#/components/schemas/InvoiceGroup'
         amount:
           type: integer
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
       required:
       - amount
       - games
@@ -8460,6 +8069,7 @@ components:
       - team_name
       - village_unit
       - village_unit_hi
+      - waived
     CasualMatchCreate:
       type: object
       properties:
@@ -8949,6 +8559,14 @@ components:
           maxLength: 16
       required:
       - claim_code
+    ClaimRelationEnum:
+      enum:
+      - SELF
+      - CHILD
+      type: string
+      description: |-
+        * `SELF` - This is me
+        * `CHILD` - This is my child
     CodeEnum:
       enum:
       - player_of_tournament
@@ -9769,20 +9387,6 @@ components:
       - round_label_hi
       - scheduled_at
       - status
-    EntryPaymentDisplayStatusEnum:
-      enum:
-      - FREE
-      - UNVERIFIED
-      - PENDING
-      - VERIFIED
-      - REJECTED
-      type: string
-      description: |-
-        * `FREE` - Free
-        * `UNVERIFIED` - Unverified
-        * `PENDING` - Pending
-        * `VERIFIED` - Verified
-        * `REJECTED` - Rejected
     EntryPlayer:
       type: object
       properties:
@@ -10464,14 +10068,19 @@ components:
             $ref: '#/components/schemas/TypedOnly'
         counts:
           $ref: '#/components/schemas/PeopleCounts'
+        can_free:
+          type: boolean
+          description: 'May free someone from fees: organizers only.'
       required:
+      - can_free
       - counts
       - pairs
       - people
       - typed_only
     EventPerson:
       type: object
-      description: 'Staff only: it holds the phone and father''s name.'
+      description: 'Staff only: it holds the phone, father''s name and why someone
+        owes no fee.'
       properties:
         member_id:
           type: string
@@ -10508,12 +10117,11 @@ components:
           type: boolean
         total:
           type: integer
-        paid_amount:
-          type: integer
-        balance_due:
-          type: integer
+        waivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeWaiverReason'
       required:
-      - balance_due
       - cultural
       - father_or_spouse_name
       - fun
@@ -10524,11 +10132,11 @@ components:
       - name
       - name_hi
       - over_limit
-      - paid_amount
       - phone
       - total
       - village_unit
       - village_unit_hi
+      - waivers
     EventRegistrationCreate:
       type: object
       properties:
@@ -10980,111 +10588,38 @@ components:
         * `PER_ACTIVITY` - Per activity/game
         * `PER_ENTRY` - Per category entry
         * `PER_TEAM` - One fee per team entry
-    FeeRegisterGame:
+    FeeWaiverReason:
       type: object
       properties:
-        module_id:
-          type: string
-          format: uuid
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        category_names:
-          type: array
-          items:
-            type: string
-        entry_fee_amount:
-          type: integer
-        payment_status:
-          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
-        fee_due:
-          type: integer
-        receipt_code:
+        reason:
+          $ref: '#/components/schemas/FeeWaiverReasonEnum'
+        note:
           type: string
       required:
-      - category_names
-      - entry_fee_amount
-      - fee_due
-      - module_id
-      - module_name
-      - module_name_hi
-      - payment_status
-      - receipt_code
-    FeeRegisterRow:
-      type: object
-      properties:
-        member_id:
-          type: string
-          description: Empty for a player known only by name.
-        team_member_id:
-          type: string
-        display_name:
-          type: string
-        display_name_hi:
-          type: string
-        father_or_spouse_name:
-          type: string
-        village_unit:
-          type: string
-        village_unit_hi:
-          type: string
-        phone:
-          type: string
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/FeeRegisterGame'
-        total_due:
-          type: integer
-        total_verified:
-          type: integer
-      required:
-      - display_name
-      - display_name_hi
-      - father_or_spouse_name
-      - games
-      - member_id
-      - phone
-      - total_due
-      - total_verified
-      - village_unit
-      - village_unit_hi
-    FeeRegisterSummary:
-      type: object
-      properties:
-        total_participants:
-          type: integer
-        fully_paid_count:
-          type: integer
-        partial_or_unpaid_count:
-          type: integer
-        free_only_count:
-          type: integer
-      required:
-      - free_only_count
-      - fully_paid_count
-      - partial_or_unpaid_count
-      - total_participants
-    FeeVerificationRegisterResponse:
-      type: object
-      properties:
-        festival:
-          $ref: '#/components/schemas/OfficialPaymentReceiptFestival'
-        generated_at:
-          type: string
-          format: date-time
-        summary:
-          $ref: '#/components/schemas/FeeRegisterSummary'
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/FeeRegisterRow'
-      required:
-      - festival
-      - generated_at
-      - rows
-      - summary
+      - note
+      - reason
+    FeeWaiverReasonEnum:
+      enum:
+      - STUDIES
+      - ACHIEVEMENT
+      - OTHER
+      - NOMINATION
+      type: string
+      description: |-
+        * `STUDIES` - Good studies
+        * `ACHIEVEMENT` - Extraordinary achievement
+        * `OTHER` - Other
+        * `NOMINATION` - Approved nomination
+    FeeWaiverStaffReasonEnum:
+      enum:
+      - STUDIES
+      - ACHIEVEMENT
+      - OTHER
+      type: string
+      description: |-
+        * `STUDIES` - Good studies
+        * `ACHIEVEMENT` - Extraordinary achievement
+        * `OTHER` - Other
     FeedbackStatusEnum:
       enum:
       - VISIBLE
@@ -11223,17 +10758,12 @@ components:
           type: string
         fee_instructions_hi:
           type: string
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         organizer_name:
           type: string
           maxLength: 200
         organizer_name_hi:
           type: string
           maxLength: 200
-        confirm_billing_basis_change:
-          type: boolean
-          writeOnly: true
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -11403,17 +10933,12 @@ components:
           type: string
         fee_instructions_hi:
           type: string
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         organizer_name:
           type: string
           maxLength: 200
         organizer_name_hi:
           type: string
           maxLength: 200
-        confirm_billing_basis_change:
-          type: boolean
-          writeOnly: true
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -11552,6 +11077,46 @@ components:
         * `LIVE` - Live
         * `COMPLETED` - Completed
         * `ARCHIVED` - Archived
+    FittingCard:
+      type: object
+      description: Only shown when the phone number and the email of the account are
+        both on the card.
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        event_slug:
+          type: string
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceGroup'
+        maybe_me:
+          type: boolean
+          description: The name is like the person's own.
+      required:
+      - event_slug
+      - event_title
+      - event_title_hi
+      - games
+      - maybe_me
+      - member_id
+      - name
+      - name_hi
+      - village_unit
+      - village_unit_hi
     FixtureGenerateRequest:
       type: object
       properties:
@@ -11643,17 +11208,21 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
-    GiveInvoice:
+    GiveWaiver:
       type: object
       properties:
         member_id:
           type: string
           format: uuid
-          nullable: true
-        number:
+        reason:
+          $ref: '#/components/schemas/FeeWaiverStaffReasonEnum'
+        note:
           type: string
           default: ''
-          maxLength: 12
+          maxLength: 120
+      required:
+      - member_id
+      - reason
     GroupStandings:
       type: object
       properties:
@@ -11905,6 +11474,10 @@ components:
         target_member_id:
           type: string
           format: uuid
+        relation:
+          allOf:
+          - $ref: '#/components/schemas/ClaimRelationEnum'
+          default: SELF
         verification_note:
           type: string
           default: ''
@@ -11984,6 +11557,8 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        relation:
+          $ref: '#/components/schemas/ClaimRelationEnum'
         target_member_id:
           type: string
           format: uuid
@@ -11994,6 +11569,7 @@ components:
       - created_at
       - id
       - reference_code
+      - relation
       - status
       - target_member_id
     IdentityClaimStaff:
@@ -12006,6 +11582,14 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        relation:
+          $ref: '#/components/schemas/ClaimRelationEnum'
+        auto_approved:
+          type: boolean
+          description: The site approved it, not staff.
+        is_linked:
+          type: boolean
+          description: The link to a child still exists.
         requester_profile:
           $ref: '#/components/schemas/IdentityClaimProfileSnapshot'
         target_guest_profile:
@@ -12024,9 +11608,12 @@ components:
           type: string
           format: date-time
       required:
+      - auto_approved
       - created_at
       - id
+      - is_linked
       - reference_code
+      - relation
       - requester_profile
       - review_note
       - reviewed_at
@@ -12104,7 +11691,7 @@ components:
         group_hi:
           type: string
         reason:
-          $ref: '#/components/schemas/ReasonEnum'
+          $ref: '#/components/schemas/ImportEntryKeptReasonEnum'
       required:
       - game
       - game_hi
@@ -12112,6 +11699,16 @@ components:
       - group_hi
       - name
       - reason
+    ImportEntryKeptReasonEnum:
+      enum:
+      - drawn
+      - placed
+      - changed
+      type: string
+      description: |-
+        * `drawn` - In a draw or a match
+        * `placed` - In a running order or a result
+        * `changed` - Changed after the import
     ImportEntryStatusEnum:
       enum:
       - new
@@ -12583,8 +12180,6 @@ components:
           nullable: true
         intake_state:
           $ref: '#/components/schemas/IntakeStateEnum'
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         organizer_name:
           type: string
         organizer_name_hi:
@@ -12603,7 +12198,6 @@ components:
       - max_total_per_person
       - organizer_name
       - organizer_name_hi
-      - payment_mode
       - public_intake_open
       - slug
       - start_date
@@ -12611,16 +12205,16 @@ components:
       - title_hi
       - venue
       - venue_hi
-    IntakeInvoiceLink:
+    IntakeInvoice:
       type: object
       properties:
         number:
           type: string
-        token:
-          type: string
+        total:
+          type: integer
       required:
       - number
-      - token
+      - total
     IntakeModuleOption:
       type: object
       properties:
@@ -12797,7 +12391,7 @@ components:
           type: boolean
         invoice:
           allOf:
-          - $ref: '#/components/schemas/IntakeInvoiceLink'
+          - $ref: '#/components/schemas/IntakeInvoice'
           nullable: true
           description: Only in the answer to the phone that sent the form, never by
             reference code.
@@ -12901,6 +12495,12 @@ components:
           type: string
           default: ''
           maxLength: 150
+        email:
+          type: string
+          format: email
+          default: ''
+          description: Optional. With the phone number, it lets the person link this
+            sign-up later.
         submitted_by_phone:
           type: string
           default: ''
@@ -13005,26 +12605,9 @@ components:
             $ref: '#/components/schemas/InvoiceTeam'
         total:
           type: integer
-        paid_amount:
-          type: integer
-        balance_due:
-          type: integer
-        photo_state:
-          description: |-
-            The payment photo sent for this invoice, if any.
-
-            * `WAITING` - Waiting for staff
-            * `REFUSED` - Refused
-          oneOf:
-          - $ref: '#/components/schemas/PhotoStateEnum'
-          - $ref: '#/components/schemas/BlankEnum'
-        photo_note:
-          type: string
-          description: Why staff refused the photo.
         event:
           $ref: '#/components/schemas/InvoiceEvent'
       required:
-      - balance_due
       - captain_name
       - created_at
       - kind
@@ -13032,9 +12615,6 @@ components:
       - name
       - name_hi
       - number
-      - paid_amount
-      - photo_note
-      - photo_state
       - players
       - state
       - teams
@@ -13066,8 +12646,6 @@ components:
           type: string
         organizer_name_hi:
           type: string
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         fee_instructions:
           type: string
         fee_instructions_hi:
@@ -13078,7 +12656,6 @@ components:
       - fee_instructions_hi
       - organizer_name
       - organizer_name_hi
-      - payment_mode
       - slug
       - start_date
       - title
@@ -13124,6 +12701,9 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
         fee_changed:
           type: boolean
       required:
@@ -13135,23 +12715,7 @@ components:
       - module_name_hi
       - state
       - team_name
-    InvoiceLink:
-      type: object
-      properties:
-        number:
-          type: string
-        token:
-          type: string
-      required:
-      - number
-      - token
-    InvoicePhotoSent:
-      type: object
-      properties:
-        reference_code:
-          type: string
-      required:
-      - reference_code
+      - waived
     InvoicePlayer:
       type: object
       properties:
@@ -13165,24 +12729,26 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
       required:
       - amount
       - captain
       - name
       - name_hi
       - state
+      - waived
     InvoiceStateEnum:
       enum:
       - WAITING
-      - NOT_PAID
-      - PAID
+      - TO_PAY
       - FREE
       - CANCELLED
       type: string
       description: |-
         * `WAITING` - Waiting for approval
-        * `NOT_PAID` - Not paid
-        * `PAID` - Paid
+        * `TO_PAY` - To pay
         * `FREE` - Free
         * `CANCELLED` - Cancelled
     InvoiceTeam:
@@ -13204,26 +12770,21 @@ components:
             $ref: '#/components/schemas/InvoicePlayer'
         total:
           type: integer
-        paid_amount:
-          type: integer
-        balance_due:
-          type: integer
         number:
           type: string
-        token:
+        registration_id:
           type: string
-          description: Opens the team's own invoice; empty while waiting.
+          format: uuid
+          description: Opens the team's own invoice.
       required:
-      - balance_due
       - group
       - module_name
       - module_name_hi
       - name
       - name_hi
       - number
-      - paid_amount
       - players
-      - token
+      - registration_id
       - total
     JoinCheck:
       type: object
@@ -13808,43 +13369,6 @@ components:
       required:
       - side_a_registration_id
       - side_b_registration_id
-    MarkInvoicesPaid:
-      type: object
-      properties:
-        numbers:
-          type: array
-          items:
-            type: string
-            maxLength: 12
-          maxItems: 60
-          minItems: 1
-        paid_by:
-          allOf:
-          - $ref: '#/components/schemas/PaidByEnum'
-          default: CASH
-        paper_receipt_number:
-          type: string
-          default: ''
-          maxLength: 40
-        note:
-          type: string
-          default: ''
-          maxLength: 300
-      required:
-      - numbers
-    MarkedPaid:
-      type: object
-      properties:
-        invoices:
-          type: integer
-        games:
-          type: integer
-        amount:
-          type: integer
-      required:
-      - amount
-      - games
-      - invoices
     MatchLive:
       type: object
       description: |-
@@ -14284,28 +13808,6 @@ components:
       - rank
       - team_name
       - year
-    MemberFeeSummary:
-      type: object
-      properties:
-        total_payable:
-          type: integer
-        verified_amount:
-          type: integer
-        pending_amount:
-          type: integer
-        balance_due:
-          type: integer
-        paid_units_count:
-          type: integer
-        unpaid_units_count:
-          type: integer
-      required:
-      - balance_due
-      - paid_units_count
-      - pending_amount
-      - total_payable
-      - unpaid_units_count
-      - verified_amount
     MemberImportResult:
       type: object
       properties:
@@ -14433,9 +13935,6 @@ components:
           type: boolean
           default: false
           description: Add the person although the draw is made.
-        confirm_payment:
-          type: boolean
-          default: false
       required:
       - target_member_id
     ModuleLiveStatusRequest:
@@ -14480,105 +13979,6 @@ components:
       - live_started_at
       - live_status
       - version
-    MoneyBucket:
-      type: object
-      properties:
-        expected:
-          type: integer
-        cash:
-          type: integer
-        online:
-          type: integer
-        other:
-          type: integer
-          description: Marked paid without saying how.
-        due:
-          type: integer
-        payers:
-          type: integer
-        unpaid:
-          type: integer
-      required:
-      - cash
-      - due
-      - expected
-      - online
-      - other
-      - payers
-      - unpaid
-    MoneyDay:
-      type: object
-      properties:
-        date:
-          type: string
-          format: date
-        staff_name:
-          type: string
-        amount:
-          type: integer
-        games:
-          type: integer
-      required:
-      - amount
-      - date
-      - games
-      - staff_name
-    MoneyGame:
-      type: object
-      properties:
-        expected:
-          type: integer
-        cash:
-          type: integer
-        online:
-          type: integer
-        other:
-          type: integer
-          description: Marked paid without saying how.
-        due:
-          type: integer
-        payers:
-          type: integer
-        unpaid:
-          type: integer
-        module_id:
-          type: string
-          format: uuid
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        fee:
-          type: integer
-      required:
-      - cash
-      - due
-      - expected
-      - fee
-      - module_id
-      - module_name
-      - module_name_hi
-      - online
-      - other
-      - payers
-      - unpaid
-    MoneyTotals:
-      type: object
-      properties:
-        total:
-          $ref: '#/components/schemas/MoneyBucket'
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/MoneyGame'
-        days:
-          type: array
-          items:
-            $ref: '#/components/schemas/MoneyDay'
-      required:
-      - days
-      - games
-      - total
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -14660,6 +14060,77 @@ components:
       - start_date
       - status
       - team_name
+    MyInvoiceEvent:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        number:
+          type: string
+        state:
+          $ref: '#/components/schemas/InvoiceStateEnum'
+        total:
+          type: integer
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceGroup'
+      required:
+      - games
+      - number
+      - slug
+      - start_date
+      - state
+      - title
+      - title_hi
+      - total
+    MyInvoicePerson:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        link_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set for a linked child; empty for the person themselves.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyInvoiceEvent'
+      required:
+      - events
+      - link_id
+      - member_id
+      - name
+      - name_hi
+    MyInvoices:
+      type: object
+      properties:
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyInvoicePerson'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/FittingCard'
+      required:
+      - cards
+      - people
     MySheetClaim:
       type: object
       properties:
@@ -14680,6 +14151,8 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/EditSuggestionStatusEnum'
+        relation:
+          $ref: '#/components/schemas/ClaimRelationEnum'
         review_note:
           type: string
         created_at:
@@ -14689,6 +14162,7 @@ components:
       - created_at
       - id
       - reference_code
+      - relation
       - review_note
       - status
       - target_guest_id
@@ -14750,12 +14224,6 @@ components:
           type: integer
         effective_fee_billing_basis:
           $ref: '#/components/schemas/FeeBillingBasisEnum'
-        payment_status:
-          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
-        fee_due:
-          type: integer
-        payment_note:
-          type: string
         custom_intake_responses:
           type: array
           items:
@@ -14793,62 +14261,14 @@ components:
       - custom_intake_responses
       - effective_fee_billing_basis
       - entry_fee_amount
-      - fee_due
       - is_locked_for_draw
       - module_id
       - module_slug
       - needs_partner
       - partner_team
       - partner_team_hi
-      - payment_note
-      - payment_status
       - registration_id
       - rules_declaration_accepted_at
-    MySheetPaymentReceipt:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        reference_code:
-          type: string
-        status:
-          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
-        amount_text:
-          type: string
-        verified_amount:
-          type: integer
-          nullable: true
-        void_reason:
-          type: string
-        has_official_receipt:
-          type: boolean
-        transaction_note:
-          type: string
-        review_note:
-          type: string
-        covered_names:
-          type: array
-          items:
-            type: string
-        image_url:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-      required:
-      - amount_text
-      - covered_names
-      - created_at
-      - has_official_receipt
-      - id
-      - image_url
-      - reference_code
-      - review_note
-      - status
-      - transaction_note
-      - verified_amount
-      - void_reason
     MySheetStatusResponse:
       type: object
       properties:
@@ -14871,27 +14291,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MySheetEditSuggestion'
-        my_payment_status:
-          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
-        my_payment_note:
-          type: string
-        my_payment_receipts:
-          type: array
-          items:
-            $ref: '#/components/schemas/MySheetPaymentReceipt'
-        fee_summary:
-          $ref: '#/components/schemas/MemberFeeSummary'
+        total_fee:
+          type: integer
+        no_fee:
+          type: boolean
+          description: Organizers freed this person from all fees.
       required:
       - display_name
       - display_name_hi
-      - fee_summary
       - member_id
       - my_claims
       - my_edit_suggestions
       - my_entries
-      - my_payment_note
-      - my_payment_receipts
-      - my_payment_status
+      - no_fee
+      - total_fee
     NominationCategoryOption:
       type: object
       properties:
@@ -14908,113 +14321,6 @@ components:
     NullEnum:
       enum:
       - null
-    OfficialPaymentReceipt:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        reference_code:
-          type: string
-        status:
-          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
-        festival:
-          $ref: '#/components/schemas/OfficialPaymentReceiptFestival'
-        verified_amount:
-          type: integer
-        expected_total_fee:
-          type: integer
-        transaction_note:
-          type: string
-        verified_by_name:
-          type: string
-        verified_at:
-          type: string
-          format: date-time
-          nullable: true
-        voided_by_name:
-          type: string
-        voided_at:
-          type: string
-          format: date-time
-          nullable: true
-        void_reason:
-          type: string
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/OfficialPaymentReceiptItem'
-      required:
-      - expected_total_fee
-      - festival
-      - id
-      - items
-      - reference_code
-      - status
-      - transaction_note
-      - verified_amount
-      - verified_at
-      - verified_by_name
-      - void_reason
-      - voided_at
-      - voided_by_name
-    OfficialPaymentReceiptFestival:
-      type: object
-      properties:
-        slug:
-          type: string
-        title:
-          type: string
-        title_hi:
-          type: string
-        start_date:
-          type: string
-          format: date
-          nullable: true
-        end_date:
-          type: string
-          format: date
-          nullable: true
-        venue:
-          type: string
-        venue_hi:
-          type: string
-      required:
-      - end_date
-      - slug
-      - start_date
-      - title
-      - title_hi
-      - venue
-      - venue_hi
-    OfficialPaymentReceiptItem:
-      type: object
-      properties:
-        participant_name:
-          type: string
-        participant_name_hi:
-          type: string
-        village_unit:
-          type: string
-        village_unit_hi:
-          type: string
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        category_name:
-          type: string
-        fee_amount:
-          type: integer
-      required:
-      - category_name
-      - fee_amount
-      - module_name
-      - module_name_hi
-      - participant_name
-      - participant_name_hi
-      - village_unit
-      - village_unit_hi
     OfflineBundle:
       type: object
       properties:
@@ -15120,14 +14426,6 @@ components:
       - judge_name
       - total_score
       - updated_at
-    PaidByEnum:
-      enum:
-      - CASH
-      - ONLINE
-      type: string
-      description: |-
-        * `CASH` - Cash at the venue
-        * `ONLINE` - Online earlier
     PairCombine:
       type: object
       properties:
@@ -15759,18 +15057,6 @@ components:
       description: |-
         * `FULL_FESTIVAL` - Full Festival
         * `ASSIGNED_ACTIVITIES` - Assigned Activities
-    ParticipantPaymentStatusEnum:
-      enum:
-      - UNVERIFIED
-      - PENDING
-      - VERIFIED
-      - REJECTED
-      type: string
-      description: |-
-        * `UNVERIFIED` - Unverified
-        * `PENDING` - Pending
-        * `VERIFIED` - Verified
-        * `REJECTED` - Rejected
     ParticipantSheetActivityFilter:
       type: object
       properties:
@@ -15866,8 +15152,6 @@ components:
           type: string
         fee_instructions_hi:
           type: string
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -15883,7 +15167,6 @@ components:
       - id
       - nominations_close_at
       - nominations_open
-      - payment_mode
       - public_intake_open
       - slug
       - start_date
@@ -16097,12 +15380,6 @@ components:
           type: string
         notes:
           type: string
-        payment_status:
-          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
-        fee_due:
-          type: integer
-        payment_note:
-          type: string
         custom_intake_responses:
           type: array
           items:
@@ -16118,11 +15395,8 @@ components:
       - district
       - email
       - father_or_spouse_name
-      - fee_due
       - gender
       - notes
-      - payment_note
-      - payment_status
       - phone
       - rules_declaration_accepted_at
     ParticipantSheetStaffMember:
@@ -16144,12 +15418,6 @@ components:
         email:
           type: string
         notes:
-          type: string
-        payment_status:
-          $ref: '#/components/schemas/EntryPaymentDisplayStatusEnum'
-        fee_due:
-          type: integer
-        payment_note:
           type: string
         custom_intake_responses:
           type: array
@@ -16180,12 +15448,9 @@ components:
       - district
       - email
       - father_or_spouse_name
-      - fee_due
       - gender
       - member_id
       - notes
-      - payment_note
-      - payment_status
       - phone
       - rules_declaration_accepted_at
       - village_unit
@@ -16296,9 +15561,6 @@ components:
           oneOf:
           - $ref: '#/components/schemas/FeeBillingBasisEnum'
           - $ref: '#/components/schemas/BlankEnum'
-        confirm_billing_basis_change:
-          type: boolean
-          writeOnly: true
         entries_close_at:
           type: string
           format: date-time
@@ -16489,13 +15751,6 @@ components:
           nullable: true
         notes:
           type: string
-        payment_status:
-          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
-        payment_note:
-          type: string
-          maxLength: 300
-        payment_status_seen:
-          $ref: '#/components/schemas/ParticipantPaymentStatusEnum'
         confirm_locked_structural:
           type: boolean
           default: false
@@ -17038,17 +16293,12 @@ components:
           type: string
         fee_instructions_hi:
           type: string
-        payment_mode:
-          $ref: '#/components/schemas/PaymentModeEnum'
         organizer_name:
           type: string
           maxLength: 200
         organizer_name_hi:
           type: string
           maxLength: 200
-        confirm_billing_basis_change:
-          type: boolean
-          writeOnly: true
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -17437,342 +16687,6 @@ components:
           maxLength: 120
         active:
           type: boolean
-    PaymentModeEnum:
-      enum:
-      - CASH_AT_VENUE
-      - PAYMENT_PHOTO
-      - CASH_OR_PHOTO
-      type: string
-      description: |-
-        * `CASH_AT_VENUE` - Cash at the venue
-        * `PAYMENT_PHOTO` - Payment photos
-        * `CASH_OR_PHOTO` - Cash at the venue or a payment photo
-    PaymentReceiptApprove:
-      type: object
-      properties:
-        review_note:
-          type: string
-          default: ''
-          maxLength: 300
-        verified_amount:
-          type: integer
-          minimum: 0
-          nullable: true
-    PaymentReceiptCounts:
-      type: object
-      properties:
-        pending:
-          type: integer
-        verified:
-          type: integer
-        rejected:
-          type: integer
-        voided:
-          type: integer
-      required:
-      - pending
-      - rejected
-      - verified
-      - voided
-    PaymentReceiptDecision:
-      type: object
-      properties:
-        review_note:
-          type: string
-          default: ''
-          maxLength: 300
-    PaymentReceiptListResponse:
-      type: object
-      properties:
-        counts:
-          $ref: '#/components/schemas/PaymentReceiptCounts'
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PaymentReceiptStaff'
-      required:
-      - counts
-      - results
-    PaymentReceiptReceipt:
-      type: object
-      description: Strictly non-private confirmation returned on POST /payment-receipts/.
-      properties:
-        id:
-          type: string
-          format: uuid
-        reference_code:
-          type: string
-        status:
-          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
-        covered_count:
-          type: integer
-        created_at:
-          type: string
-          format: date-time
-      required:
-      - covered_count
-      - created_at
-      - id
-      - reference_code
-      - status
-    PaymentReceiptStaff:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        reference_code:
-          type: string
-        status:
-          $ref: '#/components/schemas/PaymentReceiptStatusEnum'
-        amount_text:
-          type: string
-        verified_amount:
-          type: integer
-          nullable: true
-        expected_total_fee:
-          type: integer
-        payable_units_count:
-          type: integer
-        transaction_note:
-          type: string
-        submitter_name:
-          type: string
-        submitter_phone:
-          type: string
-        uploaded_by_member_name:
-          type: string
-        targets:
-          type: array
-          items:
-            $ref: '#/components/schemas/PaymentReceiptTargetStaff'
-        image_url:
-          type: string
-        official_receipt_url:
-          type: string
-          nullable: true
-        reviewed_by_name:
-          type: string
-        reviewed_at:
-          type: string
-          format: date-time
-          nullable: true
-        review_note:
-          type: string
-        voided_by_name:
-          type: string
-        voided_at:
-          type: string
-          format: date-time
-          nullable: true
-        void_reason:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-      required:
-      - amount_text
-      - created_at
-      - expected_total_fee
-      - id
-      - image_url
-      - official_receipt_url
-      - payable_units_count
-      - reference_code
-      - review_note
-      - reviewed_at
-      - reviewed_by_name
-      - status
-      - submitter_name
-      - submitter_phone
-      - targets
-      - transaction_note
-      - uploaded_by_member_name
-      - verified_amount
-      - void_reason
-      - voided_at
-      - voided_by_name
-    PaymentReceiptStatusEnum:
-      enum:
-      - PENDING
-      - VERIFIED
-      - REJECTED
-      - VOIDED
-      type: string
-      description: |-
-        * `PENDING` - Pending
-        * `VERIFIED` - Verified
-        * `REJECTED` - Rejected
-        * `VOIDED` - Voided / Revoked
-    PaymentReceiptTargetStaff:
-      type: object
-      properties:
-        member_id:
-          type: string
-          format: uuid
-          nullable: true
-        registration_id:
-          type: string
-          format: uuid
-          nullable: true
-        module_id:
-          type: string
-          format: uuid
-          nullable: true
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        category_name:
-          type: string
-        category_name_hi:
-          type: string
-        entry_fee_amount:
-          type: integer
-        fee_amount_snapshot:
-          type: integer
-        name:
-          type: string
-        name_hi:
-          type: string
-        village:
-          type: string
-        village_hi:
-          type: string
-        activities:
-          type: array
-          items:
-            $ref: '#/components/schemas/ClaimActivity'
-      required:
-      - activities
-      - category_name
-      - category_name_hi
-      - entry_fee_amount
-      - fee_amount_snapshot
-      - member_id
-      - module_id
-      - module_name
-      - module_name_hi
-      - name
-      - name_hi
-      - registration_id
-      - village
-      - village_hi
-    PaymentReceiptVoid:
-      type: object
-      properties:
-        void_reason:
-          type: string
-          maxLength: 300
-          minLength: 3
-      required:
-      - void_reason
-    PaymentReconciliationActivity:
-      type: object
-      properties:
-        module_id:
-          type: string
-          format: uuid
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        entry_fee_amount:
-          type: integer
-        paid_units:
-          type: integer
-        pending_units:
-          type: integer
-        unpaid_units:
-          type: integer
-        expected_total:
-          type: integer
-        verified_total:
-          type: integer
-      required:
-      - entry_fee_amount
-      - expected_total
-      - module_id
-      - module_name
-      - module_name_hi
-      - paid_units
-      - pending_units
-      - unpaid_units
-      - verified_total
-    PaymentReconciliationResponse:
-      type: object
-      properties:
-        summary:
-          $ref: '#/components/schemas/PaymentReconciliationSummary'
-        by_activity:
-          type: array
-          items:
-            $ref: '#/components/schemas/PaymentReconciliationActivity'
-        by_verifier:
-          type: array
-          items:
-            $ref: '#/components/schemas/PaymentReconciliationVerifier'
-        receipts:
-          type: array
-          items:
-            $ref: '#/components/schemas/PaymentReceiptStaff'
-      required:
-      - by_activity
-      - by_verifier
-      - receipts
-      - summary
-    PaymentReconciliationSummary:
-      type: object
-      properties:
-        total_verified_amount:
-          type: integer
-        total_expected_fee:
-          type: integer
-        balance_remaining:
-          type: integer
-        verified_receipts_count:
-          type: integer
-        pending_receipts_count:
-          type: integer
-        rejected_receipts_count:
-          type: integer
-        voided_receipts_count:
-          type: integer
-        paid_units_count:
-          type: integer
-        pending_units_count:
-          type: integer
-        unpaid_units_count:
-          type: integer
-      required:
-      - balance_remaining
-      - paid_units_count
-      - pending_receipts_count
-      - pending_units_count
-      - rejected_receipts_count
-      - total_expected_fee
-      - total_verified_amount
-      - unpaid_units_count
-      - verified_receipts_count
-      - voided_receipts_count
-    PaymentReconciliationVerifier:
-      type: object
-      properties:
-        verifier_id:
-          type: string
-          format: uuid
-          nullable: true
-        verifier_name:
-          type: string
-        receipts_count:
-          type: integer
-        total_verified_amount:
-          type: integer
-      required:
-      - receipts_count
-      - total_verified_amount
-      - verifier_id
-      - verifier_name
     PeopleCounts:
       type: object
       properties:
@@ -17782,13 +16696,16 @@ components:
           type: integer
         maybe_same:
           type: integer
-        fee_due:
+        with_fee:
+          type: integer
+        no_fee:
           type: integer
       required:
-      - fee_due
       - maybe_same
+      - no_fee
       - over_limit
       - people
+      - with_fee
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -17972,14 +16889,6 @@ components:
       - group_hi
       - name
       - name_hi
-    PhotoStateEnum:
-      enum:
-      - WAITING
-      - REFUSED
-      type: string
-      description: |-
-        * `WAITING` - Waiting for staff
-        * `REFUSED` - Refused
     PodiumPlace:
       type: object
       properties:
@@ -18430,18 +17339,6 @@ components:
       - module_slug
       - target
       - value
-    ReasonEnum:
-      enum:
-      - paid
-      - drawn
-      - placed
-      - changed
-      type: string
-      description: |-
-        * `paid` - Paid, or a payment photo is waiting
-        * `drawn` - In a draw or a match
-        * `placed` - In a running order or a result
-        * `changed` - Changed after the import
     RegistrationEditSuggestionCreate:
       type: object
       properties:
@@ -20034,22 +18931,6 @@ components:
             $ref: '#/components/schemas/InvoiceTeam'
         total:
           type: integer
-        paid_amount:
-          type: integer
-        balance_due:
-          type: integer
-        photo_state:
-          description: |-
-            The payment photo sent for this invoice, if any.
-
-            * `WAITING` - Waiting for staff
-            * `REFUSED` - Refused
-          oneOf:
-          - $ref: '#/components/schemas/PhotoStateEnum'
-          - $ref: '#/components/schemas/BlankEnum'
-        photo_note:
-          type: string
-          description: Why staff refused the photo.
         event:
           $ref: '#/components/schemas/InvoiceEvent'
         member_id:
@@ -20057,7 +18938,6 @@ components:
           format: uuid
           nullable: true
       required:
-      - balance_due
       - captain_name
       - created_at
       - kind
@@ -20065,9 +18945,6 @@ components:
       - name
       - name_hi
       - number
-      - paid_amount
-      - photo_note
-      - photo_state
       - players
       - state
       - teams
@@ -21037,39 +19914,6 @@ components:
       - game_hi
       - name
       - team_name
-    UndoPaid:
-      type: object
-      properties:
-        number:
-          type: string
-          maxLength: 12
-        reason:
-          type: string
-          maxLength: 300
-      required:
-      - number
-      - reason
-    UndoRequest:
-      type: object
-      properties:
-        base_version:
-          type: integer
-          minimum: 1
-          nullable: true
-        review_note:
-          type: string
-          default: ''
-          maxLength: 300
-        confirm_payment:
-          type: boolean
-          default: false
-    UndonePaid:
-      type: object
-      properties:
-        amount:
-          type: integer
-      required:
-      - amount
     UnpublishWinnersResponse:
       type: object
       properties:

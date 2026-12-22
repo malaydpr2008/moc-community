@@ -16,12 +16,10 @@ from events.models import (
     CategoryPodium,
     DirectPodiumHeat,
     Draw,
-    EntryPaymentStatus,
     EventRegistration,
+    FeeWaiver,
     Festival,
     Match,
-    PaymentReceipt,
-    PaymentReceiptTarget,
     PerformanceEntry,
     RegistrationImport,
     Team,
@@ -80,22 +78,6 @@ class _InUse:
     """Everything that makes an entry unsafe to take back, read once for the whole event."""
 
     def __init__(self, festival: Festival) -> None:
-        paid = EntryPaymentStatus.objects.filter(
-            festival=festival,
-            status__in=(EntryPaymentStatus.Status.PENDING, EntryPaymentStatus.Status.VERIFIED),
-        ).values_list("registration_id", "member_id", "module_id")
-        sent = PaymentReceiptTarget.objects.filter(
-            receipt__festival=festival,
-            receipt__status__in=(PaymentReceipt.Status.PENDING, PaymentReceipt.Status.VERIFIED),
-        ).values_list("registration_id", "member_id", "module_id")
-        self.paid_entries: set[UUID] = set()
-        self.paid_places: set[tuple[UUID, UUID]] = set()
-        for reg_id, member_id, module_id in [*paid, *sent]:
-            if reg_id is not None:
-                self.paid_entries.add(reg_id)
-            elif member_id is not None and module_id is not None:
-                self.paid_places.add((member_id, module_id))
-
         self.drawn: set[UUID] = set()
         for sides in Match.objects.filter(category__module__festival=festival).values_list(
             "side_a_registration_id", "side_b_registration_id", "winner_registration_id"
@@ -119,23 +101,12 @@ class _InUse:
         ):
             self.placed.update(UUID(str(i)) for i in ids or [])
 
-    def why(self, reg: EventRegistration, members: list[UUID]) -> str:
-        module_id = reg.category.module_id
-        if reg.pk in self.paid_entries or any((m, module_id) in self.paid_places for m in members):
-            return "paid"
+    def why(self, reg: EventRegistration) -> str:
         if reg.pk in self.drawn:
             return "drawn"
         if reg.pk in self.placed:
             return "placed"
         return ""
-
-
-def _members_of(reg: EventRegistration) -> list[UUID]:
-    if reg.member_id is not None:
-        return [reg.member_id]
-    if reg.team is None:
-        return []
-    return [p.member_id for p in reg.team.members.all() if p.member_id is not None]
 
 
 def _set_status(reg: EventRegistration, status: str) -> None:
@@ -215,7 +186,7 @@ def undo_import(
         if reg is None:
             gone.add(row["id"])
             continue
-        reason = in_use.why(reg, _members_of(reg))
+        reason = in_use.why(reg)
         if not reason and reg.version != row["version"]:
             reason = "changed"
         if reason:
@@ -232,7 +203,7 @@ def undo_import(
         reg = regs.get(row["id"])
         if reg is None or reg.status == WITHDRAWN:
             continue
-        reason = in_use.why(reg, _members_of(reg))
+        reason = in_use.why(reg)
         if not reason and reg.version != row["version"]:
             reason = "changed"
         if reason:
@@ -258,11 +229,7 @@ def undo_import(
             EventRegistration.objects.filter(team=place.team).select_related("category__module")
         )
         used = next(
-            (
-                (reg, why)
-                for reg in entries
-                if (why := in_use.why(reg, [place.member_id] if place.member_id else []))
-            ),
+            ((reg, why) for reg in entries if (why := in_use.why(reg))),
             None,
         )
         if used is not None:
@@ -282,12 +249,8 @@ def undo_import(
         *EventRegistration.objects.filter(member__in=log.people).values_list("member", flat=True),
         *TeamMember.objects.filter(member__in=log.people).values_list("member", flat=True),
         *RoleAssignment.objects.filter(member__in=log.people).values_list("member", flat=True),
-        *EntryPaymentStatus.objects.filter(member__in=log.people)
-        .exclude(status=EntryPaymentStatus.Status.UNVERIFIED)
-        .values_list("member", flat=True),
-        *PaymentReceiptTarget.objects.filter(member__in=log.people).values_list(
-            "member", flat=True
-        ),
+        # Someone staff freed from fees stays freed when the corrected sheet is uploaded.
+        *FeeWaiver.objects.filter(member__in=log.people).values_list("member", flat=True),
     }
     cards = MemberProfile.objects.filter(
         pk__in=log.people, deleted_at__isnull=True, is_guest_profile=True, user__isnull=True

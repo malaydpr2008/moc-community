@@ -6,6 +6,8 @@
 
 **Status**: Ready for Planning
 
+**Replaced in part**: Payment status and receipts are replaced by decision [0002](../../docs/adr/0002-invoices-only-no-payment-tracking.md) and [spec 034](../034-invoices-only/spec.md), once that is built.
+
 > **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)** (owner decision):
 > - The fee is per player per game, in team games too: each player in a team or pair owes it.
 > - The organizing samaj collects the fee in cash at the venue. The site gives an invoice, not an online payment.

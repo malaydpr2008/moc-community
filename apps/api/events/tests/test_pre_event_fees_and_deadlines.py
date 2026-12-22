@@ -1,45 +1,33 @@
-"""Spec 028 (US1 & US3) tests: fees, receipts, privacy, merge, deadlines, caps & prompts."""
+"""Spec 028 (US1 & US3) tests: fees, privacy, deadlines, caps & prompts."""
 
 from __future__ import annotations
 
 import datetime
-import io
-import tempfile
 import uuid
 from typing import Any
 
 import pytest
 from django.core.cache import cache
-from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
 from django.utils import timezone
-from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment, User
-from accounts.services.guests import merge_guest_into_profile
 from accounts.services.roles import assign_role
 from core.history import CHANGED
 from core.history import diff as history_diff
-from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
-    EntryPaymentStatus,
     EventCategory,
     EventInfo,
     EventRegistration,
     Festival,
-    ParticipantPaymentStatus,
-    PaymentReceipt,
-    PaymentReceiptTarget,
     RegistrationRequest,
     Team,
     TeamMember,
 )
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
+from events.services.cash_sheet import cash_sheet
 from events.tests.intake_client import IntakeClient
-
-pytestmark = pytest.mark.usefixtures("photo_payments")
 
 
 def _make_member(
@@ -79,17 +67,6 @@ def _make_guest(
         phone=phone,
         is_guest_profile=True,
     )
-
-
-def _make_jpeg_bytes(size: tuple[int, int] = (400, 300)) -> bytes:
-    img = Image.new("RGB", size, color=(60, 140, 210))
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=85)
-    return buf.getvalue()
-
-
-def _upload_image(name: str = "receipt.jpg") -> SimpleUploadedFile:
-    return SimpleUploadedFile(name, _make_jpeg_bytes(), content_type="image/jpeg")
 
 
 @pytest.fixture(autouse=True)
@@ -184,7 +161,7 @@ def seed_env() -> dict[str, Any]:
 def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[str, Any]) -> None:
     fest = seed_env["fest"]
     mod_g1 = seed_env["mod_g1"]
-    mod_g2 = seed_env["mod_g2"]
+    seed_env["mod_g2"]
 
     u1, p1 = _make_member("s28-p1@example.test", "Player Alpha", phone="+919800000011")
     _, partner = _make_member("s28-p1b@example.test", "Player Partner", phone="+919800000012")
@@ -201,758 +178,71 @@ def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[st
     org_client = IntakeClient()
     org_client.force_authenticate(user=seed_env["org_user"])
 
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
     my_status_url = f"/api/v1/festivals/{fest.slug}/my-sheet-status/"
 
     # Under PER_ACTIVITY default: Singles + Doubles in Game One count as 1 unit (₹100),
     # plus Game Two (₹100) => total_payable = 200 (NOT 300).
-    status_before = p1_client.get(my_status_url)
-    assert status_before.status_code == 200
-    assert status_before.data["fee_summary"] == {
-        "total_payable": 200,
-        "verified_amount": 0,
-        "pending_amount": 0,
-        "balance_due": 200,
-        "paid_units_count": 0,
-        "unpaid_units_count": 2,
-    }
+    assert p1_client.get(my_status_url).data["total_fee"] == 200
+    invoice_url = f"/api/v1/festivals/{fest.slug}/my-invoice/"
+    assert p1_client.get(invoice_url).data["total"] == 200
 
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        # Submit receipt covering ONLY p1 for BOTH Singles and Doubles in Game One.
-        sub = p1_client.post(
-            receipts_url,
-            {
-                "image": _upload_image("g1.jpg"),
-                "registration_ids": [str(reg_s.id), str(reg_d.id)],
-                "member_ids": [str(p1.id)],
-                "amount_text": "100",
-            },
-            format="multipart",
-        )
-        assert sub.status_code == 201
-        receipt_id = sub.data["id"]
+    # The partner owes for Game One only, and may see nobody else's amount.
+    owed = {r["name"]: r["amount"] for r in cash_sheet(fest)["rows"]}
+    assert owed == {p1.full_name: 200, partner.full_name: 100}
 
-        # Staff inbox deduplicates expected_total_fee for Singles + Doubles under PER_ACTIVITY.
-        inbox = org_client.get(receipts_url, {"status": "PENDING"})
-        assert inbox.status_code == 200
-        item = next(r for r in inbox.data["results"] if r["id"] == receipt_id)
-        assert item["expected_total_fee"] == 100
-        assert item["payable_units_count"] == 1
-        assert len(item["targets"]) == 2
-
-        # Approve receipt -> single PER_ACTIVITY EntryPaymentStatus row covers both entries.
-        app = org_client.post(
-            f"/api/v1/payment-receipts/{receipt_id}/approve/",
-            {"review_note": "Verified Game One"},
-            format="json",
-        )
-        assert app.status_code == 200
-        eps_rows = EntryPaymentStatus.objects.filter(festival=fest, member=p1, module=mod_g1)
-        assert eps_rows.count() == 1
-        assert eps_rows.first().registration_id is None
-        assert eps_rows.first().status == EntryPaymentStatus.Status.VERIFIED
-
-        # Check my-sheet-status: both Game One entries VERIFIED; Game Two UNVERIFIED.
-        status_after = p1_client.get(my_status_url)
-        assert status_after.status_code == 200
-        assert status_after.data["fee_summary"] == {
-            "total_payable": 200,
-            "verified_amount": 100,
-            "pending_amount": 0,
-            "balance_due": 100,
-            "paid_units_count": 1,
-            "unpaid_units_count": 1,
-        }
-        by_reg = {e["registration_id"]: e for e in status_after.data["my_entries"]}
-        assert by_reg[str(reg_s.id)]["payment_status"] == "VERIFIED"
-        assert by_reg[str(reg_d.id)]["payment_status"] == "VERIFIED"
-        assert by_reg[str(reg_g2.id)]["payment_status"] == "UNVERIFIED"
-        assert by_reg[str(reg_g2.id)]["fee_due"] == 100
-
-        # Partner in Doubles was NOT selected in member_ids -> stays UNVERIFIED!
-        staff_sheet = org_client.get(f"/api/v1/festivals/{fest.slug}/participant-sheet/")
-        dbl_row = next(r for r in staff_sheet.data["rows"] if r["registration_id"] == str(reg_d.id))
-        staff_members_by_id = {m["member_id"]: m for m in dbl_row["staff_members"]}
-        assert staff_members_by_id[str(p1.id)]["payment_status"] == "VERIFIED"
-        assert staff_members_by_id[str(p1.id)]["fee_due"] == 0
-        assert staff_members_by_id[str(partner.id)]["payment_status"] == "UNVERIFIED"
-        assert staff_members_by_id[str(partner.id)]["fee_due"] == 100
-
-    # Module-level override: set Game One to PER_ENTRY while festival stays PER_ACTIVITY.
+    # With one fee per entry in Game One, Singles and Doubles are two fees; Game Two stays one.
     mod_patch = org_client.patch(
-        f"/api/v1/modules/{mod_g1.id}/",
-        {"fee_billing_basis_override": "PER_ENTRY", "confirm_billing_basis_change": True},
-        format="json",
+        f"/api/v1/modules/{mod_g1.id}/", {"fee_billing_basis_override": "PER_ENTRY"}, format="json"
     )
     assert mod_patch.status_code == 200
-    assert mod_patch.data["fee_billing_basis_override"] == "PER_ENTRY"
-
-    # Under PER_ENTRY override, Singles + Doubles in Game One become 2 separate ₹100 units,
-    # while Game Two remains PER_ACTIVITY (1 unit ₹100) => total_payable = 300.
-    override_status = p1_client.get(my_status_url)
-    assert override_status.status_code == 200
-    assert override_status.data["fee_summary"]["total_payable"] == 300
-    assert override_status.data["fee_summary"]["unpaid_units_count"] == 3
-    by_reg_override = {e["registration_id"]: e for e in override_status.data["my_entries"]}
-    assert by_reg_override[str(reg_s.id)]["effective_fee_billing_basis"] == "PER_ENTRY"
-    assert by_reg_override[str(reg_g2.id)]["effective_fee_billing_basis"] == "PER_ACTIVITY"
-
-    # Verify PER_ENTRY receipt charges ₹200 for Singles + Doubles, and paying only Singles
-    # leaves Doubles UNVERIFIED.
-    mod_g2.fee_billing_basis_override = "PER_ACTIVITY"
-    mod_g2.save(update_fields=["fee_billing_basis_override"])
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        sub_s = p1_client.post(
-            receipts_url,
-            {
-                "image": _upload_image("s-only.jpg"),
-                "registration_ids": [str(reg_s.id)],
-                "member_ids": [str(p1.id)],
-            },
-            format="multipart",
-        )
-        assert sub_s.status_code == 201
-        org_client.post(
-            f"/api/v1/payment-receipts/{sub_s.data['id']}/approve/",
-            {"review_note": "Singles only"},
-            format="json",
-        )
-        after_s = p1_client.get(my_status_url)
-        by_reg_s = {e["registration_id"]: e for e in after_s.data["my_entries"]}
-        assert by_reg_s[str(reg_s.id)]["payment_status"] == "VERIFIED"
-        assert by_reg_s[str(reg_d.id)]["payment_status"] == "UNVERIFIED"
-        assert by_reg_s[str(reg_d.id)]["fee_due"] == 100
-        assert after_s.data["fee_summary"]["verified_amount"] == 100
-        assert after_s.data["fee_summary"]["balance_due"] == 200
-
-        # Selecting both Singles + Doubles under PER_ENTRY shows expected_total_fee = 200 (2 units).
-        sub_both = p1_client.post(
-            receipts_url,
-            {
-                "image": _upload_image("both.jpg"),
-                "registration_ids": [str(reg_s.id), str(reg_d.id)],
-                "member_ids": [str(p1.id)],
-            },
-            format="multipart",
-        )
-        assert sub_both.status_code == 201
-        inbox_both = org_client.get(receipts_url, {"status": "PENDING"})
-        item_both = next(r for r in inbox_both.data["results"] if r["id"] == sub_both.data["id"])
-        assert item_both["expected_total_fee"] == 200
-        assert item_both["payable_units_count"] == 2
+    after = p1_client.get(my_status_url).data
+    assert after["total_fee"] == 300
+    basis = {e["registration_id"]: e["effective_fee_billing_basis"] for e in after["my_entries"]}
+    assert basis[str(reg_s.id)] == basis[str(reg_d.id)] == "PER_ENTRY"
+    assert basis[str(reg_g2.id)] == "PER_ACTIVITY"
+    assert p1_client.get(invoice_url).data["total"] == 300
+    assert cash_sheet(fest)["total"] == 400
 
 
 @pytest.mark.django_db
-def test_partial_payment_isolation_and_rejection_rules(seed_env: dict[str, Any]) -> None:
+def test_the_public_sheet_shows_fee_rules_and_nobodys_total(seed_env: dict[str, Any]) -> None:
     fest = seed_env["fest"]
-    u1, p1 = _make_member("s28-iso@example.test", "Player Iso", phone="+919800000021")
-
-    reg_g1 = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
-    reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
-    reg_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p1)
-
-    p1_client = IntakeClient()
-    p1_client.force_authenticate(user=u1)
-    org_client = IntakeClient()
-    org_client.force_authenticate(user=seed_env["org_user"])
-
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-    my_status_url = f"/api/v1/festivals/{fest.slug}/my-sheet-status/"
-
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        # Pay & approve Game One only.
-        r1 = p1_client.post(
-            receipts_url,
-            {"image": _upload_image("g1.jpg"), "registration_ids": [str(reg_g1.id)]},
-            format="multipart",
-        )
-        assert r1.status_code == 201
-        org_client.post(
-            f"/api/v1/payment-receipts/{r1.data['id']}/approve/",
-            {"review_note": "Cash verified"},
-            format="json",
-        )
-
-        # Submit two pending receipts for Game Two.
-        r2a = p1_client.post(
-            receipts_url,
-            {"image": _upload_image("g2a.jpg"), "registration_ids": [str(reg_g2.id)]},
-            format="multipart",
-        )
-        r2b = p1_client.post(
-            receipts_url,
-            {"image": _upload_image("g2b.jpg"), "registration_ids": [str(reg_g2.id)]},
-            format="multipart",
-        )
-        assert r2a.status_code == 201 and r2b.status_code == 201
-
-        st_pending = p1_client.get(my_status_url)
-        assert st_pending.data["fee_summary"] == {
-            "total_payable": 200,
-            "verified_amount": 100,
-            "pending_amount": 100,
-            "balance_due": 100,
-            "paid_units_count": 1,
-            "unpaid_units_count": 1,
-        }
-
-        # Rejecting r2a keeps Game Two PENDING because r2b is still pending.
-        org_client.post(
-            f"/api/v1/payment-receipts/{r2a.data['id']}/reject/",
-            {"review_note": "Blurry"},
-            format="json",
-        )
-        by_reg = {e["registration_id"]: e for e in p1_client.get(my_status_url).data["my_entries"]}
-        assert by_reg[str(reg_g1.id)]["payment_status"] == "VERIFIED"
-        assert by_reg[str(reg_g2.id)]["payment_status"] == "PENDING"
-        assert by_reg[str(reg_free.id)]["payment_status"] == "FREE"
-        assert by_reg[str(reg_free.id)]["fee_due"] == 0
-
-        # Rejecting r2b marks Game Two REJECTED without affecting Game One VERIFIED.
-        org_client.post(
-            f"/api/v1/payment-receipts/{r2b.data['id']}/reject/",
-            {"review_note": "Wrong screenshot"},
-            format="json",
-        )
-        by_reg2 = {e["registration_id"]: e for e in p1_client.get(my_status_url).data["my_entries"]}
-        assert by_reg2[str(reg_g1.id)]["payment_status"] == "VERIFIED"
-        assert by_reg2[str(reg_g2.id)]["payment_status"] == "REJECTED"
-        assert by_reg2[str(reg_g2.id)]["fee_due"] == 100
-        assert by_reg2[str(reg_g2.id)]["payment_note"] == "Wrong screenshot"
-        assert by_reg2[str(reg_free.id)]["payment_status"] == "FREE"
-
-
-@pytest.mark.django_db
-def test_multi_game_and_family_receipt_deduplication(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    _, p1 = _make_member("s28-fam1@example.test", "Family Member One", phone="+919800000031")
-    _, p2 = _make_member("s28-fam2@example.test", "Family Member Two", phone="+919800000032")
-
-    # p1 enters Game One (Singles + Doubles) and Game Two => 2 units (₹200)
-    r_p1_g1s = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
-    team = Team.objects.create(category=seed_env["g1_doubles"], name="Family Pair")
-    TeamMember.objects.create(team=team, member=p1)
-    TeamMember.objects.create(team=team, member=p2)
-    r_dbl = EventRegistration.objects.create(category=seed_env["g1_doubles"], team=team)
-    r_p1_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
-    # p2 enters Game Two + Free Showcase => 1 paid unit (₹100) + Game One via Doubles (₹100) = ₹200
-    r_p2_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p2)
-    r_p2_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p2)
-
-    anon = IntakeClient()
-    org_client = IntakeClient()
-    org_client.force_authenticate(user=seed_env["org_user"])
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        # Single player selecting 2 distinct paid games in 1 receipt.
-        single_multi = anon.post(
-            receipts_url,
-            {
-                "image": _upload_image("p1-multi.jpg"),
-                "registration_ids": [str(r_p1_g1s.id), str(r_p1_g2.id)],
-            },
-            format="multipart",
-        )
-        assert single_multi.status_code == 201
-        assert single_multi.data["covered_count"] == 2
-        assert (
-            PaymentReceiptTarget.objects.filter(
-                receipt_id=single_multi.data["id"], member=p1
-            ).count()
-            == 2
-        )
-
-        # Combined family receipt covering p1 (G1S + G1D + G2) + p2 (G1D + G2 + Free)
-        # => 4 unique paid payable units (₹400 total; Free excluded).
-        fam_res = anon.post(
-            receipts_url,
-            {
-                "image": _upload_image("family.jpg"),
-                "registration_ids": [
-                    str(r_p1_g1s.id),
-                    str(r_dbl.id),
-                    str(r_p1_g2.id),
-                    str(r_p2_g2.id),
-                    str(r_p2_free.id),
-                ],
-                "amount_text": "400",
-            },
-            format="multipart",
-        )
-        assert fam_res.status_code == 201
-        fam_id = fam_res.data["id"]
-
-        inbox = org_client.get(receipts_url, {"status": "PENDING"})
-        fam_item = next(r for r in inbox.data["results"] if r["id"] == fam_id)
-        assert fam_item["expected_total_fee"] == 400
-        assert fam_item["payable_units_count"] == 4
-        # Per-target metadata populated for staff inbox.
-        g1_target = next(t for t in fam_item["targets"] if t["registration_id"] == str(r_p1_g1s.id))
-        assert g1_target["module_name"] == "Game One"
-        assert g1_target["module_name_hi"] == "खेल एक"
-        assert g1_target["category_name"] == "Singles"
-        assert g1_target["entry_fee_amount"] == 100
-
-        # Approving creates no EntryPaymentStatus for the free game.
-        org_client.post(
-            f"/api/v1/payment-receipts/{fam_id}/approve/",
-            {"review_note": "Family verified"},
-            format="json",
-        )
-        assert not EntryPaymentStatus.objects.filter(
-            festival=fest, module=seed_env["mod_free"]
-        ).exists()
-        assert (
-            EntryPaymentStatus.objects.filter(
-                festival=fest, status=EntryPaymentStatus.Status.VERIFIED
-            ).count()
-            == 4
-        )
-
-
-@pytest.mark.django_db
-def test_zero_fee_only_receipt_rejected_when_fees_configured(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    _, p1 = _make_member("s28-free@example.test", "Player Free", phone="+919800000041")
-    reg_free = EventRegistration.objects.create(category=seed_env["g3_free"], member=p1)
-    reg_paid = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
-
-    anon = IntakeClient()
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        # Exclusively zero-fee selection rejected with 400 no_payable_entries_selected.
-        bad = anon.post(
-            receipts_url,
-            {"image": _upload_image("free-only.jpg"), "registration_ids": [str(reg_free.id)]},
-            format="multipart",
-        )
-        assert bad.status_code == 400
-        assert bad.data["code"] == "no_payable_entries_selected"
-        assert PaymentReceipt.objects.filter(festival=fest).count() == 0
-
-        # Mixing paid + free succeeds; only paid unit tracked in EntryPaymentStatus.
-        mixed = anon.post(
-            receipts_url,
-            {
-                "image": _upload_image("mixed.jpg"),
-                "registration_ids": [str(reg_free.id), str(reg_paid.id)],
-            },
-            format="multipart",
-        )
-        assert mixed.status_code == 201
-        assert EntryPaymentStatus.objects.filter(
-            festival=fest, member=p1, module=seed_env["mod_g1"]
-        ).exists()
-        assert not EntryPaymentStatus.objects.filter(
-            festival=fest, member=p1, module=seed_env["mod_free"]
-        ).exists()
-
-
-@pytest.mark.django_db
-def test_legacy_zero_fee_festival_backward_compatibility() -> None:
-    org_user, org = _make_member("s28-leg-org@example.test", "Legacy Org", phone="+919100000050")
-    p_user, p1 = _make_member("s28-leg-p1@example.test", "Legacy Player", phone="+919800000051")
-    fest = Festival.objects.create(
-        title="Legacy Zero Fee Fest",
-        is_published=True,
-        public_intake_open=True,
-        status=Festival.Status.OPEN_FOR_REGISTRATION,
-    )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
-    mod = ActivityModule.objects.create(
-        festival=fest, name="Legacy Game", slug="legacy-game", entry_fee_amount=0
-    )
-    cat = EventCategory.objects.create(
-        module=mod, name="Open", entry_type=EventCategory.EntryType.SOLO
-    )
-    reg = EventRegistration.objects.create(category=cat, member=p1)
-
-    p_client = IntakeClient()
-    p_client.force_authenticate(user=p_user)
-    org_client = IntakeClient()
-    org_client.force_authenticate(user=org_user)
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        # Legacy zero-fee festival accepts receipt upload cleanly without 400 error.
-        sub = p_client.post(
-            receipts_url,
-            {"image": _upload_image("legacy.jpg"), "registration_ids": [str(reg.id)]},
-            format="multipart",
-        )
-        assert sub.status_code == 201
-        assert ParticipantPaymentStatus.objects.get(festival=fest, member=p1).status == "PENDING"
-        assert EntryPaymentStatus.objects.filter(festival=fest).count() == 0
-
-        org_client.post(
-            f"/api/v1/payment-receipts/{sub.data['id']}/approve/",
-            {"review_note": "Legacy verified"},
-            format="json",
-        )
-        assert ParticipantPaymentStatus.objects.get(festival=fest, member=p1).status == "VERIFIED"
-
-        staff_sheet = org_client.get(f"/api/v1/festivals/{fest.slug}/participant-sheet/")
-        row = next(r for r in staff_sheet.data["rows"] if r["registration_id"] == str(reg.id))
-        assert row["staff_fields"]["payment_status"] == "VERIFIED"
-        assert row["staff_fields"]["fee_due"] == 0
-
-        my_st = p_client.get(f"/api/v1/festivals/{fest.slug}/my-sheet-status/")
-        assert my_st.status_code == 200
-        assert my_st.data["my_entries"][0]["payment_status"] == "VERIFIED"
-        assert my_st.data["fee_summary"]["total_payable"] == 0
-        assert my_st.data["fee_summary"]["balance_due"] == 0
-
-
-@pytest.mark.django_db
-def test_billing_basis_change_confirmation_and_validation(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    mod_g1 = seed_env["mod_g1"]
-    _, p1 = _make_member("s28-basis@example.test", "Player Basis", phone="+919800000061")
-
-    org_client = IntakeClient()
-    org_client.force_authenticate(user=seed_env["org_user"])
-    fest_url = f"/api/v1/festivals/{fest.slug}/"
-    mod_url = f"/api/v1/modules/{mod_g1.id}/"
-
-    # Reject negative fee and invalid override.
-    assert org_client.patch(mod_url, {"entry_fee_amount": -50}, format="json").status_code == 400
-    assert (
-        org_client.patch(
-            mod_url, {"fee_billing_basis_override": "BOGUS"}, format="json"
-        ).status_code
-        == 400
-    )
-
-    # Without any verified EntryPaymentStatus rows, basis switch succeeds without confirmation.
-    ok_free = org_client.patch(fest_url, {"fee_billing_basis": "PER_ENTRY"}, format="json")
-    assert ok_free.status_code == 200
-    assert ok_free.data["fee_billing_basis"] == "PER_ENTRY"
-
-    # Switch back to PER_ACTIVITY and add a verified EntryPaymentStatus row.
-    org_client.patch(fest_url, {"fee_billing_basis": "PER_ACTIVITY"}, format="json")
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=p1,
-        module=mod_g1,
-        registration=None,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=100,
-    )
-
-    # Switching now returns 409 billing_basis_change_confirmation_required.
-    blocked = org_client.patch(fest_url, {"fee_billing_basis": "PER_ENTRY"}, format="json")
-    assert blocked.status_code == 409
-    assert blocked.data["code"] == "billing_basis_change_confirmation_required"
-    fest.refresh_from_db()
-    assert fest.fee_billing_basis == Festival.FeeBillingBasis.PER_ACTIVITY
-
-    # Confirming succeeds with 200.
-    confirmed = org_client.patch(
-        fest_url,
-        {"fee_billing_basis": "PER_ENTRY", "confirm_billing_basis_change": True},
-        format="json",
-    )
-    assert confirmed.status_code == 200
-    fest.refresh_from_db()
-    assert fest.fee_billing_basis == Festival.FeeBillingBasis.PER_ENTRY
-
-
-@pytest.mark.django_db
-def test_entry_scoped_site_admin_direct_edit(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    mod_g1 = seed_env["mod_g1"]
-    mod_g2 = seed_env["mod_g2"]
-    _, p1 = _make_member("s28-de@example.test", "Player Admin Edit", phone="+919800000071")
-
-    reg_g1 = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
-    reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
-
-    admin_client = IntakeClient()
-    admin_client.force_authenticate(user=seed_env["admin_user"])
-    edit_g1_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/{reg_g1.id}/direct-edit/"
-
-    # Invalid payment_status (FREE is computed display-only, not writable) rejected by serializer.
-    bad = admin_client.patch(edit_g1_url, {"payment_status": "FREE"}, format="json")
-    assert bad.status_code == 400
-    assert "payment_status" in bad.data
-
-    # Update Game One -> VERIFIED; Game Two stays untouched / UNVERIFIED.
-    res = admin_client.patch(
-        edit_g1_url,
-        {"payment_status": "VERIFIED", "payment_note": "Desk cash #42"},
-        format="json",
-    )
-    assert res.status_code == 200
-
-    eps_g1 = EntryPaymentStatus.objects.get(festival=fest, member=p1, module=mod_g1)
-    assert eps_g1.status == EntryPaymentStatus.Status.VERIFIED
-    assert eps_g1.note == "Desk cash #42"
-    assert not EntryPaymentStatus.objects.filter(festival=fest, member=p1, module=mod_g2).exists()
-
-    # Staff sheet confirms Game One VERIFIED / fee_due=0, Game Two UNVERIFIED / fee_due=100.
-    sheet = admin_client.get(f"/api/v1/festivals/{fest.slug}/participant-sheet/")
-    rows_by_id = {r["registration_id"]: r for r in sheet.data["rows"]}
-    assert rows_by_id[str(reg_g1.id)]["staff_fields"]["payment_status"] == "VERIFIED"
-    assert rows_by_id[str(reg_g1.id)]["staff_fields"]["fee_due"] == 0
-    assert rows_by_id[str(reg_g2.id)]["staff_fields"]["payment_status"] == "UNVERIFIED"
-    assert rows_by_id[str(reg_g2.id)]["staff_fields"]["fee_due"] == 100
-
-    # Under PER_ENTRY override, direct-editing Singles does NOT overwrite Doubles in same game.
-    mod_g1.fee_billing_basis_override = Festival.FeeBillingBasis.PER_ENTRY
-    mod_g1.save(update_fields=["fee_billing_basis_override"])
-    team = Team.objects.create(category=seed_env["g1_doubles"], name="Edit Duo")
-    TeamMember.objects.create(team=team, member=p1)
-    reg_g1_dbl = EventRegistration.objects.create(category=seed_env["g1_doubles"], team=team)
-    pe_res = admin_client.patch(
-        edit_g1_url,
-        {"payment_status": "VERIFIED", "payment_note": "Singles cash #99"},
-        format="json",
-    )
-    assert pe_res.status_code == 200
-    assert (
-        EntryPaymentStatus.objects.get(
-            festival=fest, member=p1, module=mod_g1, registration=reg_g1
-        ).status
-        == EntryPaymentStatus.Status.VERIFIED
-    )
-    assert not EntryPaymentStatus.objects.filter(
-        festival=fest, member=p1, module=mod_g1, registration=reg_g1_dbl
-    ).exists()
-
-    # HistoryEntry masks payment_note.
-    hist = HistoryEntry.objects.filter(
-        action="event.participant.direct_edited", target_id=str(reg_g1.id)
-    ).first()
-    assert hist is not None
-    assert hist.changes["payment"]["payment_note"] == CHANGED
-    assert "Desk cash #42" not in str(hist.changes)
-
-
-@pytest.mark.django_db
-def test_guest_merge_preserves_highest_rank_entry_payment_status(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    mod_g1 = seed_env["mod_g1"]
-    mod_g2 = seed_env["mod_g2"]
-
-    guest = _make_guest("Guest Player", village="Village B")
-    _, target = _make_member("s28-target@example.test", "Target Player", phone="+919800000081")
-
-    # PER_ACTIVITY collision on mod_g1: guest has VERIFIED, target has PENDING => keep VERIFIED.
-    receipt = PaymentReceipt.objects.create(
-        reference_code="PAY-MRG001",
-        festival=fest,
-        image="private/receipts/dummy.jpg",
-        image_content_type="image/jpeg",
-        status=PaymentReceipt.Status.VERIFIED,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_g1,
-        registration=None,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=100,
-        verified_receipt=receipt,
-        note="Verified guest receipt",
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_g1,
-        registration=None,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=100,
-    )
-
-    # PER_ACTIVITY collision on mod_g2: guest has REJECTED, target has PENDING => keep PENDING.
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_g2,
-        registration=None,
-        status=EntryPaymentStatus.Status.REJECTED,
-        fee_amount_snapshot=100,
-        note="Rejected guest receipt",
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_g2,
-        registration=None,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=100,
-    )
-
-    # PER_ENTRY duplicate registration collision in mod_g1 Singles:
-    # guest has PENDING, target has UNVERIFIED => keep PENDING with zero duplicate rows.
-    g_reg = EventRegistration.objects.create(category=seed_env["g1_singles"], member=guest)
-    t_reg = EventRegistration.objects.create(category=seed_env["g1_singles"], member=target)
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_g1,
-        registration=g_reg,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=100,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_g1,
-        registration=t_reg,
-        status=EntryPaymentStatus.Status.UNVERIFIED,
-        fee_amount_snapshot=100,
-    )
-
-    # Non-duplicate PER_ENTRY registration only on guest transfers cleanly to target.
-    g_only_reg = EventRegistration.objects.create(category=seed_env["g2_solo"], member=guest)
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_g2,
-        registration=g_only_reg,
-        status=EntryPaymentStatus.Status.REJECTED,
-        fee_amount_snapshot=100,
-    )
-
-    merge_guest_into_profile(guest, target)
-
-    # Guest retired; no duplicate EntryPaymentStatus rows exist.
-    assert not MemberProfile.objects.filter(pk=guest.id).exists()
-
-    g1_pa = EntryPaymentStatus.objects.filter(
-        festival=fest, member=target, module=mod_g1, registration__isnull=True
-    )
-    assert g1_pa.count() == 1
-    assert g1_pa.first().status == EntryPaymentStatus.Status.VERIFIED
-    assert g1_pa.first().verified_receipt_id == receipt.id
-
-    g2_pa = EntryPaymentStatus.objects.filter(
-        festival=fest, member=target, module=mod_g2, registration__isnull=True
-    )
-    assert g2_pa.count() == 1
-    assert g2_pa.first().status == EntryPaymentStatus.Status.PENDING
-
-    g1_pe = EntryPaymentStatus.objects.filter(festival=fest, member=target, registration=t_reg)
-    assert g1_pe.count() == 1
-    assert g1_pe.first().status == EntryPaymentStatus.Status.PENDING
-
-    g2_pe = EntryPaymentStatus.objects.filter(festival=fest, member=target, registration=g_only_reg)
-    assert g2_pe.count() == 1
-    assert g2_pe.first().status == EntryPaymentStatus.Status.REJECTED
-
-
-@pytest.mark.django_db
-def test_strict_payment_privacy_and_history_masking(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    u_owner, owner = _make_member("s28-own@example.test", "Owner Player", phone="+919800000091")
-    u_other, _ = _make_member("s28-oth@example.test", "Unrelated Player", phone="+919800000092")
-
+    _, owner = _make_member("s28-own@example.test", "Owner Player", phone="+919800000091")
+    other, _ = _make_member("s28-oth@example.test", "Unrelated Player", phone="+919800000092")
     reg = EventRegistration.objects.create(category=seed_env["g1_singles"], member=owner)
-
-    anon = IntakeClient()
-    owner_c = IntakeClient()
-    owner_c.force_authenticate(user=u_owner)
-    other_c = IntakeClient()
-    other_c.force_authenticate(user=u_other)
-    org_c = IntakeClient()
-    org_c.force_authenticate(user=seed_env["org_user"])
-
     sheet_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/"
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-    my_status_url = f"/api/v1/festivals/{fest.slug}/my-sheet-status/"
+    other_c = IntakeClient()
+    other_c.force_authenticate(user=other)
 
-    with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
-        sub = owner_c.post(
-            receipts_url,
-            {
-                "image": _upload_image("priv.jpg"),
-                "registration_ids": [str(reg.id)],
-                "transaction_note": "SECRET-UTR-999",
-            },
-            format="multipart",
-        )
-        assert sub.status_code == 201
-        receipt_id = sub.data["id"]
+    pub = IntakeClient().get(sheet_url)
+    assert pub.data["festival"]["fee_instructions"] == "Pay at registration desk."
+    row = next(r for r in pub.data["rows"] if r["registration_id"] == str(reg.id))
+    assert row["entry_fee_amount"] == 100
+    for seen in (str(pub.data), str(other_c.get(sheet_url).data)):
+        for forbidden in ("total_fee", "staff_fields", "staff_members", "payment"):
+            assert forbidden not in seen
+    mine = other_c.get(f"/api/v1/festivals/{fest.slug}/my-sheet-status/").data
+    assert (mine["my_entries"], mine["total_fee"]) == ([], 0)
 
-        org_c.post(
-            f"/api/v1/payment-receipts/{receipt_id}/approve/",
-            {"review_note": "SECRET-REVIEW-NOTE"},
-            format="json",
-        )
 
-        # Public sheet exposes fee rules but ZERO private payment fields.
-        pub = anon.get(sheet_url)
-        assert pub.status_code == 200
-        assert pub.data["festival"]["fee_billing_basis"] == "PER_ACTIVITY"
-        assert pub.data["festival"]["fee_instructions"] == "Pay at registration desk."
-        assert pub.data["festival"]["fee_instructions_hi"] == "पंजीकरण काउंटर पर भुगतान करें।"
-        pub_row = next(r for r in pub.data["rows"] if r["registration_id"] == str(reg.id))
-        assert pub_row["entry_fee_amount"] == 100
-        pub_dump = str(pub.data)
-        for forbidden in (
-            "payment_status",
-            "fee_due",
-            "fee_summary",
-            "payment_note",
-            "staff_fields",
-            "staff_members",
-            "SECRET-UTR-999",
-            "SECRET-REVIEW-NOTE",
-        ):
-            assert forbidden not in pub_dump
-
-        # Unrelated signed-in member also sees zero payment data for owner and 403 on receipts.
-        other_sheet = other_c.get(sheet_url)
-        assert other_sheet.status_code == 200
-        other_dump = str(other_sheet.data)
-        for forbidden in ("payment_status", "fee_due", "fee_summary", "SECRET-REVIEW-NOTE"):
-            assert forbidden not in other_dump
-        assert other_c.get(receipts_url).status_code == 403
-        assert other_c.get(f"/api/v1/payment-receipts/{receipt_id}/image/").status_code == 403
-
-        # Unrelated member's my-sheet-status shows empty entries and zero fee_summary.
-        other_my = other_c.get(my_status_url)
-        assert other_my.status_code == 200
-        assert other_my.data["my_entries"] == []
-        assert other_my.data["fee_summary"]["total_payable"] == 0
-
-        # Owner's my-sheet-status shows private entry status & fee summary accurately.
-        own_my = owner_c.get(my_status_url)
-        assert own_my.status_code == 200
-        assert own_my.data["fee_summary"] == {
-            "total_payable": 100,
-            "verified_amount": 100,
-            "pending_amount": 0,
-            "balance_due": 0,
-            "paid_units_count": 1,
-            "unpaid_units_count": 0,
-        }
-        assert own_my.data["my_entries"][0]["payment_status"] == "VERIFIED"
-
-    # Quick sanity check on Spec 028 PRIVATE_FIELDS history masking.
+def test_history_never_stores_nominators_details() -> None:
     masked = history_diff(
         {
             "nominee_phone": "",
             "nominator_phone": "",
             "nominator_name": "",
-            "payment_note": "",
             "public_label": "old",
         },
         {
             "nominee_phone": "+919999999991",
             "nominator_phone": "+919999999992",
             "nominator_name": "Secret Nominator",
-            "payment_note": "Secret Note",
             "public_label": "new",
         },
     )
     assert masked["nominee_phone"] == CHANGED
     assert masked["nominator_phone"] == CHANGED
     assert masked["nominator_name"] == CHANGED
-    assert masked["payment_note"] == CHANGED
     assert masked["public_label"] == ["old", "new"]
 
 
@@ -1674,153 +964,6 @@ def test_correction_request_is_not_asked_for_the_rules_again(seed_env: dict[str,
     assert wrong.data["code"] == "invalid_intake_prompt_value"
 
 
-@pytest.fixture
-def legacy_env(seed_env: dict[str, Any]) -> dict[str, Any]:
-    """An event from before Spec 028: no fees, one payment status per person."""
-    fest = seed_env["fest"]
-    ActivityModule.objects.filter(festival=fest).update(entry_fee_amount=0)
-    _user, member = _make_member("s28-old@example.test", "Paid Earlier", phone="+919100000099")
-    first = EventCategory.objects.get(name="Singles", module__name="Game One")
-    other_module = ActivityModule.objects.create(festival=fest, name="Old Game", slug="old-game")
-    other = EventCategory.objects.create(module=other_module, name="Open")
-    entry = EventRegistration.objects.create(category=first, member=member)
-    return {**seed_env, "member": member, "first": first, "other": other, "entry": entry}
-
-
-def _enter_later(category: EventCategory, member: MemberProfile) -> None:
-    """An entry made an hour from now, so the order does not depend on the clock's precision."""
-    entry = EventRegistration.objects.create(category=category, member=member)
-    later = timezone.now() + datetime.timedelta(hours=1)
-    EventRegistration.objects.filter(pk=entry.pk).update(created_at=later)
-
-
-def _staff_status(env: dict[str, Any]) -> dict[str, str]:
-    data = _organizer(env).get(f"/api/v1/festivals/{env['fest'].slug}/participant-sheet/").data
-    return {
-        row["activity_name"]: str(row["staff_fields"]["payment_status"])
-        for row in data["rows"]
-        if row["player_name"] == "Paid Earlier"
-    }
-
-
-def _set_fee(env: dict[str, Any], category: EventCategory, fee: int = 100) -> None:
-    res = _organizer(env).patch(
-        f"/api/v1/modules/{category.module_id}/", {"entry_fee_amount": fee}, format="json"
-    )
-    assert res.status_code == 200
-
-
-@pytest.mark.django_db
-def test_old_verified_payment_is_kept_when_fees_start(legacy_env: dict[str, Any]) -> None:
-    env = legacy_env
-    ParticipantPaymentStatus.objects.create(
-        festival=env["fest"], member=env["member"], status="VERIFIED", note="Paid in cash"
-    )
-    # Entered after the payment: this game was never paid for.
-    _enter_later(env["other"], env["member"])
-
-    _set_fee(env, env["first"])
-    _set_fee(env, env["other"])
-
-    assert _staff_status(env) == {"Game One": "VERIFIED", "Old Game": "UNVERIFIED"}
-    kept = EntryPaymentStatus.objects.get(festival=env["fest"], member=env["member"])
-    assert kept.note == "Paid in cash"
-    public = IntakeClient().get(f"/api/v1/festivals/{env['fest'].slug}/participant-sheet/")
-    assert "VERIFIED" not in str(public.data)
-    assert "Paid in cash" not in str(public.data)
-
-
-@pytest.mark.django_db
-def test_old_verified_payment_covers_every_game_it_covered(legacy_env: dict[str, Any]) -> None:
-    env = legacy_env
-    EventRegistration.objects.create(category=env["other"], member=env["member"])
-    ParticipantPaymentStatus.objects.create(
-        festival=env["fest"], member=env["member"], status="VERIFIED"
-    )
-    # Fees are set one activity at a time, and saving again changes nothing.
-    _set_fee(env, env["first"])
-    _set_fee(env, env["other"])
-    _set_fee(env, env["other"], 150)
-    assert _staff_status(env) == {"Game One": "VERIFIED", "Old Game": "VERIFIED"}
-    assert EntryPaymentStatus.objects.filter(festival=env["fest"]).count() == 2
-
-
-@pytest.mark.django_db
-def test_old_waiting_receipt_covers_all_its_games_when_approved(
-    legacy_env: dict[str, Any],
-) -> None:
-    env = legacy_env
-    EventRegistration.objects.create(category=env["other"], member=env["member"])
-    receipt = PaymentReceipt.objects.create(
-        reference_code="PAY-OLD001", festival=env["fest"], image="private/receipts/x.jpg"
-    )
-    # Before Spec 028 a receipt kept only the person's first entry, and no activity.
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt, member=env["member"], registration=env["entry"]
-    )
-    ParticipantPaymentStatus.objects.create(
-        festival=env["fest"], member=env["member"], status="PENDING"
-    )
-    late_module = ActivityModule.objects.create(festival=env["fest"], name="Late", slug="late")
-    late = EventCategory.objects.create(module=late_module, name="Open")
-    _enter_later(late, env["member"])
-
-    for category in (env["first"], env["other"], late):
-        _set_fee(env, category)
-    waiting = {"Game One": "PENDING", "Old Game": "PENDING", "Late": "UNVERIFIED"}
-    assert _staff_status(env) == waiting
-
-    res = _organizer(env).post(f"/api/v1/payment-receipts/{receipt.id}/approve/", {}, format="json")
-    assert res.status_code == 200
-    assert res.data["expected_total_fee"] == 200
-    assert _staff_status(env) == {**waiting, "Game One": "VERIFIED", "Old Game": "VERIFIED"}
-
-
-@pytest.mark.django_db
-def test_new_paid_activity_also_keeps_old_payments(legacy_env: dict[str, Any]) -> None:
-    env = legacy_env
-    ParticipantPaymentStatus.objects.create(
-        festival=env["fest"], member=env["member"], status="VERIFIED"
-    )
-    res = _organizer(env).post(
-        f"/api/v1/festivals/{env['fest'].slug}/modules/",
-        {"name": "New Paid Game", "entry_fee_amount": 50, "template_type": "GENERIC_SCORE"},
-        format="json",
-    )
-    assert res.status_code == 201, res.data
-    _set_fee(env, env["first"])
-    assert _staff_status(env) == {"Game One": "VERIFIED"}
-
-
-@pytest.mark.django_db
-def test_changing_one_activitys_billing_rule_needs_confirming(seed_env: dict[str, Any]) -> None:
-    _user, member = _make_member("s28-paid@example.test", "Paid Player", phone="+919100000066")
-    category = EventCategory.objects.get(name="Singles", module__name="Game One")
-    EventRegistration.objects.create(category=category, member=member)
-    org = _organizer(seed_env)
-    url = f"/api/v1/modules/{category.module_id}/"
-
-    # Nobody has paid yet: no question.
-    change = {"fee_billing_basis_override": "PER_ENTRY"}
-    assert org.patch(url, change, format="json").status_code == 200
-    assert org.patch(url, {"fee_billing_basis_override": ""}, format="json").status_code == 200
-
-    EntryPaymentStatus.objects.create(
-        festival=seed_env["fest"], member=member, module=category.module, status="VERIFIED"
-    )
-    refused = org.patch(url, change, format="json")
-    assert refused.status_code == 409
-    assert refused.data["code"] == "billing_basis_change_confirmation_required"
-    category.module.refresh_from_db()
-    assert category.module.fee_billing_basis_override == ""
-    # Naming the rule already in use changes nothing, so it is not questioned.
-    same = org.patch(url, {"fee_billing_basis_override": "PER_ACTIVITY"}, format="json")
-    assert same.status_code == 200
-    confirmed = org.patch(url, {**change, "confirm_billing_basis_change": True}, format="json")
-    assert confirmed.status_code == 200
-    assert "confirm_billing_basis_change" not in confirmed.data
-
-
 @pytest.mark.django_db
 def test_public_sheet_has_dates_and_venue_for_the_printout(seed_env: dict[str, Any]) -> None:
     fest = seed_env["fest"]
@@ -1835,17 +978,3 @@ def test_public_sheet_has_dates_and_venue_for_the_printout(seed_env: dict[str, A
     assert data["end_date"] is None
     assert (data["venue"], data["venue_hi"]) == ("Main Ground", "मुख्य मैदान")
     assert data["entries_close_at"]
-
-
-@pytest.mark.django_db
-def test_guests_on_one_network_can_send_three_hundred_receipts_an_hour() -> None:
-    from django.core.cache import cache
-
-    cache.clear()
-    fest = Festival.objects.create(title="Limit Meet", slug="limit-meet", is_published=True)
-    url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-    guest = IntakeClient()
-    codes = [guest.post(url, {}, format="multipart").status_code for _ in range(301)]
-    cache.clear()
-    assert 429 not in codes[:300]
-    assert codes[300] == 429

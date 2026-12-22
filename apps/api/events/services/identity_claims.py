@@ -1,4 +1,4 @@
-"""Spec 027: 'It's Me' player identity claims and personal sheet status strip."""
+"""Linking a card to an account: "this is me", "this is my child", and the status strip."""
 
 from __future__ import annotations
 
@@ -10,33 +10,26 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from accounts.models import MemberProfile, community_today
+from accounts.models import GuardianLink, MemberProfile, community_today
+from accounts.services import auto_approval
 from accounts.services.guests import CLAIM_ALPHABET, merge_guest_into_profile
 from core.history import record
 from events.models import (
     ActivityModule,
     Draw,
-    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
     IdentityClaimRequest,
-    ParticipantPaymentStatus,
-    PaymentReceipt,
     PerformanceEntry,
     RegistrationEditSuggestion,
 )
+from events.services.fees import effective_fee_billing_basis, freed_people, total_fee
 from events.services.intake import ACTIVE_STATUSES
 from events.services.participant_sheet import project_custom_intake_responses
-from events.services.payment_receipts import (
-    compute_member_fee_summary,
-    effective_fee_billing_basis,
-    festival_has_configured_fees,
-    index_entry_payment_statuses,
-    resolve_entry_payment_display,
-)
 
 AUTO_REJECT_AFTER_MERGE_NOTE = "Already claimed and verified"
+Relation = IdentityClaimRequest.Relation
 VALID_CLAIM_FILTERS = ("PENDING", "APPROVED", "REJECTED", "ALL")
 
 
@@ -198,6 +191,7 @@ def _serialize_guest_profile(
         "member_id": str(guest.id),
         "full_name": guest.full_name,
         "full_name_hi": guest.full_name_hi,
+        "email": guest.email,
         "phone": guest.phone,
         "village_unit": guest.village_unit,
         "village_unit_hi": guest.village_unit_hi,
@@ -218,6 +212,9 @@ def _serialize_claim_staff_item(
         "id": str(claim.id),
         "reference_code": claim.reference_code,
         "status": claim.status,
+        "relation": claim.relation,
+        "auto_approved": claim.auto_approved,
+        "is_linked": claim.guardian_link_id is not None,
         "requester_profile": _serialize_requester_profile(claim.requester),
         "target_guest_profile": _serialize_guest_profile(claim, activities_map),
         "verification_note": claim.verification_note,
@@ -234,8 +231,13 @@ def submit_identity_claim(
     actor: MemberProfile | None,
     target_member_id: Any,
     verification_note: str = "",
+    relation: str = Relation.SELF,
 ) -> IdentityClaimRequest:
-    """Create a PENDING 'It's Me' identity claim for an unclaimed festival guest."""
+    """Ask to join a card to one's account, or to link a child's card to it.
+
+    Approved at once when the phone number and email both match (ADR 0005), else PENDING. The
+    caller is told only which of the two it was.
+    """
     if actor is None or actor.user_id is None or actor.is_guest_profile:
         raise IdentityClaimError("login_required", http_status=401)
 
@@ -260,34 +262,67 @@ def submit_identity_claim(
     )
     if not participates:
         raise IdentityClaimError("target_not_found", http_status=404)
+    if (
+        relation == Relation.CHILD
+        and GuardianLink.objects.filter(guardian=actor, child=target).exists()
+    ):
+        raise IdentityClaimError("already_linked", http_status=409)
 
-    if IdentityClaimRequest.objects.filter(
-        requester=actor,
-        target_guest=target,
-        status=IdentityClaimRequest.Status.PENDING,
-    ).exists():
-        raise IdentityClaimError("duplicate_pending_claim", http_status=409)
-
+    clear_case = _approves_itself(actor, target, relation)
     cleaned_note = (verification_note or "").strip()[:500]
     try:
         with transaction.atomic():
-            claim = IdentityClaimRequest.objects.create(
-                reference_code=_generate_claim_code(),
-                festival=festival,
-                requester=actor,
-                target_guest=target,
-                target_guest_name_snapshot=(target.full_name or "")[:150],
-                target_guest_name_hi_snapshot=(target.full_name_hi or "")[:150],
-                target_guest_village_snapshot=(
-                    (target.village_unit or target.village_unit_hi or "")[:120]
-                ),
-                verification_note=cleaned_note,
-                status=IdentityClaimRequest.Status.PENDING,
+            claim = (
+                IdentityClaimRequest.objects.select_for_update()
+                .filter(
+                    requester=actor,
+                    target_guest=target,
+                    status=IdentityClaimRequest.Status.PENDING,
+                )
+                .first()
             )
+            if claim is not None:
+                if claim.relation == relation and not clear_case:
+                    raise IdentityClaimError("duplicate_pending_claim", http_status=409)
+                # They chose the wrong one first, or have filled in their phone number since.
+                claim.relation = relation
+                claim.verification_note = cleaned_note or claim.verification_note
+                claim.save(update_fields=["relation", "verification_note", "updated_at"])
+            else:
+                claim = IdentityClaimRequest.objects.create(
+                    reference_code=_generate_claim_code(),
+                    festival=festival,
+                    requester=actor,
+                    target_guest=target,
+                    target_guest_name_snapshot=(target.full_name or "")[:150],
+                    target_guest_name_hi_snapshot=(target.full_name_hi or "")[:150],
+                    target_guest_village_snapshot=(
+                        (target.village_unit or target.village_unit_hi or "")[:120]
+                    ),
+                    verification_note=cleaned_note,
+                    relation=relation,
+                    status=IdentityClaimRequest.Status.PENDING,
+                )
+            if clear_case:
+                claim = _approve(claim.pk, actor=None)
     except IntegrityError as exc:
         raise IdentityClaimError("duplicate_pending_claim", http_status=409) from exc
 
     return claim
+
+
+def _approves_itself(account: MemberProfile, card: MemberProfile, relation: str) -> bool:
+    if relation == Relation.CHILD:
+        return auto_approval.may_link_child(account, card)
+    if not auto_approval.may_join_self(account, card):
+        return False
+    from events.services.people import PeopleError, refuse_clashes
+
+    try:
+        refuse_clashes(account, card)
+    except PeopleError:
+        return False  # Partners of each other, or opponents: these are two people.
+    return True
 
 
 def list_festival_identity_claims(
@@ -334,7 +369,14 @@ def approve_identity_claim(
     actor: MemberProfile,
     review_note: str = "",
 ) -> dict[str, Any]:
-    """Atomically approve an identity claim, merge guest profile, and auto-reject conflicts."""
+    """Staff approve a claim: the card is joined to the account, or linked as a child."""
+    return _serialize_claim_staff_item(_approve(claim_id, actor=actor, review_note=review_note), {})
+
+
+def _approve(
+    claim_id: uuid.UUID | str, *, actor: MemberProfile | None, review_note: str = ""
+) -> IdentityClaimRequest:
+    """Joining also rejects other claims on the card. ``actor`` is None when the site approves."""
     parsed_id = _try_parse_uuid(claim_id)
     if parsed_id is None:
         raise IdentityClaimError("claim_not_found", http_status=404)
@@ -380,6 +422,40 @@ def approve_identity_claim(
         ):
             raise IdentityClaimError("already_claimed", http_status=409)
 
+        automatic = actor is None
+        # Asked again with both cards locked: a detail may have changed since.
+        if automatic and not _approves_itself(requester, target_guest, claim.relation):
+            return claim
+
+        if claim.relation == Relation.CHILD:
+            link, _ = GuardianLink.objects.get_or_create(
+                guardian=requester,
+                child=target_guest,
+                defaults={"approved_by": actor, "auto_approved": automatic},
+            )
+            claim.guardian_link = link
+            claim.status = IdentityClaimRequest.Status.APPROVED
+            claim.auto_approved = automatic
+            claim.reviewed_by = actor
+            claim.reviewed_at = now
+            claim.review_note = cleaned_note
+            claim.save()
+            record(
+                actor,
+                "event.identity_claim.approved",
+                "identity_claim",
+                claim.id,
+                claim.reference_code,
+                {
+                    "reference_code": claim.reference_code,
+                    "festival_id": str(claim.festival_id),
+                    "requester_id": str(requester.id),
+                    "linked_child_id": str(target_guest.id),
+                    "automatic": automatic,
+                },
+            )
+            return _claim_for_staff(claim)
+
         guest_id = target_guest.id
         guest_name = (target_guest.full_name or "")[:150]
         guest_name_hi = (target_guest.full_name_hi or "")[:150]
@@ -415,11 +491,13 @@ def approve_identity_claim(
 
         claim.target_guest = None
         claim.status = IdentityClaimRequest.Status.APPROVED
+        claim.auto_approved = automatic
         claim.reviewed_by = actor
         claim.reviewed_at = now
         claim.review_note = cleaned_note
         claim.save(
             update_fields=[
+                "auto_approved",
                 "target_guest",
                 "target_guest_name_snapshot",
                 "target_guest_name_hi_snapshot",
@@ -443,6 +521,7 @@ def approve_identity_claim(
                 "festival_id": str(claim.festival_id),
                 "requester_id": str(requester.id),
                 "merged_guest_name": guest_name,
+                "automatic": automatic,
                 "review_note": cleaned_note,
             },
         )
@@ -477,10 +556,73 @@ def approve_identity_claim(
                 },
             )
 
-        refreshed = IdentityClaimRequest.objects.select_related(
-            "requester", "target_guest", "reviewed_by"
-        ).get(pk=claim.pk)
-        return _serialize_claim_staff_item(refreshed, {})
+        return _claim_for_staff(claim)
+
+
+def _claim_for_staff(claim: IdentityClaimRequest) -> IdentityClaimRequest:
+    return IdentityClaimRequest.objects.select_related(
+        "requester", "target_guest", "reviewed_by"
+    ).get(pk=claim.pk)
+
+
+@transaction.atomic
+def remove_link(link: GuardianLink, *, actor: MemberProfile) -> None:
+    """The parent or staff take a link back. The child's entries stay as they are."""
+    child, guardian = link.child, link.guardian
+    record(
+        actor,
+        "member.child_unlinked",
+        "member",
+        child.pk,
+        child.full_name,
+        {"guardian_id": str(guardian.pk)},
+    )
+    link.delete()
+
+
+def cards_that_fit(actor: MemberProfile) -> list[dict[str, Any]]:
+    """Unclaimed cards in an event where phone number and email both match, to link with a tap."""
+    linked = set(GuardianLink.objects.filter(guardian=actor).values_list("child_id", flat=True))
+    cards = [c for c in auto_approval.matching_cards(actor) if c.id not in linked]
+    out: list[dict[str, Any]] = []
+    for card in cards:
+        regs = list(
+            EventRegistration.objects.filter(
+                status__in=ACTIVE_STATUSES,
+                category__module__festival__is_casual_bucket=False,
+                category__module__festival__is_published=True,
+            )
+            .filter(Q(member=card) | Q(team__members__member=card))
+            .select_related("category__module__festival")
+            .order_by("-category__module__festival__start_date", "category__module__display_order")
+            .distinct()
+        )
+        if not regs:
+            continue
+        festival = regs[0].category.module.festival
+        games = {
+            r.category.module_id: {
+                "name": r.category.module.name,
+                "name_hi": r.category.module.name_hi,
+            }
+            for r in regs
+            if r.category.module.festival_id == festival.id
+        }
+        out.append(
+            {
+                "member_id": card.id,
+                "name": card.full_name,
+                "name_hi": card.full_name_hi or "",
+                "village_unit": card.village_unit,
+                "village_unit_hi": card.village_unit_hi or "",
+                "event_slug": festival.slug,
+                "event_title": festival.title,
+                "event_title_hi": festival.title_hi,
+                "games": list(games.values()),
+                "maybe_me": auto_approval.names_alike(actor, card),
+            }
+        )
+    return out
 
 
 def reject_identity_claim(
@@ -583,19 +725,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
         ):
             if cat_id not in now_on_stage_by_cat_id:
                 now_on_stage_by_cat_id[cat_id] = slot
-    entry_status_rows = list(EntryPaymentStatus.objects.filter(festival=festival, member=actor))
-    by_member_module, by_member_reg = index_entry_payment_statuses(entry_status_rows)
-    has_fees = festival_has_configured_fees(festival)
-    legacy_fallback = (not has_fees) and (not entry_status_rows)
-    legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] = {}
-    pay_status = None
-    if legacy_fallback:
-        pay_status = ParticipantPaymentStatus.objects.filter(
-            festival=festival, member=actor
-        ).first()
-        if pay_status is not None:
-            legacy_by_member_id[actor.id] = pay_status
-
     my_entries: list[dict[str, Any]] = []
     for reg in entry_regs:
         cat = reg.category
@@ -623,16 +752,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 or member_names_hi
                 or partner_team
             )
-        p_status, fee_due, p_note = resolve_entry_payment_display(
-            festival,
-            mod,
-            actor.id,
-            reg.id,
-            by_member_module=by_member_module,
-            by_member_reg=by_member_reg,
-            legacy_fallback=legacy_fallback,
-            legacy_by_member_id=legacy_by_member_id,
-        )
         perf = perf_by_reg_id.get(reg.id) if cat.calling_queue_locked else None
         my_entries.append(
             {
@@ -649,9 +768,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 "is_locked_for_draw": cat.id in locked_cat_ids,
                 "entry_fee_amount": int(mod.entry_fee_amount or 0),
                 "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
-                "payment_status": p_status,
-                "fee_due": fee_due,
-                "payment_note": p_note,
                 # A pair or team holds one set of answers, and nobody can tell whose each one is:
                 # everybody on it sees only what the public sheet shows.
                 "custom_intake_responses": [
@@ -700,6 +816,7 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 else c.target_guest_village_snapshot
             ),
             "status": c.status,
+            "relation": c.relation,
             "review_note": c.review_note,
             "created_at": c.created_at,
         }
@@ -737,64 +854,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             }
         )
 
-    fee_summary = compute_member_fee_summary(
-        festival,
-        actor,
-        entry_regs=entry_regs,
-        entry_statuses=entry_status_rows,
-    )
-    if legacy_fallback:
-        my_payment_status = (
-            pay_status.status
-            if pay_status is not None
-            else ParticipantPaymentStatus.Status.UNVERIFIED
-        )
-        my_payment_note = pay_status.note if pay_status is not None else ""
-    else:
-        entry_statuses_display = [e["payment_status"] for e in my_entries]
-        if fee_summary["unpaid_units_count"] == 0 and fee_summary["paid_units_count"] > 0:
-            my_payment_status = ParticipantPaymentStatus.Status.VERIFIED
-        elif fee_summary["pending_amount"] > 0:
-            my_payment_status = ParticipantPaymentStatus.Status.PENDING
-        elif EntryPaymentStatus.Status.REJECTED in entry_statuses_display:
-            my_payment_status = ParticipantPaymentStatus.Status.REJECTED
-        else:
-            my_payment_status = ParticipantPaymentStatus.Status.UNVERIFIED
-        my_payment_note = next(
-            (e["payment_note"] for e in my_entries if e["payment_note"]),
-            "",
-        )
-
-    receipts = (
-        PaymentReceipt.objects.filter(festival=festival)
-        .filter(Q(uploaded_by_member=actor) | Q(targets__member=actor))
-        .prefetch_related("targets__member")
-        .distinct()
-        .order_by("-created_at")
-    )
-    my_payment_receipts = [
-        {
-            "id": str(r.id),
-            "reference_code": r.reference_code,
-            "status": r.status,
-            "amount_text": r.amount_text,
-            "verified_amount": r.verified_amount,
-            "void_reason": r.void_reason or "",
-            "has_official_receipt": r.status
-            in (PaymentReceipt.Status.VERIFIED, PaymentReceipt.Status.VOIDED),
-            "transaction_note": r.transaction_note,
-            "review_note": r.review_note,
-            "covered_names": [
-                (t.member.full_name if t.member is not None else t.participant_name_snapshot)
-                for t in r.targets.all()
-                if (t.member is not None and t.member.full_name) or t.participant_name_snapshot
-            ],
-            "image_url": f"/api/v1/payment-receipts/{r.id}/image/",
-            "created_at": r.created_at,
-        }
-        for r in receipts
-    ]
-
     return {
         "member_id": str(actor.id),
         "display_name": actor.full_name,
@@ -802,8 +861,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
         "my_entries": my_entries,
         "my_claims": my_claims,
         "my_edit_suggestions": my_edit_suggestions,
-        "my_payment_status": my_payment_status,
-        "my_payment_note": my_payment_note,
-        "my_payment_receipts": my_payment_receipts,
-        "fee_summary": fee_summary,
+        "total_fee": total_fee(festival, actor, entry_regs),
+        "no_fee": actor.id in freed_people(festival),
     }

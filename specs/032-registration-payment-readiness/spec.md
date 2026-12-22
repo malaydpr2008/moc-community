@@ -6,6 +6,8 @@
 
 **Status**: Ready to build, see [plan.md](plan.md) and [tasks.md](tasks.md)
 
+**Replaced in part**: FR-005, FR-008, FR-032 and FR-033 are replaced by decision [0002](../../docs/adr/0002-invoices-only-no-payment-tracking.md) and [spec 034](../034-invoices-only/spec.md), once that is built.
+
 **Input**: Owner request of 2026-12-22, with the organizers' notices (`notice.txt`, kept outside this repository): print the organizing samaj's name on our documents; offer two ways to pay (paid, with a receipt upload; or unpaid, with an invoice to pay on the event day); add the missing games, some with no joining limit; score volleyball live like cricket; find the management gaps; and harden registration first, because the site opens to the public soon.
 
 **Related**: [gaps.md](gaps.md) lists every gap found, with evidence.

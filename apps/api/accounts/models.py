@@ -13,7 +13,7 @@ from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 E164_REGEX = re.compile(r"^\+[1-9]\d{6,14}$")
@@ -186,6 +186,37 @@ class MemberProfile(models.Model):
     def __str__(self) -> str:
         suffix = " (Guest)" if self.is_guest_profile else ""
         return f"{self.full_name}{suffix}"
+
+
+class GuardianLink(models.Model):
+    """Spec 034: a parent sees the entries and invoices of a child who has no account.
+
+    The child stays a separate person: a link can be removed, joining two cards cannot.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    guardian = models.ForeignKey(
+        MemberProfile, on_delete=models.CASCADE, related_name="linked_children"
+    )
+    child = models.ForeignKey(
+        MemberProfile, on_delete=models.CASCADE, related_name="linked_guardians"
+    )
+    approved_by = models.ForeignKey(
+        MemberProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # Phone number and email both matched, so no staff looked at it (ADR 0005).
+    auto_approved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["guardian", "child"], name="unique_guardian_child"),
+            models.CheckConstraint(condition=~Q(guardian=F("child")), name="guardian_not_self"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.guardian_id} -> {self.child_id}"
 
 
 class RoleAssignment(models.Model):

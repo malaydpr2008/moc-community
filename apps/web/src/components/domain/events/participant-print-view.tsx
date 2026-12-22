@@ -57,7 +57,6 @@ function stripOfflineSheet(
       fee_billing_basis: response.festival.fee_billing_basis,
       fee_instructions: response.festival.fee_instructions,
       fee_instructions_hi: response.festival.fee_instructions_hi,
-      payment_mode: response.festival.payment_mode,
       nominations_open: Boolean(response.festival.nominations_open),
       nominations_close_at: response.festival.nominations_close_at ?? null,
     },
@@ -259,26 +258,6 @@ export function ParticipantPrintView({
     () => groups.reduce((sum, g) => sum + g.total_rows, 0),
     [groups],
   );
-
-  const hasAnyPaidFee = React.useMemo(
-    () => Boolean(data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0)),
-    [data],
-  );
-
-  const formatPaymentLabel = (status: string): string => {
-    switch (status) {
-      case "FREE":
-        return p("paymentFree");
-      case "VERIFIED":
-        return p("paymentVerified");
-      case "PENDING":
-        return p("paymentPending");
-      case "REJECTED":
-        return p("paymentRejected");
-      default:
-        return p("paymentUnverified");
-    }
-  };
 
   const handleCopyWhatsApp = async () => {
     if (!data) return;
@@ -597,11 +576,6 @@ export function ParticipantPrintView({
                                 <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                   {p("colVillage")}
                                 </th>
-                                {mode === "public" && hasAnyPaidFee ? (
-                                  <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                    {p("colFee")}
-                                  </th>
-                                ) : null}
                                 {mode === "public" ? (
                                   <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                     {p("colDetails")}
@@ -613,12 +587,6 @@ export function ParticipantPrintView({
                                     </th>
                                     <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                       {p("colPhone")}
-                                    </th>
-                                    <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {p("colPayment")}
-                                    </th>
-                                    <th className="min-w-[110px] border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                      {p("colCashReceipt")}
                                     </th>
                                     <th className="min-w-[70px] border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                       {p("colPresent")}
@@ -685,15 +653,6 @@ export function ParticipantPrintView({
                                     <td className="border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                       {villageLabel || "—"}
                                     </td>
-                                    {mode === "public" && hasAnyPaidFee ? (
-                                      <td className="whitespace-nowrap border border-border px-2 py-2 print:border-foreground print:py-1.5">
-                                        {row.entry_fee_amount <= 0
-                                          ? p("freeLabel")
-                                          : p("feeAmount", {
-                                              amount: row.entry_fee_amount,
-                                            })}
-                                      </td>
-                                    ) : null}
                                     {mode === "public" ? (
                                       <td className="border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                         {publicDetails || "—"}
@@ -706,14 +665,6 @@ export function ParticipantPrintView({
                                         <td className="whitespace-nowrap border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                           {row.phone || "—"}
                                         </td>
-                                        <td className="whitespace-nowrap border border-border px-2 py-2 print:border-foreground print:py-1.5">
-                                          {formatPaymentLabel(row.payment_status)}
-                                          {row.payment_status !== "FREE" &&
-                                          row.fee_due > 0
-                                            ? ` (${p("dueAmount", { amount: row.fee_due })})`
-                                            : ""}
-                                        </td>
-                                        <td className="h-10 border border-border px-2 py-2 print:border-foreground" />
                                         <td className="h-10 border border-border px-2 py-2 print:border-foreground" />
                                         <td className="h-10 border border-border px-2 py-2 print:border-foreground" />
                                       </>

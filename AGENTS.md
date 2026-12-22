@@ -6,7 +6,7 @@ through `CLAUDE.md`.
 ## What this is
 
 A community event management website: sports and cultural events, entries, draws, scoring, results, member profiles
-and payment receipts. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
+and fee invoices. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
 Many users are not computer people, and scoring has to work with no internet. It runs in production on a home server.
 
 ## Where the rules live
@@ -17,13 +17,15 @@ Read the ones that touch your task. If they disagree, the higher one wins.
 2. `specs/<number>-<name>/`: spec, plan and tasks for each feature. The checkboxes in `tasks.md` show progress.
 3. `docs/00` to `docs/11`: architecture, domain model, sync, roles, UI, operations. Some parts are older than the code:
    status lines in `README.md` and `docs/07`, and the 44 px touch target in `docs/09` (the constitution says 48 px).
+4. `docs/adr/`: why larger decisions were made. Write a new record when a decision crosses features or is hard to undo;
+   `docs/adr/README.md` has the rules.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `apps/api/accounts` | Users, `MemberProfile`, `RoleAssignment`, sign-in, guests, member import |
-| `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, receipts, nominations |
+| `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, invoices, nominations |
 | `apps/api/sync_engine` | Offline push/pull, conflicts, handler registry (`handlers.py`) |
 | `apps/api/core` | Site settings, change history, health check |
 | `apps/web/src/app/[locale]` | Pages. `/work/*` is the staff workspace |
@@ -76,13 +78,16 @@ pnpm --filter web check:i18n
 **Privacy.** Phone, email, address, date of birth, approximate age, father's or husband's name and district never
 appear in public pages, public API responses, public printouts or public offline caches. Village/unit may.
 - Any change near personal data needs a test proving that private fields don't leak.
-- Private uploads (receipts, nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
+- Private uploads (nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
   through a permission-checked view, and send `Cache-Control: private, no-store`.
 - Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
 
 **Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Use the helpers in
 `accounts/permissions.py`, `accounts/services/roles.py` and `events/permissions.py`. Never set `is_staff` or
 `is_superuser` by hand. Hiding a button is not a permission check; the API must refuse too.
+
+**Money.** The site gives invoices and never records who has paid (`docs/adr/0002`). Anything approved without staff goes
+through `accounts/services/auto_approval.py`: phone number and email must both match (`docs/adr/0005`).
 
 **No fixed names.** Code must not contain the community's name, or the name of any game, programme, group or event.
 Those are data managed from the site. Two checks enforce this: `just names` and

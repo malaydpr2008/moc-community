@@ -3,8 +3,8 @@ import type { Invoice, InvoiceEvent, InvoiceStateEnum } from "@moc-community/api
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import { COMMUNITY_TIME_ZONE, formatDateRange } from "@/lib/events/dates";
 import {
-  cashNote,
   inLang,
+  payNote,
   rupees,
   word,
   type DocumentLang,
@@ -24,13 +24,12 @@ function madeOn(iso: string, locale: "en" | "hi"): string {
   }).format(date);
 }
 
-function StateText({ state, lang }: Lang & { state: InvoiceStateEnum }) {
+function StateText({ state, lang }: Lang & { state: Exclude<InvoiceStateEnum, "TO_PAY"> }) {
   return (
     <span
       className={cn(
         "font-semibold",
-        state === "PAID" && "text-emerald-800",
-        state === "NOT_PAID" && "text-amber-900",
+        state === "WAITING" && "text-amber-900",
         state === "CANCELLED" && "text-rose-800",
       )}
     >
@@ -48,24 +47,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function Totals({ invoice, lang }: Lang & { invoice: Pick<Invoice, "total" | "paid_amount" | "balance_due"> }) {
+function Totals({ total, lang }: Lang & { total: number }) {
   return (
-    <dl className="ml-auto w-full max-w-xs space-y-1 text-base">
-      <div className="flex justify-between gap-4">
-        <dt>{word(lang, "total")}</dt>
-        <dd className="font-bold tabular-nums">{rupees(invoice.total)}</dd>
-      </div>
-      {invoice.paid_amount > 0 && (
-        <div className="flex justify-between gap-4">
-          <dt>{word(lang, "paidSoFar")}</dt>
-          <dd className="font-bold tabular-nums">{rupees(invoice.paid_amount)}</dd>
-        </div>
-      )}
-      <div className="flex justify-between gap-4 border-t border-stone-400 pt-1 text-lg">
-        <dt className="font-bold">{word(lang, "toPay")}</dt>
-        <dd className="font-extrabold tabular-nums">{rupees(invoice.balance_due)}</dd>
-      </div>
-    </dl>
+    <p className="ml-auto flex w-full max-w-xs justify-between gap-4 text-lg">
+      <span className="font-bold">{word(lang, "toPay")}</span>
+      <span className="font-extrabold tabular-nums">{rupees(total)}</span>
+    </p>
   );
 }
 
@@ -79,8 +66,7 @@ function Players({ players, lang }: Lang & { players: Invoice["players"] }) {
             {p.captain && <span className="text-stone-600"> ({word(lang, "captain")})</span>}
           </span>
           <span className="whitespace-nowrap tabular-nums">
-            {p.amount > 0 ? `${rupees(p.amount)} · ` : ""}
-            <StateText state={p.state} lang={lang} />
+            {p.amount > 0 ? rupees(p.amount) : word(lang, p.waived ? "noFee" : "free")}
           </span>
         </li>
       ))}
@@ -108,8 +94,8 @@ export function InvoiceCard({
 }: Lang & {
   invoice: Invoice;
   event: InvoiceEvent;
-  /** On the private page, a button that opens the team's own invoice. */
-  renderTeamLink?: (token: string) => React.ReactNode;
+  /** On the person's own page, a button that opens the team's invoice. */
+  renderTeamLink?: (teamEntryId: string) => React.ReactNode;
   className?: string;
 }) {
   const organizer = { en: event.organizer_name, hi: event.organizer_name_hi };
@@ -123,7 +109,7 @@ export function InvoiceCard({
   );
   const venue = inLang(lang, event.venue, event.venue_hi);
   const note = inLang(lang, event.fee_instructions, event.fee_instructions_hi);
-  const owes = invoice.balance_due > 0;
+  const owes = invoice.total > 0;
 
   return (
     <article
@@ -142,9 +128,15 @@ export function InvoiceCard({
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="text-xl font-extrabold">{titleOf(invoice, lang)}</h2>
-        <p className="text-lg">
-          <StateText state={invoice.state} lang={lang} />
-        </p>
+        {invoice.state !== "TO_PAY" && (
+          <p className="text-lg">
+            {invoice.state === "FREE" && invoice.lines.some((l) => l.waived) ? (
+              <strong>{word(lang, "noFee")}</strong>
+            ) : (
+              <StateText state={invoice.state} lang={lang} />
+            )}
+          </p>
+        )}
       </div>
 
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2">
@@ -181,16 +173,16 @@ export function InvoiceCard({
             </div>
             <div className="text-right">
               <p className="font-bold tabular-nums">
-                {line.amount > 0 ? rupees(line.amount) : word(lang, "free")}
+                {line.amount > 0 ? rupees(line.amount) : word(lang, line.waived ? "noFee" : "free")}
               </p>
-              {line.amount > 0 && <StateText state={line.state} lang={lang} />}
+              {line.state === "WAITING" && <StateText state={line.state} lang={lang} />}
             </div>
           </li>
         ))}
       </ul>
 
       {isTeam && <Players players={invoice.players} lang={lang} />}
-      {invoice.total > 0 && <Totals invoice={invoice} lang={lang} />}
+      {owes && <Totals total={invoice.total} lang={lang} />}
 
       {invoice.teams.length > 0 && (
         <section className="space-y-3 rounded-xl border border-stone-300 p-3">
@@ -201,25 +193,11 @@ export function InvoiceCard({
                 {inLang(lang, team.module_name, team.module_name_hi)}
               </p>
               {/* The whole team is on its own invoice; here only its total, not a second list. */}
-              {team.token ? (
-                <p>
-                  {word(lang, "players")}: {team.players.length} · {word(lang, "total")}:{" "}
-                  <strong className="tabular-nums">{rupees(team.total)}</strong>
-                  {team.balance_due !== team.total && (
-                    <>
-                      {" "}
-                      · {word(lang, "toPay")}:{" "}
-                      <strong className="tabular-nums">{rupees(team.balance_due)}</strong>
-                    </>
-                  )}
-                </p>
-              ) : (
-                <>
-                  <Players players={team.players} lang={lang} />
-                  <Totals invoice={team} lang={lang} />
-                </>
-              )}
-              {team.token && renderTeamLink?.(team.token)}
+              <p>
+                {word(lang, "players")}: {team.players.length} · {word(lang, "total")}:{" "}
+                <strong className="tabular-nums">{rupees(team.total)}</strong>
+              </p>
+              {renderTeamLink?.(team.registration_id)}
             </div>
           ))}
           <p className="text-stone-700">{word(lang, "teamNote")}</p>
@@ -227,13 +205,15 @@ export function InvoiceCard({
       )}
 
       <footer className="space-y-1 border-t border-stone-400 pt-3">
-        {invoice.state === "WAITING" && <p className="font-semibold">{word(lang, "waitingNote")}</p>}
-        {owes && event.payment_mode !== "PAYMENT_PHOTO" && (
-          <p className="font-semibold">{cashNote(lang, organizer)}</p>
+        {invoice.lines.some((l) => l.state === "WAITING") && (
+          <p className="font-semibold">{word(lang, "waitingNote")}</p>
         )}
+        {owes && <p className="font-semibold">{payNote(lang, organizer)}</p>}
         {owes && note && <p className="whitespace-pre-line break-words">{note}</p>}
-        {owes && invoice.state !== "WAITING" && <p>{word(lang, "keepsPlace")}</p>}
-        <p className="font-semibold">{word(lang, "notReceipt")}</p>
+        {owes && <p>{word(lang, "keepsPlace")}</p>}
+        <p className="font-semibold">
+          {word(lang, "notReceipt")} {owes && word(lang, "alreadyPaid")}
+        </p>
       </footer>
 
       {owes && (
@@ -248,14 +228,15 @@ export function InvoiceCard({
           </p>
           <p className="break-words">
             {invoice.lines
-              .filter((l) => l.amount > 0)
+              .filter((l) => l.state === "TO_PAY")
               .map((l) => `${inLang(lang, l.module_name, l.module_name_hi)} ${rupees(l.amount)}`)
               .join(", ")}
           </p>
           <p>
-            {word(lang, "toPay")}: <strong>{rupees(invoice.balance_due)}</strong>
+            {word(lang, "toPay")}: <strong>{rupees(invoice.total)}</strong>
           </p>
           <p className="flex flex-wrap gap-x-6 gap-y-3 pt-2">
+            <span>☐ {word(lang, "receiptShown")}</span>
             <span>{word(lang, "amountTaken")}: ₹________</span>
             <span>{word(lang, "receiptNumber")}: __________</span>
             <span>{word(lang, "signature")}: ______________</span>

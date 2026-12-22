@@ -28,7 +28,6 @@ import {
   type IntakeReceipt,
 } from "@/lib/events/intake-api";
 import { COMMUNITY_TIME_ZONE } from "@/lib/events/dates";
-import { invoicePath } from "@/lib/events/invoice-api";
 import {
   addKeptInvoice,
   draftHasAnswers,
@@ -46,6 +45,7 @@ import {
   type RequiredDetail,
   type SignupChoice,
 } from "@/lib/events/signup";
+import { fetchMySheetStatus } from "@/lib/events/sheet-api";
 import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,7 @@ const EMPTY_FORM = {
   villageUnit: "",
   district: "",
   phone: "",
+  email: "",
   submittedByName: "",
   submittedByPhone: "",
   correctionNote: "",
@@ -158,6 +159,23 @@ export function SignupForm({ slug }: { slug: string }) {
   const [receipt, setReceipt] = useState<IntakeReceipt | null>(null);
   const sending = useRef(false);
   const askedAboutSelf = useRef(false);
+
+  // Spec 035: only the server knows whether the signed-in person owes a fee. It is never stored.
+  const profileId = profile?.id;
+  const [ownNoFee, setOwnNoFee] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setOwnNoFee(false);
+    if (!profileId) return;
+    void fetchMySheetStatus(slug)
+      .then((res) => {
+        if (current && res.ok) setOwnNoFee(Boolean(res.data?.no_fee));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [slug, profileId]);
 
   const isCorrection = requestType === "CORRECTION";
 
@@ -307,8 +325,8 @@ export function SignupForm({ slug }: { slug: string }) {
     [modules, options?.festival, selected],
   );
   const fees = useMemo(
-    () => signupFees(modules, selected, form.fullName),
-    [modules, selected, form.fullName],
+    () => signupFees(modules, selected, form.fullName, ownNoFee && forSelf),
+    [modules, selected, form.fullName, ownNoFee, forSelf],
   );
   const chosenGroups = useMemo(
     () => modules.flatMap((m) => m.categories).filter((c) => c.id in selected),
@@ -495,6 +513,7 @@ export function SignupForm({ slug }: { slug: string }) {
         village_unit: form.villageUnit.trim(),
         district: form.district.trim(),
         phone: form.phone.trim(),
+        email: forSelf && profile ? "" : form.email.trim(),
         is_on_behalf: isOnBehalf,
         for_self: Boolean(forSelf && profile),
         submitted_by_name: isOnBehalf ? form.submittedByName.trim() : "",
@@ -526,10 +545,10 @@ export function SignupForm({ slug }: { slug: string }) {
       writeStore(draftKey(slug), null);
       setReceipt(res.data);
       setRestored(false);
-      if (res.data.invoice?.token) {
+      if (res.data.invoice) {
         const list = addKeptInvoice(parseKeptInvoices(readStore(keptInvoicesKey(slug))), {
-          number: res.data.invoice.number,
-          token: res.data.invoice.token,
+          // The number that opens the status page; the invoice itself needs a sign-in.
+          number: res.data.reference_code,
           name: res.data.full_name,
         });
         writeStore(keptInvoicesKey(slug), JSON.stringify(list));
@@ -570,7 +589,15 @@ export function SignupForm({ slug }: { slug: string }) {
   }
 
   if (receipt) {
-    return <SignupDone slug={slug} receipt={receipt} onAnother={() => startAgain(true)} />;
+    return (
+      <SignupDone
+        slug={slug}
+        receipt={receipt}
+        mine={forSelf}
+        signedIn={Boolean(profile)}
+        onAnother={() => startAgain(true)}
+      />
+    );
   }
 
   const eventTitle = pickField(locale, options.festival, "title");
@@ -581,8 +608,8 @@ export function SignupForm({ slug }: { slug: string }) {
       <h2 className="text-base font-bold">{ts("keptHeading")}</h2>
       {kept.map((item) => (
         <Link
-          key={item.token}
-          href={invoicePath(slug, item.token)}
+          key={item.number}
+          href={`/events/${slug}/register/status?code=${encodeURIComponent(item.number)}`}
           className="flex min-h-12 items-center gap-2 rounded-lg border border-border px-3 text-base font-semibold hover:border-primary"
         >
           <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -867,6 +894,21 @@ export function SignupForm({ slug }: { slug: string }) {
               className={INPUT}
             />
           </Field>
+
+          {!forSelf && !isCorrection && (
+            <Field label={ts("email")} hint={ts("emailHint")}>
+              <input
+                id="intake-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                value={form.email}
+                onChange={(e) => set({ email: e.target.value })}
+                className={INPUT}
+              />
+            </Field>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t("gender")} required={needs.includes("gender") && !isCorrection}>

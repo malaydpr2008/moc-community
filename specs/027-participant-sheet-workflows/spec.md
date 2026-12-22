@@ -6,6 +6,8 @@
 
 **Status**: Ready for Planning
 
+**Replaced in part**: Receipt upload and payment status are replaced by decision [0002](../../docs/adr/0002-invoices-only-no-payment-tracking.md) and [spec 034](../034-invoices-only/spec.md), once that is built.
+
 > **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)**: when an event takes cash at the venue, people are not asked to upload a payment
 > photo. The upload in this spec stays only for events set to take payment photos. Photos already sent can still be checked.
 

@@ -6,6 +6,8 @@
 
 **Status**: Ready for Planning
 
+**Replaced**: by decision [0002](../../docs/adr/0002-invoices-only-no-payment-tracking.md) and [spec 034](../034-invoices-only/spec.md), once that is built.
+
 > **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)** (owner decision, replaces "no on-site cash collection" of 2026-12-21): the
 > organizing samaj collects the fee in cash at the venue and gives its own paper receipt. The site gives the invoice, the
 > printed cash sheet and the paid/unpaid list. Everything here about payment photos and the official receipt made from them

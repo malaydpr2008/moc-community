@@ -717,24 +717,12 @@ def send_loser_to_third(match: Match) -> None:
 
 
 @transaction.atomic
-def remove_registration(
-    registration: EventRegistration,
-    actor: Any = None,
-    *,
-    confirm_payment: bool = False,
-) -> None:
+def remove_registration(registration: EventRegistration, actor: Any = None) -> None:
     """Spec 022 US2/FR-004: remove an entry from a list, protecting locked brackets.
 
     If a locked draw or any match references this registration, raises
     `DrawError("bracket_locked", match_ids=[...])`.
-    Under per-entry fee billing (Spec 028 FR-002), if the entry has a pending or verified
-    payment or receipt target, raises `DrawError("payment_exists", ...)` until confirmed;
-    once confirmed, withdraws the entry instead of hard-deleting it so the payment stays
-    traceable and is reclaimed if the person is added again.
     """
-    from events.models import EntryPaymentStatus, PaymentReceipt, PaymentReceiptTarget
-    from events.services.payment_receipts import ENTRY_UNIT_BASES, effective_fee_billing_basis
-
     reg_id = str(registration.pk)
     match_ids = [
         str(mid)
@@ -753,44 +741,6 @@ def remove_registration(
     if match_ids or in_locked_draw:
         raise DrawError("bracket_locked", match_ids=match_ids)
 
-    module = registration.category.module
-    festival = module.festival
-    has_verified = False
-    has_pending = False
-    if effective_fee_billing_basis(festival, module) in ENTRY_UNIT_BASES:
-        eps_statuses = set(
-            EntryPaymentStatus.objects.filter(
-                registration=registration,
-                status__in=(
-                    EntryPaymentStatus.Status.PENDING,
-                    EntryPaymentStatus.Status.VERIFIED,
-                ),
-            ).values_list("status", flat=True)
-        )
-        receipt_statuses = set(
-            PaymentReceiptTarget.objects.filter(
-                registration=registration,
-                receipt__status__in=(
-                    PaymentReceipt.Status.PENDING,
-                    PaymentReceipt.Status.VERIFIED,
-                ),
-            ).values_list("receipt__status", flat=True)
-        )
-        has_verified = (
-            EntryPaymentStatus.Status.VERIFIED in eps_statuses
-            or PaymentReceipt.Status.VERIFIED in receipt_statuses
-        )
-        has_pending = (
-            EntryPaymentStatus.Status.PENDING in eps_statuses
-            or PaymentReceipt.Status.PENDING in receipt_statuses
-        )
-        if (has_verified or has_pending) and not confirm_payment:
-            raise DrawError(
-                "payment_exists",
-                has_verified=has_verified,
-                has_pending=has_pending,
-            )
-
     if draw is not None and draw.state == Draw.State.DRAFT and reg_id in (draw.slots or []):
         draw.slots = [None if s == reg_id else s for s in draw.slots]
         draw.version += 1
@@ -799,21 +749,6 @@ def remove_registration(
     team = registration.team
     label = registration.display_name
     cat_id = registration.category_id
-    if has_verified or has_pending:
-        registration.status = EventRegistration.Status.WITHDRAWN
-        registration.version += 1
-        registration.save(update_fields=["status", "version", "updated_at"])
-        if actor is not None:
-            record(
-                actor,
-                "event.registration.remove",
-                "category",
-                cat_id,
-                label,
-                {"kept_for_payment": True},
-            )
-        return
-
     registration.delete()
     if team is not None and not EventRegistration.objects.filter(team=team).exists():
         team.delete()

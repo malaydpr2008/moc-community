@@ -4,60 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
 
 from events.models import (
     ActivityModule,
-    EntryPaymentStatus,
     EventRegistration,
-    PaymentReceiptTarget,
 )
-
-_RANK = {
-    EntryPaymentStatus.Status.VERIFIED: 4,
-    EntryPaymentStatus.Status.PENDING: 3,
-    EntryPaymentStatus.Status.REJECTED: 2,
-    EntryPaymentStatus.Status.UNVERIFIED: 1,
-}
-
-
-def move_payments(
-    source: EventRegistration, target: EventRegistration, *, member_id: UUID | None = None
-) -> None:
-    """Move per-entry payments and receipt links, each still under its own player.
-
-    With ``member_id``, only that person's move.
-    """
-    if source.pk == target.pk:
-        return
-    whose = {"registration": source, **({"member_id": member_id} if member_id else {})}
-    for row in EntryPaymentStatus.objects.filter(**whose):
-        existing = EntryPaymentStatus.objects.filter(
-            festival_id=row.festival_id, member_id=row.member_id, registration=target
-        ).first()
-        if existing is not None:
-            best = max(
-                (existing, row),
-                key=lambda r: (_RANK.get(r.status, 0), r.verified_receipt_id is not None),
-            )
-            if best is existing:
-                row.delete()
-                continue
-            existing.delete()
-        row.registration = target
-        row.save(update_fields=["registration", "updated_at"])
-
-    for link in PaymentReceiptTarget.objects.filter(**whose):
-        if (
-            link.member_id is not None
-            and PaymentReceiptTarget.objects.filter(
-                receipt_id=link.receipt_id, member_id=link.member_id, registration=target
-            ).exists()
-        ):
-            link.delete()
-            continue
-        link.registration = target
-        link.save(update_fields=["registration"])
 
 
 def answer_text(module: ActivityModule, key: str, value: str) -> str:
@@ -123,7 +74,7 @@ def carry_into_pair(
     stamps: dict[str, Any],
     now_iso: str,
 ) -> None:
-    """Give ``pair`` the payments, answers and rules acceptance of the players' single entries.
+    """Give ``pair`` the answers and rules acceptance of the players' single entries.
 
     Call it before the single entries are deleted. ``pair`` may itself be one of them (pairing in
     place). Changes ``pair`` and ``stamps`` in memory; the caller saves the pair.
@@ -145,7 +96,6 @@ def carry_into_pair(
                 lines.append(f"{name} – {answer_text(single.category.module, key, str(value))}")
         if single.rules_declaration_accepted_at is not None:
             accepted[single.member_id] = single.rules_declaration_accepted_at
-        move_payments(single, pair)
 
     pair.custom_intake_responses = answers
     if already_accepted is not None:

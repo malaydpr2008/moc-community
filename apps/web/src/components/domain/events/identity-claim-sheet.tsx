@@ -16,7 +16,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { usePathname } from "@/i18n/routing";
+import { Link, usePathname } from "@/i18n/routing";
+import type { ClaimRelationEnum } from "@moc-community/api-client";
 import {
   submitIdentityClaim,
   type IdentityClaimReceipt,
@@ -57,6 +58,7 @@ export function IdentityClaimSheet({
   );
 
   const [selectedMemberId, setSelectedMemberId] = React.useState("");
+  const [relation, setRelation] = React.useState<ClaimRelationEnum | "">("");
   const [verificationNote, setVerificationNote] = React.useState("");
   const [isOffline, setIsOffline] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -79,6 +81,7 @@ export function IdentityClaimSheet({
   React.useEffect(() => {
     if (!open || !row) return;
     setSelectedMemberId(unclaimedMembers[0]?.member_id ?? "");
+    setRelation("");
     setVerificationNote("");
     setError(null);
     setReceipt(null);
@@ -110,11 +113,17 @@ export function IdentityClaimSheet({
       return;
     }
 
+    if (!relation) {
+      setError(t("chooseRelation"));
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await orOffline(
         submitIdentityClaim(festivalSlug, {
           target_member_id: selectedMemberId,
+          relation,
           verification_note: verificationNote.trim(),
         }),
       );
@@ -124,6 +133,8 @@ export function IdentityClaimSheet({
           setError(t("alreadyClaimedError"));
         } else if (code === "duplicate_pending_claim") {
           setError(t("duplicatePendingError"));
+        } else if (code === "already_linked") {
+          setError(t("alreadyLinkedError"));
         } else {
           setError(replyError(res, t("submitError")));
         }
@@ -142,6 +153,8 @@ export function IdentityClaimSheet({
       setSubmitting(false);
     }
   };
+
+  const linked = receipt?.status === "APPROVED";
 
   const handleCopyCode = async () => {
     if (!receipt) return;
@@ -183,29 +196,37 @@ export function IdentityClaimSheet({
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div className="space-y-1">
-                <h3 className="text-lg font-bold">{t("successTitle")}</h3>
-                <p className="text-base leading-relaxed">{t("successBody")}</p>
+                <h3 className="text-lg font-bold">{t(linked ? "linkedTitle" : "successTitle")}</h3>
+                <p className="text-base leading-relaxed">{t(linked ? "linkedBody" : "successBody")}</p>
               </div>
             </div>
 
-            <div className="rounded-lg border border-emerald-300 bg-card p-4 text-center dark:border-emerald-700">
-              <p className="text-base font-semibold text-muted-foreground">
-                {t("referenceLabel")}
-              </p>
-              <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground">
-                {receipt.reference_code}
-              </p>
-            </div>
+            {!linked && (
+              <div className="rounded-lg border border-emerald-300 bg-card p-4 text-center dark:border-emerald-700">
+                <p className="text-base font-semibold text-muted-foreground">
+                  {t("referenceLabel")}
+                </p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground">
+                  {receipt.reference_code}
+                </p>
+              </div>
+            )}
 
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleCopyCode()}
-                className="min-h-12 flex-1 text-base"
-              >
-                {copied ? t("copied") : t("copyCode")}
-              </Button>
+              {linked ? (
+                <Button asChild variant="outline" className="min-h-12 flex-1 text-base">
+                  <Link href="/me#my-invoices">{t("openInvoices")}</Link>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleCopyCode()}
+                  className="min-h-12 flex-1 text-base"
+                >
+                  {copied ? t("copied") : t("copyCode")}
+                </Button>
+              )}
               <Button
                 type="button"
                 onClick={onClose}
@@ -278,6 +299,26 @@ export function IdentityClaimSheet({
                 </select>
               </div>
             ) : null}
+
+            <fieldset className="space-y-2">
+              <legend className="text-base font-medium">{t("relationLabel")}</legend>
+              {(["SELF", "CHILD"] as const).map((value) => (
+                <label
+                  key={value}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 text-base has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+                >
+                  <input
+                    type="radio"
+                    name="identity-claim-relation"
+                    value={value}
+                    checked={relation === value}
+                    onChange={() => setRelation(value)}
+                    className="h-6 w-6 shrink-0"
+                  />
+                  {t(value === "SELF" ? "relationSelf" : "relationChild")}
+                </label>
+              ))}
+            </fieldset>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">

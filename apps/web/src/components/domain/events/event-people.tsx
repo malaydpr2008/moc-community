@@ -1,20 +1,32 @@
 "use client";
 
-import type { EventPeople, EventPerson, MaybeSamePair } from "@moc-community/api-client";
+import type {
+  EventPeople,
+  EventPerson,
+  FeeWaiverStaffReasonEnum,
+  MaybeSamePair,
+} from "@moc-community/api-client";
 import { ArrowLeft, Download, Phone, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { FeeWaiverBox } from "@/components/domain/events/fee-waiver-box";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/invoice-api";
+import {
+  decidePair,
+  fetchPeople,
+  giveFeeWaiver,
+  makePeopleCards,
+  takeBackFeeWaiver,
+} from "@/lib/events/invoice-api";
 import { rupees } from "@/lib/events/invoice-labels";
 import { downloadPeopleList } from "@/lib/events/ops-api";
 import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-const FILTERS: PeopleFilter[] = ["all", "over", "same", "due"];
+const FILTERS: PeopleFilter[] = ["all", "over", "same", "fee", "nofee"];
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60";
 const MAIN_BUTTON =
@@ -131,6 +143,7 @@ function PairCard({
 /** Spec 033 (FR-015): everyone once, with all their games, and who may be on the list twice. */
 export function EventPeoplePage({ slug }: { slug: string }) {
   const t = useTranslations("eventPeople");
+  const locale = useLocale();
   const [data, setData] = useState<EventPeople | null>(null);
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -173,6 +186,32 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     } else refused(res.status, String(res.errorBody?.code ?? ""));
   };
 
+  const saveWaiver = async (
+    sending: ReturnType<typeof takeBackFeeWaiver>,
+    done: "waiver.given" | "waiver.takenBack",
+    person: EventPerson,
+  ) => {
+    setBusy(true);
+    setMessage(null);
+    const res = await orOffline(sending);
+    setBusy(false);
+    if (!res.ok || !res.data) {
+      refused(res.status, String(res.errorBody?.code ?? ""));
+      return false;
+    }
+    setData(res.data);
+    setMessage({ bad: false, text: t(done, { name: pickField(locale, person, "name") }) });
+    return true;
+  };
+  const free = (person: EventPerson, reason: FeeWaiverStaffReasonEnum, note: string) =>
+    saveWaiver(
+      giveFeeWaiver(slug, { member_id: person.member_id, reason, note }),
+      "waiver.given",
+      person,
+    );
+  const chargeAgain = (person: EventPerson) =>
+    saveWaiver(takeBackFeeWaiver(slug, person.member_id), "waiver.takenBack", person);
+
   const giveCards = async () => {
     setBusy(true);
     setMessage(null);
@@ -203,7 +242,8 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     all: data.counts.people,
     over: data.counts.over_limit,
     same: data.counts.maybe_same,
-    due: data.counts.fee_due,
+    fee: data.counts.with_fee,
+    nofee: data.counts.no_fee,
   };
 
   return (
@@ -234,7 +274,7 @@ export function EventPeoplePage({ slug }: { slug: string }) {
 
       {data && counts && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 print:hidden">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:hidden">
             {FILTERS.map((f) => (
               <button
                 key={f}
@@ -343,11 +383,9 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                         <Who person={person} />
                         <p className="text-right text-base font-bold tabular-nums">
-                          {person.balance_due > 0
-                            ? t("due", { amount: rupees(person.balance_due) })
-                            : person.total > 0
-                              ? t("paid")
-                              : t("free")}
+                          {person.total > 0
+                            ? rupees(person.total)
+                            : t(person.waivers.length > 0 ? "noFee" : "free")}
                           {person.invoice_number && (
                             <span className="block font-mono font-normal">{person.invoice_number}</span>
                           )}
@@ -359,6 +397,13 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                         </p>
                       )}
                       <Games person={person} />
+                      <FeeWaiverBox
+                        person={person}
+                        canFree={data.can_free}
+                        busy={busy}
+                        onGive={(reason, note) => free(person, reason, note)}
+                        onTakeBack={() => chargeAgain(person)}
+                      />
                     </li>
                   ))}
                 </ul>

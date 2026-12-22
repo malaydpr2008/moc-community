@@ -7,11 +7,16 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
+const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
+
 export default async function EventInvoicePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
-  return <InvoicePage slug={slug} />;
+  const { member, team } = await searchParams;
+  return <InvoicePage slug={slug} memberId={one(member)} teamEntryId={one(team)} />;
 }

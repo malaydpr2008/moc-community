@@ -26,7 +26,6 @@ import {
 import { validateDobInput } from "@/lib/events/intake";
 import {
   directEditParticipantRow,
-  type ParticipantPaymentStatusEnum,
   type ParticipantSheetFilters,
   type ParticipantSheetRow,
   type PatchedAdminDirectEdit,
@@ -62,7 +61,6 @@ function memberFields(row: ParticipantSheetRow, idx: number) {
   const nameHi = hasMulti ? member?.display_name_hi : row.player_name_hi;
   const village = member?.village_unit ?? row.village_unit;
   const villageHi = member?.village_unit_hi ?? row.village_unit_hi;
-  const payment = staff?.payment_status ?? row.staff_fields?.payment_status ?? "UNVERIFIED";
   return {
     fullName: name,
     fullNameHi: distinctHi(name, nameHi),
@@ -75,11 +73,6 @@ function memberFields(row: ParticipantSheetRow, idx: number) {
     fatherOrSpouseName: staff?.father_or_spouse_name ?? "",
     district: staff?.district ?? "",
     email: staff?.email ?? "",
-    isFreeEntry: payment === "FREE",
-    paymentStatus: (payment === "FREE"
-      ? "UNVERIFIED"
-      : payment) as ParticipantPaymentStatusEnum,
-    paymentNote: staff?.payment_note ?? row.staff_fields?.payment_note ?? "",
   };
 }
 
@@ -116,9 +109,6 @@ function toEditValues(f: FormFields, row: ParticipantSheetRow): DirectEditValues
     father_or_spouse_name: f.fatherOrSpouseName.trim(),
     district: f.district.trim(),
     email: f.email.trim(),
-    ...(f.isFreeEntry
-      ? {}
-      : { payment_status: f.paymentStatus, payment_note: f.paymentNote.trim() }),
     category_id: f.categoryId,
     status: f.status as DirectEditValues["status"],
     seed_number: f.seedNumber.trim() ? Number(f.seedNumber.trim()) : null,
@@ -154,7 +144,6 @@ export function AdminDirectEditSheet({
 }) {
   const t = useTranslations("adminDirectEdit");
   const replyError = useReplyError();
-  const tFees = useTranslations("eventManager.fees");
   const locale = useLocale();
 
   const [selectedMemberIdx, setSelectedMemberIdx] = React.useState(0);
@@ -181,10 +170,6 @@ export function AdminDirectEditSheet({
   const [district, setDistrict] = React.useState("");
   const [email, setEmail] = React.useState("");
 
-  const [isFreeEntry, setIsFreeEntry] = React.useState(false);
-  const [paymentStatus, setPaymentStatus] =
-    React.useState<ParticipantPaymentStatusEnum>("UNVERIFIED");
-  const [paymentNote, setPaymentNote] = React.useState("");
 
   const [confirmLockedStructural, setConfirmLockedStructural] = React.useState(false);
   const [isOffline, setIsOffline] = React.useState(false);
@@ -217,9 +202,6 @@ export function AdminDirectEditSheet({
       setFatherOrSpouseName(shown.fatherOrSpouseName);
       setDistrict(shown.district);
       setEmail(shown.email);
-      setIsFreeEntry(shown.isFreeEntry);
-      setPaymentStatus(shown.paymentStatus);
-      setPaymentNote(shown.paymentNote);
     },
     [],
   );
@@ -336,9 +318,6 @@ export function AdminDirectEditSheet({
         fatherOrSpouseName,
         district,
         email,
-        isFreeEntry,
-        paymentStatus,
-        paymentNote,
         teamName,
         teamNameHi,
         categoryId,
@@ -367,8 +346,6 @@ export function AdminDirectEditSheet({
         const code = String(res.errorBody?.code ?? "");
         if (res.status === 403 || code === "forbidden") {
           setError(t("forbiddenError"));
-        } else if (code === "payment_changed") {
-          setError(t("paymentChangedError"));
         } else if (code === "restore_conflict_active_entry") {
           setError(t("restoreConflictError"));
         } else if (code === "invalid_phone") {
@@ -790,52 +767,6 @@ export function AdminDirectEditSheet({
                   />
                 </div>
               </div>
-            </div>
-
-            <div className="space-y-4 rounded-xl border border-border bg-secondary/20 p-4">
-              <p className="text-base font-bold text-foreground">
-                {t("paymentHeading")}
-              </p>
-              {isFreeEntry ? (
-                <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-base font-semibold text-foreground">
-                  {tFees("freeLabel")}
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-edit-payment-status" className="text-base">
-                      {t("paymentStatusLabel")}
-                    </Label>
-                    <select
-                      id="admin-edit-payment-status"
-                      value={paymentStatus}
-                      onChange={(e) =>
-                        setPaymentStatus(
-                          e.target.value as ParticipantPaymentStatusEnum,
-                        )
-                      }
-                      className="flex min-h-12 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="UNVERIFIED">{t("paymentUnverified")}</option>
-                      <option value="PENDING">{t("paymentPending")}</option>
-                      <option value="VERIFIED">{t("paymentVerified")}</option>
-                      <option value="REJECTED">{t("paymentRejected")}</option>
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-edit-payment-note" className="text-base">
-                      {t("paymentNoteLabel")}
-                    </Label>
-                    <Input
-                      id="admin-edit-payment-note"
-                      value={paymentNote}
-                      onChange={(e) => setPaymentNote(e.target.value)}
-                      maxLength={300}
-                      className="min-h-12 bg-card text-base"
-                    />
-                  </div>
-                </>
-              )}
             </div>
 
             {needsLockedConfirm ? (

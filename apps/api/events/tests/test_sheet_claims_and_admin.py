@@ -1,17 +1,12 @@
-"""Spec 027 Phases 6–8 tests: Identity Claims, Payment Receipts & Site Admin Direct Edit."""
+"""Spec 027 Phases 6–8 tests: Identity Claims & Site Admin Direct Edit."""
 
 from __future__ import annotations
 
 import datetime
-import io
-import tempfile
 from typing import Any
 
 import pytest
 from django.core.cache import cache
-from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
-from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment, User
@@ -24,14 +19,10 @@ from events.models import (
     EventRegistration,
     Festival,
     IdentityClaimRequest,
-    ParticipantPaymentStatus,
-    PaymentReceipt,
     RegistrationEditSuggestion,
     Team,
     TeamMember,
 )
-
-pytestmark = pytest.mark.usefixtures("photo_payments")
 
 
 def _make_member(
@@ -79,19 +70,6 @@ def _make_guest(
         is_guest_profile=True,
         claim_code=claim_code or None,
     )
-
-
-def _make_jpeg_with_gps_exif(size: tuple[int, int] = (2400, 1200)) -> bytes:
-    """Create a valid JPEG carrying GPS IFD tags so tests prove EXIF/GPS stripping."""
-    img = Image.new("RGB", size, color=(40, 120, 200))
-    exif = Image.Exif()
-    # Tag 0x010F = Make, 0x013B = Artist, 0x8825 = GPSInfo IFD pointer
-    exif[0x010F] = "TestPhone"
-    exif[0x013B] = "Secret User"
-    exif_bytes = exif.tobytes()
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", exif=exif_bytes, quality=90)
-    return buf.getvalue()
 
 
 @pytest.fixture(autouse=True)
@@ -302,211 +280,6 @@ def test_identity_claims_lifecycle_and_my_sheet_status(seed_env: dict[str, Any])
 
 
 @pytest.mark.django_db
-def test_payment_receipts_exif_strip_privacy_and_verification(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    cat_solo = seed_env["cat_solo"]
-    cat_dbl = seed_env["cat_dbl"]
-
-    u_fam1, m_fam1 = _make_member("fam1@samaj.test", "Family One", phone="+919876550001")
-    _, m_fam2 = _make_member("fam2@samaj.test", "Family Two", phone="+919876550002")
-    u_other, _ = _make_member("unrel@samaj.test", "Unrelated", phone="+919876550003")
-
-    r1 = EventRegistration.objects.create(category=cat_solo, member=m_fam1)
-    r2 = EventRegistration.objects.create(category=cat_solo, member=m_fam2)
-
-    # Guest-only team registration (fallback PaymentReceiptTarget with member=None)
-    g_team = Team.objects.create(category=cat_dbl, name="Guest Duo")
-    TeamMember.objects.create(team=g_team, guest_name="Guest One")
-    TeamMember.objects.create(team=g_team, guest_name="Guest Two")
-    r_guest_team = EventRegistration.objects.create(category=cat_dbl, team=g_team)
-
-    receipts_url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
-    sheet_url = f"/api/v1/festivals/{fest.slug}/participant-sheet/"
-    anon = APIClient()
-    fam1_c = APIClient()
-    fam1_c.force_authenticate(user=u_fam1)
-    other_c = APIClient()
-    other_c.force_authenticate(user=u_other)
-    org_c = APIClient()
-    org_c.force_authenticate(user=seed_env["org_user"])
-
-    with tempfile.TemporaryDirectory() as media_dir:
-        with override_settings(MEDIA_ROOT=media_dir):
-            # Reject corrupt & oversized > 5MB files
-            bad_file = SimpleUploadedFile("bad.jpg", b"not-an-image", content_type="image/jpeg")
-            bad_res = anon.post(
-                receipts_url,
-                {"image": bad_file, "registration_ids": [str(r1.id)]},
-                format="multipart",
-            )
-            assert bad_res.status_code == 400 and bad_res.data["code"] == "invalid_image"
-
-            big_file = SimpleUploadedFile(
-                "big.jpg", b"x" * (5 * 1024 * 1024 + 10), content_type="image/jpeg"
-            )
-            big_res = anon.post(
-                receipts_url,
-                {"image": big_file, "registration_ids": [str(r1.id)]},
-                format="multipart",
-            )
-            assert big_res.status_code == 400 and big_res.data["code"] == "file_too_large"
-
-            # Guest multi-member receipt upload with GPS/EXIF metadata & >2000px width
-            jpeg_bytes = _make_jpeg_with_gps_exif(size=(2400, 1200))
-            upload = SimpleUploadedFile("receipt.jpg", jpeg_bytes, content_type="image/jpeg")
-            ok_res = anon.post(
-                receipts_url,
-                {
-                    "image": upload,
-                    "registration_ids": [str(r1.id), str(r2.id)],
-                    "amount_text": "Rs 500",
-                    "transaction_note": "UTR123456",
-                    "submitter_name": "Dad",
-                    "submitter_phone": "9829099999",
-                },
-                format="multipart",
-            )
-            assert ok_res.status_code == 201
-            assert ok_res.data["reference_code"].startswith("PAY-")
-            assert ok_res.data["covered_count"] == 2
-            assert "image_url" not in ok_res.data
-            assert "9829099999" not in str(ok_res.data)
-            receipt_id = ok_res.data["id"]
-
-            # Saved JPEG has dimensions <= 2000 and ZERO EXIF metadata!
-            receipt_obj = PaymentReceipt.objects.get(pk=receipt_id)
-            assert receipt_obj.image.name.startswith(f"private/receipts/{fest.id}/")
-            with receipt_obj.image.open("rb") as fh:
-                saved_img = Image.open(fh)
-                saved_img.load()
-                assert max(saved_img.size) <= 2000
-                assert len(saved_img.getexif()) == 0
-
-            # Guest-only team upload works via snapshot target fallback
-            g_upload = SimpleUploadedFile("g.jpg", jpeg_bytes, content_type="image/jpeg")
-            g_res = anon.post(
-                receipts_url,
-                {"image": g_upload, "registration_ids": [str(r_guest_team.id)]},
-                format="multipart",
-            )
-            # Two people known only by name: each has a share to pay (spec 028 FR-003).
-            assert g_res.status_code == 201 and g_res.data["covered_count"] == 2
-
-            # Zero payment_status / payment_note leaked publicly on Participant Sheet
-            pub_sheet = anon.get(sheet_url)
-            assert "payment_status" not in str(pub_sheet.data)
-            assert "payment_note" not in str(pub_sheet.data)
-            # Staff sees PENDING payment status inside staff_fields
-            staff_sheet = org_c.get(sheet_url)
-            row1 = next(r for r in staff_sheet.data["rows"] if r["registration_id"] == str(r1.id))
-            assert row1["staff_fields"]["payment_status"] == "PENDING"
-
-            # Direct /media/private/* blocked (404 in DEBUG mode)
-            with override_settings(DEBUG=True):
-                import importlib
-
-                from config import urls as root_urls
-
-                importlib.reload(root_urls)
-                assert anon.get(f"/media/{receipt_obj.image.name}").status_code == 404
-            importlib.reload(root_urls)
-
-            # Permission-checked /image/ endpoint
-            img_url = f"/api/v1/payment-receipts/{receipt_id}/image/"
-            assert anon.get(img_url).status_code in (401, 403)
-            assert other_c.get(img_url).status_code == 403
-            org_img = org_c.get(img_url)
-            assert org_img.status_code == 200
-            assert org_img["Cache-Control"] == "private, no-store"
-            assert org_img["X-Content-Type-Options"] == "nosniff"
-            # Read body instead of calling close() (close() fires Django's
-            # request_finished signal, closing psycopg connections under Postgres).
-            assert org_img.getvalue()
-            # Covered family member can view their receipt image too
-            fam_img = fam1_c.get(img_url)
-            assert fam_img.status_code == 200
-            assert fam_img.getvalue()
-
-            # Approve receipt -> marks BOTH covered family members VERIFIED
-            app_res = org_c.post(
-                f"/api/v1/payment-receipts/{receipt_id}/approve/",
-                {"review_note": "Confirmed in bank"},
-                format="json",
-            )
-            assert app_res.status_code == 200 and app_res.data["status"] == "VERIFIED"
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fam1).status
-                == "VERIFIED"
-            )
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fam2).status
-                == "VERIFIED"
-            )
-
-            # Second receipt for m_fam1 (rejected) NEVER downgrades VERIFIED!
-            second_upload = SimpleUploadedFile("r2.jpg", jpeg_bytes, content_type="image/jpeg")
-            r2_res = fam1_c.post(
-                receipts_url,
-                {"image": second_upload, "registration_ids": [str(r1.id)]},
-                format="multipart",
-            )
-            assert r2_res.status_code == 201
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fam1).status
-                == "VERIFIED"
-            )
-            rej_res = org_c.post(
-                f"/api/v1/payment-receipts/{r2_res.data['id']}/reject/",
-                {"review_note": "Blurry screenshot"},
-                format="json",
-            )
-            assert rej_res.status_code == 200 and rej_res.data["status"] == "REJECTED"
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fam1).status
-                == "VERIFIED"
-            )
-
-            # Two pending receipts for a fresh member: rejecting one keeps PENDING
-            _, m_fresh = _make_member("fresh@samaj.test", "Fresh Player", phone="+919876550099")
-            r_fresh = EventRegistration.objects.create(category=cat_solo, member=m_fresh)
-            p_a = anon.post(
-                receipts_url,
-                {
-                    "image": SimpleUploadedFile("a.jpg", jpeg_bytes, content_type="image/jpeg"),
-                    "registration_ids": [str(r_fresh.id)],
-                },
-                format="multipart",
-            )
-            p_b = anon.post(
-                receipts_url,
-                {
-                    "image": SimpleUploadedFile("b.jpg", jpeg_bytes, content_type="image/jpeg"),
-                    "registration_ids": [str(r_fresh.id)],
-                },
-                format="multipart",
-            )
-            assert p_a.status_code == 201 and p_b.status_code == 201
-            org_c.post(
-                f"/api/v1/payment-receipts/{p_a.data['id']}/reject/",
-                {"review_note": "Retry"},
-                format="json",
-            )
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fresh).status
-                == "PENDING"
-            )
-            org_c.post(
-                f"/api/v1/payment-receipts/{p_b.data['id']}/reject/",
-                {"review_note": "Still blurry"},
-                format="json",
-            )
-            assert (
-                ParticipantPaymentStatus.objects.get(festival=fest, member=m_fresh).status
-                == "REJECTED"
-            )
-
-
-@pytest.mark.django_db
 def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -> None:
     fest = seed_env["fest"]
     cat_solo = seed_env["cat_solo"]
@@ -542,7 +315,7 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
     for client in (anon, mem_c, scorer_c, mm_c, org_c):
         assert client.patch(edit_url, {"notes": "Denied"}, format="json").status_code == 403
 
-    # Instant bilingual + private + payment save with ZERO pending suggestions
+    # Instant bilingual + private save with ZERO pending suggestions
     res = admin_c.patch(
         edit_url,
         {
@@ -551,8 +324,6 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
             "phone": "9876560099",
             "date_of_birth": "2012-03-10",
             "notes": "Verified directly",
-            "payment_status": "VERIFIED",
-            "payment_note": "Cash received secret ref",
         },
         format="json",
     )
@@ -569,18 +340,14 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
     assert member.phone == "+919876560099"
     assert member.age_group == MemberProfile.AgeGroup.UNDER_16
     assert reg.notes == "Verified directly"
-    ps = ParticipantPaymentStatus.objects.get(festival=fest, member=member)
-    assert ps.status == "VERIFIED" and ps.note == "Cash received secret ref"
 
-    # HistoryEntry masks phone, DOB, and payment_note
+    # HistoryEntry masks phone and DOB
     hist = HistoryEntry.objects.filter(
         action="event.participant.direct_edited", target_id=str(reg.id)
     ).first()
     assert hist is not None
     assert hist.changes["member"]["phone"] == "changed"
     assert hist.changes["member"]["date_of_birth"] == "changed"
-    assert hist.changes["payment"]["payment_note"] == "changed"
-    assert "Cash received secret ref" not in str(hist.changes)
 
     # Lock draw: descriptive edit still succeeds directly; structural requires confirmation
     Draw.objects.create(category=cat_solo, kind="KNOCKOUT", state=Draw.State.LOCKED)
@@ -646,9 +413,6 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
     guest_team_url = (
         f"/api/v1/festivals/{fest.slug}/participant-sheet/{guest_team_reg.id}/direct-edit/"
     )
-    pay_status_err = admin_c.patch(guest_team_url, {"payment_status": "VERIFIED"}, format="json")
-    assert pay_status_err.status_code == 400
-    assert pay_status_err.data["code"] == "member_not_editable"
-    pay_note_err = admin_c.patch(guest_team_url, {"payment_note": "Cash received"}, format="json")
-    assert pay_note_err.status_code == 400
-    assert pay_note_err.data["code"] == "member_not_editable"
+    phone_err = admin_c.patch(guest_team_url, {"phone": "9876560077"}, format="json")
+    assert phone_err.status_code == 400
+    assert phone_err.data["code"] == "member_not_editable"

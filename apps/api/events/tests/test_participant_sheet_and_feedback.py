@@ -1474,9 +1474,6 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
         EventAward,
         EventFeedbackNote,
         Follow,
-        ParticipantPaymentStatus,
-        PaymentReceipt,
-        PaymentReceiptTarget,
         RegistrationEditSuggestion,
     )
 
@@ -1507,24 +1504,6 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
         submitted_by_member=guest,
         proposed_changes={"reason_note": "check"},
     )
-    rcpt = PaymentReceipt.objects.create(
-        reference_code="PAY-MRGT08",
-        festival=fest,
-        image="private/receipts/test/dummy.jpg",
-        uploaded_by_member=guest,
-    )
-    PaymentReceiptTarget.objects.create(receipt=rcpt, member=guest, registration=g_reg)
-    ParticipantPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        status=ParticipantPaymentStatus.Status.VERIFIED,
-        verified_receipt=rcpt,
-    )
-    ParticipantPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        status=ParticipantPaymentStatus.Status.PENDING,
-    )
 
     merged = merge_guest_into_profile(guest, target)
     assert merged.pk == target.pk
@@ -1537,12 +1516,6 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
     sugg.refresh_from_db()
     assert sugg.target_member_id == target.pk
     assert sugg.submitted_by_member_id == target.pk
-    rcpt.refresh_from_db()
-    assert rcpt.uploaded_by_member_id == target.pk
-    assert PaymentReceiptTarget.objects.filter(receipt=rcpt, member=target).exists()
-    ps = ParticipantPaymentStatus.objects.get(festival=fest, member=target)
-    assert ps.status == ParticipantPaymentStatus.Status.VERIFIED
-    assert ps.verified_receipt_id == rcpt.pk
     assert target_user is not None
 
     # T007: is_global_admin strict check
@@ -1559,8 +1532,6 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
 ) -> None:
     from events.models import (
         Follow,
-        PaymentReceipt,
-        PaymentReceiptTarget,
         RegistrationEditSuggestion,
     )
 
@@ -1754,16 +1725,10 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
     assert ab_item["partner_target_summary"]["player_name_hi"] == "बीना शाह"
     assert ab_item["partner_target_summary"]["village_unit_hi"] == "सागवाड़ा"
 
-    # Attach Follow (including duplicate follower) & PaymentReceiptTarget to reg_b to test repoint
+    # Attach Follow (including duplicate follower) to reg_b to test repoint
     Follow.objects.create(member=ma, registration=reg_a)
     Follow.objects.create(member=ma, registration=reg_b)
     Follow.objects.create(member=mb, registration=reg_b)
-    rcpt = PaymentReceipt.objects.create(
-        reference_code="PAY-REPT01",
-        festival=fest,
-        image="private/receipts/test/repoint.jpg",
-    )
-    prt = PaymentReceiptTarget.objects.create(receipt=rcpt, member=mb, registration=reg_b)
 
     # Approve A -> B: atomic in-place pairing, reciprocal B -> A auto-approved, zero cascade loss
     approved = org_client.post(
@@ -1787,11 +1752,9 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
     assert ba_obj.registration_id == reg_a.id
     assert "mutual" in ba_obj.review_note.lower()
 
-    # Follow deduplicated & PaymentReceiptTarget repointed to reg_a
+    # Follow deduplicated
     assert Follow.objects.filter(member=ma, registration=reg_a).count() == 1
     assert Follow.objects.filter(member=mb, registration=reg_a).count() == 1
-    prt.refresh_from_db()
-    assert prt.registration_id == reg_a.id
 
     # Stale suggestion C -> B now returns 409 partner_no_longer_available
     stale_res = org_client.post(

@@ -1,6 +1,7 @@
 # 0005: Automatic approval needs both the phone number and the email to match
 
-**Status**: Accepted 2026-12-22 (owner). First used by [spec 034](../../specs/034-invoices-only/spec.md).
+**Status**: Accepted 2026-12-22 (owner). First used by [spec 034](../../specs/034-invoices-only/spec.md). Extended the same day by
+[0008](0008-one-person-one-number.md): a birth date that matches, together with other details, can approve too.
 
 ## Context
 

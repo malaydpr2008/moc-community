@@ -1,6 +1,7 @@
 # 0003: Invoices are a benefit for members
 
-**Status**: Accepted 2026-12-22 (owner). Built by [spec 034](../../specs/034-invoices-only/spec.md).
+**Status**: Replaced by [0007](0007-invoices-for-everyone.md) on 2026-12-22. Was built by [spec 034](../../specs/034-invoices-only/spec.md), which
+is live until spec 036 is built.
 
 **Replaces**: spec 032 FR-005 (an invoice opens from a private link, without signing in) and the invoice shown at the end
 of a public sign-up.

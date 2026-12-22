@@ -12,6 +12,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ import {
   type IdentityClaimProfileSnapshot,
   type IdentityClaimStaff,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -142,6 +144,7 @@ export function IdentityClaimsPanel({
   }) => void;
 }) {
   const t = useTranslations("identityClaimsInbox");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const onCountsChangeRef = React.useRef(onCountsChange);
@@ -168,11 +171,11 @@ export function IdentityClaimsPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchFestivalIdentityClaims(festivalSlug, {
-        status: statusFilter,
-      });
+      const res = await orOffline(
+        fetchFestivalIdentityClaims(festivalSlug, { status: statusFilter }),
+      );
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
       setItems(res.data.results);
@@ -183,7 +186,7 @@ export function IdentityClaimsPanel({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, statusFilter, t]);
+  }, [festivalSlug, statusFilter, t, replyError]);
 
   React.useEffect(() => {
     void loadClaims();
@@ -199,10 +202,11 @@ export function IdentityClaimsPanel({
 
     try {
       const note = (reviewNotes[item.id] ?? "").trim();
-      const res =
+      const res = await orOffline(
         action === "approve"
-          ? await approveIdentityClaim(item.id, { review_note: note })
-          : await rejectIdentityClaim(item.id, { review_note: note });
+          ? approveIdentityClaim(item.id, { review_note: note })
+          : rejectIdentityClaim(item.id, { review_note: note }),
+      );
 
       if (!res.ok) {
         const code = String(res.errorBody?.code ?? "");
@@ -211,7 +215,7 @@ export function IdentityClaimsPanel({
             ? t("alreadyReviewedError")
             : code === "already_claimed"
               ? t("alreadyClaimedError")
-              : res.error || t("actionError");
+              : replyError(res, t("actionError"));
         setCardErrors((prev) => ({ ...prev, [item.id]: message }));
         return;
       }

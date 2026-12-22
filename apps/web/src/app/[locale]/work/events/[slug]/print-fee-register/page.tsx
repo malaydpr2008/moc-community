@@ -10,8 +10,10 @@ import {
   type FeeRegisterGroupBy,
   type FeeRegisterLabels,
 } from "@/components/domain/events/fee-verification-register-view";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import type { PrintLangMode } from "@/lib/events/print-share";
 import {
   fetchFeeVerificationRegister,
@@ -49,6 +51,7 @@ export default function PrintFeeVerificationRegisterPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug ?? "");
   const t = useTranslations("feeVerificationRegister");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const [groupBy, setGroupBy] = React.useState<FeeRegisterGroupBy>("player");
@@ -72,10 +75,12 @@ export default function PrintFeeVerificationRegisterPage() {
     setError(null);
 
     try {
-      const res = await fetchFeeVerificationRegister(slug, {
-        group_by: groupBy,
-        module: moduleFilter || undefined,
-      });
+      const res = await orOffline(
+        fetchFeeVerificationRegister(slug, {
+          group_by: groupBy,
+          module: moduleFilter || undefined,
+        }),
+      );
       if (res.status === 401 || res.status === 403) {
         setData(null);
         setDenied(true);
@@ -83,7 +88,7 @@ export default function PrintFeeVerificationRegisterPage() {
       }
       if (!res.ok || !res.data) {
         setData(null);
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
       setData(res.data);
@@ -96,7 +101,7 @@ export default function PrintFeeVerificationRegisterPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, groupBy, moduleFilter, t]);
+  }, [slug, groupBy, moduleFilter, t, replyError]);
 
   React.useEffect(() => {
     void loadRegister();

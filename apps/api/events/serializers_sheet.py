@@ -14,6 +14,7 @@ from events.models import (
     IdentityClaimRequest,
     ParticipantPaymentStatus,
     PaymentReceipt,
+    PerformanceEntry,
     RegistrationEditSuggestion,
     TalentNomination,
 )
@@ -364,6 +365,22 @@ class MySheetEntrySerializer(serializers.Serializer):
     payment_note = serializers.CharField(allow_blank=True)
     custom_intake_responses = StaffIntakeResponseSerializer(many=True)
     rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
+    # Spec 030 (Q3: A): confirmed calling queue slot fields (no auto-calculated clock times).
+    calling_slot_number = serializers.IntegerField(allow_null=True, required=False, default=None)
+    calling_session_starts_at = serializers.DateTimeField(
+        allow_null=True, required=False, default=None
+    )
+    calling_stage_label = serializers.CharField(allow_blank=True, required=False, default="")
+    calling_stage_label_hi = serializers.CharField(allow_blank=True, required=False, default="")
+    calling_entry_status = serializers.ChoiceField(
+        choices=PerformanceEntry.Status.choices,
+        allow_null=True,
+        required=False,
+        default=None,
+    )
+    calling_now_on_stage_slot = serializers.IntegerField(
+        allow_null=True, required=False, default=None
+    )
 
 
 class MemberFeeSummarySerializer(serializers.Serializer):

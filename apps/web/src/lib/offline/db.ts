@@ -117,6 +117,14 @@ export interface LocalCategoryRecord {
   registrations_count?: number;
   matches_count?: number;
   performances_count?: number;
+  /** Spec 030: stage calling queue configuration and live slots. */
+  calling_queue_locked?: boolean;
+  calling_session_starts_at?: string | null;
+  calling_slot_duration_minutes?: number | null;
+  calling_stage_label?: string;
+  calling_stage_label_hi?: string;
+  now_on_stage_slot?: number | null;
+  up_next_slot?: number | null;
   version?: number;
   updated_at?: string;
 }
@@ -378,6 +386,44 @@ export interface LocalScheduleBreakRecord {
   updated_at?: string;
 }
 
+/** Spec 030: mass-start / multi-heat grouping within a DIRECT_PODIUM category. */
+export interface LocalDirectPodiumHeatRecord {
+  id: string;
+  category_id: string;
+  round_number: number;
+  heat_number: number;
+  label?: string;
+  is_final?: boolean;
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  participant_registration_ids: string[];
+  qualifier_registration_ids: string[];
+  notes?: string;
+  recorded_by_id?: string | null;
+  version?: number;
+  field_updated_at?: Record<string, string>;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Spec 030: offline-synced direct podium placements per category. */
+export interface LocalCategoryPodiumPlaceRecord {
+  rank: 1 | 2 | 3;
+  registration_id: string;
+  name?: string;
+  avatar_url?: string | null;
+  result_note?: string;
+}
+
+export interface LocalCategoryPodiumRecord {
+  category_id: string;
+  podium_places: LocalCategoryPodiumPlaceRecord[];
+  winners_published: boolean;
+  winners_published_at?: string | null;
+  version?: number;
+  field_updated_at?: Record<string, string>;
+  updated_at?: string;
+}
+
 export class CommunityLocalDB extends Dexie {
   members!: Table<LocalMemberRecord, string>;
   festivals!: Table<LocalFestivalRecord, string>;
@@ -392,6 +438,8 @@ export class CommunityLocalDB extends Dexie {
   schedule_tracks!: Table<LocalScheduleTrackRecord, string>;
   schedule_blocks!: Table<LocalScheduleBlockRecord, string>;
   schedule_breaks!: Table<LocalScheduleBreakRecord, string>;
+  podium_heats!: Table<LocalDirectPodiumHeatRecord, string>;
+  category_podiums!: Table<LocalCategoryPodiumRecord, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -446,6 +494,11 @@ export class CommunityLocalDB extends Dexie {
       schedule_tracks: "id, festival_id, activity_module_id, day_number, state, updated_at",
       schedule_blocks: "id, track_id, category_id, match_id, order_index, state, updated_at",
       schedule_breaks: "id, festival_id, day_number, state, updated_at",
+    });
+    // Spec 030: mass-start heats and direct podium placements.
+    this.version(7).stores({
+      podium_heats: "id, category_id, round_number, heat_number, status, updated_at",
+      category_podiums: "category_id, winners_published, updated_at",
     });
   }
 }

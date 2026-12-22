@@ -344,6 +344,26 @@ export interface paths {
         patch: operations["updateEventCategory"];
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/calling-queue/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Configure, reorder, and lock/unlock a category's Stage Calling Queue
+         * @description Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue.
+         */
+        put: operations["configureCategoryCallingQueue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/cultural-results/": {
         parameters: {
             query?: never;
@@ -613,6 +633,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/heats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Direct Podium heats for a category
+         * @description Spec 030: list, manually create, or auto-generate balanced Direct Podium heats.
+         */
+        get: operations["listCategoryPodiumHeats"];
+        put?: never;
+        /**
+         * Create a single heat or auto-generate balanced heats for a category
+         * @description Spec 030: list, manually create, or auto-generate balanced Direct Podium heats.
+         */
+        post: operations["createOrGenerateCategoryPodiumHeats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/heats/advance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Advance qualifiers from a round into the next round or Final heat
+         * @description Spec 030: advance deduplicated qualifiers from one round into the next round / Final.
+         */
+        post: operations["advanceCategoryPodiumHeats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/join/": {
         parameters: {
             query?: never;
@@ -734,18 +798,18 @@ export interface paths {
         };
         /**
          * Read current explicit or computed 1st/2nd/3rd winners for a category
-         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         * @description Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes).
          */
         get: operations["getCategoryPodium"];
         /**
          * Save and publish explicit 1st/2nd/3rd winners picked from a category's list
-         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         * @description Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes).
          */
         put: operations["saveCategoryPodium"];
         post?: never;
         /**
          * Clear explicit quick podium winners for a category
-         * @description Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list.
+         * @description Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes).
          */
         delete: operations["clearCategoryPodium"];
         options?: never;
@@ -1514,6 +1578,26 @@ export interface paths {
         };
         /** Download privacy-safe festival tree for offline viewing and scoring */
         get: operations["getFestivalOfflineBundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/paperwork-pack/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get printable offline paperwork pack for an event (zero PII, scoped RBAC)
+         * @description Return a zero-PII, RBAC-scoped printable paperwork pack for a festival.
+         */
+        get: operations["getFestivalPaperworkPack"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2526,6 +2610,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/performances/{entry_id}/stage-status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)
+         * @description Spec 030: One-tap backstage stage status stepping for Scorers, Organizers, and Admins.
+         */
+        post: operations["updatePerformanceStageStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/podium-heats/{heat_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a Direct Podium heat
+         * @description Spec 030: update or delete a single Direct Podium heat.
+         */
+        delete: operations["deleteDirectPodiumHeat"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a Direct Podium heat (participants, qualifiers, status, notes)
+         * @description Spec 030: update or delete a single Direct Podium heat.
+         */
+        patch: operations["updateDirectPodiumHeat"];
+        trace?: never;
+    };
     "/api/v1/push/key/": {
         parameters: {
             query?: never;
@@ -3469,6 +3597,31 @@ export interface components {
             already: number;
             skipped: number;
         };
+        CallingQueueConfig: {
+            ordered_entry_ids?: string[];
+            calling_queue_locked?: boolean;
+            /** Format: date-time */
+            calling_session_starts_at?: string | null;
+            calling_slot_duration_minutes?: number | null;
+            calling_stage_label?: string;
+            calling_stage_label_hi?: string;
+        };
+        CallingQueueResponse: {
+            /** Format: uuid */
+            category_id: string;
+            calling_queue_locked: boolean;
+            /** Format: date-time */
+            calling_queue_locked_at: string | null;
+            /** Format: date-time */
+            calling_session_starts_at: string | null;
+            calling_slot_duration_minutes: number | null;
+            calling_stage_label: string;
+            calling_stage_label_hi: string;
+            now_on_stage_slot: number | null;
+            up_next_slot: number | null;
+            category_version: number;
+            performances: components["schemas"]["PerformanceEntry"][];
+        };
         CasualMatchCreate: {
             game_preset: string;
             /** Format: uuid */
@@ -3506,7 +3659,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
-            format?: components["schemas"]["FormatEnum"];
+            format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
             /** Format: int64 */
@@ -3534,6 +3687,14 @@ export interface components {
             readonly winners_published: boolean;
             /** Format: date-time */
             readonly winners_published_at: string | null;
+            readonly calling_queue_locked: boolean;
+            /** Format: date-time */
+            readonly calling_queue_locked_at: string | null;
+            /** Format: date-time */
+            readonly calling_session_starts_at: string | null;
+            readonly calling_slot_duration_minutes: number | null;
+            readonly calling_stage_label: string;
+            readonly calling_stage_label_hi: string;
             readonly registrations_count: number;
             readonly matches_count: number;
             readonly performances_count: number;
@@ -3541,6 +3702,8 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
             readonly unpaired_count: number;
+            readonly now_on_stage_slot: number | null;
+            readonly up_next_slot: number | null;
             readonly registrations: {
                 [key: string]: unknown;
             }[];
@@ -3554,6 +3717,7 @@ export interface components {
             readonly performances: {
                 [key: string]: unknown;
             }[];
+            readonly podium: components["schemas"]["PodiumPlace"][];
         };
         /** @description Spec 011: the library group a group follows (who fits). */
         CategoryDivision: {
@@ -3565,6 +3729,15 @@ export interface components {
             age_max: number | null;
             gender: string;
         };
+        /**
+         * @description * `MANUAL` - Manual
+         *     * `KNOCKOUT` - Knockout
+         *     * `ROUND_ROBIN` - Round-Robin
+         *     * `GROUPS_KNOCKOUT` - Groups, then knockout
+         *     * `DIRECT_PODIUM` - Direct Podium / Heats
+         * @enum {string}
+         */
+        CategoryFormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN" | "GROUPS_KNOCKOUT" | "DIRECT_PODIUM";
         CategoryModule: {
             /** Format: uuid */
             readonly id: string;
@@ -3588,6 +3761,20 @@ export interface components {
             display_order?: number;
             /** @description Event game lists built using this module. */
             readonly uses: number;
+        };
+        CategoryPodiumPull: {
+            /** Format: uuid */
+            category_id: string;
+            winners_published: boolean;
+            /** Format: date-time */
+            winners_published_at: string | null;
+            version: number;
+            field_updated_at: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            updated_at: string;
+            podium_places: components["schemas"]["PodiumPlace"][];
         };
         CategoryWinners: {
             category_id: string;
@@ -3646,7 +3833,7 @@ export interface components {
             /** @default  */
             name_hi: string;
             /** @default  */
-            format: components["schemas"]["FormatEnum"] | components["schemas"]["BlankEnum"];
+            format: components["schemas"]["CategoryFormatEnum"] | components["schemas"]["BlankEnum"];
         };
         ConflictResolveRequest: {
             action: components["schemas"]["ConflictResolveRequestActionEnum"];
@@ -3709,6 +3896,79 @@ export interface components {
          * @enum {string}
          */
         DimensionEnum: "FORMAT" | "GROUP" | "AGE_TIER";
+        DirectPodiumHeat: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            readonly category_id: string;
+            readonly round_number: number;
+            readonly heat_number: number;
+            readonly label: string;
+            readonly is_final: boolean;
+            readonly status: components["schemas"]["DirectPodiumHeatStatusEnum"];
+            participant_registration_ids: string[];
+            qualifier_registration_ids: string[];
+            readonly notes: string;
+            readonly version: number;
+            readonly field_updated_at: unknown;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        DirectPodiumHeatAdvance: {
+            from_round_number: number;
+            /** @default true */
+            as_final: boolean;
+            heat_size?: number | null;
+            /** @default  */
+            label: string;
+            /** @default false */
+            override_not_live: boolean;
+        };
+        DirectPodiumHeatCreateOrGenerate: {
+            /** @default create */
+            action: components["schemas"]["DirectPodiumHeatCreateOrGenerateActionEnum"];
+            /** @default 1 */
+            round_number: number;
+            heat_size?: number | null;
+            heat_count?: number | null;
+            /** @default false */
+            only_checked_in: boolean;
+            /** @default true */
+            replace_existing_round: boolean;
+            /** Format: uuid */
+            id?: string | null;
+            heat_number?: number | null;
+            /** @default  */
+            label: string;
+            /** @default false */
+            is_final: boolean;
+            /** @default PENDING */
+            status: components["schemas"]["DirectPodiumHeatStatusEnum"];
+            participant_registration_ids?: string[];
+            qualifier_registration_ids?: string[];
+            /** @default  */
+            notes: string;
+            /** @default false */
+            override_not_live: boolean;
+        };
+        /**
+         * @description * `generate` - generate
+         *     * `create` - create
+         * @enum {string}
+         */
+        DirectPodiumHeatCreateOrGenerateActionEnum: "generate" | "create";
+        DirectPodiumHeatListResponse: {
+            heats: components["schemas"]["DirectPodiumHeat"][];
+        };
+        /**
+         * @description * `PENDING` - Pending
+         *     * `IN_PROGRESS` - In Progress
+         *     * `COMPLETED` - Completed
+         * @enum {string}
+         */
+        DirectPodiumHeatStatusEnum: "PENDING" | "IN_PROGRESS" | "COMPLETED";
         /** @description STRICT privacy Directory serializer: omits email, address, DOB, and claim_code. */
         DirectoryMember: {
             /** Format: uuid */
@@ -3966,7 +4226,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
-            format?: components["schemas"]["FormatEnum"];
+            format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
             /** Format: int64 */
@@ -3994,6 +4254,14 @@ export interface components {
             readonly winners_published: boolean;
             /** Format: date-time */
             readonly winners_published_at: string | null;
+            readonly calling_queue_locked: boolean;
+            /** Format: date-time */
+            readonly calling_queue_locked_at: string | null;
+            /** Format: date-time */
+            readonly calling_session_starts_at: string | null;
+            readonly calling_slot_duration_minutes: number | null;
+            readonly calling_stage_label: string;
+            readonly calling_stage_label_hi: string;
             readonly registrations_count: number;
             readonly matches_count: number;
             readonly performances_count: number;
@@ -4518,14 +4786,6 @@ export interface components {
             own: string[];
             items: components["schemas"]["LiveItem"][];
         };
-        /**
-         * @description * `MANUAL` - Manual
-         *     * `KNOCKOUT` - Knockout
-         *     * `ROUND_ROBIN` - Round-Robin
-         *     * `GROUPS_KNOCKOUT` - Groups, then knockout
-         * @enum {string}
-         */
-        FormatEnum: "MANUAL" | "KNOCKOUT" | "ROUND_ROBIN" | "GROUPS_KNOCKOUT";
         GameRanking: {
             module_slug: string;
             module_name: string;
@@ -5455,6 +5715,15 @@ export interface components {
             category_name: string;
             category_name_hi: string;
             can_withdraw: boolean;
+            calling_slot_number?: number | null;
+            /** Format: date-time */
+            calling_session_starts_at?: string | null;
+            /** @default  */
+            calling_stage_label: string;
+            /** @default  */
+            calling_stage_label_hi: string;
+            calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            calling_now_on_stage_slot?: number | null;
         };
         MySheetClaim: {
             /** Format: uuid */
@@ -5502,6 +5771,15 @@ export interface components {
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
+            calling_slot_number?: number | null;
+            /** Format: date-time */
+            calling_session_starts_at?: string | null;
+            /** @default  */
+            calling_stage_label: string;
+            /** @default  */
+            calling_stage_label_hi: string;
+            calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            calling_now_on_stage_slot?: number | null;
         };
         MySheetPaymentReceipt: {
             /** Format: uuid */
@@ -5588,6 +5866,8 @@ export interface components {
             matches: components["schemas"]["MatchPublic"][];
             performances: components["schemas"]["PerformanceEntry"][];
             judge_scores: components["schemas"]["JudgeScore"][];
+            podium_heats?: components["schemas"]["DirectPodiumHeat"][];
+            category_podiums?: components["schemas"]["CategoryPodiumPull"][];
         };
         /**
          * @description * `update` - Update existing
@@ -5658,6 +5938,148 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * @description * `all` - All
+         *     * `brackets` - Brackets
+         *     * `scorecards` - Scorecards
+         *     * `rubrics` - Judge Rubrics
+         *     * `heats` - Mass-Start Heats
+         *     * `stage_queue` - Stage Calling Queue
+         * @enum {string}
+         */
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue";
+        PaperworkPackCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            entry_type: components["schemas"]["EntryTypeEnum"];
+            format: components["schemas"]["CategoryFormatEnum"];
+            draw_state: string;
+            calling_queue_locked: boolean;
+            /** Format: date-time */
+            calling_session_starts_at: string | null;
+            calling_slot_duration_minutes: number | null;
+            calling_stage_label: string;
+            calling_stage_label_hi: string;
+            participants: components["schemas"]["PaperworkPackParticipant"][];
+            matches: components["schemas"]["PaperworkPackMatch"][];
+            heats: components["schemas"]["PaperworkPackHeat"][];
+            podium: components["schemas"]["PaperworkPackPodiumPlace"][];
+            performances: components["schemas"]["PaperworkPackPerformance"][];
+        };
+        PaperworkPackFestival: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            venue: string;
+            venue_hi: string;
+        };
+        PaperworkPackHeat: {
+            /** Format: uuid */
+            id: string;
+            round_number: number;
+            heat_number: number;
+            label: string;
+            is_final: boolean;
+            status: components["schemas"]["DirectPodiumHeatStatusEnum"];
+            participant_registration_ids: string[];
+            qualifier_registration_ids: string[];
+        };
+        PaperworkPackMatch: {
+            match_number: number;
+            round_number: number;
+            round_label: string;
+            round_label_hi: string;
+            stage: string;
+            group_label: string;
+            bracket_position: number | null;
+            court_or_table: string;
+            /** Format: date-time */
+            scheduled_at: string | null;
+            side_a_name: string;
+            side_a_name_hi: string;
+            side_a_village: string;
+            side_a_village_hi: string;
+            side_a_seed: number | null;
+            side_b_name: string;
+            side_b_name_hi: string;
+            side_b_village: string;
+            side_b_village_hi: string;
+            side_b_seed: number | null;
+            is_bye: boolean;
+            status: components["schemas"]["MatchStatusEnum"];
+        };
+        PaperworkPackModule: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_hi: string;
+            kind: components["schemas"]["KindC41Enum"];
+            template_type: components["schemas"]["TemplateTypeEnum"];
+            template_config: {
+                [key: string]: unknown;
+            };
+            categories: components["schemas"]["PaperworkPackCategory"][];
+        };
+        PaperworkPackParticipant: {
+            serial_no: number;
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            display_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            seed_number: number | null;
+            team_member_names: string[];
+            performance_title: string;
+        };
+        PaperworkPackPerformance: {
+            /** Format: uuid */
+            id: string;
+            order_number: number;
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            display_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            title_or_topic: string;
+            status: components["schemas"]["PerformanceEntryStatusEnum"];
+        };
+        PaperworkPackPodiumPlace: {
+            rank: number;
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            display_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            result_note: string;
+        };
+        PaperworkPackResponse: {
+            festival: components["schemas"]["PaperworkPackFestival"];
+            /** Format: date-time */
+            generated_at: string;
+            scope: components["schemas"]["PaperworkScopeEnum"];
+            doc_type: components["schemas"]["PaperworkDocTypeEnum"];
+            blank_count: number;
+            judge_copies: number;
+            modules: components["schemas"]["PaperworkPackModule"][];
+        };
+        /**
+         * @description * `FULL_FESTIVAL` - Full Festival
+         *     * `ASSIGNED_ACTIVITIES` - Assigned Activities
+         * @enum {string}
+         */
+        PaperworkScopeEnum: "FULL_FESTIVAL" | "ASSIGNED_ACTIVITIES";
         /**
          * @description * `UNVERIFIED` - Unverified
          *     * `PENDING` - Pending
@@ -5965,6 +6387,16 @@ export interface components {
             /** @description Event game lists built using this module. */
             readonly uses?: number;
         };
+        PatchedDirectPodiumHeatUpdate: {
+            label?: string;
+            is_final?: boolean;
+            status?: components["schemas"]["DirectPodiumHeatStatusEnum"];
+            participant_registration_ids?: string[];
+            qualifier_registration_ids?: string[];
+            notes?: string;
+            /** @default false */
+            override_not_live: boolean;
+        };
         PatchedDivision: {
             /** Format: uuid */
             readonly id?: string;
@@ -6011,7 +6443,7 @@ export interface components {
             name?: string;
             name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"];
-            format?: components["schemas"]["FormatEnum"];
+            format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
             /** Format: int64 */
@@ -6039,6 +6471,14 @@ export interface components {
             readonly winners_published?: boolean;
             /** Format: date-time */
             readonly winners_published_at?: string | null;
+            readonly calling_queue_locked?: boolean;
+            /** Format: date-time */
+            readonly calling_queue_locked_at?: string | null;
+            /** Format: date-time */
+            readonly calling_session_starts_at?: string | null;
+            readonly calling_slot_duration_minutes?: number | null;
+            readonly calling_stage_label?: string;
+            readonly calling_stage_label_hi?: string;
             readonly registrations_count?: number;
             readonly matches_count?: number;
             readonly performances_count?: number;
@@ -6434,12 +6874,13 @@ export interface components {
         };
         /**
          * @description * `SCHEDULED` - Scheduled
+         *     * `UP_NEXT` - Up Next
          *     * `PERFORMING` - Performing
          *     * `COMPLETED` - Completed
          *     * `ABSENT` - Absent
          * @enum {string}
          */
-        PerformanceEntryStatusEnum: "SCHEDULED" | "PERFORMING" | "COMPLETED" | "ABSENT";
+        PerformanceEntryStatusEnum: "SCHEDULED" | "UP_NEXT" | "PERFORMING" | "COMPLETED" | "ABSENT";
         PerformanceEntryWrite: {
             /** Format: uuid */
             id?: string;
@@ -6453,6 +6894,18 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        PerformanceStageStatus: {
+            status: components["schemas"]["PerformanceEntryStatusEnum"];
+            /** @default true */
+            auto_complete_current: boolean;
+            /** @default false */
+            override_not_live: boolean;
+        };
+        PerformanceStageStatusResponse: {
+            performance: components["schemas"]["PerformanceEntry"];
+            now_on_stage_slot: number | null;
+            up_next_slot: number | null;
+        };
         Person: {
             /** Format: uuid */
             id: string;
@@ -6464,6 +6917,8 @@ export interface components {
             registration_id: string;
             name: string;
             avatar_url: string | null;
+            /** @default  */
+            result_note: string;
         };
         PopulateLineupResponse: {
             created_count: number;
@@ -6575,15 +7030,20 @@ export interface components {
             rank: number;
             /** Format: uuid */
             registration_id: string;
+            /** @default  */
+            result_note: string;
         };
         QuickPodiumResponse: {
             places: components["schemas"]["PodiumPlace"][];
             winners_published: boolean;
+            category_version: number;
         };
         QuickPodiumWrite: {
             places: components["schemas"]["QuickPodiumPlaceInput"][];
             /** @default true */
             publish: boolean;
+            /** @default false */
+            override_not_live: boolean;
         };
         RankingRow: {
             position: number;
@@ -7382,6 +7842,12 @@ export interface components {
             schedule_track_ids?: string[];
             schedule_block_ids?: string[];
             schedule_break_ids?: string[];
+            podium_heats?: {
+                [key: string]: unknown;
+            }[];
+            category_podiums?: {
+                [key: string]: unknown;
+            }[];
         };
         SyncPushRequest: {
             mutations: components["schemas"]["SyncMutationItem"][];
@@ -8385,6 +8851,33 @@ export interface operations {
             };
         };
     };
+    configureCategoryCallingQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CallingQueueConfig"];
+                "application/x-www-form-urlencoded": components["schemas"]["CallingQueueConfig"];
+                "multipart/form-data": components["schemas"]["CallingQueueConfig"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallingQueueResponse"];
+                };
+            };
+        };
+    };
     getCategoryCulturalResults: {
         parameters: {
             query?: never;
@@ -8912,6 +9405,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchPublic"][];
+                };
+            };
+        };
+    };
+    listCategoryPodiumHeats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectPodiumHeatListResponse"];
+                };
+            };
+        };
+    };
+    createOrGenerateCategoryPodiumHeats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DirectPodiumHeatCreateOrGenerate"];
+                "application/x-www-form-urlencoded": components["schemas"]["DirectPodiumHeatCreateOrGenerate"];
+                "multipart/form-data": components["schemas"]["DirectPodiumHeatCreateOrGenerate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectPodiumHeatListResponse"];
+                };
+            };
+        };
+    };
+    advanceCategoryPodiumHeats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectPodiumHeatAdvance"];
+                "application/x-www-form-urlencoded": components["schemas"]["DirectPodiumHeatAdvance"];
+                "multipart/form-data": components["schemas"]["DirectPodiumHeatAdvance"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectPodiumHeatListResponse"];
                 };
             };
         };
@@ -10459,6 +11027,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfflineBundle"];
+                };
+            };
+        };
+    };
+    getFestivalPaperworkPack: {
+        parameters: {
+            query?: {
+                /** @description Number of blank scorecards per module / blank bracket slots (0..50). */
+                blank_count?: number;
+                /** @description Optional repeatable category UUID filter. */
+                category_id?: string[];
+                /** @description Document section filter (default: 'all'). */
+                doc_type?: "all" | "brackets" | "heats" | "rubrics" | "scorecards" | "stage_queue";
+                /** @description Number of judge rubric sheet copies (1..10). */
+                judge_copies?: number;
+                /** @description Optional repeatable activity module UUID filter. */
+                module_id?: string[];
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperworkPackResponse"];
                 };
             };
         };
@@ -12130,6 +12730,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JudgeScore"];
+                };
+            };
+        };
+    };
+    updatePerformanceStageStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PerformanceStageStatus"];
+                "application/x-www-form-urlencoded": components["schemas"]["PerformanceStageStatus"];
+                "multipart/form-data": components["schemas"]["PerformanceStageStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceStageStatusResponse"];
+                };
+            };
+        };
+    };
+    deleteDirectPodiumHeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateDirectPodiumHeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                heat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDirectPodiumHeatUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDirectPodiumHeatUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedDirectPodiumHeatUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectPodiumHeat"];
                 };
             };
         };

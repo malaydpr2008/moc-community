@@ -259,6 +259,20 @@ SPECTACULAR_SETTINGS = {
             ("REJECTED", "Rejected"),
         ],
         "TalentNominationStatusEnum": "events.models.TalentNomination.Status",
+        "CategoryFormatEnum": "events.models.EventCategory.Format",
+        "DirectPodiumHeatStatusEnum": "events.models.DirectPodiumHeat.Status",
+        "PaperworkDocTypeEnum": [
+            ("all", "All"),
+            ("brackets", "Brackets"),
+            ("scorecards", "Scorecards"),
+            ("rubrics", "Judge Rubrics"),
+            ("heats", "Mass-Start Heats"),
+            ("stage_queue", "Stage Calling Queue"),
+        ],
+        "PaperworkScopeEnum": [
+            ("FULL_FESTIVAL", "Full Festival"),
+            ("ASSIGNED_ACTIVITIES", "Assigned Activities"),
+        ],
     },
 }
 

@@ -266,6 +266,7 @@ class EventCategory(models.Model):
         KNOCKOUT = "KNOCKOUT", "Knockout"
         ROUND_ROBIN = "ROUND_ROBIN", "Round-Robin"
         GROUPS_KNOCKOUT = "GROUPS_KNOCKOUT", "Groups, then knockout"
+        DIRECT_PODIUM = "DIRECT_PODIUM", "Direct Podium / Heats"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     module = models.ForeignKey(ActivityModule, on_delete=models.CASCADE, related_name="categories")
@@ -300,6 +301,17 @@ class EventCategory(models.Model):
     registration_open = models.BooleanField(default=True)
     winners_published = models.BooleanField(default=False)
     winners_published_at = models.DateTimeField(null=True, blank=True)
+    # Spec 030: Stage Calling Queue lock & session metadata.
+    calling_queue_locked = models.BooleanField(default=False)
+    calling_queue_locked_at = models.DateTimeField(null=True, blank=True)
+    calling_session_starts_at = models.DateTimeField(null=True, blank=True)
+    calling_slot_duration_minutes = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(180)],
+    )
+    calling_stage_label = models.CharField(max_length=120, blank=True, default="")
+    calling_stage_label_hi = models.CharField(max_length=120, blank=True, default="")
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -781,6 +793,7 @@ class Match(models.Model):
 class PerformanceEntry(models.Model):
     class Status(models.TextChoices):
         SCHEDULED = "SCHEDULED", "Scheduled"
+        UP_NEXT = "UP_NEXT", "Up Next"
         PERFORMING = "PERFORMING", "Performing"
         COMPLETED = "COMPLETED", "Completed"
         ABSENT = "ABSENT", "Absent"
@@ -1219,6 +1232,17 @@ class CategoryPodium(models.Model):
         on_delete=models.CASCADE,
         related_name="podium_places",
     )
+    # Spec 030: result remarks, recorder attribution & offline sync metadata.
+    result_note = models.CharField(max_length=120, blank=True, default="")
+    recorded_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_podiums",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1245,6 +1269,66 @@ class CategoryPodium(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.rank} {self.registration.display_name} ({self.category.display_name})"
+
+
+class DirectPodiumHeat(models.Model):
+    """Spec 030: optional multi-heat / multi-round grouping within a DIRECT_PODIUM category."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        COMPLETED = "COMPLETED", "Completed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category = models.ForeignKey(
+        EventCategory,
+        on_delete=models.CASCADE,
+        related_name="podium_heats",
+    )
+    round_number = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+    )
+    heat_number = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+    )
+    label = models.CharField(max_length=80, blank=True, default="")
+    is_final = models.BooleanField(default=False)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    participant_registration_ids = models.JSONField(default=list, blank=True)
+    qualifier_registration_ids = models.JSONField(default=list, blank=True)
+    notes = models.CharField(max_length=300, blank=True, default="")
+    recorded_by = models.ForeignKey(
+        "accounts.MemberProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_podium_heats",
+    )
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["round_number", "heat_number", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["category", "round_number", "heat_number"],
+                name="unique_podium_heat_per_cat_round",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["category", "round_number", "heat_number"],
+                name="idx_podium_heat_cat_round",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        name = self.label or f"R{self.round_number} H{self.heat_number}"
+        return f"{self.category.display_name} — {name} ({self.status})"
 
 
 class RegistrationRequest(models.Model):

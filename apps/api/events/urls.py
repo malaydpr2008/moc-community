@@ -6,6 +6,7 @@ from events.views import (
     CasualMatchDetailUpdateView,
     CasualMatchListCreateView,
     CategoryBulkEntryView,
+    CategoryCallingQueueView,
     CategoryCulturalResultsView,
     CategoryDetailView,
     CategoryGenerateBracketView,
@@ -15,6 +16,8 @@ from events.views import (
     CategoryMatchCreateView,
     CategoryPairCreateView,
     CategoryPerformanceListCreateView,
+    CategoryPodiumHeatAdvanceView,
+    CategoryPodiumHeatListCreateView,
     CategoryPodiumView,
     CategoryPopulateLineupView,
     CategoryPublishWinnersView,
@@ -22,6 +25,7 @@ from events.views import (
     CategoryStandingsView,
     CategoryUnpublishWinnersView,
     CurrentFestivalView,
+    DirectPodiumHeatDetailView,
     EventAwardDetailView,
     FestivalAwardsView,
     FestivalDashboardView,
@@ -53,6 +57,7 @@ from events.views import (
     NoticeDetailView,
     PerformanceDetailUpdateDeleteView,
     PerformanceJudgeScoreUpsertView,
+    PerformanceStageStatusView,
     PushKeyView,
     PushSubscribeView,
     PushUnsubscribeView,
@@ -111,6 +116,7 @@ from events.views_ops import (
     ScheduleTrackDetailView,
     ScheduleTrackListCreateView,
 )
+from events.views_paperwork import FestivalPaperworkPackView
 from events.views_sheet import (
     AdminDirectEditParticipantRowView,
     EditSuggestionApproveView,
@@ -193,6 +199,11 @@ urlpatterns = [
         "stats/rankings/<slug:module_slug>/",
         StatsGameRankingView.as_view(),
         name="stats-game-ranking",
+    ),
+    path(
+        "festivals/<slug:slug>/paperwork-pack/",
+        FestivalPaperworkPackView.as_view(),
+        name="festival-paperwork-pack",
     ),
     path(
         "festivals/<slug:slug>/offline-bundle/",
@@ -322,9 +333,19 @@ urlpatterns = [
         name="category-populate-lineup",
     ),
     path(
+        "categories/<uuid:category_id>/calling-queue/",
+        CategoryCallingQueueView.as_view(),
+        name="category-calling-queue",
+    ),
+    path(
         "performances/<uuid:entry_id>/",
         PerformanceDetailUpdateDeleteView.as_view(),
         name="performance-detail-update-delete",
+    ),
+    path(
+        "performances/<uuid:entry_id>/stage-status/",
+        PerformanceStageStatusView.as_view(),
+        name="performance-stage-status",
     ),
     path(
         "categories/<uuid:category_id>/judge-sheet/",
@@ -355,6 +376,21 @@ urlpatterns = [
         "categories/<uuid:category_id>/podium/",
         CategoryPodiumView.as_view(),
         name="category-podium",
+    ),
+    path(
+        "categories/<uuid:category_id>/heats/",
+        CategoryPodiumHeatListCreateView.as_view(),
+        name="category-podium-heats",
+    ),
+    path(
+        "categories/<uuid:category_id>/heats/advance/",
+        CategoryPodiumHeatAdvanceView.as_view(),
+        name="category-podium-heats-advance",
+    ),
+    path(
+        "podium-heats/<uuid:heat_id>/",
+        DirectPodiumHeatDetailView.as_view(),
+        name="podium-heat-detail",
     ),
     # Spec 012: draws
     path("library/starter/", LibraryStarterView.as_view(), name="library-starter"),

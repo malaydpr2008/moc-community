@@ -6,7 +6,14 @@ import {
   type BracketLockedError,
   type BracketTemplate,
   type BulkEntryResult,
+  type CallingQueueConfig,
+  type CallingQueueResponse,
+  type CategoryFormatEnum,
   type CombineCategoriesResult,
+  type DirectPodiumHeat,
+  type DirectPodiumHeatAdvance,
+  type DirectPodiumHeatCreateOrGenerate,
+  type DirectPodiumHeatListResponse,
   type JoinCheck,
   type MyEntry,
   type MemberMedals,
@@ -39,9 +46,15 @@ import {
   type InningsFigures,
   type OfflineBundle,
   type PairEntryResult,
+  type PaperworkDocTypeEnum,
+  type PaperworkPackResponse,
+  type PatchedDirectPodiumHeatUpdate,
   type PerformanceEntry,
+  type PerformanceStageStatus,
+  type PerformanceStageStatusResponse,
   type PopulateLineupResponse,
   type PushKey,
+  type QuickPodiumPlaceInput,
   type QuickPodiumResponse,
   type Rankings,
   type SiteSettings,
@@ -227,6 +240,7 @@ export async function updateCategory(
   payload: Partial<{
     name: string;
     name_hi: string;
+    format: CategoryFormatEnum;
     registration_open: boolean;
     division_id: string | null;
     max_participants: number | null;
@@ -338,24 +352,97 @@ export async function deleteRegistration(
   });
 }
 
-/** Spec 022 FR-006: read, save, or clear explicit 1st/2nd/3rd quick podium winners. */
+/** Spec 022 FR-006 / Spec 030 US2: read, save, or clear explicit 1st/2nd/3rd quick podium winners. */
 export async function fetchCategoryPodium(categoryId: string) {
   return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`);
 }
 
 export async function saveCategoryPodium(
   categoryId: string,
-  places: Array<{ rank: 1 | 2 | 3; registration_id: string }>,
+  places: Array<{ rank: 1 | 2 | 3; registration_id: string; result_note?: string }>,
   publish = true,
+  overrideNotLive = false,
 ) {
+  const normalized: QuickPodiumPlaceInput[] = places.map((p) => ({
+    rank: p.rank,
+    registration_id: p.registration_id,
+    result_note: (p.result_note ?? "").trim(),
+  }));
   return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`, {
     method: "PUT",
-    body: JSON.stringify({ places, publish }),
+    body: JSON.stringify({
+      places: normalized,
+      publish,
+      override_not_live: overrideNotLive,
+    }),
   });
 }
 
-export async function clearCategoryPodium(categoryId: string) {
-  return apiFetch<null>(`/api/v1/categories/${categoryId}/podium/`, { method: "DELETE" });
+export async function clearCategoryPodium(
+  categoryId: string,
+  opts?: { overrideNotLive?: boolean },
+) {
+  const qs = opts?.overrideNotLive ? "?override_not_live=true" : "";
+  return apiFetch<null>(`/api/v1/categories/${categoryId}/podium/${qs}`, { method: "DELETE" });
+}
+
+// --- Spec 030 US2: Mass-Start / Multi-Heat Direct Podium Scoring -----------------------------
+
+export async function listCategoryPodiumHeats(categoryId: string) {
+  return apiFetch<DirectPodiumHeatListResponse>(
+    `/api/v1/categories/${categoryId}/heats/`,
+  );
+}
+
+export type DirectPodiumHeatCreateOrGeneratePayload =
+  Partial<DirectPodiumHeatCreateOrGenerate> & {
+    action: DirectPodiumHeatCreateOrGenerate["action"];
+  };
+
+export async function createOrGenerateCategoryPodiumHeats(
+  categoryId: string,
+  payload: DirectPodiumHeatCreateOrGeneratePayload,
+) {
+  return apiFetch<DirectPodiumHeatListResponse>(
+    `/api/v1/categories/${categoryId}/heats/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function updateDirectPodiumHeat(
+  heatId: string,
+  payload: Partial<PatchedDirectPodiumHeatUpdate>,
+) {
+  return apiFetch<DirectPodiumHeat>(`/api/v1/podium-heats/${heatId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteDirectPodiumHeat(
+  heatId: string,
+  opts?: { overrideNotLive?: boolean },
+) {
+  const qs = opts?.overrideNotLive ? "?override_not_live=true" : "";
+  return apiFetch<null>(`/api/v1/podium-heats/${heatId}/${qs}`, {
+    method: "DELETE",
+  });
+}
+
+export async function advanceCategoryPodiumHeats(
+  categoryId: string,
+  payload: Partial<DirectPodiumHeatAdvance> & { from_round_number: number },
+) {
+  return apiFetch<DirectPodiumHeatListResponse>(
+    `/api/v1/categories/${categoryId}/heats/advance/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 /** Spec 011 Part D: the event's jobs in order. */
@@ -576,6 +663,36 @@ export async function deletePerformanceEntryApi(entryId: string) {
   return apiFetch<null>(`/api/v1/performances/${entryId}/`, {
     method: "DELETE",
   });
+}
+
+// --- Spec 030 US3: Locked Stage Calling Queue & Backstage Stepping ---------------------------
+
+export async function configureCategoryCallingQueue(
+  categoryId: string,
+  payload: CallingQueueConfig,
+) {
+  return apiFetch<CallingQueueResponse>(
+    `/api/v1/categories/${categoryId}/calling-queue/`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function updatePerformanceStageStatus(
+  entryId: string,
+  payload: Partial<PerformanceStageStatus> & {
+    status: PerformanceStageStatus["status"];
+  },
+) {
+  return apiFetch<PerformanceStageStatusResponse>(
+    `/api/v1/performances/${entryId}/stage-status/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export async function fetchCategoryJudgeSheet(categoryId: string) {
@@ -1075,6 +1192,40 @@ export async function commitFestivalRegistrationImport(
       method: "POST",
       body: form,
     },
+  );
+}
+
+// --- Spec 030: One-Stop Offline Printable Tournament Paperwork Pack --------------------------
+
+export interface PaperworkPackQuery {
+  doc_type?: PaperworkDocTypeEnum;
+  module_id?: string[];
+  category_id?: string[];
+  blank_count?: number;
+  judge_copies?: number;
+}
+
+export async function fetchFestivalPaperworkPack(
+  slug: string,
+  query: PaperworkPackQuery = {},
+) {
+  const qs = new URLSearchParams();
+  if (query.doc_type) qs.set("doc_type", query.doc_type);
+  if (query.module_id) {
+    for (const id of query.module_id) {
+      if (id) qs.append("module_id", id);
+    }
+  }
+  if (query.category_id) {
+    for (const id of query.category_id) {
+      if (id) qs.append("category_id", id);
+    }
+  }
+  if (query.blank_count !== undefined) qs.set("blank_count", String(query.blank_count));
+  if (query.judge_copies !== undefined) qs.set("judge_copies", String(query.judge_copies));
+  const tail = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<PaperworkPackResponse>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/paperwork-pack/${tail}`,
   );
 }
 

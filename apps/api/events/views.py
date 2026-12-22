@@ -26,6 +26,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     ActivityType,
+    DirectPodiumHeat,
     Draw,
     EntryPaymentStatus,
     EventAward,
@@ -60,13 +61,21 @@ from events.serializers import (
     BracketLockedErrorSerializer,
     BulkEntryRequestSerializer,
     BulkEntryResultSerializer,
+    CallingQueueConfigSerializer,
+    CallingQueueResponseSerializer,
     CasualMatchCreateSerializer,
     CategoryCulturalResultsSerializer,
     CategoryDetailSerializer,
+    CategoryPodiumPullSerializer,
     CategoryWinnersSerializer,
     CombineCategoriesResultSerializer,
     CombineCategoriesSerializer,
     CurrentFestivalSerializer,
+    DirectPodiumHeatAdvanceSerializer,
+    DirectPodiumHeatCreateOrGenerateSerializer,
+    DirectPodiumHeatListResponseSerializer,
+    DirectPodiumHeatSerializer,
+    DirectPodiumHeatUpdateSerializer,
     EventAwardSerializer,
     EventAwardsPageSerializer,
     EventCategorySerializer,
@@ -106,6 +115,8 @@ from events.serializers import (
     PairEntrySerializer,
     PerformanceEntrySerializer,
     PerformanceEntryWriteSerializer,
+    PerformanceStageStatusResponseSerializer,
+    PerformanceStageStatusSerializer,
     PopulateLineupResponseSerializer,
     PublishWinnersRequestSerializer,
     PushKeySerializer,
@@ -145,12 +156,16 @@ from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
 from events.services.casual import create_casual_match, get_or_create_casual_festival
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
+    CallingQueueError,
     build_cultural_results_summary,
+    calling_queue_live_slots,
+    configure_calling_queue,
     populate_category_lineup,
     publish_category_winners,
     recompute_module_scores,
     recompute_performance_score,
     unpublish_category_winners,
+    update_performance_stage_status,
 )
 from events.services.current import (
     current_festival,
@@ -158,6 +173,14 @@ from events.services.current import (
     sections_of,
     set_current,
     today,
+)
+from events.services.direct_podium import (
+    DirectPodiumError,
+    advance_podium_heats,
+    create_podium_heat,
+    delete_podium_heat,
+    generate_balanced_heats,
+    update_podium_heat,
 )
 from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.library import find_activity, module_values
@@ -173,6 +196,7 @@ from events.services.templates import (
     validate_criterion_scores,
 )
 from events.services.winners import (
+    PodiumError,
     all_winners,
     category_podium,
     clear_quick_podium,
@@ -181,6 +205,7 @@ from events.services.winners import (
     member_medals,
     save_quick_podium,
 )
+from events.services.winners import _place as _podium_place
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -434,12 +459,65 @@ class FestivalOfflineBundleView(APIView):
         else:
             judge_scores = []
 
+        # Spec 030 (C1 privacy gate): podium_heats (with staff notes) and unpublished
+        # category_podiums are emitted strictly for modules where caller satisfies can_score_module.
+        scorable_mod_ids = (
+            {m.id for m in modules if can_score_module(profile, m)}
+            if profile is not None
+            else set()
+        )
+        podium_heats = list(
+            DirectPodiumHeat.objects.filter(category__module_id__in=scorable_mod_ids).order_by(
+                "round_number", "heat_number", "created_at"
+            )
+        )
+        podium_cats = list(
+            EventCategory.objects.filter(module__festival=festival)
+            .filter(Q(winners_published=True) | Q(module_id__in=scorable_mod_ids))
+            .prefetch_related(
+                "manual_podium__registration__member",
+                "manual_podium__registration__team",
+            )
+        )
+        category_podiums = []
+        for cat in podium_cats:
+            manual_rows = list(cat.manual_podium.all())
+            if not manual_rows and not cat.winners_published:
+                continue
+            category_podiums.append(
+                {
+                    "category_id": cat.id,
+                    "winners_published": cat.winners_published,
+                    "winners_published_at": cat.winners_published_at,
+                    "version": cat.version,
+                    "field_updated_at": dict(cat.field_updated_at or {}),
+                    "updated_at": cat.updated_at,
+                    "podium_places": [
+                        p
+                        for r in sorted(manual_rows, key=lambda x: (x.rank, x.created_at))
+                        if (
+                            p := _podium_place(
+                                r.rank, r.registration, request, result_note=r.result_note
+                            )
+                        )
+                    ],
+                }
+            )
+
         return Response(
             {
                 "downloaded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 "festival": FestivalListSerializer(festival).data,
-                "modules": ActivityModuleSerializer(modules, many=True).data,
-                "categories": EventCategorySerializer(categories, many=True).data,
+                "modules": ActivityModuleSerializer(
+                    modules,
+                    many=True,
+                    context={"request": request, "scorable_module_ids": scorable_mod_ids},
+                ).data,
+                "categories": EventCategorySerializer(
+                    categories,
+                    many=True,
+                    context={"request": request, "scorable_module_ids": scorable_mod_ids},
+                ).data,
                 "registrations": EventRegistrationPublicSerializer(
                     registrations, many=True, context={"request": request}
                 ).data,
@@ -450,6 +528,8 @@ class FestivalOfflineBundleView(APIView):
                     performances, many=True, context={"request": request}
                 ).data,
                 "judge_scores": JudgeScoreSerializer(judge_scores, many=True).data,
+                "podium_heats": DirectPodiumHeatSerializer(podium_heats, many=True).data,
+                "category_podiums": CategoryPodiumPullSerializer(category_podiums, many=True).data,
             }
         )
 
@@ -525,7 +605,7 @@ class FestivalModuleDetailView(APIView):
             festival=festival,
             slug=module_slug,
         )
-        return Response(ActivityModuleSerializer(module).data)
+        return Response(ActivityModuleSerializer(module, context={"request": request}).data)
 
 
 class ModuleDetailUpdateDeleteView(APIView):
@@ -570,7 +650,7 @@ class ModuleDetailUpdateDeleteView(APIView):
             module = serializer.save(version=module.version + 1)
         if module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
             recompute_module_scores(module)
-        return Response(ActivityModuleSerializer(module).data)
+        return Response(ActivityModuleSerializer(module, context={"request": request}).data)
 
     @extend_schema(
         operation_id="deleteModule",
@@ -2434,7 +2514,10 @@ class CategoryPopulateLineupView(APIView):
             )
         except LiveGuardError as exc:
             return Response(exc.to_payload(), status=exc.http_status)
-        created_count, entries = populate_category_lineup(category)
+        try:
+            created_count, entries = populate_category_lineup(category)
+        except CallingQueueError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
         return Response(
             {
                 "created_count": created_count,
@@ -2484,6 +2567,21 @@ class PerformanceDetailUpdateDeleteView(APIView):
         except LiveGuardError as exc:
             return Response(exc.to_payload(), status=exc.http_status)
 
+        if (
+            "order_number" in data
+            and data["order_number"] != entry.order_number
+            and entry.category.calling_queue_locked
+        ):
+            return Response(
+                {
+                    "code": "calling_queue_locked",
+                    "detail": (
+                        "Unlock the calling queue or reorder through the calling queue editor."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
         prev_status = entry.status
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         timestamps = dict(entry.field_updated_at or {})
@@ -2520,6 +2618,131 @@ class PerformanceDetailUpdateDeleteView(APIView):
             )
         entry.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CategoryCallingQueueView(APIView):
+    """Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="configureCategoryCallingQueue",
+        summary="Configure, reorder, and lock/unlock a category's Stage Calling Queue",
+        tags=["Cultural"],
+        request=CallingQueueConfigSerializer,
+        responses={200: CallingQueueResponseSerializer},
+    )
+    def put(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"),
+            pk=category_id,
+        )
+        profile = _request_profile(request)
+        if not can_manage_festival(profile, category.module.festival_id):
+            return Response(
+                {"detail": "Only Festival Organizers or Admins can configure the calling queue."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = CallingQueueConfigSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        kwargs: dict[str, Any] = {"actor": profile}
+        if "ordered_entry_ids" in data:
+            kwargs["ordered_entry_ids"] = data["ordered_entry_ids"]
+        if "calling_queue_locked" in data:
+            kwargs["calling_queue_locked"] = data["calling_queue_locked"]
+        if "calling_session_starts_at" in data:
+            kwargs["calling_session_starts_at"] = data["calling_session_starts_at"]
+        if "calling_slot_duration_minutes" in data:
+            kwargs["calling_slot_duration_minutes"] = data["calling_slot_duration_minutes"]
+        if "calling_stage_label" in data:
+            kwargs["calling_stage_label"] = data["calling_stage_label"]
+        if "calling_stage_label_hi" in data:
+            kwargs["calling_stage_label_hi"] = data["calling_stage_label_hi"]
+
+        try:
+            updated_cat, entries = configure_calling_queue(category, **kwargs)
+        except CallingQueueError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+
+        now_slot, up_next_slot = calling_queue_live_slots(updated_cat)
+        return Response(
+            {
+                "category_id": updated_cat.id,
+                "calling_queue_locked": updated_cat.calling_queue_locked,
+                "calling_queue_locked_at": updated_cat.calling_queue_locked_at,
+                "calling_session_starts_at": updated_cat.calling_session_starts_at,
+                "calling_slot_duration_minutes": updated_cat.calling_slot_duration_minutes,
+                "calling_stage_label": updated_cat.calling_stage_label,
+                "calling_stage_label_hi": updated_cat.calling_stage_label_hi,
+                "now_on_stage_slot": now_slot,
+                "up_next_slot": up_next_slot,
+                "category_version": updated_cat.version,
+                "performances": PerformanceEntrySerializer(
+                    entries, many=True, context={"request": request}
+                ).data,
+            }
+        )
+
+
+class PerformanceStageStatusView(APIView):
+    """Spec 030: One-tap backstage stage status stepping for Scorers, Organizers, and Admins."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="updatePerformanceStageStatus",
+        summary="Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)",
+        tags=["Cultural"],
+        request=PerformanceStageStatusSerializer,
+        responses={200: PerformanceStageStatusResponseSerializer},
+    )
+    def post(self, request: Request, entry_id: str) -> Response:
+        entry = get_object_or_404(
+            PerformanceEntry.objects.select_related(
+                "category__module__festival",
+                "registration__member",
+                "registration__team",
+            ),
+            pk=entry_id,
+        )
+        profile = _request_profile(request)
+        if not can_score_module(profile, entry.category.module):
+            return Response(
+                {"detail": "You do not have permission to update stage status for this activity."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = PerformanceStageStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            assert_activity_editable(
+                profile,
+                entry.category.module,
+                override_not_live=bool(data.get("override_not_live", False)),
+                action_label="performance.stage_status",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        try:
+            updated, now_slot, up_next_slot = update_performance_stage_status(
+                entry,
+                status=data["status"],
+                auto_complete_current=bool(data.get("auto_complete_current", True)),
+                actor=profile,
+            )
+        except CallingQueueError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(
+            {
+                "performance": PerformanceEntrySerializer(
+                    updated, context={"request": request}
+                ).data,
+                "now_on_stage_slot": now_slot,
+                "up_next_slot": up_next_slot,
+            }
+        )
 
 
 class CategoryJudgeSheetView(APIView):
@@ -3546,7 +3769,7 @@ class MyEntriesView(APIView):
     )
     def get(self, request: Request) -> Response:
         profile = _request_profile(request)
-        regs = (
+        regs = list(
             EventRegistration.objects.filter(status__in=eligibility.ACTIVE)
             .filter(Q(member=profile) | Q(team__members__member=profile))
             .filter(category__module__festival__is_casual_bucket=False)
@@ -3554,11 +3777,32 @@ class MyEntriesView(APIView):
             .distinct()
             .order_by("-category__module__festival__start_date", "created_at")
         )
+        # Spec 030 (Q3: A): batch-load confirmed calling slots for locked categories only.
+        locked_queue_cat_ids = {r.category_id for r in regs if r.category.calling_queue_locked}
+        perf_by_reg_id: dict[uuid.UUID, PerformanceEntry] = {}
+        now_on_stage_by_cat_id: dict[uuid.UUID, int | None] = {}
+        if locked_queue_cat_ids:
+            for perf in PerformanceEntry.objects.filter(
+                category_id__in=locked_queue_cat_ids,
+                registration_id__in=[r.id for r in regs],
+            ):
+                perf_by_reg_id[perf.registration_id] = perf
+            for cat_id, slot in (
+                PerformanceEntry.objects.filter(
+                    category_id__in=locked_queue_cat_ids,
+                    status=PerformanceEntry.Status.PERFORMING,
+                )
+                .order_by("order_number", "created_at")
+                .values_list("category_id", "order_number")
+            ):
+                if cat_id not in now_on_stage_by_cat_id:
+                    now_on_stage_by_cat_id[cat_id] = slot
         rows = []
         for r in regs:
             cat = r.category
             mod = cat.module
             fest = mod.festival
+            perf = perf_by_reg_id.get(r.id) if cat.calling_queue_locked else None
             rows.append(
                 {
                     "registration_id": r.pk,
@@ -3577,6 +3821,18 @@ class MyEntriesView(APIView):
                     "category_name": cat.name,
                     "category_name_hi": cat.name_hi,
                     "can_withdraw": eligibility.can_withdraw(profile, r),
+                    "calling_slot_number": perf.order_number if perf is not None else None,
+                    "calling_session_starts_at": (
+                        cat.calling_session_starts_at if perf is not None else None
+                    ),
+                    "calling_stage_label": (cat.calling_stage_label if perf is not None else ""),
+                    "calling_stage_label_hi": (
+                        cat.calling_stage_label_hi if perf is not None else ""
+                    ),
+                    "calling_entry_status": perf.status if perf is not None else None,
+                    "calling_now_on_stage_slot": (
+                        now_on_stage_by_cat_id.get(cat.id) if perf is not None else None
+                    ),
                 }
             )
         return Response(MyEntrySerializer(rows, many=True).data)
@@ -3738,7 +3994,7 @@ class ModuleCombineCategoriesView(APIView):
 
 
 class CategoryPodiumView(APIView):
-    """Spec 022 FR-006: pick and publish 1st/2nd/3rd winners directly from a category's list."""
+    """Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes)."""
 
     permission_classes = [IsAuthenticatedMember]
 
@@ -3752,7 +4008,7 @@ class CategoryPodiumView(APIView):
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
-        if not can_manage_festival(_request_profile(request), category.module.festival_id):
+        if not can_score_module(_request_profile(request), category.module):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         manual_rows = list(
             category.manual_podium.select_related(
@@ -3761,21 +4017,19 @@ class CategoryPodiumView(APIView):
         )
         if manual_rows:
             places = [
-                {
-                    "rank": r.rank,
-                    "registration_id": str(r.registration_id),
-                    "name": r.registration.display_name,
-                    "avatar_url": (
-                        request.build_absolute_uri(r.registration.member.avatar.url)
-                        if r.registration.member and r.registration.member.avatar
-                        else None
-                    ),
-                }
+                p
                 for r in manual_rows
+                if (p := _podium_place(r.rank, r.registration, request, result_note=r.result_note))
             ]
         else:
             places = category_podium(category, request)
-        return Response({"places": places, "winners_published": category.winners_published})
+        return Response(
+            {
+                "places": places,
+                "winners_published": category.winners_published,
+                "category_version": category.version,
+            }
+        )
 
     @extend_schema(
         operation_id="saveCategoryPodium",
@@ -3789,10 +4043,19 @@ class CategoryPodiumView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_manage_festival(profile, category.module.festival_id):
+        if not can_score_module(profile, category.module):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = QuickPodiumWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=serializer.validated_data.get("override_not_live", False),
+                action_label="podium.save",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
         try:
             places = save_quick_podium(
                 category,
@@ -3802,8 +4065,15 @@ class CategoryPodiumView(APIView):
                 request=request,
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"places": places, "winners_published": category.winners_published})
+            code = exc.code if isinstance(exc, PodiumError) else "invalid_podium_places"
+            return Response({"code": code, "detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "places": places,
+                "winners_published": category.winners_published,
+                "category_version": category.version,
+            }
+        )
 
     @extend_schema(
         operation_id="clearCategoryPodium",
@@ -3816,10 +4086,233 @@ class CategoryPodiumView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_manage_festival(profile, category.module.festival_id):
+        if not can_score_module(profile, category.module):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        override_not_live = str(request.query_params.get("override_not_live") or "").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=override_not_live,
+                action_label="podium.clear",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
         clear_quick_podium(category, actor=profile)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CategoryPodiumHeatListCreateView(APIView):
+    """Spec 030: list, manually create, or auto-generate balanced Direct Podium heats."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listCategoryPodiumHeats",
+        summary="List Direct Podium heats for a category",
+        tags=["Events"],
+        responses={200: DirectPodiumHeatListResponseSerializer},
+    )
+    def get(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        if not can_score_module(_request_profile(request), category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        heats = list(category.podium_heats.order_by("round_number", "heat_number", "created_at"))
+        return Response({"heats": DirectPodiumHeatSerializer(heats, many=True).data})
+
+    @extend_schema(
+        operation_id="createOrGenerateCategoryPodiumHeats",
+        summary="Create a single heat or auto-generate balanced heats for a category",
+        tags=["Events"],
+        request=DirectPodiumHeatCreateOrGenerateSerializer,
+        responses={201: DirectPodiumHeatListResponseSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_score_module(profile, category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = DirectPodiumHeatCreateOrGenerateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=data.get("override_not_live", False),
+                action_label=f"podium_heat.{data['action']}",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+
+        try:
+            if data["action"] == "generate":
+                heats = generate_balanced_heats(
+                    category,
+                    round_number=data["round_number"],
+                    heat_size=data["heat_size"],
+                    heat_count=data["heat_count"],
+                    only_checked_in=data["only_checked_in"],
+                    replace_existing_round=data["replace_existing_round"],
+                    actor=profile,
+                )
+            else:
+                create_podium_heat(
+                    category,
+                    heat_id=data.get("id"),
+                    round_number=data["round_number"],
+                    heat_number=data.get("heat_number"),
+                    label=data.get("label", ""),
+                    is_final=data.get("is_final", False),
+                    status=data.get("status", DirectPodiumHeat.Status.PENDING),
+                    participant_registration_ids=[
+                        str(uid) for uid in data.get("participant_registration_ids", [])
+                    ],
+                    qualifier_registration_ids=[
+                        str(uid) for uid in data.get("qualifier_registration_ids", [])
+                    ],
+                    notes=data.get("notes", ""),
+                    actor=profile,
+                )
+                heats = list(
+                    category.podium_heats.order_by("round_number", "heat_number", "created_at")
+                )
+        except DirectPodiumError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(
+            {"heats": DirectPodiumHeatSerializer(heats, many=True).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DirectPodiumHeatDetailView(APIView):
+    """Spec 030: update or delete a single Direct Podium heat."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="updateDirectPodiumHeat",
+        summary="Update a Direct Podium heat (participants, qualifiers, status, notes)",
+        tags=["Events"],
+        request=DirectPodiumHeatUpdateSerializer,
+        responses={200: DirectPodiumHeatSerializer},
+    )
+    def patch(self, request: Request, heat_id: str) -> Response:
+        heat = get_object_or_404(
+            DirectPodiumHeat.objects.select_related("category__module__festival"),
+            pk=heat_id,
+        )
+        profile = _request_profile(request)
+        if not can_score_module(profile, heat.category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = DirectPodiumHeatUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        override_not_live = data.pop("override_not_live", False)
+        try:
+            assert_activity_editable(
+                profile,
+                heat.category.module,
+                override_not_live=override_not_live,
+                action_label="podium_heat.update",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        for key in ("participant_registration_ids", "qualifier_registration_ids"):
+            if key in data:
+                data[key] = [str(uid) for uid in data[key]]
+        try:
+            updated = update_podium_heat(heat, actor=profile, **data)
+        except DirectPodiumError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(DirectPodiumHeatSerializer(updated).data)
+
+    @extend_schema(
+        operation_id="deleteDirectPodiumHeat",
+        summary="Delete a Direct Podium heat",
+        tags=["Events"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, heat_id: str) -> Response:
+        heat = get_object_or_404(
+            DirectPodiumHeat.objects.select_related("category__module__festival"),
+            pk=heat_id,
+        )
+        profile = _request_profile(request)
+        if not can_score_module(profile, heat.category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        override_not_live = str(request.query_params.get("override_not_live") or "").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        try:
+            assert_activity_editable(
+                profile,
+                heat.category.module,
+                override_not_live=override_not_live,
+                action_label="podium_heat.delete",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        delete_podium_heat(heat, actor=profile)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CategoryPodiumHeatAdvanceView(APIView):
+    """Spec 030: advance deduplicated qualifiers from one round into the next round / Final."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="advanceCategoryPodiumHeats",
+        summary="Advance qualifiers from a round into the next round or Final heat",
+        tags=["Events"],
+        request=DirectPodiumHeatAdvanceSerializer,
+        responses={201: DirectPodiumHeatListResponseSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        if not can_score_module(profile, category.module):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        serializer = DirectPodiumHeatAdvanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            assert_activity_editable(
+                profile,
+                category.module,
+                override_not_live=data.get("override_not_live", False),
+                action_label="podium_heat.advance",
+            )
+        except LiveGuardError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        try:
+            heats = advance_podium_heats(
+                category,
+                from_round_number=data["from_round_number"],
+                as_final=data["as_final"],
+                heat_size=data["heat_size"],
+                label=data.get("label", ""),
+                actor=profile,
+            )
+        except DirectPodiumError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        return Response(
+            {"heats": DirectPodiumHeatSerializer(heats, many=True).data},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class FestivalDashboardView(APIView):

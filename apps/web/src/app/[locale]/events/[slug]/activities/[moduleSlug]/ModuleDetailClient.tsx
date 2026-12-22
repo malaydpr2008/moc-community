@@ -1,7 +1,7 @@
 "use client";
 
-import { apiFetch, type DirectoryMember, type GroupStandings, type PublicCoordinatorOption } from "@moc-community/api-client";
-import { ArrowLeft, MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
+import { apiFetch, type DirectoryMember, type GroupStandings, type PodiumPlace, type PublicCoordinatorOption } from "@moc-community/api-client";
+import { ArrowLeft, Award, MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -102,6 +102,7 @@ function ModuleDetailInner() {
   const tJoin = useTranslations("join");
   const tIntake = useTranslations("intake");
   const tCoord = useTranslations("coordinators");
+  const tDirectPodium = useTranslations("directPodium");
   const { session } = useAuth();
 
   const [whoCanJoin, setWhoCanJoin] = useState<string>("STAFF");
@@ -121,6 +122,9 @@ function ModuleDetailInner() {
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
   const [standings, setStandings] = useState<StandingsRowView[]>([]);
   const [groupStandings, setGroupStandings] = useState<GroupStandings[]>([]);
+  const [podiumPlaces, setPodiumPlaces] = useState<PodiumPlace[]>([]);
+  const [nowOnStageSlot, setNowOnStageSlot] = useState<number | null>(null);
+  const [upNextSlot, setUpNextSlot] = useState<number | null>(null);
   const [drawLocked, setDrawLocked] = useState(false);
   const [sheetCounts, setSheetCounts] = useState<ParticipantSheetCounts | null>(null);
   const [activeTab, setActiveTab] = useState<ModuleTabKey>("participants");
@@ -161,7 +165,21 @@ function ModuleDetailInner() {
         .where("category_id")
         .equals(cat.id)
         .sortBy("order_number");
+      const cachedPodium = await localDb.category_podiums.get(cat.id).catch(() => undefined);
       if (seq !== loadCatSeqRef.current) return;
+      if (cachedPodium?.winners_published && Array.isArray(cachedPodium.podium_places)) {
+        setPodiumPlaces(
+          cachedPodium.podium_places.map((p) => ({
+            rank: p.rank,
+            registration_id: p.registration_id,
+            name: p.name ?? "",
+            avatar_url: p.avatar_url ?? null,
+            result_note: p.result_note ?? "",
+          })),
+        );
+      } else {
+        setPodiumPlaces([]);
+      }
       const isCultural = isCulturalModuleRecord(mod);
       if (cachedRegs.length > 0 || cachedMatches.length > 0 || cachedPerfs.length > 0) {
         setRegistrations(cachedRegs);
@@ -211,6 +229,13 @@ function ModuleDetailInner() {
         setMatches(ms);
         setPerformances(perfs);
         setGroupStandings(res.data.group_standings ?? []);
+        setNowOnStageSlot(res.data.now_on_stage_slot ?? null);
+        setUpNextSlot(res.data.up_next_slot ?? null);
+        setPodiumPlaces(
+          res.data.winners_published && Array.isArray(res.data.podium)
+            ? res.data.podium
+            : [],
+        );
         if (cat.format === "ROUND_ROBIN") {
           setStandings(
             (res.data.standings as unknown as StandingsRowView[]) ??
@@ -563,6 +588,70 @@ function ModuleDetailInner() {
       {activeCategory && (
         <div className="space-y-5">
           {/* Category Info & Self-Register CTA */}
+          {podiumPlaces.length > 0 &&
+            (activeCategory.format === "DIRECT_PODIUM" || activeCategory.winners_published) && (
+              <section className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
+                      <Award className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span>{tDirectPodium("publicTitle")}</span>
+                    </h2>
+                    <p className="text-base text-muted-foreground">
+                      {tDirectPodium("publicSubtitle")}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-emerald-600 px-3 py-1 text-base font-bold text-white">
+                    {tDirectPodium("publicPublishedBadge")}
+                  </span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {[1, 2, 3].map((rankNum) => {
+                    const winnersForRank = podiumPlaces.filter((p) => p.rank === rankNum);
+                    if (winnersForRank.length === 0) return null;
+                    const rankLabel =
+                      rankNum === 1
+                        ? tDirectPodium("rankFirst")
+                        : rankNum === 2
+                          ? tDirectPodium("rankSecond")
+                          : tDirectPodium("rankThird");
+                    const isTied = winnersForRank.length > 1;
+                    return (
+                      <div
+                        key={rankNum}
+                        className="space-y-2 rounded-xl border border-border bg-card p-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-heading text-base font-extrabold text-foreground">
+                            {rankLabel}
+                          </span>
+                          {isTied && (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                              {tDirectPodium("tiedBadge")}
+                            </span>
+                          )}
+                        </div>
+                        <ul className="space-y-1.5">
+                          {winnersForRank.map((w) => (
+                            <li key={`${rankNum}-${w.registration_id}`} className="min-w-0">
+                              <p className="truncate text-base font-semibold text-foreground">
+                                {w.name}
+                              </p>
+                              {w.result_note ? (
+                                <p className="text-base text-muted-foreground tabular-nums">
+                                  {w.result_note}
+                                </p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
               <span className="rounded-full bg-muted px-2.5 py-1">{activeCategory.entry_type}</span>
@@ -802,6 +891,12 @@ function ModuleDetailInner() {
               templateType={moduleData.template_type}
               winnersPublished={Boolean(activeCategory.winners_published)}
               performances={performances}
+              callingQueueLocked={Boolean(activeCategory.calling_queue_locked)}
+              callingSessionStartsAt={activeCategory.calling_session_starts_at ?? null}
+              callingStageLabel={activeCategory.calling_stage_label ?? ""}
+              callingStageLabelHi={activeCategory.calling_stage_label_hi ?? ""}
+              nowOnStageSlot={nowOnStageSlot ?? activeCategory.now_on_stage_slot ?? null}
+              upNextSlot={upNextSlot ?? activeCategory.up_next_slot ?? null}
               villageByRegId={Object.fromEntries(
                 registrations.flatMap((r) => {
                   const direct = r.village_unit?.trim();

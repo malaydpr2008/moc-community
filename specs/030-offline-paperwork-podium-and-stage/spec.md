@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Ready for Planning
+**Status**: Ready for Implementation
 
 **Input**: User decision: because the home server may experience power outages during the event, provide complete ready-to-use printable offline paperwork for all games and cultural/literary events (brackets, fixtures, template-driven match scorecards, judge rubric sheets, stage calling sheets, and mass-start heat/podium sheets), plus mass-start / multi-heat direct podium scoring for race and floor-elimination games and a locked stage calling queue for scheduled cultural/literary programs.
 
@@ -101,7 +101,7 @@ For cultural, literary, and evening showcase sessions (such as an evening poetry
 
 #### Locked Stage Calling Queue & Confirmed Performer Slots
 
-- **FR-010**: For cultural, literary, and showcase categories, organizers and Site Admins MUST be able to order, lock, and publish a numbered **Stage Calling Queue** with optional session date/start time, optional planning duration estimate (for organizer planning and printed anchor cue sheets only), and live backstage statuses (`SCHEDULED`, `UP_NEXT`, `ON_STAGE`, `DONE`, `ABSENT`).
+- **FR-010**: For cultural, literary, and showcase categories, organizers and Site Admins MUST be able to order, lock, and publish a numbered **Stage Calling Queue** with optional session date/start time, optional planning duration estimate (for organizer planning and printed anchor cue sheets only), and live backstage statuses displayed in plain language as *Scheduled*, *Up Next*, *On Stage*, *Done*, and *Absent* (stored as `SCHEDULED`, `UP_NEXT`, `PERFORMING`, `COMPLETED`, `ABSENT` for backwards compatibility with existing judge sheets).
 - **FR-011**: Published calling queues MUST surface each performer's confirmed **Slot #**, **Session Start Time**, and live **Now On Stage** indicator on the public activity page and in signed-in performers' **My Entries & Status** strip without promising auto-calculated per-slot clock times publicly.
 - **FR-012**: Backstage scorers and organizers MUST be able to advance the calling queue (`Up Next` → `On Stage` → `Done` / `Absent`) in one tap on mobile phones, working offline with automatic sync on reconnect.
 
@@ -114,7 +114,7 @@ For cultural, literary, and evening showcase sessions (such as an evening poetry
 
 - **Direct Podium Heat / Round**: Optional grouping of participants within a Direct Podium category (round number, heat number, participant list, qualifier flags, status, and sync version metadata) supporting multi-heat progression before finals.
 - **Direct Podium Placement**: Versioned winner placement record (rank 1st/2nd/3rd, tie indicator, participant/team reference, optional result remark, published state, recorder/timestamp, and sync version metadata) feeding directly into public Results and Winners views.
-- **Stage Calling Schedule & Slot**: Published sequence configuration on a performance/showcase category (session start timestamp, slot duration, lock state) and per-participant slot metadata (slot number, live backstage status `SCHEDULED`/`UP_NEXT`/`ON_STAGE`/`DONE`/`ABSENT`, and sync version metadata).
+- **Stage Calling Schedule & Slot**: Published sequence configuration on a performance/showcase category (session start timestamp, slot duration, lock state) and per-participant slot metadata (slot number, live backstage status `SCHEDULED`/`UP_NEXT`/`PERFORMING`/`COMPLETED`/`ABSENT` labeled *Scheduled* / *Up Next* / *On Stage* / *Done* / *Absent*, and sync version metadata).
 
 ## Success Criteria *(mandatory)*
 

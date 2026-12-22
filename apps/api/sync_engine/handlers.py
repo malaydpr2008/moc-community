@@ -259,6 +259,8 @@ def _build_handlers() -> dict[str, Any]:
     from events.services.lineups import MatchLineupSyncHandler
     from events.services.sync_handlers import (
         ActivityModuleSyncHandler,
+        CategoryPodiumSyncHandler,
+        DirectPodiumHeatSyncHandler,
         EventRegistrationSyncHandler,
         FestivalSyncHandler,
         JudgeScoreSyncHandler,
@@ -283,6 +285,8 @@ def _build_handlers() -> dict[str, Any]:
         "ScheduleTrack": ScheduleTrackSyncHandler(),
         "ScheduleBlock": ScheduleBlockSyncHandler(),
         "ScheduleBreak": ScheduleBreakSyncHandler(),
+        "DirectPodiumHeat": DirectPodiumHeatSyncHandler(),
+        "CategoryPodium": CategoryPodiumSyncHandler(),
     }
 
 

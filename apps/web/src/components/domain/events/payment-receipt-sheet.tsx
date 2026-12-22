@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ import {
   type ParticipantSheetRow,
   type PaymentReceiptReceipt,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +75,7 @@ export function PaymentReceiptSheet({
   onSubmitted?: (receipt: PaymentReceiptReceipt) => void;
 }) {
   const t = useTranslations("paymentReceipt");
+  const replyError = useReplyError();
   const locale = useLocale();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -389,7 +392,7 @@ export function PaymentReceiptSheet({
 
     setSubmitting(true);
     try {
-      const res = await submitPaymentReceipt(festivalSlug, formData);
+      const res = await orOffline(submitPaymentReceipt(festivalSlug, formData));
       if (!res.ok || !res.data) {
         const code = String(res.errorBody?.code ?? "");
         if (res.status === 429) {
@@ -407,7 +410,7 @@ export function PaymentReceiptSheet({
         } else if (code === "invalid_image") {
           setError(t("fileTypeError"));
         } else {
-          setError(res.error || t("submitError"));
+          setError(replyError(res, t("submitError")));
         }
         return;
       }

@@ -6,6 +6,7 @@ import {
   type ActivityType,
   type AdminMemberProfile,
   type CategoryDetail,
+  type CategoryFormatEnum,
   type EventCategory,
   type FeeBillingBasisEnum,
   type FestivalDetail,
@@ -53,6 +54,7 @@ import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel"
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
@@ -70,6 +72,7 @@ import {
 } from "@/lib/events/ops-api";
 import { enqueueModuleLiveStatus } from "@/lib/offline/sync-client";
 import { Link, useRouter } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { toLocalInput, type EntryPerson } from "@/lib/entries";
 import {
@@ -79,6 +82,7 @@ import {
   fetchDraw,
   fetchFestivalDetail,
   fetchLibrary,
+  updateCategory,
   updateFestival,
 } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
@@ -116,6 +120,9 @@ export function EventManager({ slug }: { slug: string }) {
   const tExcel = useTranslations("bracketExcel");
   const tRegExcel = useTranslations("registrationExcel");
   const tLive = useTranslations("live");
+  const tDirectPodium = useTranslations("directPodium");
+  const replyError = useReplyError();
+  const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
   const router = useRouter();
   const search = useSearchParams();
@@ -919,6 +926,13 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/work/events/${slug}/paperwork`}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-primary bg-primary/10 px-4 text-base font-bold text-primary hover:bg-primary/15"
+          >
+            <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {tAct("printPaperworkPack")}
+          </Link>
           <button
             type="button"
             onClick={() => setVerifyOpen((v) => !v)}
@@ -1155,6 +1169,13 @@ export function EventManager({ slug }: { slug: string }) {
                   <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {exportBusy === "staff" ? t("exportExcelDownloading") : t("exportExcelStaff")}
                 </button>
+                <Link
+                  href={`/work/events/${slug}/paperwork`}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 text-base font-bold text-primary hover:bg-primary/15"
+                >
+                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {tAct("printPaperworkPack")}
+                </Link>
                 <Link
                   href={`/events/${slug}/participants/print`}
                   className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
@@ -1432,8 +1453,55 @@ export function EventManager({ slug }: { slug: string }) {
                         </span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {t("matchCount", { count: matches.length })}
+                        {activeCategory.format === "DIRECT_PODIUM"
+                          ? tDirectPodium("formats.DIRECT_PODIUM")
+                          : t("matchCount", { count: matches.length })}
                       </p>
+                      {!isStageTemplate(activeModule.template_type) && (
+                        <label className="mt-2 inline-flex flex-wrap items-center gap-2 text-base font-medium text-foreground">
+                          <span>{tDirectPodium("formatLabel")}</span>
+                          <select
+                            aria-label={tDirectPodium("formatLabel")}
+                            value={activeCategory.format}
+                            disabled={busy}
+                            onChange={(e) => {
+                              const nextFormat = e.target.value as CategoryFormatEnum;
+                              void (async () => {
+                                setBusy(true);
+                                setError(null);
+                                setNotice(null);
+                                try {
+                                  const res = await orOffline(
+                                    updateCategory(activeCategory.id, {
+                                      format: nextFormat,
+                                    }),
+                                  );
+                                  if (!res.ok) {
+                                    setError(
+                                      replyError(res, tDirectPodium("formatUpdateError")),
+                                    );
+                                    return;
+                                  }
+                                  setNotice(tDirectPodium("formatUpdated"));
+                                } catch {
+                                  setError(tDirectPodium("formatUpdateError"));
+                                  return;
+                                } finally {
+                                  setBusy(false);
+                                }
+                                await Promise.all([loadFestival(), loadCategory()]);
+                              })();
+                            }}
+                            className="min-h-12 rounded-lg border border-input bg-background px-3 text-base font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <option value="MANUAL">{tDirectPodium("formats.MANUAL")}</option>
+                            <option value="KNOCKOUT">{tDirectPodium("formats.KNOCKOUT")}</option>
+                            <option value="ROUND_ROBIN">{tDirectPodium("formats.ROUND_ROBIN")}</option>
+                            <option value="GROUPS_KNOCKOUT">{tDirectPodium("formats.GROUPS_KNOCKOUT")}</option>
+                            <option value="DIRECT_PODIUM">{tDirectPodium("formats.DIRECT_PODIUM")}</option>
+                          </select>
+                        </label>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {activeModule.live_status !== "LIVE" ? (
@@ -1460,13 +1528,39 @@ export function EventManager({ slug }: { slug: string }) {
                         </button>
                       )}
                       {isStageTemplate(activeModule.template_type) ? (
-                        <Link
-                          href={`/work/judge/${activeCategory.id}`}
-                          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white"
-                        >
-                          <Mic2 className="h-4 w-4" />
-                          {t("openJudging")}
-                        </Link>
+                        <>
+                          <Link
+                            href={`/work/stage/${activeCategory.id}`}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-indigo-400 bg-indigo-50 px-4 text-base font-bold text-indigo-900 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+                          >
+                            <ListChecks className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {tQueue("openPanel")}
+                          </Link>
+                          <Link
+                            href={`/work/judge/${activeCategory.id}`}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white"
+                          >
+                            <Mic2 className="h-4 w-4" />
+                            {t("openJudging")}
+                          </Link>
+                        </>
+                      ) : activeCategory.format === "DIRECT_PODIUM" ? (
+                        <>
+                          <Link
+                            href={`/work/podium/${activeCategory.id}`}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
+                          >
+                            <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {tDirectPodium("openScorer")}
+                          </Link>
+                          <Link
+                            href={`/work/events/${slug}/paperwork?doc_type=heats&category_id=${activeCategory.id}`}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                          >
+                            <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {tDirectPodium("printHeatSheet")}
+                          </Link>
+                        </>
                       ) : (
                         <>
                           <Link
@@ -1475,6 +1569,13 @@ export function EventManager({ slug }: { slug: string }) {
                           >
                             <GitBranch className="h-4 w-4" />
                             {matches.length > 0 ? t("editDraw") : t("buildDraw")}
+                          </Link>
+                          <Link
+                            href={`/work/podium/${activeCategory.id}`}
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                          >
+                            <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {tDirectPodium("openScorer")}
                           </Link>
                           <button
                             type="button"
@@ -1498,7 +1599,8 @@ export function EventManager({ slug }: { slug: string }) {
                     </div>
                   </div>
 
-                  {!isStageTemplate(activeModule.template_type) && (
+                  {!isStageTemplate(activeModule.template_type) &&
+                    activeCategory.format !== "DIRECT_PODIUM" && (
                     matches.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-border p-6 text-center text-base text-muted-foreground">
                         {t("noBracketYet")}
@@ -1645,12 +1747,24 @@ export function EventManager({ slug }: { slug: string }) {
           ) : (
             <div className="space-y-4">
               {categories.map((c) => (
-                <QuickPodiumPanel
-                  key={c.id}
-                  categoryId={c.id}
-                  listName={`${pickField(locale, activeModule, "name")} · ${pickField(locale, c, "name")}`}
-                  onChanged={loadFestival}
-                />
+                <div key={c.id} className="space-y-2">
+                  {c.format === "DIRECT_PODIUM" && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Link
+                        href={`/work/podium/${c.id}`}
+                        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 text-base font-semibold text-primary hover:bg-primary/15"
+                      >
+                        <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {tDirectPodium("openScorer")}
+                      </Link>
+                    </div>
+                  )}
+                  <QuickPodiumPanel
+                    categoryId={c.id}
+                    listName={`${pickField(locale, activeModule, "name")} · ${pickField(locale, c, "name")}`}
+                    onChanged={loadFestival}
+                  />
+                </div>
               ))}
             </div>
           )}

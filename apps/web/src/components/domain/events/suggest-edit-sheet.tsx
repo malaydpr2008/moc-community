@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronDown, ChevronUp, Lock, LogIn, WifiOff } from "luci
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ import {
   type ParticipantSheetFilters,
   type ParticipantSheetRow,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +61,7 @@ export function SuggestEditSheet({
   onSubmitted?: (receipt: EditSuggestionReceipt) => void;
 }) {
   const t = useTranslations("suggestEdit");
+  const replyError = useReplyError();
   const locale = useLocale();
   const pathname = usePathname();
 
@@ -360,14 +363,16 @@ export function SuggestEditSheet({
 
     setSubmitting(true);
     try {
-      const res = await submitRegistrationEditSuggestion(festivalSlug, {
-        registration_id: row.registration_id,
-        target_member_id: selectedMemberId,
-        proposed_changes: proposed,
-        reason_note: cleanReason,
-        submitter_name: isSignedIn ? undefined : submitterName.trim(),
-        submitter_phone: isSignedIn ? undefined : submitterPhone.trim(),
-      });
+      const res = await orOffline(
+        submitRegistrationEditSuggestion(festivalSlug, {
+          registration_id: row.registration_id,
+          target_member_id: selectedMemberId,
+          proposed_changes: proposed,
+          reason_note: cleanReason,
+          submitter_name: isSignedIn ? undefined : submitterName.trim(),
+          submitter_phone: isSignedIn ? undefined : submitterPhone.trim(),
+        }),
+      );
 
       if (!res.ok || !res.data) {
         const code = String(res.errorBody?.code ?? "");
@@ -410,7 +415,7 @@ export function SuggestEditSheet({
         } else if (code === "override_cap_forbidden") {
           setError(t("overrideCapForbiddenError"));
         } else {
-          setError(res.error || t("submitError"));
+          setError(replyError(res, t("submitError")));
         }
         return;
       }

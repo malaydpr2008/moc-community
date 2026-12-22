@@ -9,6 +9,7 @@ import {
   GitBranch,
   Library,
   Mic2,
+  Printer,
   Settings,
   Shield,
   ShieldAlert,
@@ -22,6 +23,7 @@ import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
+import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,12 +41,21 @@ export default function WorkspacePage() {
   const tSimple = useTranslations("workSimple");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
+  const tDirectPodium = useTranslations("directPodium");
+  const tQueue = useTranslations("callingQueue");
   const tp = useTranslations("people");
   const router = useRouter();
   const { session, isLoading } = useAuth();
+  const { current } = useSite();
   const { openConflictsCount } = useSync();
   const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
   const [culturalCats, setCulturalCats] = React.useState<AssignedCulturalCategory[]>([]);
+  const [directPodiumCats, setDirectPodiumCats] = React.useState<
+    Array<{ id: string; name: string; name_hi: string; module_id: string; module_name: string; module_name_hi: string }>
+  >([]);
+  const [assignedFestivals, setAssignedFestivals] = React.useState<
+    Array<{ slug: string; title: string; title_hi: string }>
+  >([]);
   const [quickMatch, setQuickMatch] = React.useState<LocalMatchRecord | null>(null);
 
   React.useEffect(() => {
@@ -60,11 +71,54 @@ export default function WorkspacePage() {
     if (cached.length > 0) {
       setMatches(cached.slice(0, 20));
     }
+    const cachedPodiumCats = await localDb.categories
+      .filter((c) => c.format === "DIRECT_PODIUM")
+      .toArray()
+      .catch(() => []);
+    if (cachedPodiumCats.length > 0) {
+      const modIds = Array.from(new Set(cachedPodiumCats.map((c) => c.module_id)));
+      const mods = await localDb.modules.where("id").anyOf(modIds).toArray().catch(() => []);
+      const modById = new Map(mods.map((m) => [m.id, m]));
+      setDirectPodiumCats(
+        cachedPodiumCats.map((c) => {
+          const mod = modById.get(c.module_id);
+          return {
+            id: c.id,
+            name: c.name ?? "",
+            name_hi: c.name_hi ?? "",
+            module_id: c.module_id,
+            module_name: mod?.name ?? "",
+            module_name_hi: mod?.name_hi ?? "",
+          };
+        }),
+      );
+    }
     const res = await fetchWorkAssignments();
     if (res.ok && res.data) {
       const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
+      const cats = res.data.assigned_cultural_categories ?? [];
       setMatches(list);
-      setCulturalCats(res.data.assigned_cultural_categories ?? []);
+      setCulturalCats(cats);
+      const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
+      for (const f of res.data.festivals ?? []) {
+        if (f.slug && !festMap.has(f.slug)) {
+          festMap.set(f.slug, {
+            slug: f.slug,
+            title: f.title ?? f.slug,
+            title_hi: f.title_hi ?? "",
+          });
+        }
+      }
+      for (const cc of cats) {
+        if (cc.festival_slug && !festMap.has(cc.festival_slug)) {
+          festMap.set(cc.festival_slug, {
+            slug: cc.festival_slug,
+            title: cc.festival_title ?? cc.festival_slug,
+            title_hi: cc.festival_title_hi ?? "",
+          });
+        }
+      }
+      setAssignedFestivals(Array.from(festMap.values()));
       if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
     }
   }, []);
@@ -74,6 +128,15 @@ export default function WorkspacePage() {
       void loadAssignments();
     }
   }, [session.authenticated, session.has_workspace_access, loadAssignments]);
+
+  const paperworkFestivals = React.useMemo(() => {
+    if (assignedFestivals.length > 0) return assignedFestivals;
+    const active = current?.festival;
+    if (active?.slug) {
+      return [{ slug: active.slug, title: active.title ?? active.slug, title_hi: active.title_hi ?? "" }];
+    }
+    return [];
+  }, [assignedFestivals, current?.festival]);
 
   if (isLoading || !session.authenticated) {
     return null;
@@ -150,6 +213,18 @@ export default function WorkspacePage() {
                 {tSimple("newEvent")}
               </Link>
             </Button>
+            {paperworkFestivals[0] && (
+              <Button
+                asChild
+                variant="outline"
+                className="min-h-12 w-full justify-start gap-2 border-primary/50 text-base font-semibold text-primary hover:bg-primary/10"
+              >
+                <Link href={`/work/events/${paperworkFestivals[0].slug}/paperwork`}>
+                  <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{tSimple("printPaperworkPack")}</span>
+                </Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
         )}
@@ -194,6 +269,66 @@ export default function WorkspacePage() {
       )}
 
       {/* Assigned Cultural Judging List */}
+      {directPodiumCats.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />
+            <h2 className="font-heading text-lg font-bold">{tDirectPodium("sectionTitle")}</h2>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {directPodiumCats.map((dp) => (
+              <div
+                key={dp.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-card p-4 shadow-xs dark:border-amber-900"
+              >
+                <div className="min-w-0">
+                  {dp.module_name && (
+                    <div className="truncate text-sm font-semibold text-amber-700 dark:text-amber-300">
+                      {pickField(locale, dp, "module_name")}
+                    </div>
+                  )}
+                  <div className="mt-0.5 truncate text-base font-bold text-foreground">
+                    {pickField(locale, dp, "name")}
+                  </div>
+                </div>
+                <Button asChild size="sm" className="min-h-12 text-base">
+                  <Link href={`/work/podium/${dp.id}`}>{tDirectPodium("openScorer")}</Link>
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {paperworkFestivals.length > 0 && (!canManageEvents || paperworkFestivals.length > 1) && (
+        <section className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
+              <Printer className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+              <span>{tSimple("paperworkSectionTitle")}</span>
+            </h2>
+            <p className="text-base text-muted-foreground">{tSimple("paperworkSectionDesc")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {paperworkFestivals.map((f) => (
+              <Button
+                key={f.slug}
+                asChild
+                variant="outline"
+                className="min-h-12 max-w-full border-primary/50 text-base font-semibold text-primary hover:bg-primary/10"
+              >
+                <Link href={`/work/events/${f.slug}/paperwork`}>
+                  <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {tSimple("printPaperworkPack")} · {pickField(locale, f, "title")}
+                  </span>
+                </Link>
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {culturalCats.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
@@ -228,9 +363,14 @@ export default function WorkspacePage() {
                     )}
                   </div>
                 </div>
-                <Button asChild size="sm" className="min-h-12 bg-indigo-600 hover:bg-indigo-700">
-                  <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="outline" className="min-h-12 text-base">
+                    <Link href={`/work/stage/${cc.category_id}`}>{tQueue("openPanel")}</Link>
+                  </Button>
+                  <Button asChild size="sm" className="min-h-12 bg-indigo-600 hover:bg-indigo-700">
+                    <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

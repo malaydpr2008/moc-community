@@ -11,7 +11,11 @@ import {
   type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { getMeta, setMeta } from "@/lib/offline/sync-client";
+import {
+  getMeta,
+  hydratePodiumCacheSafely,
+  setMeta,
+} from "@/lib/offline/sync-client";
 
 export interface OfflineFestivalMeta {
   festival_id: string;
@@ -47,6 +51,12 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
   const matches = bundle.matches as unknown as LocalMatchRecord[];
   const performances = (bundle.performances || []) as unknown as LocalPerformanceRecord[];
   const judgeScores = (bundle.judge_scores || []) as unknown as LocalJudgeScoreRecord[];
+  const rawBundle = bundle as unknown as {
+    podium_heats?: Array<Record<string, unknown>>;
+    category_podiums?: Array<Record<string, unknown>>;
+  };
+  const podiumHeats = rawBundle.podium_heats || [];
+  const categoryPodiums = rawBundle.category_podiums || [];
 
   await localDb.transaction(
     "rw",
@@ -69,6 +79,10 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
       if (judgeScores.length) await localDb.judge_scores.bulkPut(judgeScores);
     },
   );
+
+  if (podiumHeats.length || categoryPodiums.length) {
+    await hydratePodiumCacheSafely({ podiumHeats, categoryPodiums });
+  }
 
   const metaEntry: OfflineFestivalMeta = {
     festival_id: festival.id,

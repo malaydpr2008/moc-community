@@ -6,12 +6,14 @@ a league's top three once every match is played. Stage events: the published fin
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
 
-from core.history import record
+from core.history import diff, record
 from events.models import (
     ActivityModule,
     CategoryPodium,
@@ -23,9 +25,34 @@ from events.models import (
 from events.services.standings import compute_category_standings
 
 DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
+ACTIVE_PODIUM_REG_STATUSES = (
+    EventRegistration.Status.REGISTERED,
+    EventRegistration.Status.CHECKED_IN,
+)
+MAX_TIED_PER_RANK = 4
+MAX_PODIUM_TOTAL = 12
 
 
-def _place(rank: int, reg: EventRegistration | None, request: Any) -> dict[str, Any] | None:
+class PodiumError(ValueError):
+    """A refused podium save: a stable ``code`` for the web to translate, plus English text."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _place(
+    rank: int,
+    reg: EventRegistration | None,
+    request: Any,
+    *,
+    result_note: str = "",
+) -> dict[str, Any] | None:
     if reg is None:
         return None
     avatar = None
@@ -37,6 +64,24 @@ def _place(rank: int, reg: EventRegistration | None, request: Any) -> dict[str, 
         "registration_id": str(reg.id),
         "name": reg.display_name,
         "avatar_url": avatar,
+        "result_note": result_note or "",
+    }
+
+
+def category_podium_snapshot(category: EventCategory) -> dict[str, Any]:
+    """Normalized podium snapshot used for sync conflict detection and history diffs."""
+    places = [
+        {
+            "rank": row.rank,
+            "registration_id": str(row.registration_id),
+            "result_note": row.result_note or "",
+        }
+        for row in category.manual_podium.all()
+    ]
+    places.sort(key=lambda r: (r["rank"], r["registration_id"], r["result_note"]))
+    return {
+        "podium_places": places,
+        "winners_published": bool(category.winners_published),
     }
 
 
@@ -113,7 +158,9 @@ def _manual_places(category: EventCategory, request: Any) -> list[dict[str, Any]
     rows = category.manual_podium.select_related(
         "registration__member", "registration__team"
     ).order_by("rank", "created_at")
-    return [p for r in rows if (p := _place(r.rank, r.registration, request))]
+    return [
+        p for r in rows if (p := _place(r.rank, r.registration, request, result_note=r.result_note))
+    ]
 
 
 def category_podium(category: EventCategory, request: Any = None) -> list[dict[str, Any]]:
@@ -145,71 +192,147 @@ def save_quick_podium(
     publish: bool = True,
     actor: Any = None,
     request: Any = None,
+    field_timestamps: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Spec 022 FR-006: save explicit 1st/2nd/3rd places picked from a category's list."""
+    """Spec 022 / Spec 030: save explicit 1st/2nd/3rd places with ties and result notes."""
+    if not places:
+        raise PodiumError(
+            "podium_empty", "At least one winner is required (use DELETE to clear the podium)."
+        )
+    if len(places) > MAX_PODIUM_TOTAL:
+        raise PodiumError(
+            "podium_too_many_places",
+            f"At most {MAX_PODIUM_TOTAL} total podium places are allowed.",
+        )
+
     rank_counts = {1: 0, 2: 0, 3: 0}
     seen_regs: set[str] = set()
-    reg_ids = [row["registration_id"] for row in places]
-    regs_by_id = EventRegistration.objects.filter(category=category, pk__in=reg_ids).in_bulk()
-
-    cleaned: list[tuple[int, EventRegistration]] = []
+    reg_ids: list[UUID] = []
+    parsed_rows: list[tuple[int, UUID, str]] = []
     for row in places:
-        rank = int(row["rank"])
+        try:
+            rank = int(row["rank"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise PodiumError("invalid_podium_rank", "Rank must be 1, 2, or 3.") from exc
         if rank not in (1, 2, 3):
-            raise ValueError("Rank must be 1, 2, or 3.")
-        reg = regs_by_id.get(row["registration_id"])
+            raise PodiumError("invalid_podium_rank", "Rank must be 1, 2, or 3.")
+        try:
+            reg_uuid = UUID(str(row["registration_id"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise PodiumError(
+                "invalid_registration_id", "Every winner must have a valid registration_id UUID."
+            ) from exc
+        result_note = str(row.get("result_note") or "").strip()[:120]
+        reg_ids.append(reg_uuid)
+        parsed_rows.append((rank, reg_uuid, result_note))
+
+    regs_by_id = EventRegistration.objects.filter(
+        category=category,
+        pk__in=reg_ids,
+        status__in=ACTIVE_PODIUM_REG_STATUSES,
+    ).in_bulk()
+
+    cleaned: list[tuple[int, EventRegistration, str]] = []
+    for rank, reg_uuid, result_note in parsed_rows:
+        reg = regs_by_id.get(reg_uuid)
         if reg is None:
-            raise ValueError("Every winner must belong to this list.")
+            raise PodiumError(
+                "podium_entry_not_active", "Every winner must be an active entry in this list."
+            )
         reg_key = str(reg.pk)
         if reg_key in seen_regs:
-            raise ValueError("The same entry cannot hold two places.")
+            raise PodiumError("podium_duplicate_entry", "The same entry cannot hold two places.")
         seen_regs.add(reg_key)
         rank_counts[rank] += 1
-        cleaned.append((rank, reg))
+        if rank_counts[rank] > MAX_TIED_PER_RANK:
+            raise PodiumError(
+                "podium_too_many_tied",
+                f"At most {MAX_TIED_PER_RANK} tied entries are allowed per rank.",
+            )
+        cleaned.append((rank, reg, result_note))
 
-    if rank_counts[1] > 1 or rank_counts[2] > 1 or rank_counts[3] > 2:
-        raise ValueError("At most one 1st place, one 2nd place, and two 3rd places are allowed.")
+    before = category_podium_snapshot(category)
+    ts = _now_iso()
+    cat_stamps = dict(
+        field_timestamps if field_timestamps is not None else (category.field_updated_at or {})
+    )
+    if field_timestamps is None:
+        cat_stamps["podium_places"] = ts
+        cat_stamps["winners_published"] = ts
 
-    category.manual_podium.all().delete()
-    for rank, reg in cleaned:
-        CategoryPodium.objects.create(category=category, rank=rank, registration=reg)
-
+    category.version += 1
     category.winners_published = bool(publish and cleaned)
     category.winners_published_at = timezone.now() if category.winners_published else None
-    category.version += 1
+    category.field_updated_at = cat_stamps
     category.save(
-        update_fields=["winners_published", "winners_published_at", "version", "updated_at"]
+        update_fields=[
+            "winners_published",
+            "winners_published_at",
+            "version",
+            "field_updated_at",
+            "updated_at",
+        ]
     )
 
+    category.manual_podium.all().delete()
+    row_stamps = {"rank": ts, "registration_id": ts, "result_note": ts}
+    for rank, reg, result_note in cleaned:
+        CategoryPodium.objects.create(
+            category=category,
+            rank=rank,
+            registration=reg,
+            result_note=result_note,
+            recorded_by=actor,
+            version=category.version,
+            field_updated_at=row_stamps,
+        )
+
+    after = category_podium_snapshot(category)
     if actor is not None:
+        changes = diff(before, after)
         record(
             actor,
             "event.podium.save",
             "category",
             category.pk,
             category.display_name,
-            {"count": len(cleaned), "published": category.winners_published},
+            changes or {"count": len(cleaned), "published": category.winners_published},
         )
     return [
         p
         for r in category.manual_podium.select_related(
             "registration__member", "registration__team"
         ).order_by("rank", "created_at")
-        if (p := _place(r.rank, r.registration, request))
+        if (p := _place(r.rank, r.registration, request, result_note=r.result_note))
     ]
 
 
 @transaction.atomic
 def clear_quick_podium(category: EventCategory, actor: Any = None) -> None:
+    before = category_podium_snapshot(category)
+    ts = _now_iso()
+    cat_stamps = dict(category.field_updated_at or {})
+    cat_stamps["podium_places"] = ts
+    cat_stamps["winners_published"] = ts
+
     category.manual_podium.all().delete()
     category.winners_published = False
     category.winners_published_at = None
     category.version += 1
+    category.field_updated_at = cat_stamps
     category.save(
-        update_fields=["winners_published", "winners_published_at", "version", "updated_at"]
+        update_fields=[
+            "winners_published",
+            "winners_published_at",
+            "version",
+            "field_updated_at",
+            "updated_at",
+        ]
     )
+    after = category_podium_snapshot(category)
     if actor is not None:
-        record(actor, "event.podium.clear", "category", category.pk, category.display_name)
+        changes = diff(before, after)
+        record(actor, "event.podium.clear", "category", category.pk, category.display_name, changes)
 
 
 def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, Any]]:

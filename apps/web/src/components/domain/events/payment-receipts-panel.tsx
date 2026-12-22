@@ -16,6 +16,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { RevokeReceiptModal } from "@/components/domain/events/payment-reconciliation-panel";
+import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ import {
   type PaymentReceiptStaff,
   type PaymentReceiptStatusEnum,
 } from "@/lib/events/sheet-api";
+import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
@@ -69,6 +71,7 @@ export function PaymentReceiptsPanel({
   onMutated?: () => void;
 }) {
   const t = useTranslations("paymentReceiptsInbox");
+  const replyError = useReplyError();
   const locale = useLocale();
 
   const onCountsChangeRef = React.useRef(onCountsChange);
@@ -106,11 +109,11 @@ export function PaymentReceiptsPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchFestivalPaymentReceipts(festivalSlug, {
-        status: statusFilter,
-      });
+      const res = await orOffline(
+        fetchFestivalPaymentReceipts(festivalSlug, { status: statusFilter }),
+      );
       if (!res.ok || !res.data) {
-        setError(res.error || t("loadError"));
+        setError(replyError(res, t("loadError")));
         return;
       }
       setItems(res.data.results);
@@ -127,7 +130,7 @@ export function PaymentReceiptsPanel({
     } finally {
       setLoading(false);
     }
-  }, [festivalSlug, statusFilter, t]);
+  }, [festivalSlug, statusFilter, t, replyError]);
 
   React.useEffect(() => {
     void loadReceipts();
@@ -239,13 +242,14 @@ export function PaymentReceiptsPanel({
         }
       }
 
-      const res =
+      const res = await orOffline(
         action === "approve"
-          ? await approvePaymentReceipt(item.id, {
+          ? approvePaymentReceipt(item.id, {
               review_note: note,
               verified_amount: verifiedAmount,
             })
-          : await rejectPaymentReceipt(item.id, { review_note: note });
+          : rejectPaymentReceipt(item.id, { review_note: note }),
+      );
 
       if (!res.ok) {
         const code = String(res.errorBody?.code ?? "");
@@ -254,7 +258,7 @@ export function PaymentReceiptsPanel({
             ? t("alreadyReviewedError")
             : code === "invalid_verified_amount"
               ? t("invalidVerifiedAmountError")
-              : res.error || t("actionError");
+              : replyError(res, t("actionError"));
         setCardErrors((prev) => ({ ...prev, [item.id]: message }));
         return;
       }

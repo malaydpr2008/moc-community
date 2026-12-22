@@ -207,3 +207,7 @@ Parallel batch 2 (US1 + US2 backend + US3 backend):
 
 - [X] T049 CRITICAL: Raise the field labels (`dt`) and small headings from 14 px (`text-sm`) to at least 16 px in the cards and expanded rows of `apps/web/src/components/domain/events/participant-sheet.tsx`, checked at 360 px in English and Hindi per FR-007, Constitution V (contradicts)
 - [X] T050 Show the game or activity name beside each group in the category list of `apps/web/src/components/domain/events/suggest-edit-sheet.tsx` and `apps/web/src/components/domain/events/admin-direct-edit-sheet.tsx` (for example grouped by game), because the list spans every game with the same entry type and groups in different games can share a name; use the bilingual names and add a test for the label helper per FR-010 (partial)
+
+## Phase 11: Convergence
+
+- [X] T051 Stop `apps/web/src/components/domain/events/event-feedback-section.tsx` showing the server's raw error code (the API sends `detail` equal to `code`) or DRF's English sign-in text: give every feedback code (`body_too_short`, `body_too_long`, `invalid_topic`, `invalid_status`, `forbidden`, `member_required`, `module_not_found`, `reply_too_long`, `reason_too_long`) and an expired sign-in (401/403) a plain English and Hindi message in the loading, posting, editing, deleting, replying and moderating paths, falling back to the existing translated general messages and never to `res.error`, with matching keys in `apps/web/messages/en.json` and `apps/web/messages/hi.json` per FR-007, SC-007, Constitution V (partial)

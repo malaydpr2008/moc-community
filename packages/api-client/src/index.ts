@@ -211,6 +211,39 @@ export type TalentNominationListResponse = components["schemas"]["TalentNominati
 export type TalentNominationReview = components["schemas"]["TalentNominationReview"];
 export type TalentNominationPublishResponse =
   components["schemas"]["TalentNominationPublishResponse"];
+// Spec 030: offline paperwork pack, direct podium & stage calling queue enums/types
+export type CategoryFormatEnum = components["schemas"]["CategoryFormatEnum"];
+export type PerformanceEntryStatusEnum = components["schemas"]["PerformanceEntryStatusEnum"];
+export type DirectPodiumHeatStatusEnum = components["schemas"]["DirectPodiumHeatStatusEnum"];
+export type PaperworkDocTypeEnum = components["schemas"]["PaperworkDocTypeEnum"];
+export type PaperworkScopeEnum = components["schemas"]["PaperworkScopeEnum"];
+export type PaperworkPackFestival = components["schemas"]["PaperworkPackFestival"];
+export type PaperworkPackParticipant = components["schemas"]["PaperworkPackParticipant"];
+export type PaperworkPackMatch = components["schemas"]["PaperworkPackMatch"];
+export type PaperworkPackHeat = components["schemas"]["PaperworkPackHeat"];
+export type PaperworkPackPodiumPlace = components["schemas"]["PaperworkPackPodiumPlace"];
+export type PaperworkPackPerformance = components["schemas"]["PaperworkPackPerformance"];
+export type PaperworkPackCategory = components["schemas"]["PaperworkPackCategory"];
+export type PaperworkPackModule = components["schemas"]["PaperworkPackModule"];
+export type PaperworkPackResponse = components["schemas"]["PaperworkPackResponse"];
+// Spec 030 Phase 3: direct podium heats, pulls & extended quick podium writes
+export type DirectPodiumHeat = components["schemas"]["DirectPodiumHeat"];
+export type DirectPodiumHeatListResponse = components["schemas"]["DirectPodiumHeatListResponse"];
+export type DirectPodiumHeatCreateOrGenerate =
+  components["schemas"]["DirectPodiumHeatCreateOrGenerate"];
+export type DirectPodiumHeatCreateOrGenerateActionEnum =
+  components["schemas"]["DirectPodiumHeatCreateOrGenerateActionEnum"];
+export type PatchedDirectPodiumHeatUpdate = components["schemas"]["PatchedDirectPodiumHeatUpdate"];
+export type DirectPodiumHeatAdvance = components["schemas"]["DirectPodiumHeatAdvance"];
+export type CategoryPodiumPull = components["schemas"]["CategoryPodiumPull"];
+export type QuickPodiumPlaceInput = components["schemas"]["QuickPodiumPlaceInput"];
+export type QuickPodiumWrite = components["schemas"]["QuickPodiumWrite"];
+// Spec 030 Phase 4: stage calling queue & backstage status stepping
+export type CallingQueueConfig = components["schemas"]["CallingQueueConfig"];
+export type CallingQueueResponse = components["schemas"]["CallingQueueResponse"];
+export type PerformanceStageStatus = components["schemas"]["PerformanceStageStatus"];
+export type PerformanceStageStatusResponse =
+  components["schemas"]["PerformanceStageStatusResponse"];
 export type { paths, components };
 
 export function getCsrfToken(): string {

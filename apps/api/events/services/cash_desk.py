@@ -101,6 +101,27 @@ def _row(festival: Festival, member: MemberProfile, reg: Any) -> EntryPaymentSta
     )
 
 
+def due_entries(festival: Festival, invoice: EntryInvoice) -> dict[str, list[str]]:
+    """What is still to pay on an invoice, as ``{entry id: [person ids]}``."""
+    out: dict[str, list[str]] = {}
+    for member, reg in _units(festival, invoice):
+        module = reg.category.module
+        basis = effective_fee_billing_basis(festival, module)
+        if not int(module.entry_fee_amount or 0) or (
+            is_team_fee(basis, reg) and team_payer_id(reg) not in (None, member.id)
+        ):
+            continue
+        row = EntryPaymentStatus.objects.filter(
+            festival=festival,
+            member=member,
+            module=module,
+            registration=reg if basis in ENTRY_UNIT_BASES else None,
+        ).first()
+        if row is None or row.status != VERIFIED:
+            out.setdefault(str(reg.pk), []).append(str(member.pk))
+    return out
+
+
 @transaction.atomic
 def mark_paid(
     festival: Festival,

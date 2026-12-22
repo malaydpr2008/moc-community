@@ -88,6 +88,12 @@ function asWarnings(raw: unknown): Array<Record<string, unknown>> {
   return Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
 }
 
+function bucketKey(raw: unknown): "bucketCultural" | "bucketTotal" | "bucketSports" {
+  const bucket = String(raw ?? "").toLowerCase();
+  if (bucket === "cultural") return "bucketCultural";
+  return bucket === "total" ? "bucketTotal" : "bucketSports";
+}
+
 interface CapLimitDetail {
   bucket: string;
   current: number | null;
@@ -608,7 +614,7 @@ export function IntakeRequestsTab({
           const cap = parseCapErrorBody(errorBody);
           if (cap.current != null && cap.combined != null && cap.limit != null) {
             return t("error.entryLimitExceeded", {
-              bucket: cap.bucket === "cultural" ? t("bucketCultural") : t("bucketSports"),
+              bucket: t(bucketKey(cap.bucket)),
               current: cap.current,
               combined: cap.combined,
               limit: cap.limit,
@@ -1530,10 +1536,7 @@ export function IntakeRequestsTab({
                         w.combined != null &&
                         w.limit != null
                       ) {
-                        const bucket =
-                          String(w.bucket ?? "sports").toLowerCase() === "cultural"
-                            ? t("bucketCultural")
-                            : t("bucketSports");
+                        const bucket = t(bucketKey(w.bucket));
                         label = t("capWarningDetail", {
                           bucket,
                           current: Number(w.current),
@@ -1835,8 +1838,7 @@ export function IntakeRequestsTab({
                     )}
                     {(getCapWarning(warnings) || capConflictByReq[req.id]) && (() => {
                       const cap = capConflictByReq[req.id] ?? getCapWarning(warnings);
-                      const bucketLabel =
-                        cap?.bucket === "cultural" ? t("bucketCultural") : t("bucketSports");
+                      const bucketLabel = t(bucketKey(cap?.bucket));
                       return (
                         <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50/90 p-3 dark:border-amber-700 dark:bg-amber-950/40">
                           {cap &&
@@ -2239,8 +2241,7 @@ export function IntakeRequestsTab({
                 const cap =
                   capConflictByReq[mergeTarget.req.id] ??
                   getCapWarning(asWarnings(mergeTarget.req.warnings));
-                const bucketLabel =
-                  cap?.bucket === "cultural" ? t("bucketCultural") : t("bucketSports");
+                const bucketLabel = t(bucketKey(cap?.bucket));
                 return (
                   <div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50/90 p-3 dark:border-amber-700 dark:bg-amber-950/40">
                     {cap &&

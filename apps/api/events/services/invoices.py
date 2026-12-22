@@ -323,6 +323,26 @@ def _totals(rows: list[dict[str, Any]]) -> dict[str, int]:
     return {"total": total, "paid_amount": paid, "balance_due": total - paid}
 
 
+def _photo_state(book: _Book, pairs: Iterable[tuple[UUID, EventRegistration]]) -> dict[str, str]:
+    """Spec 033: is a payment photo waiting for staff, or was the last one refused (and why)?"""
+    found: dict[str, str] = {"photo_state": "", "photo_note": ""}
+    for member_id, reg in pairs:
+        module = reg.category.module
+        per_entry = effective_fee_billing_basis(book.festival, module) in ENTRY_UNIT_BASES
+        row = (
+            book.by_reg.get((member_id, reg.id))
+            if per_entry
+            else book.by_module.get((member_id, module.id))
+        )
+        if row is None:
+            continue
+        if row.status == EntryPaymentStatus.Status.PENDING:
+            return {"photo_state": "WAITING", "photo_note": ""}
+        if row.status == EntryPaymentStatus.Status.REJECTED:
+            found = {"photo_state": "REFUSED", "photo_note": row.note}
+    return found
+
+
 def _state(rows: list[dict[str, Any]], totals: dict[str, int]) -> str:
     if not rows:
         return CANCELLED
@@ -361,6 +381,8 @@ def _base(invoice: EntryInvoice, kind: str) -> dict[str, Any]:
         "lines": [],
         "players": [],
         "teams": [],
+        "photo_state": "",
+        "photo_note": "",
     }
 
 
@@ -378,6 +400,7 @@ def _member_payload(
         lines=lines,
         state=_state(lines, totals),
         **totals,
+        **_photo_state(book, [(member.id, r) for r in book.of_member.get(member.id, [])]),
     )
     if with_team_links:
         for reg in book.of_member.get(member.id, []):
@@ -414,6 +437,7 @@ def _team_payload(book: _Book, invoice: EntryInvoice, reg: EventRegistration) ->
         players=block["players"],
         state=line["state"],
         **totals,
+        **_photo_state(book, [(p.member_id, reg) for p in reg.team.members.all() if p.member_id]),
     )
     return out
 

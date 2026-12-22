@@ -1263,6 +1263,7 @@ FESTIVAL_SYNC_FIELDS = {
     "public_intake_open",
     "max_sports_per_person",
     "max_cultural_per_person",
+    "max_total_per_person",
 }
 
 
@@ -1281,6 +1282,7 @@ class FestivalSyncHandler:
             "public_intake_open": instance.public_intake_open,
             "max_sports_per_person": instance.max_sports_per_person,
             "max_cultural_per_person": instance.max_cultural_per_person,
+            "max_total_per_person": instance.max_total_per_person,
         }
 
     def check_permission(
@@ -1311,7 +1313,11 @@ class FestivalSyncHandler:
                 if not isinstance(value, bool):
                     raise InvalidSyncPayloadError(f"{key} must be a boolean.")
                 cleaned[key] = value
-            elif key in ("max_sports_per_person", "max_cultural_per_person"):
+            elif key in (
+                "max_sports_per_person",
+                "max_cultural_per_person",
+                "max_total_per_person",
+            ):
                 if value in (None, ""):
                     cleaned[key] = None
                 elif isinstance(value, bool):

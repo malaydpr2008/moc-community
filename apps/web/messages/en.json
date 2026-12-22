@@ -1751,7 +1751,8 @@
     "capsHint": "Leave blank for no limit. Multiple groups in the same sport count as 1 sport. Fun games never count.",
     "capsInvalid": "Enter a whole number from 1 to 50, or leave blank for no limit.",
     "advancedTitle": "Advanced entry settings",
-    "advancedHint": "Optional rules for signed-in self-join and automatic opening or closing dates."
+    "advancedHint": "Optional rules for signed-in self-join and automatic opening or closing dates.",
+    "maxTotalLabel": "Max main games and cultural events together, per person"
   },
   "winnersPage": {
     "title": "Winners",
@@ -2407,11 +2408,13 @@
       "paymentModeLabel": "How people pay",
       "paymentMode": {
         "CASH_AT_VENUE": "Cash at the venue",
-        "PAYMENT_PHOTO": "Online, with a payment photo"
+        "PAYMENT_PHOTO": "Online, with a payment photo",
+        "CASH_OR_PHOTO": "Cash at the venue, or a payment screenshot"
       },
       "paymentModeHint": {
         "CASH_AT_VENUE": "People get an invoice. Nobody is asked for a photo.",
-        "PAYMENT_PHOTO": "People send a photo and staff check it."
+        "PAYMENT_PHOTO": "People send a photo and staff check it.",
+        "CASH_OR_PHOTO": "People get an invoice to pay at the venue. Those who already paid a coordinator can send the screenshot, and staff check it."
       }
     },
     "activitySettings": {
@@ -2462,7 +2465,8 @@
     },
     "gamesSetupLink": "Games, fees and dates",
     "invoicesLink": "Invoices",
-    "notReady": "Not opened: something is missing. See the list below."
+    "notReady": "Not opened: something is missing. See the list below.",
+    "peopleLink": "People and limits"
   },
   "intake": {
     "feeInstructionsHeading": "How to pay the entry fee",
@@ -2577,7 +2581,8 @@
       "team_players_required": "Please write the other players' names, one on each line.",
       "team_too_big": "A team can have at most {limit} other players.",
       "already_entered": "You are already in these games. Nothing more is needed.",
-      "intake_not_open_yet": "Registration has not opened yet."
+      "intake_not_open_yet": "Registration has not opened yet.",
+      "entryLimitTotal": "You can pick at most {limit} in all, games and cultural events together. You picked {selected}."
     },
     "genderPreferNotToSay": "Prefer not to say",
     "categoryClosed": "Closed",
@@ -2655,7 +2660,8 @@
       "entry_limit_exceeded": "Over limit",
       "already_waiting": "Another request for this person is waiting",
       "late_request": "Sent after the last date",
-      "robot_check": "May be an automatic form. Check that this is a real person"
+      "robot_check": "May be an automatic form. Check that this is a real person",
+      "partner_maybe_known": "The partner may already be on the list. Check, then link the right person"
     },
     "field": {
       "full_name": "Full name",
@@ -2724,7 +2730,8 @@
       "name": "Same name",
       "name_village": "Same name + village",
       "name_father": "Same name + father/spouse",
-      "approx_dob": "Close age"
+      "approx_dob": "Close age",
+      "name_like": "Name spelled a little differently"
     },
     "matchedMember": "Linked participant",
     "reviewedBy": "Handled by {name} · {time}",
@@ -2776,7 +2783,8 @@
     "lookingForTeam": "Looking for a team",
     "teamPlayers": "Team {team}, {count} players. Others:",
     "drawMadeBody": "The draw for this game is already made. You can still add this person, but you must place them in the draw yourself.",
-    "addAnyway": "Add anyway"
+    "addAnyway": "Add anyway",
+    "bucketTotal": "total"
   },
   "verification": {
     "approvedEntries": "Approved entries",
@@ -3063,7 +3071,10 @@
       "phone": "Mobile number",
       "district": "District",
       "email": "Email",
-      "notes": "Staff notes"
+      "notes": "Staff notes",
+      "performance_title": "Title / topic",
+      "full_name_hi": "Player name (Hindi)",
+      "village_unit_hi": "Village / unit (Hindi)"
     },
     "ignoredSensitiveNotice": "Skipped sensitive columns (never saved): {columns}",
     "unknownColumnsNotice": "Extra columns ignored: {columns}",
@@ -3075,8 +3086,8 @@
     "createMissingCategoriesLabel": "{count, plural, one {Create # missing category on import} other {Create # missing categories on import}}",
     "missingCategoriesRequiredHint": "Tick the box above to create missing categories, or skip those rows before importing.",
     "capWarningTitle": "Some players are above the event limit",
-    "capWarningHint": "One or more players exceed the usual limit (2 Games + 1 Event). As an organizer, you can allow the override below or skip those rows.",
-    "overrideCapLabel": "Allow organizer cap override",
+    "capWarningHint": "These players are in more games or events than one person may join. Skip their extra rows, or allow it below.",
+    "overrideCapLabel": "Allow these players to be above the limit",
     "capOverrideRequiredHint": "Tick the override box above, or skip the flagged rows before importing.",
     "rowAction": {
       "new": "New",
@@ -3113,7 +3124,7 @@
       "eligibility_age": "Age may be outside this category's range (still allowed).",
       "eligibility_gender": "Gender may not match this category (still allowed).",
       "mixed_doubles_same_gender": "Both players are listed as the same gender in a mixed doubles category (still allowed).",
-      "cap_exceeded": "Above the usual event limit (2 Games + 1 Event).",
+      "cap_exceeded": "More than one person may join.",
       "uncertain_age_dob": "Age or date of birth looks unclear — please check.",
       "category_mismatch": "Category text did not match the selected columns.",
       "unrecognized_category_token": "Category text could not be matched to an active building block — please double-check the selected category.",
@@ -3125,7 +3136,8 @@
       "generic": "Please double-check this row.",
       "matched_only_group": "No group with this name; the game's only group of this kind is used.",
       "player_in_two_teams": "The same name is also in another team of this game — please check it's not one person in two teams.",
-      "team_short": "This team has fewer players than a side; players can be added later."
+      "team_short": "This team has fewer players than a side; players can be added later.",
+      "maybe_same_person": "May be the same person as {name}. If so, correct the name in the sheet, or join the two later under \"People and limits\"."
     },
     "problem": {
       "missing_name": "Player name is missing.",
@@ -3135,7 +3147,8 @@
       "invalid_status": "Status is not recognized (use Registered, Checked In, or Withdrawn).",
       "activity_live_locked": "This activity is already live or finished, so new entries or categories cannot be added.",
       "generic": "Please fix or skip this row before importing.",
-      "missing_name_team": "This row names a team but no player. Add a player's name (the captain is fine), or delete the row."
+      "missing_name_team": "This row names a team but no player. Add a player's name (the captain is fine), or delete the row.",
+      "missing_format_choices": "Play format is missing or not known. Groups in this game: {choices}."
     },
     "fileError": {
       "bad_file": "Could not read this file. Save it again as .xlsx or .csv and try again.",
@@ -3168,7 +3181,20 @@
     "notesHint": "Visible only to organizers and staff. Never shown on public pages or public exports.",
     "useEventExcelImporter": "Use the event's Registration Excel Import",
     "useEventExcelImporterHint": "For singles, doubles pairs, looking-for-partner entries, family shared phones, and missing categories, use the full importer inside the event workspace.",
-    "openEventExcelImporter": "Open Event Excel Import"
+    "openEventExcelImporter": "Open Event Excel Import",
+    "capExceeded": {
+      "sports": "In {combined} main games. One person may join {limit}.",
+      "cultural": "In {combined} cultural events. One person may join {limit}.",
+      "total": "In {combined} games and cultural events together. One person may join {limit}."
+    },
+    "heldBadge": "Left out for now",
+    "heldSamePerson": "The same person has too many entries in this sheet.",
+    "leftOutTitle": "{count, plural, one {# entry is left out} other {# entries are left out}}",
+    "leftOutHint": "They break a rule or have a mistake. Everyone else can be imported now. Press \"Include\" on a row to add it anyway, or download these rows, correct them and upload them again.",
+    "leftOutDownload": "Download the left-out rows",
+    "leftOutSaved": "Some rows were not imported. Download them, correct them and upload them again.",
+    "checkPeople": "Check people and limits",
+    "heldGender": "This group is for women only or men only, and the gender in the sheet is different."
   },
   "participantSheet": {
     "statusOpenTitle": "Open for checks & edit suggestions",
@@ -4690,7 +4716,9 @@
     "doneLateHint": "This is a late request. An organizer will decide. The name is not on the list yet.",
     "keepIt": "Before you leave, share this invoice to your own WhatsApp or save it. Show it at the venue.",
     "invoiceLater": "You are saved, but the invoice did not open.",
-    "openInvoice": "Open the invoice"
+    "openInvoice": "Open the invoice",
+    "upToTotal": "Choose up to {limit} in all, games and cultural events together. Fun games are extra. Chosen: {count}.",
+    "cashOrPhotoNote": "Pay in cash at the venue. Already paid a coordinator? You can send the payment screenshot from your invoice after signing up."
   },
   "teamBuilder": {
     "title": "{count, plural, one {# player is} other {# players are}} looking for a team",
@@ -4743,7 +4771,8 @@
     "pick": "Choose, to mark several together",
     "markPaid": "Mark paid",
     "undoPaid": "Take back paid mark",
-    "markPicked": "Mark {count} as paid: {amount}"
+    "markPicked": "Mark {count} as paid: {amount}",
+    "photoWaiting": "Payment screenshot sent. Check it under payment receipts."
   },
   "gamesSetup": {
     "title": "Games, fees and dates",
@@ -4801,7 +4830,9 @@
       "event_date_past": "The event's date has passed.",
       "no_venue": "The venue is empty.",
       "cultural_limit": "One person can join at most {value} cultural events. Leave it empty for no limit.",
-      "no_contact": "No contact number is shown to people."
+      "no_contact": "No contact number is shown to people.",
+      "people_same": "Some people may be on the list twice: {value}. Check them before printing the final lists.",
+      "people_over_limit": "People entered in more than allowed: {value}."
     }
   },
   "money": {
@@ -4894,5 +4925,86 @@
       "badNumber": "Use whole numbers: 1 to 9 sets, 1 to 200 points."
     },
     "score": "Score"
+  },
+  "invoicePhoto": {
+    "title": "Already paid?",
+    "hint": "If you already sent {amount} to a coordinator, send the payment screenshot here so the organizers can note it.",
+    "choose": "Choose the screenshot",
+    "change": "Choose another",
+    "chosen": "The screenshot you chose",
+    "note": "Who did you pay, or the payment number (optional)",
+    "send": "Send",
+    "sending": "Please wait…",
+    "waiting": "Your payment screenshot has reached the organizers. They will check it. Please do not pay again.",
+    "refused": "The last screenshot was not accepted.",
+    "error": {
+      "type": "Please choose a JPEG, PNG or WebP picture.",
+      "size": "This picture is too large. Please choose a smaller one.",
+      "read": "Could not read this picture. Please try another one.",
+      "offline": "Not sent. Sending needs internet. Please connect and try again.",
+      "busy": "Too many people are sending right now. Please wait a few minutes.",
+      "failed": "Not sent. Please try again.",
+      "photo_waiting": "A screenshot was already sent and is waiting to be checked.",
+      "already_paid": "Nothing is left to pay on this invoice.",
+      "cash_at_venue": "This event takes cash at the venue only."
+    }
+  },
+  "eventPeople": {
+    "title": "People and limits",
+    "hint": "Everyone once, with all their games and events. Settle the people who may be on the list twice before you print the final lists.",
+    "back": "Back to the event",
+    "filter": {
+      "all": "Everyone",
+      "over": "Over the limit",
+      "same": "Maybe the same person",
+      "due": "Fee due"
+    },
+    "kind": {
+      "games": "Main games",
+      "cultural": "Cultural events",
+      "fun": "Fun games"
+    },
+    "father": "Father / husband: {name}",
+    "why": {
+      "phone": "Similar name and the same phone",
+      "father": "Similar name and father's or husband's name",
+      "village": "Similar name and the same village",
+      "name": "Similar name; the rest is not known"
+    },
+    "togetherOver": "If this is one person, they are over the limit.",
+    "same": "Same person",
+    "different": "Two different people",
+    "joinAsk": "Join these two into one person? Their games and payments are put together. This cannot be undone here.",
+    "joinYes": "Yes, join them",
+    "saving": "Please wait…",
+    "cancel": "Cancel",
+    "joined": "Joined into one person.",
+    "keptApart": "Kept as two people. You will not be asked again unless their details change.",
+    "typedOnly": "{count, plural, one {# partner or player is only a typed name, so their games cannot be counted.} other {# partners or players are only typed names, so their games cannot be counted.}}",
+    "makeCards": "Count them as people",
+    "cardsMade": "{count, plural, one {# person added to the list.} other {# people added to the list.}}",
+    "search": "Search",
+    "searchHint": "Name, village, phone or number",
+    "print": "Print ({count})",
+    "overLimit": "Over the limit",
+    "due": "Due {amount}",
+    "paid": "Paid",
+    "free": "Free",
+    "empty": "Nobody found.",
+    "noPairs": "Nobody seems to be on the list twice.",
+    "denied": "Only organizers and member managers can see this list.",
+    "loadFailed": "Could not load the list. It needs internet.",
+    "tryAgain": "Try again",
+    "error": {
+      "forbidden": "Only organizers can decide this.",
+      "offline": "Not saved. This needs internet.",
+      "failed": "Not saved. Please try again.",
+      "person_not_found": "This person is no longer in the event. Open the page again.",
+      "both_have_accounts": "Both have their own sign-in, so they cannot be joined here. Remove the extra entries instead.",
+      "card_has_role": "One of them has a staff role. Only an administrator can join them.",
+      "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
+      "play_each_other": "They play against each other in the draw. Correct the draw first.",
+      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first."
+    }
   }
 }

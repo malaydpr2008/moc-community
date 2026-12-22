@@ -94,7 +94,7 @@ Every task with a screen or an address also needs: Hindi and English texts (FR-0
 - [x] T047 Live block, public match page and TV view; private field test; FR-036
 - [x] T048 Setting per game, link from the Scorer page, old set scoring unchanged; FR-037
 - [x] T049 Browser test: ten points offline arrive once and in order; two phones; SC-009
-- [ ] T050 `just ci`, pull request, owner's yes, deploy
+- [x] T050 `just ci`, pull request, owner's yes, deploy
 
 ## Owner checks
 

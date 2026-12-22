@@ -6,7 +6,8 @@ import csv
 import io
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -14,6 +15,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.db.models import Q
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -31,6 +33,7 @@ from accounts.services.member_import import (
 from accounts.services.member_import import (
     _key as normalize_text_key,
 )
+from accounts.services.name_match import Card, Lookalikes, card_of, similar
 from accounts.services.phones import normalize_phone
 from core.history import record
 from events.models import (
@@ -43,7 +46,7 @@ from events.models import (
     Team,
     TeamMember,
 )
-from events.services.caps import is_cultural_module
+from events.services.caps import limit_problems
 from events.services.category_modules import (
     build_signature,
     combine_names,
@@ -67,6 +70,8 @@ from events.services.pairing import carry_into_pair
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 2000
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
+EXAMPLE_NAME = re.compile(r"example (?:player|partner)(?: \d+)?", re.IGNORECASE)
+TEAM_TYPES = (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP)
 LIVE_LOCKED_STATUSES = (ActivityModule.LiveStatus.LIVE, ActivityModule.LiveStatus.COMPLETED)
 
 TRUTHY_TICK_TOKENS = {"✓", "✔", "☑", "yes", "y", "1", "true", "हाँ", "हां", "tick", "x"}
@@ -360,6 +365,24 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "नोट",
         "नोट्स",
     ],
+    # Spec 033 FR-021: the song, poem or topic of a performance.
+    "performance_title": [
+        "title / topic",
+        "title/topic",
+        "title",
+        "topic",
+        "performance title",
+        "शीर्षक / विषय",
+        "शीर्षक",
+        "विषय",
+    ],
+}
+
+# Spec 033 FR-020: words people write for a format, whatever the library calls it.
+PLAIN_FORMATS: dict[str, str] = {
+    **dict.fromkeys(("solo", "single", "एकल", "अकेले"), EventCategory.EntryType.SOLO),
+    **dict.fromkeys(("duet", "duo", "pair", "युगल", "जोड़ी"), EventCategory.EntryType.DOUBLES),
+    **dict.fromkeys(("group", "team", "समूह", "टीम"), EventCategory.EntryType.TEAM),
 }
 
 _DUAL_HI_COUNTERPART: dict[str, str] = {
@@ -393,6 +416,7 @@ COLUMN_ORDER = [
     "district",
     "email",
     "notes",
+    "performance_title",
 ]
 
 REQUIRED_TEMPLATE_HEADERS = {
@@ -473,6 +497,7 @@ TEMPLATE_REGISTRATION_HEADERS = [
     "District",
     "Email",
     "Notes",
+    "Title / Topic",
 ]
 TEMPLATE_COLUMN_WIDTHS = [
     22,
@@ -493,6 +518,7 @@ TEMPLATE_COLUMN_WIDTHS = [
     18,
     20,
     28,
+    30,
     30,
 ]
 
@@ -957,11 +983,13 @@ class _EntryDraft:
     player_name_hi: str = ""
     village_unit_hi: str = ""
     team_name_hi: str = ""
+    performance_title: str = ""
 
     def as_row_dict(self) -> dict[str, Any]:
         return {
             "row_key": self.row_key,
             "source_row": self.source_row,
+            "person_key": self.person_key,
             "player_name": self.player_name,
             "partner_name": self.partner_name_display,
             "split_from": self.split_from,
@@ -1303,6 +1331,165 @@ def _pair_category_key(draft: _EntryDraft) -> str:
     return ""
 
 
+def _only_group_that_fits(
+    groups: list[EventCategory],
+    *,
+    raw_format: str,
+    has_format: bool,
+    narrowed: bool,
+    partner: str,
+) -> EventCategory | None:
+    """The group a row means when its format is missing or in other words (spec 033 FR-020).
+
+    ``None`` when more than one fits: the row then asks for the group instead of guessing.
+    """
+    if has_format or narrowed:
+        return None
+    if raw_format:
+        words = normalize_text_key(raw_format)
+        named = [
+            c
+            for c in groups
+            if words in {normalize_text_key(c.name), normalize_text_key(c.name_hi)}
+        ]
+        if len(named) == 1:
+            return named[0]
+        kinds = {PLAIN_FORMATS[words]} if words in PLAIN_FORMATS else set()
+    else:
+        token = normalize_text_key(partner)
+        has_partner = bool(token) and token not in NEGATIVE_TICK_KEYS
+        kinds = (
+            {EventCategory.EntryType.DOUBLES, *TEAM_TYPES}
+            if has_partner
+            else {EventCategory.EntryType.SOLO}
+        )
+        if len(groups) < 2 or not any(c.entry_type == EventCategory.EntryType.SOLO for c in groups):
+            return None
+    if EventCategory.EntryType.TEAM in kinds:
+        kinds |= set(TEAM_TYPES)
+    fitting = [c for c in groups if c.entry_type in kinds]
+    return fitting[0] if len(fitting) == 1 else None
+
+
+def _with_named_partners(
+    festival: Festival,
+    drafts: list[_EntryDraft],
+    used_row_keys: set[str],
+    skip_set: set[str],
+) -> list[_EntryDraft]:
+    """Spec 033 FR-013: a partner named only beside a player becomes an entry of their own.
+
+    Left alone when either of them has a row, or an entry, in that group already.
+    """
+    waiting = [
+        d
+        for d in drafts
+        if d.category is not None
+        and d.category.entry_type == EventCategory.EntryType.DOUBLES
+        and d.requested_partner_name
+        and not d.problems
+        and d.status_target in ACTIVE_STATUSES
+        and d.row_key not in skip_set
+    ]
+    if not waiting:
+        return drafts
+    group_ids = {d.category.id for d in waiting if d.category is not None}
+    taken: dict[UUID, list[str]] = {gid: [] for gid in group_ids}
+    rows_here: dict[UUID, list[str]] = {gid: [] for gid in group_ids}
+    for d in drafts:
+        if d.category is not None and d.category.id in group_ids:
+            rows_here[d.category.id].append(d.player_name)
+    for reg in (
+        EventRegistration.objects.filter(category_id__in=group_ids, status__in=ACTIVE_STATUSES)
+        .select_related("member", "team")
+        .prefetch_related("team__members__member")
+    ):
+        people = [reg.member] if reg.member is not None else []
+        if reg.team is not None:
+            people += [p.member for p in reg.team.members.all() if p.member is not None]
+            taken[reg.category_id] += [p.guest_name for p in reg.team.members.all() if p.guest_name]
+        for person in people:
+            taken[reg.category_id] += [n for n in (person.full_name, person.full_name_hi) if n]
+    asked_twice = Counter(
+        (d.category.id, normalize_text_key(d.requested_partner_name))
+        for d in waiting
+        if d.category is not None
+    )
+    out: list[_EntryDraft] = []
+    wanted = {d.row_key for d in waiting}
+    for d in drafts:
+        out.append(d)
+        if d.row_key not in wanted or d.category is None:
+            continue
+        name = d.requested_partner_name.strip()
+        gid = d.category.id
+        if (
+            asked_twice[(gid, normalize_text_key(name))] > 1
+            or similar(name, d.player_name)
+            or any(similar(name, other) for other in rows_here[gid] + taken[gid])
+            or any(similar(d.player_name, other) for other in taken[gid])
+        ):
+            continue
+        pair_id = f"named:{d.row_key}"
+        out.append(
+            replace(
+                d,
+                row_key=_unique_row_key(f"{d.row_key}:partner", used_row_keys),
+                player_name=name,
+                player_name_hi=name if contains_devanagari(name) else "",
+                partner_raw=d.player_name,
+                split_from=f"{d.player_name} + {name}"[:150],
+                needs_partner=False,
+                requested_partner_name="",
+                partner_name_display=d.player_name,
+                father_or_spouse_name="",
+                phone="",
+                email="",
+                gender="",
+                parsed_age=None,
+                parsed_dob=None,
+                notes="",
+                registration_action="pair_linked",
+                pair_group_id=pair_id,
+                member_changes=[],
+                warnings=[],
+                problems=[],
+            )
+        )
+        d.pair_group_id = pair_id
+        d.needs_partner = False
+        d.requested_partner_name = ""
+        d.partner_name_display = name
+        d.registration_action = "pair_linked"
+    return out
+
+
+def _save_titles(
+    drafts: list[_EntryDraft], people: dict[str, MemberProfile], *, actor_stamp: str
+) -> None:
+    """A title in the sheet fills or corrects the title of that person's entry."""
+    for d in drafts:
+        member = people.get(d.person_key)
+        if not d.performance_title or d.category is None or member is None:
+            continue
+        entry = (
+            EventRegistration.objects.filter(category=d.category, status__in=ACTIVE_STATUSES)
+            .filter(Q(member=member) | Q(team__members__member=member))
+            .exclude(performance_title=d.performance_title)
+            .first()
+        )
+        if entry is not None:
+            entry.performance_title = d.performance_title
+            entry.version += 1
+            entry.field_updated_at = {
+                **(entry.field_updated_at or {}),
+                "performance_title": actor_stamp,
+            }
+            entry.save(
+                update_fields=["performance_title", "version", "field_updated_at", "updated_at"]
+            )
+
+
 def _analyze_registration_sheet(
     festival: Festival,
     file_obj: Any,
@@ -1442,6 +1629,7 @@ def _analyze_registration_sheet(
 
     missing_categories: dict[str, dict[str, Any]] = {}
     used_row_keys: set[str] = set()
+    title_by_row: dict[int, Any] = {}
     drafts: list[_EntryDraft] = []
 
     for offset, cells in enumerate(body, start=2):
@@ -1453,6 +1641,8 @@ def _analyze_registration_sheet(
                 raw_name_hi = raw_name_en[:150]
         else:
             raw_name = raw_name_hi
+        if EXAMPLE_NAME.fullmatch(raw_name):
+            continue  # The template's own example rows are never people.
         raw_activity = _cell_str(_get(cells, "activity"))
         raw_format = _cell_str(_get(cells, "play_format"))
         raw_group = _cell_str(_get(cells, "group"))
@@ -1471,6 +1661,7 @@ def _analyze_registration_sheet(
         raw_district = _cell_str(_get(cells, "district"))[:120]
         raw_email = _cell_str(_get(cells, "email")).lower()
         raw_notes_full = _cell_str(_get(cells, "notes"))
+        title_by_row[offset] = _get(cells, "performance_title")
         raw_notes = raw_notes_full[:500]
 
         parsed_age, parsed_dob, age_warnings = _parse_age_and_dob(
@@ -1685,6 +1876,18 @@ def _analyze_registration_sheet(
                         if resolved_fmt is None:
                             resolved_fmt = format_by_entry.get(cat_match.entry_type)
 
+                if resolved_cat is None and not raw_category and not ticked_mods:
+                    resolved_cat = _only_group_that_fits(
+                        mod_cats,
+                        raw_format=raw_format if resolved_fmt is None else "",
+                        has_format=resolved_fmt is not None,
+                        narrowed=bool(raw_group or raw_age_tier),
+                        partner=raw_partner or raw_partner_hi,
+                    )
+                    if resolved_cat is not None:
+                        cat_name = resolved_cat.display_name
+                        resolved_fmt = format_by_entry.get(resolved_cat.entry_type)
+
                 if resolved_cat is None:
                     # If no format specified (and not unrecognized text), infer if unambiguous.
                     if resolved_fmt is None and not raw_format:
@@ -1714,6 +1917,11 @@ def _analyze_registration_sheet(
                                             "Play format or category is required for this activity."
                                         )
                                     ),
+                                    "meta": {
+                                        "choices": ", ".join(
+                                            c.display_name for c in mod_cats if c.registration_open
+                                        )[:300]
+                                    },
                                 }
                             )
                         else:
@@ -2022,6 +2230,11 @@ def _analyze_registration_sheet(
                 )
             )
 
+    drafts = _with_named_partners(festival, drafts, used_row_keys, skip_set)
+    for draft in drafts:
+        title = _cell_str(title_by_row.get(draft.source_row, ""))
+        if title and draft.split_from is None:
+            draft.performance_title = title[:200]
     _warn_team_sheet_shape(drafts)
 
     # Family-safe batched MemberProfile loading & matching (zero N+1).
@@ -2044,6 +2257,7 @@ def _analyze_registration_sheet(
             by_name.setdefault(nk_hi_db, []).append(m)
 
     # Track distinct identities in this sheet so repeat rows share one person_key.
+    lookalikes = Lookalikes(card_of(m) for m in existing_members)
     sheet_identities: list[dict[str, Any]] = []
     sheet_seen_names: dict[str, list[str]] = {}
     person_counter = 0
@@ -2239,6 +2453,33 @@ def _analyze_registration_sheet(
 
         person_counter += 1
         pk = f"new:{person_counter}"
+        card = Card(
+            ref=pk,
+            name=draft.player_name,
+            name_hi=draft.player_name_hi,
+            father=draft.father_or_spouse_name,
+            village=draft.village_unit,
+            village_hi=draft.village_unit_hi,
+            phone=draft.phone,
+            gender=draft.gender,
+            born=draft.parsed_dob,
+        )
+        alike = next(lookalikes.find(card), None)
+        if alike is not None:
+            other, why = alike
+            draft.warnings.append(
+                {
+                    "code": "maybe_same_person",
+                    "detail": f"May be the same person as '{other.name}'.",
+                    "meta": {
+                        "existing_name": other.name,
+                        "existing_village": other.village,
+                        "existing_father": other.father,
+                        "why": why,
+                    },
+                }
+            )
+        lookalikes.add(card)
         draft.person_key = pk
         draft.member_action = "new"
         sheet_identities.append(
@@ -2757,8 +2998,6 @@ def _analyze_registration_sheet(
     checked_team_note_groups: set[tuple[str, str]] = set()
     mods_by_id = {m.id: m for m in festival_modules}
     incoming_mods_by_person: dict[str, set[UUID]] = {}
-    sports_limit = festival.max_sports_per_person
-    cultural_limit = festival.max_cultural_per_person
 
     for draft in drafts:
         if draft.row_key in skip_set:
@@ -3005,30 +3244,19 @@ def _analyze_registration_sheet(
                         existing_set.update(r_mods)
 
             in_set = incoming_mods_by_person.setdefault(draft.person_key, set())
-            prior_combined = existing_set | in_set
             new_mod_id = draft.activity.id
-            if new_mod_id not in prior_combined:
-                combined = prior_combined | {new_mod_id}
-                is_cult = is_cultural_module(draft.activity)
-                bucket_name = "cultural" if is_cult else "sports"
-                limit = cultural_limit if is_cult else sports_limit
-                bucket_count = sum(
-                    1
-                    for mid in combined
-                    if mid in mods_by_id and is_cultural_module(mods_by_id[mid]) == is_cult
+            has_now = [mods_by_id[mid] for mid in existing_set | in_set if mid in mods_by_id]
+            for broken in limit_problems(festival, has_now, [draft.activity]):
+                draft.warnings.append(
+                    {
+                        "code": "cap_exceeded",
+                        "detail": (
+                            f"Exceeds {broken['bucket']} limit "
+                            f"({broken['combined']} of {broken['limit']})."
+                        ),
+                        "meta": {k: broken[k] for k in ("bucket", "combined", "limit")},
+                    }
                 )
-                if limit is not None and bucket_count > limit:
-                    draft.warnings.append(
-                        {
-                            "code": "cap_exceeded",
-                            "detail": (f"Exceeds {bucket_name} limit ({bucket_count} of {limit})."),
-                            "meta": {
-                                "bucket": bucket_name,
-                                "combined": bucket_count,
-                                "limit": limit,
-                            },
-                        }
-                    )
             in_set.add(new_mod_id)
 
     # Non-blocking mixed doubles same-gender warning for paired co-ed doubles.
@@ -4726,6 +4954,8 @@ def commit_festival_registration_import(
                         created_reg
                     )
 
+        _save_titles(valid_drafts, member_by_person, actor_stamp=now_iso)
+
         # Whoever withdrew earlier and is back keeps the payment made for this group.
         now_active: dict[UUID, EventRegistration] = {}
         for by_member in (active_solo_regs_by_cat_member, active_team_regs_by_cat_member):
@@ -4767,6 +4997,61 @@ def _append_safe(sheet: Any, row: list[Any]) -> None:
 
 def _block_label(mod: CategoryModule) -> str:
     return mod.name or mod.name_hi
+
+
+def _label_for(
+    blocks: list[CategoryModule], *, entry_type: str = "", gender: str | None = None
+) -> str:
+    for block in blocks:
+        if entry_type and block.dimension == CategoryModule.Dimension.FORMAT:
+            if block.entry_type == entry_type:
+                return _block_label(block)
+        elif gender is not None and block.dimension == CategoryModule.Dimension.GROUP:
+            if (block.gender or "") == gender:
+                return _block_label(block)
+    return ""
+
+
+def _examples_from_groups(groups: Any, blocks: list[CategoryModule]) -> list[list[Any]]:
+    """Example rows made from this event's own open groups: one for each way of entering."""
+    chosen: dict[str, EventCategory] = {}
+    games: set[UUID] = set()
+    for cat in groups.select_related("module"):
+        if not cat.registration_open:
+            continue
+        if cat.entry_type not in chosen or (
+            chosen[cat.entry_type].module_id in games and cat.module_id not in games
+        ):
+            chosen[cat.entry_type] = cat
+            games.add(cat.module_id)
+    rows: list[list[Any]] = []
+    number = 0
+    for entry_type, cat in chosen.items():
+        beside = {
+            EventCategory.EntryType.DOUBLES: ["Example Partner"],
+            EventCategory.EntryType.TEAM: ["Example Team", "Example Team"],
+            EventCategory.EntryType.GROUP: ["Example Team", "Example Team"],
+        }.get(EventCategory.EntryType(entry_type), ["", ""])
+        for partner in beside:
+            number += 1
+            row = dict.fromkeys(TEMPLATE_REGISTRATION_HEADERS, "") | {
+                "Game / Activity": cat.module.display_name,
+                "Play Format": _label_for(blocks, entry_type=entry_type),
+                "Group": _label_for(blocks, gender=cat.gender_filter or ""),
+                "Category": cat.display_name,
+                "Player Name": f"Example Player {number}",
+                "Player Name (HI)": f"उदाहरण खिलाड़ी {number}",
+                "Partner / Team": partner,
+                "Village / Unit": "Example Unit",
+                "Village / Unit (HI)": "उदाहरण इकाई",
+                "Status": "Registered",
+                "Gender": "Female" if cat.gender_filter == MemberProfile.Gender.FEMALE else "Male",
+                "Father's / Husband's Name": "Example Father",
+                "Mobile No.": "9876543210",
+                "Notes": "Delete the example rows",
+            }
+            rows.append([row[h] for h in TEMPLATE_REGISTRATION_HEADERS])
+    return rows
 
 
 def export_registration_template_xlsx(
@@ -4966,7 +5251,7 @@ def export_registration_template_xlsx(
             "",
         ],
     ]
-    for row in examples:
+    for row in _examples_from_groups(cat_qs, active_blocks) or examples:
         _append_safe(sheet, row)
 
     # Sheet 2: Reference lists for Excel dropdown validation + concise bilingual guide.
@@ -5026,6 +5311,23 @@ def export_registration_template_xlsx(
     for offset_idx, (en_note, hi_note) in enumerate(bilingual_notes, start=1):
         ref.cell(guide_start_row + offset_idx, 1, _safe_excel_cell(en_note))
         ref.cell(guide_start_row + offset_idx, 2, _safe_excel_cell(hi_note))
+
+    # Spec 033 FR-019: which groups belong to which game, ready to copy into the first sheet.
+    groups_sheet = book.create_sheet("Games and groups")
+    groups_sheet.append(["Game / Activity", "Category", "Play Format", "Group", "Fee per person"])
+    _style_header(groups_sheet, [26, 30, 16, 14, 16])
+    for cat in cat_qs.select_related("module"):
+        if cat.registration_open:
+            _append_safe(
+                groups_sheet,
+                [
+                    cat.module.display_name,
+                    cat.display_name,
+                    _label_for(active_blocks, entry_type=cat.entry_type),
+                    _label_for(active_blocks, gender=cat.gender_filter or ""),
+                    int(cat.module.entry_fee_amount or 0),
+                ],
+            )
 
     validation_map = [
         ("A", "A", len(activity_names)),  # Game / Activity *
@@ -5104,3 +5406,27 @@ def _warn_team_sheet_shape(drafts: list[Any]) -> None:
                     "meta": {"count": len(rows), "side": side},
                 }
             )
+
+
+def held_rows_xlsx(file_obj: Any, reasons: dict[int, str]) -> bytes:
+    """Spec 033 FR-023: only the rows that were left out, as uploaded, with the reason beside each.
+
+    The sheet can be corrected and uploaded again; the ``Reason`` column is ignored then.
+    """
+    filename, content = _extract_upload(file_obj)
+    rows = [r for r in _read_uploaded_rows(filename, content) if any(not _is_blank(c) for c in r)]
+    if not rows:
+        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Registrations"
+    width = max(len(r) for r in rows)
+    for number, row in enumerate(rows, start=1):
+        if number > 1 and number not in reasons:
+            continue
+        extra = "Reason" if number == 1 else reasons[number][:300]
+        _append_safe(sheet, [*row, *[""] * (width - len(row)), extra])
+    _style_header(sheet, [20] * width + [50])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

@@ -115,6 +115,7 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     public_intake_open = serializers.BooleanField()
     max_sports_per_person = serializers.IntegerField(allow_null=True)
     max_cultural_per_person = serializers.IntegerField(allow_null=True)
+    max_total_per_person = serializers.IntegerField(allow_null=True)
     fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     fee_instructions = serializers.CharField(allow_blank=True)
     fee_instructions_hi = serializers.CharField(allow_blank=True)

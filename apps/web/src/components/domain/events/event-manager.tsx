@@ -38,6 +38,7 @@ import {
   Settings,
   Trash2,
   Trophy,
+  Users,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
@@ -204,6 +205,7 @@ export function EventManager({ slug }: { slug: string }) {
         public_intake_open: Boolean(detail.public_intake_open),
         max_sports_per_person: detail.max_sports_per_person ?? null,
         max_cultural_per_person: detail.max_cultural_per_person ?? null,
+        max_total_per_person: detail.max_total_per_person ?? null,
         entries_open_at: detail.entries_open_at ?? null,
         entries_close_at: detail.entries_close_at ?? null,
         event_type: detail.event_type,
@@ -323,6 +325,7 @@ export function EventManager({ slug }: { slug: string }) {
                   public_intake_open: localFest.public_intake_open,
                   max_sports_per_person: localFest.max_sports_per_person,
                   max_cultural_per_person: localFest.max_cultural_per_person,
+                  max_total_per_person: localFest.max_total_per_person,
                   version: localFest.version ?? prev.version,
                 }
               : {}),
@@ -354,6 +357,7 @@ export function EventManager({ slug }: { slug: string }) {
           entries_close_at: localFest.entries_close_at,
           max_sports_per_person: localFest.max_sports_per_person,
           max_cultural_per_person: localFest.max_cultural_per_person,
+          max_total_per_person: localFest.max_total_per_person,
           confirm_billing_basis_change: false,
           modules_count: localMods.length,
           activities: [],
@@ -954,6 +958,15 @@ export function EventManager({ slug }: { slug: string }) {
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               {t("invoicesLink")}
+            </Link>
+          )}
+          {canReviewIntake && (
+            <Link
+              href={`/work/events/${slug}/people`}
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+            >
+              <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t("peopleLink")}
             </Link>
           )}
           <button
@@ -2159,7 +2172,7 @@ function FestivalFeeSettingsSection({
       <fieldset className="space-y-2.5">
         <legend className="text-base font-semibold">{tFees("paymentModeLabel")}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          {(["CASH_AT_VENUE", "PAYMENT_PHOTO"] as const).map((mode) => (
+          {(["CASH_AT_VENUE", "CASH_OR_PHOTO", "PAYMENT_PHOTO"] as const).map((mode) => (
             <label
               key={mode}
               className={cn(

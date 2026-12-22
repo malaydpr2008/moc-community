@@ -68,13 +68,15 @@ def create_guest_profile(
 
 
 @transaction.atomic
-def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> MemberProfile:
+def merge_guest_into_profile(
+    guest: MemberProfile, target: MemberProfile, *, allow_guest_target: bool = False
+) -> MemberProfile:
     guest_locked = MemberProfile.objects.select_for_update().get(pk=guest.pk)
     target_locked = MemberProfile.objects.select_for_update().get(pk=target.pk)
 
     if not guest_locked.is_guest_profile or guest_locked.user_id is not None:
         raise ValidationError("Source profile is not an unclaimed Guest profile.")
-    if target_locked.is_guest_profile or target_locked.user_id is None:
+    if not allow_guest_target and (target_locked.is_guest_profile or target_locked.user_id is None):
         raise ValidationError("Target profile must belong to a signed-up member account.")
     if guest_locked.pk == target_locked.pk:
         raise ValidationError("Cannot merge a profile into itself.")
@@ -524,7 +526,8 @@ def merge_guest_into_profile(guest: MemberProfile, target: MemberProfile) -> Mem
     guest_locked.claim_code = None
     guest_locked.delete()
 
-    sync_django_admin_flags(target_locked.user)
+    if target_locked.user is not None:
+        sync_django_admin_flags(target_locked.user)
     return target_locked
 
 

@@ -1853,6 +1853,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every person in an event with their games, limit and fee (staff only)
+         * @description Spec 033: everyone entered, once each, and the people who may be one person.
+         */
+        get: operations["listFestivalPeople"];
+        put?: never;
+        /**
+         * Say that two cards are one person (joins them) or two people
+         * @description Spec 033: everyone entered, once each, and the people who may be one person.
+         */
+        post: operations["decideFestivalPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/people/cards/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a card to every partner or player known only by a typed name */
+        post: operations["makeFestivalPeopleCards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/readiness/": {
         parameters: {
             query?: never;
@@ -1904,6 +1945,26 @@ export interface paths {
          * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update; never creates new members, teams, categories, or registrations).
          */
         post: operations["commitFestivalRegistrationImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/import/left-out/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download only the left-out rows of an uploaded sheet, with the reasons
+         * @description Give back the rows that were left out, so they can be corrected and uploaded again.
+         */
+        post: operations["downloadHeldRegistrationRows"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2316,6 +2377,26 @@ export interface paths {
         get: operations["getInvoice"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invoices/{token}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a payment photo for everything still due on an invoice
+         * @description Spec 033: "I have already paid": the photo goes with everything still due on the invoice.
+         */
+        post: operations["sendInvoicePhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3896,6 +3977,9 @@ export interface components {
             category_version: number;
             performances: components["schemas"]["PerformanceEntry"][];
         };
+        CardsMade: {
+            made: number;
+        };
         CashSheet: {
             rows: components["schemas"]["CashSheetRow"][];
             total: number;
@@ -4171,6 +4255,12 @@ export interface components {
             total: number;
             done: boolean;
         };
+        /**
+         * @description * `SAME` - Same person
+         *     * `DIFFERENT` - Two people
+         * @enum {string}
+         */
+        DecisionEnum: "SAME" | "DIFFERENT";
         /**
          * @description * `ok` - ok
          *     * `error` - error
@@ -4688,6 +4778,32 @@ export interface components {
             /** Format: uuid */
             module_id?: string | null;
         };
+        EventPeople: {
+            people: components["schemas"]["EventPerson"][];
+            pairs: components["schemas"]["MaybeSamePair"][];
+            typed_only: components["schemas"]["TypedOnly"][];
+            counts: components["schemas"]["PeopleCounts"];
+        };
+        /** @description Staff only: it holds the phone and father's name. */
+        EventPerson: {
+            /** Format: uuid */
+            member_id: string;
+            invoice_number: string;
+            name: string;
+            name_hi: string;
+            father_or_spouse_name: string;
+            village_unit: string;
+            village_unit_hi: string;
+            phone: string;
+            has_account: boolean;
+            games: components["schemas"]["PersonGame"][];
+            cultural: components["schemas"]["PersonGame"][];
+            fun: components["schemas"]["PersonGame"][];
+            over_limit: boolean;
+            total: number;
+            paid_amount: number;
+            balance_due: number;
+        };
         EventRegistrationCreate: {
             /** Format: uuid */
             member_id?: string | null;
@@ -4955,6 +5071,7 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            max_total_per_person?: number | null;
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
@@ -5018,6 +5135,7 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            max_total_per_person?: number | null;
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
@@ -5479,6 +5597,7 @@ export interface components {
             public_intake_open: boolean;
             max_sports_per_person: number | null;
             max_cultural_per_person: number | null;
+            max_total_per_person: number | null;
             fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions: string;
             fee_instructions_hi: string;
@@ -5670,6 +5789,15 @@ export interface components {
             total: number;
             paid_amount: number;
             balance_due: number;
+            /**
+             * @description The payment photo sent for this invoice, if any.
+             *
+             *     * `WAITING` - Waiting for staff
+             *     * `REFUSED` - Refused
+             */
+            photo_state: components["schemas"]["PhotoStateEnum"] | components["schemas"]["BlankEnum"];
+            /** @description Why staff refused the photo. */
+            photo_note: string;
             event?: components["schemas"]["InvoiceEvent"];
         };
         InvoiceEvent: {
@@ -5711,6 +5839,9 @@ export interface components {
         InvoiceLink: {
             number: string;
             token: string;
+        };
+        InvoicePhotoSent: {
+            reference_code: string;
         };
         InvoicePlayer: {
             name: string;
@@ -6151,6 +6282,12 @@ export interface components {
          * @enum {string}
          */
         MatchStatusEnum: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER" | "CANCELLED";
+        MaybeSamePair: {
+            one: components["schemas"]["EventPerson"];
+            two: components["schemas"]["EventPerson"];
+            why: components["schemas"]["WhyEnum"];
+            together_over_limit: boolean;
+        };
         Medal: {
             rank: number;
             team_name: string;
@@ -6500,6 +6637,13 @@ export interface components {
             registration_b_id: string;
             /** @default  */
             pair_name: string;
+        };
+        PairDecision: {
+            /** Format: uuid */
+            a: string;
+            /** Format: uuid */
+            b: string;
+            decision: components["schemas"]["DecisionEnum"];
         };
         /** @description Spec 022 US2: add a Doubles pair by picking two people or typing a quick pair name. */
         PairEntry: {
@@ -7207,6 +7351,7 @@ export interface components {
             entries_close_at?: string | null;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
+            max_total_per_person?: number | null;
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
@@ -7375,9 +7520,10 @@ export interface components {
         /**
          * @description * `CASH_AT_VENUE` - Cash at the venue
          *     * `PAYMENT_PHOTO` - Payment photos
+         *     * `CASH_OR_PHOTO` - Cash at the venue or a payment photo
          * @enum {string}
          */
-        PaymentModeEnum: "CASH_AT_VENUE" | "PAYMENT_PHOTO";
+        PaymentModeEnum: "CASH_AT_VENUE" | "PAYMENT_PHOTO" | "CASH_OR_PHOTO";
         PaymentReceiptApprove: {
             /** @default  */
             review_note: string;
@@ -7501,6 +7647,12 @@ export interface components {
             receipts_count: number;
             total_verified_amount: number;
         };
+        PeopleCounts: {
+            people: number;
+            over_limit: number;
+            maybe_same: number;
+            fee_due: number;
+        };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
             /** Format: uuid */
@@ -7570,6 +7722,18 @@ export interface components {
             full_name: string;
             avatar_url: string | null;
         };
+        PersonGame: {
+            name: string;
+            name_hi: string;
+            group: string;
+            group_hi: string;
+        };
+        /**
+         * @description * `WAITING` - Waiting for staff
+         *     * `REFUSED` - Refused
+         * @enum {string}
+         */
+        PhotoStateEnum: "WAITING" | "REFUSED";
         PodiumPlace: {
             rank: number;
             registration_id: string;
@@ -7873,6 +8037,7 @@ export interface components {
         RegistrationImportRow: {
             row_key: string;
             source_row: number;
+            person_key?: string;
             player_name: string;
             partner_name: string;
             split_from: string | null;
@@ -8392,6 +8557,15 @@ export interface components {
             total: number;
             paid_amount: number;
             balance_due: number;
+            /**
+             * @description The payment photo sent for this invoice, if any.
+             *
+             *     * `WAITING` - Waiting for staff
+             *     * `REFUSED` - Refused
+             */
+            photo_state: components["schemas"]["PhotoStateEnum"] | components["schemas"]["BlankEnum"];
+            /** @description Why staff refused the photo. */
+            photo_note: string;
             event?: components["schemas"]["InvoiceEvent"];
             /** Format: uuid */
             member_id?: string | null;
@@ -8664,9 +8838,10 @@ export interface components {
          * @description * `games` - Games
          *     * `settings` - Settings
          *     * `contacts` - Contacts
+         *     * `people` - People
          * @enum {string}
          */
-        TargetEnum: "games" | "settings" | "contacts";
+        TargetEnum: "games" | "settings" | "contacts" | "people";
         TeamEntryInput: {
             /** Format: uuid */
             team_id: string;
@@ -8807,6 +8982,12 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        TypedOnly: {
+            name: string;
+            team_name: string;
+            game: string;
+            game_hi: string;
+        };
         UndoPaid: {
             number: string;
             reason: string;
@@ -8883,6 +9064,14 @@ export interface components {
          * @enum {string}
          */
         WhoCanJoinEnum: "MEMBERS" | "STAFF";
+        /**
+         * @description * `phone` - Same phone
+         *     * `father` - Same father or husband
+         *     * `village` - Same village
+         *     * `name` - Same name only
+         * @enum {string}
+         */
+        WhyEnum: "phone" | "father" | "village" | "name";
         WinnersFilterOption: {
             slug: string;
             name: string;
@@ -12209,6 +12398,75 @@ export interface operations {
             };
         };
     };
+    listFestivalPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPeople"];
+                };
+            };
+        };
+    };
+    decideFestivalPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairDecision"];
+                "application/x-www-form-urlencoded": components["schemas"]["PairDecision"];
+                "multipart/form-data": components["schemas"]["PairDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPeople"];
+                };
+            };
+        };
+    };
+    makeFestivalPeopleCards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardsMade"];
+                };
+            };
+        };
+    };
     getFestivalReadiness: {
         parameters: {
             query?: never;
@@ -12279,6 +12537,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationImportResult"];
+                };
+            };
+        };
+    };
+    downloadHeldRegistrationRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @description JSON object: row number to the reason shown beside it. */
+                    reasons: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };
@@ -12881,6 +13169,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
+    sendInvoicePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    image: string;
+                    transaction_note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePhotoSent"];
                 };
             };
         };

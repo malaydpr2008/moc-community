@@ -19,6 +19,7 @@ from accounts.services.guests import (
     generate_claim_code,
 )
 from accounts.services.member_import import _key as normalize_text_key
+from accounts.services.name_match import Card, card_of, why_alike
 from accounts.services.phones import normalize_phone
 from core.history import diff, record
 from events.models import (
@@ -38,6 +39,7 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.services import draws, eligibility
 from events.services.caps import (
+    BUCKETS,
     counts_toward_limit,
     evaluate_member_combined_caps,
     evaluate_selection_caps,
@@ -380,6 +382,7 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
             "public_intake_open": festival.public_intake_open,
             "max_sports_per_person": festival.max_sports_per_person,
             "max_cultural_per_person": festival.max_cultural_per_person,
+            "max_total_per_person": festival.max_total_per_person,
             "fee_billing_basis": festival.fee_billing_basis,
             "fee_instructions": festival.fee_instructions,
             "fee_instructions_hi": festival.fee_instructions_hi,
@@ -520,8 +523,10 @@ def find_member_matches(
             for m in qs.only(
                 "id",
                 "full_name",
+                "full_name_hi",
                 "father_or_spouse_name",
                 "village_unit",
+                "village_unit_hi",
                 "district",
                 "phone",
                 "date_of_birth",
@@ -535,6 +540,8 @@ def find_member_matches(
     if not pool:
         return []
 
+    # Spec 033 FR-014: the same name in Hindi or English letters, or spelled a little differently.
+    asked = Card(ref=None, name=full_name, father=father_or_spouse_name, village=village_unit)
     candidates: list[dict[str, Any]] = []
     for member in pool:
         reasons: list[str] = []
@@ -560,6 +567,13 @@ def find_member_matches(
                 continue
             else:
                 reasons.append("name")
+        else:
+            alike = why_alike(asked, card_of(member))
+            # A like name in the same village with another phone is too weak to hold a sign-up:
+            # staff still see that pair on the people page.
+            other_phone = bool(norm_phone and member.phone and member.phone != norm_phone)
+            if alike == "father" or (alike == "village" and not other_phone):
+                reasons.append("name_like")
         if reasons:
             candidates.append({"member": member, "reasons": reasons})
 
@@ -918,6 +932,10 @@ def evaluate_intake(
                 if already_in:
                     item_warnings.append("partner_already_entered")
                     warnings.append({"code": "partner_already_entered", "category_id": cat_id})
+                else:
+                    # Spec 033 FR-013: staff link the partner's card, so nobody gets a second one.
+                    item_warnings.append("partner_maybe_known")
+                    warnings.append({"code": "partner_maybe_known", "category_id": cat_id})
 
         if team["team_mode"] == "HAVE_TEAM":
             item_warnings.append("team_needs_review")
@@ -1006,7 +1024,7 @@ def evaluate_intake(
             )
             for violation in comb["violations"]:
                 cap_warnings_by_bucket[violation["bucket"]] = violation
-        for bucket in ("sports", "cultural"):
+        for bucket in BUCKETS:
             if bucket in cap_warnings_by_bucket:
                 warnings.append(cap_warnings_by_bucket[bucket])
 
@@ -1102,11 +1120,14 @@ def _new_entry_for_item(
                 captain_member=member,
             )
             TeamMember.objects.create(team=team, member=member)
-            # Partner phone stays strictly inside RegistrationRequest.items (staff-only).
+            # Spec 033 FR-013: a partner gets a card, so their fee and limit are counted. The
+            # phone they gave is on that card, which only staff see.
             TeamMember.objects.create(
                 team=team,
-                member=partner_member,
-                guest_name="" if partner_member is not None else partner_name,
+                member=partner_member
+                or create_guest_profile(
+                    full_name=partner_name, phone=str(item.get("partner_phone") or "")
+                ),
             )
             return EventRegistration.objects.create(
                 category=category,

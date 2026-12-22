@@ -51,6 +51,7 @@ export interface EventLifecycleBarProps {
     version?: number;
     max_sports_per_person?: number | null;
     max_cultural_per_person?: number | null;
+    max_total_per_person?: number | null;
   };
   waitingCount?: number;
   unpairedCount?: number;
@@ -253,6 +254,7 @@ export function EventLifecycleBar({
             public_intake_open: Boolean(festival.public_intake_open),
             max_sports_per_person: festival.max_sports_per_person ?? null,
             max_cultural_per_person: festival.max_cultural_per_person ?? null,
+            max_total_per_person: festival.max_total_per_person ?? null,
             version: festival.version ?? 0,
             updated_at: new Date().toISOString(),
           });

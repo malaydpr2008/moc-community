@@ -8,6 +8,7 @@ import {
   apiFetch,
   type DrawInfo,
   type FestivalDetail,
+  getCsrfToken,
   type components,
 } from "@moc-community/api-client";
 import {
@@ -101,12 +102,14 @@ export interface ExcelDownloadResult {
 export async function downloadExcelBlob(
   url: string,
   fallbackFilename: string,
+  body?: FormData,
 ): Promise<ExcelDownloadResult> {
   let res: Response;
   try {
     res = await fetch(url, {
-      method: "GET",
+      method: body ? "POST" : "GET",
       credentials: "include",
+      ...(body ? { body, headers: { "X-CSRFToken": getCsrfToken() } } : {}),
     });
   } catch {
     return { ok: false, status: 0, error: "Network error", errorKind: "failed" };
@@ -228,6 +231,18 @@ export async function commitRegistrationImport(
       method: "POST",
       body: form,
     },
+  );
+}
+
+/** Spec 033 (FR-023): the rows that were left out, as uploaded, with the reason beside each. */
+export function downloadLeftOutRows(slug: string, file: File, reasons: Record<string, string>) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("reasons", JSON.stringify(reasons));
+  return downloadExcelBlob(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/left-out/`,
+    `${slug}-left-out.xlsx`,
+    form,
   );
 }
 

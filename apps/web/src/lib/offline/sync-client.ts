@@ -475,6 +475,7 @@ export async function enqueueFestivalUpdate(params: {
     public_intake_open: boolean;
     max_sports_per_person: number | null;
     max_cultural_per_person: number | null;
+    max_total_per_person: number | null;
   }>;
   summary: string;
 }): Promise<LocalOutboxItem> {

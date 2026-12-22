@@ -25,6 +25,7 @@ import {
 } from "@/lib/events/api";
 import {
   commitRegistrationImport,
+  downloadLeftOutRows,
   downloadRegistrationsExcel,
   downloadRegistrationTemplate,
   previewRegistrationImport,
@@ -32,6 +33,7 @@ import {
   type RegistrationImportMode,
   type RegistrationsExportMode,
 } from "@/lib/events/ops-api";
+import { reasonsBySheetRow, rowsToHold } from "@/lib/events/import-held";
 import type { CategoryModuleItem } from "@/lib/library";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -165,6 +167,11 @@ export function RegistrationExcelPanel({
   const [savedResult, setSavedResult] = useState<RegistrationImportResult | null>(null);
   const [savedMode, setSavedMode] = useState<RegistrationImportMode>("import");
   const [skipRowKeys, setSkipRowKeys] = useState<string[]>([]);
+  // Spec 033: why rows were left out by the first check. The second check, without them, no longer says.
+  const [heldTexts, setHeldTexts] = useState<ReadonlyMap<string, string>>(new Map());
+  const [leftOut, setLeftOut] = useState<{ file: File; reasons: Record<string, string> } | null>(
+    null,
+  );
   const [createMissingCategories, setCreateMissingCategories] = useState(false);
   const [overrideCap, setOverrideCap] = useState(false);
   const [showIssuesOnly, setShowIssuesOnly] = useState(false);
@@ -173,10 +180,11 @@ export function RegistrationExcelPanel({
   const [previewStale, setPreviewStale] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState<
-    "template" | RegistrationsExportMode | null
+    "template" | "leftOut" | RegistrationsExportMode | null
   >(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [leftOutError, setLeftOutError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -416,6 +424,7 @@ export function RegistrationExcelPanel({
     setPreviewStale(false);
     setPreview(null);
     setSkipRowKeys([]);
+    setHeldTexts(new Map());
     setCreateMissingCategories(false);
     setOverrideCap(false);
     setShowIssuesOnly(false);
@@ -472,6 +481,24 @@ export function RegistrationExcelPanel({
       setCreateMissingCategories(false);
       setOverrideCap(false);
       setShowIssuesOnly(false);
+      const held = activeMode === "import" ? rowsToHold(res.data.rows) : new Map();
+      setHeldTexts(
+        new Map(
+          res.data.rows
+            .filter((row) => held.has(row.row_key))
+            .map((row) => [row.row_key, heldText(row)]),
+        ),
+      );
+      if (held.size > 0) {
+        const keys = [...held.keys()];
+        setSkipRowKeys(keys);
+        // Check again without those rows, so the counts and pairs show what will really be saved.
+        await runPreview(targetFile, targetModuleId, targetOnMatch, keys, {
+          preservePreview: true,
+          revertSkipKeysTo: [],
+          targetMode: activeMode,
+        });
+      }
     }
   };
 
@@ -529,6 +556,8 @@ export function RegistrationExcelPanel({
       return;
     }
     setSavedMode(committedMode);
+    const reasons = leftOutReasons();
+    setLeftOut(Object.keys(reasons).length > 0 ? { file, reasons } : null);
     setSavedResult(res.data);
     resetPreviewState();
     setFile(null);
@@ -548,16 +577,86 @@ export function RegistrationExcelPanel({
     if (warning.code === "enrich_unmatched") return t("enrichUnmatched");
     if (warning.code === "enrich_ambiguous") return t("enrichAmbiguous");
     if (warning.code === "suggest_enrich_mode") return t("enrichModeHint");
+    const meta = warning.meta ?? {};
+    if (warning.code === "cap_exceeded" && meta.limit != null) {
+      const bucket = String(meta.bucket ?? "");
+      return t(`capExceeded.${bucket === "total" || bucket === "cultural" ? bucket : "sports"}`, {
+        combined: Number(meta.combined ?? 0),
+        limit: Number(meta.limit),
+      });
+    }
+    if (warning.code === "maybe_same_person") {
+      const place = String(meta.existing_village ?? "");
+      return t("warning.maybe_same_person", {
+        name: `${String(meta.existing_name ?? "")}${place ? ` (${place})` : ""}`,
+      });
+    }
     const key = `warning.${warning.code}`;
     if (t.has(key)) return t(key);
     return warning.detail || t("warning.generic");
   };
 
   const problemText = (problem: RegistrationImportProblem): string => {
+    if (problem.code === "missing_format" && problem.meta?.choices) {
+      return t("problem.missing_format_choices", { choices: String(problem.meta.choices) });
+    }
     const key = `problem.${problem.code}`;
     if (t.has(key)) return t(key);
     return problem.detail || t("problem.generic");
   };
+
+  /** The reason that stays beside a row that was left out: its problem, or the rule it breaks. */
+  const heldText = (row: RegistrationImportRow): string => {
+    if (row.problems.length > 0) return row.problems.map(problemText).join(" ");
+    const found = row.warnings.filter(
+      (w) => w.code === "eligibility_gender" || w.code === "cap_exceeded",
+    );
+    if (found.length === 0) return t("heldSamePerson");
+    return found
+      .map((w) => (w.code === "eligibility_gender" ? t("heldGender") : warningText(w)))
+      .join(" ");
+  };
+
+  const leftOutReasons = (): Record<string, string> =>
+    reasonsBySheetRow(
+      (preview?.rows ?? [])
+        .filter((row) => skipSet.has(row.row_key))
+        .map((row) => ({
+          sourceRow: row.source_row,
+          text: heldTexts.get(row.row_key) ?? t("skippedBadge"),
+        })),
+    );
+
+  const saveLeftOut = async (from: { file: File; reasons: Record<string, string> }) => {
+    setDownloadBusy("leftOut");
+    setLeftOutError(null);
+    const res = await downloadLeftOutRows(festivalSlug, from.file, from.reasons);
+    setDownloadBusy(null);
+    if (!res.ok) setLeftOutError(mapDownloadError(res));
+  };
+
+  const leftOutButton = (from: { file: File; reasons: Record<string, string> }) => (
+    <div className="space-y-2">
+      <button
+        type="button"
+        disabled={downloadBusy !== null}
+        onClick={() => void saveLeftOut(from)}
+        className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold text-foreground hover:border-primary disabled:opacity-60"
+      >
+        <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {downloadBusy === "leftOut" ? t("downloading") : t("leftOutDownload")}
+      </button>
+      {leftOutError && (
+        <p role="alert" className="text-base font-medium text-rose-700 dark:text-rose-300">
+          {leftOutError}
+        </p>
+      )}
+    </div>
+  );
+
+  const heldNow = (preview?.rows ?? []).filter(
+    (row) => skipSet.has(row.row_key) && heldTexts.has(row.row_key),
+  ).length;
 
   const actionLabel = (
     action: ExtendedRowAction,
@@ -1010,6 +1109,19 @@ export function RegistrationExcelPanel({
             </div>
           )}
 
+          {/* Spec 033: rows left out by themselves */}
+          {(heldNow > 0 || skipRowKeys.length > 0) && file && (
+            <div
+              role="status"
+              data-testid="left-out"
+              className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-base text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <p className="font-bold">{t("leftOutTitle", { count: skipRowKeys.length })}</p>
+              {heldNow > 0 && <p>{t("leftOutHint")}</p>}
+              {leftOutButton({ file, reasons: leftOutReasons() })}
+            </div>
+          )}
+
           {/* Cap warning banner */}
           {hasUnskippedCapWarning && (
             <div className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/40">
@@ -1157,13 +1269,16 @@ export function RegistrationExcelPanel({
                                 )}
                               {skipped && (
                                 <span className="inline-flex rounded-full bg-stone-200 px-2.5 py-0.5 text-sm font-semibold text-stone-800 dark:bg-stone-800 dark:text-stone-200">
-                                  {t("skippedBadge")}
+                                  {heldTexts.has(row.row_key) ? t("heldBadge") : t("skippedBadge")}
                                 </span>
                               )}
                             </div>
                           </td>
                           <td className="px-3 py-3 align-top">
                             <div className="space-y-1.5">
+                              {skipped && row.problems.length === 0 && heldTexts.has(row.row_key) && (
+                                <p className="font-semibold">{heldTexts.get(row.row_key)}</p>
+                              )}
                               {row.problems.map((p, idx) => (
                                 <p
                                   key={`p-${idx}`}
@@ -1270,10 +1385,14 @@ export function RegistrationExcelPanel({
                         )}
                         {skipped && (
                           <span className="inline-flex rounded-full bg-stone-200 px-2.5 py-0.5 text-sm font-semibold text-stone-800 dark:bg-stone-800 dark:text-stone-200">
-                            {t("skippedBadge")}
+                            {heldTexts.has(row.row_key) ? t("heldBadge") : t("skippedBadge")}
                           </span>
                         )}
                       </div>
+
+                      {skipped && row.problems.length === 0 && heldTexts.has(row.row_key) && (
+                        <p className="text-base font-semibold">{heldTexts.get(row.row_key)}</p>
+                      )}
 
                       {(row.problems.length > 0 || row.warnings.length > 0) && (
                         <div className="space-y-1.5">
@@ -1420,6 +1539,18 @@ export function RegistrationExcelPanel({
               </div>
             )}
           </div>
+          {leftOut && (
+            <div className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-base text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+              <p className="font-bold">{t("leftOutSaved")}</p>
+              {leftOutButton(leftOut)}
+            </div>
+          )}
+          <Link
+            href={`/work/events/${encodeURIComponent(festivalSlug)}/people`}
+            className="inline-flex min-h-12 items-center rounded-xl border border-border bg-card px-5 text-base font-semibold hover:border-primary"
+          >
+            {t("checkPeople")}
+          </Link>
           <button
             type="button"
             onClick={handleReset}

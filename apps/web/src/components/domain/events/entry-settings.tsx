@@ -16,6 +16,7 @@ type Fest = {
   entries_close_at?: string | null;
   max_sports_per_person?: number | null;
   max_cultural_per_person?: number | null;
+  max_total_per_person?: number | null;
 };
 
 function capToInput(val: number | null | undefined): string {
@@ -52,6 +53,7 @@ export function EntrySettings({
   const [maxCultural, setMaxCultural] = useState<string>(
     capToInput(festival.max_cultural_per_person),
   );
+  const [maxTotal, setMaxTotal] = useState<string>(capToInput(festival.max_total_per_person));
   const [busy, setBusy] = useState(false);
   const slug = festival.slug ?? "";
 
@@ -61,6 +63,7 @@ export function EntrySettings({
     setCloses(lastDay(festival.entries_close_at));
     setMaxSports(capToInput(festival.max_sports_per_person));
     setMaxCultural(capToInput(festival.max_cultural_per_person));
+    setMaxTotal(capToInput(festival.max_total_per_person));
   }, [
     festival.slug,
     festival.who_can_join,
@@ -68,6 +71,7 @@ export function EntrySettings({
     festival.entries_close_at,
     festival.max_sports_per_person,
     festival.max_cultural_per_person,
+    festival.max_total_per_person,
   ]);
 
   const save = async () => {
@@ -78,7 +82,8 @@ export function EntrySettings({
     }
     const parsedSports = parseCapInput(maxSports);
     const parsedCultural = parseCapInput(maxCultural);
-    if (!parsedSports.valid || !parsedCultural.valid) {
+    const parsedTotal = parseCapInput(maxTotal);
+    if (!parsedSports.valid || !parsedCultural.valid || !parsedTotal.valid) {
       await onChanged(null, t("capsInvalid"));
       return;
     }
@@ -89,6 +94,7 @@ export function EntrySettings({
       entries_close_at: closes || null,
       max_sports_per_person: parsedSports.value,
       max_cultural_per_person: parsedCultural.value,
+      max_total_per_person: parsedTotal.value,
     });
     setBusy(false);
     if (res.ok) await onChanged(t("settingsSaved"));
@@ -155,6 +161,19 @@ export function EntrySettings({
               step={1}
               value={maxCultural}
               onChange={(e) => setMaxCultural(e.target.value)}
+              className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+            />
+          </label>
+          <label className="block space-y-1 sm:col-span-2">
+            <span className="text-base font-semibold">{t("maxTotalLabel")}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={50}
+              step={1}
+              value={maxTotal}
+              onChange={(e) => setMaxTotal(e.target.value)}
               className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
             />
           </label>

@@ -229,6 +229,8 @@ export interface CapModuleLike {
 export interface CapLimitsLike {
   max_sports_per_person?: number | null;
   max_cultural_per_person?: number | null;
+  /** Spec 033: games and cultural events together. */
+  max_total_per_person?: number | null;
 }
 
 export interface CapCountsResult {
@@ -242,6 +244,10 @@ export interface CapCountsResult {
   culturalFull: boolean;
   sportsExceeded: boolean;
   culturalExceeded: boolean;
+  totalCount: number;
+  totalLimit: number | null;
+  totalFull: boolean;
+  totalExceeded: boolean;
 }
 
 export function isCulturalModule(mod: {
@@ -293,6 +299,8 @@ export function computeCapCounts(
     limits?.max_cultural_per_person === undefined ? null : limits.max_cultural_per_person;
   const sportsCount = sportsIds.size;
   const culturalCount = culturalIds.size;
+  const totalLimit = limits?.max_total_per_person ?? null;
+  const totalCount = sportsCount + culturalCount;
 
   return {
     sportsCount,
@@ -305,6 +313,10 @@ export function computeCapCounts(
     culturalFull: culturalLimit !== null && culturalCount >= culturalLimit,
     sportsExceeded: sportsLimit !== null && sportsCount > sportsLimit,
     culturalExceeded: culturalLimit !== null && culturalCount > culturalLimit,
+    totalCount,
+    totalLimit,
+    totalFull: totalLimit !== null && totalCount >= totalLimit,
+    totalExceeded: totalLimit !== null && totalCount > totalLimit,
   };
 }
 

@@ -208,7 +208,7 @@ REST_FRAMEWORK = {
         "feedback_post": "15/hour",
         "identity_claims": "15/hour",
         # Guests on one Wi-Fi or mobile network share this, so it must fit a hall full of families.
-        "payment_receipt_upload": "60/hour",
+        "payment_receipt_upload": "300/hour",
         "talent_nominations": "10/hour",
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.

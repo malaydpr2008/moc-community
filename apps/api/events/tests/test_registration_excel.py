@@ -1206,7 +1206,7 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
         res["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
     book = load_workbook(io.BytesIO(res.content))
-    assert book.sheetnames == ["Registrations", "Reference"]
+    assert book.sheetnames == ["Registrations", "Reference", "Games and groups"]
 
     reg_ws = book["Registrations"]
     headers = [str(cell.value or "").rstrip("* ").strip() for cell in reg_ws[1]]

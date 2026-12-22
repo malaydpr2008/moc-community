@@ -15,6 +15,7 @@ from accounts.models import MemberProfile, community_today
 from core.history import record
 from events.models import ActivityModule, EventCategory, EventInfo, EventRegistration, Festival
 from events.services.caps import is_cultural_module, is_fun_module
+from events.services.people import open_questions
 
 BLOCK = "BLOCK"
 WARN = "WARN"
@@ -54,12 +55,14 @@ def check(festival: Festival) -> dict[str, Any]:
     modules = list(festival.modules.filter(on_entry_form=True).prefetch_related("categories"))
     if not modules:
         items.append(_item("no_games", BLOCK, "games"))
+    paid_cultural = any(m.entry_fee_amount for m in modules if is_cultural_module(m))
     for module in modules:
         if module.live_status != ActivityModule.LiveStatus.UPCOMING:
             continue
         if not any(c.registration_open for c in module.categories.all()):
             items.append(_item("no_open_group", BLOCK, "games", module))
-        needs_fee = not is_cultural_module(module) and not is_fun_module(module)
+        # Cultural events may all be free; one free among paid ones is probably forgotten.
+        needs_fee = not is_fun_module(module) and (paid_cultural or not is_cultural_module(module))
         if needs_fee and not module.entry_fee_amount:
             items.append(_item("no_fee", WARN, "games", module))
         if module.entries_close_at is not None:
@@ -76,13 +79,18 @@ def check(festival: Festival) -> dict[str, Any]:
         items.append(_item("event_date_past", WARN, "settings"))
     if not festival.venue and not festival.venue_hi:
         items.append(_item("no_venue", WARN, "settings"))
-    if festival.max_cultural_per_person is not None:
+    if festival.max_cultural_per_person is not None and festival.max_total_per_person is None:
         value = str(festival.max_cultural_per_person)
         items.append(_item("cultural_limit", WARN, "settings", value=value))
     info = EventInfo.objects.filter(festival=festival).only("contacts").first()
     contacts = info.contacts if info is not None and isinstance(info.contacts, list) else []
     if not any(isinstance(c, dict) and c.get("show_phone") and c.get("phone") for c in contacts):
         items.append(_item("no_contact", WARN, "contacts"))
+    # Spec 033: settle these before the final lists are printed.
+    people = open_questions(festival)
+    for code, key in (("people_same", "maybe_same"), ("people_over_limit", "over_limit")):
+        if people[key]:
+            items.append(_item(code, WARN, "people", value=str(people[key])))
     items.sort(key=lambda i: i["level"] != BLOCK)
     return {"can_open": all(i["level"] != BLOCK for i in items), "items": items}
 

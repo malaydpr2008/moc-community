@@ -228,7 +228,7 @@ export function InvoiceCard({
 
       <footer className="space-y-1 border-t border-stone-400 pt-3">
         {invoice.state === "WAITING" && <p className="font-semibold">{word(lang, "waitingNote")}</p>}
-        {owes && event.payment_mode === "CASH_AT_VENUE" && (
+        {owes && event.payment_mode !== "PAYMENT_PHOTO" && (
           <p className="font-semibold">{cashNote(lang, organizer)}</p>
         )}
         {owes && note && <p className="whitespace-pre-line break-words">{note}</p>}

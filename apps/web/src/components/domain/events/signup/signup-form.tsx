@@ -391,6 +391,10 @@ export function SignupForm({ slug }: { slug: string }) {
       const values = { limit: caps.culturalLimit, selected: caps.culturalCount };
       return () => fail(t("error.entryLimitCultural", values));
     }
+    if (caps.totalExceeded && caps.totalLimit !== null) {
+      const values = { limit: caps.totalLimit, selected: caps.totalCount };
+      return () => fail(t("error.entryLimitTotal", values));
+    }
     for (const cat of chosenGroups) {
       const choice = selected[cat.id];
       if (choice.partner_mode === "NAMED" && !choice.partner_name.trim()) {
@@ -445,6 +449,9 @@ export function SignupForm({ slug }: { slug: string }) {
       }
       if (limit > 0 && bucket === "cultural") {
         return fail(t("error.entryLimitCultural", { limit, selected: picked }));
+      }
+      if (limit > 0 && bucket === "total") {
+        return fail(t("error.entryLimitTotal", { limit, selected: picked }));
       }
     }
     if (code === "team_too_big") {
@@ -953,11 +960,26 @@ export function SignupForm({ slug }: { slug: string }) {
           {sections.length === 0 && (
             <p className="text-base text-muted-foreground">{t("noActivities")}</p>
           )}
+          {caps.totalLimit !== null && (
+            <p
+              aria-live="polite"
+              data-testid="total-limit"
+              className={cn(
+                "rounded-xl border p-3 text-base",
+                caps.totalFull
+                  ? "border-amber-400 bg-amber-50 font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                  : "border-border",
+              )}
+            >
+              {ts("upToTotal", { limit: caps.totalLimit, count: caps.totalCount })}
+            </p>
+          )}
           {sections.map(({ key, list }) => {
             const limit =
               key === "main" ? caps.sportsLimit : key === "cultural" ? caps.culturalLimit : null;
             const count = key === "main" ? caps.sportsCount : caps.culturalCount;
-            const full = limit !== null && count >= limit;
+            const full =
+              (limit !== null && count >= limit) || (key !== "fun" && caps.totalFull);
             return (
               <div key={key} className="space-y-3" data-testid={`games-${key}`}>
                 <div>
@@ -969,7 +991,11 @@ export function SignupForm({ slug }: { slug: string }) {
                       full ? "font-semibold text-amber-800 dark:text-amber-200" : "text-muted-foreground",
                     )}
                   >
-                    {limit !== null ? ts("upTo", { limit, count }) : ts("noLimit")}
+                    {limit !== null
+                      ? ts("upTo", { limit, count })
+                      : key === "fun" || caps.totalLimit === null
+                        ? ts("noLimit")
+                        : null}
                   </p>
                 </div>
                 {list.map((mod) => (

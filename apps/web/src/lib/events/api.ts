@@ -1075,6 +1075,7 @@ export interface RegistrationImportWarning {
 export interface RegistrationImportProblem {
   code: string;
   detail: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface RegistrationImportMissingCategory {
@@ -1091,6 +1092,8 @@ export interface RegistrationImportMissingCategory {
 
 export interface RegistrationImportRow {
   row_key: string;
+  /** Rows with the same key are the same person. */
+  person_key?: string;
   source_row: number;
   player_name: string;
   partner_name: string | null;

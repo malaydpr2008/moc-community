@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { DocumentLangPicker } from "@/components/domain/events/document-lang-picker";
 import { InvoiceCard } from "@/components/domain/events/invoice-card";
+import { InvoicePhoto } from "@/components/domain/events/invoice-photo";
 import { Link } from "@/i18n/routing";
 import { fetchInvoice, invoicePath, invoiceUrl } from "@/lib/events/invoice-api";
 import { inLang, rupees, type DocumentLang } from "@/lib/events/invoice-labels";
@@ -99,9 +100,9 @@ export function InvoicePage({ slug }: { slug: string }) {
     return () => window.removeEventListener("hashchange", read);
   }, []);
 
-  const load = useCallback(async (value: string) => {
+  const load = useCallback(async (value: string, quiet = false) => {
     setProblem(null);
-    setInvoice(null);
+    if (!quiet) setInvoice(null);
     if (!value) {
       setProblem("noLink");
       return;
@@ -170,6 +171,7 @@ export function InvoicePage({ slug }: { slug: string }) {
               </Link>
             )}
           />
+          <InvoicePhoto token={token} invoice={invoice} onSent={() => void load(token, true)} />
         </>
       )}
     </div>

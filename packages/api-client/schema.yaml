@@ -3925,6 +3925,84 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaymentReconciliationResponse'
           description: ''
+  /api/v1/festivals/{slug}/people/:
+    get:
+      operationId: listFestivalPeople
+      description: 'Spec 033: everyone entered, once each, and the people who may
+        be one person.'
+      summary: Every person in an event with their games, limit and fee (staff only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
+          description: ''
+    post:
+      operationId: decideFestivalPair
+      description: 'Spec 033: everyone entered, once each, and the people who may
+        be one person.'
+      summary: Say that two cards are one person (joins them) or two people
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairDecision'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PairDecision'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PairDecision'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
+          description: ''
+  /api/v1/festivals/{slug}/people/cards/:
+    post:
+      operationId: makeFestivalPeopleCards
+      summary: Give a card to every partner or player known only by a typed name
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardsMade'
+          description: ''
   /api/v1/festivals/{slug}/readiness/:
     get:
       operationId: getFestivalReadiness
@@ -4012,6 +4090,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationImportResult'
+          description: ''
+  /api/v1/festivals/{slug}/registrations/import/left-out/:
+    post:
+      operationId: downloadHeldRegistrationRows
+      description: Give back the rows that were left out, so they can be corrected
+        and uploaded again.
+      summary: Download only the left-out rows of an uploaded sheet, with the reasons
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Events Operations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                reasons:
+                  type: string
+                  description: 'JSON object: row number to the reason shown beside
+                    it.'
+              required:
+              - file
+              - reasons
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/v1/festivals/{slug}/registrations/import/preview/:
     post:
@@ -4724,6 +4842,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Invoice'
+          description: ''
+  /api/v1/invoices/{token}/photo/:
+    post:
+      operationId: sendInvoicePhoto
+      description: 'Spec 033: "I have already paid": the photo goes with everything
+        still due on the invoice.'
+      summary: Send a payment photo for everything still due on an invoice
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+                transaction_note:
+                  type: string
+              required:
+              - image
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoicePhotoSent'
           description: ''
   /api/v1/library/{kind}/:
     get:
@@ -8181,6 +8336,13 @@ components:
       - now_on_stage_slot
       - performances
       - up_next_slot
+    CardsMade:
+      type: object
+      properties:
+        made:
+          type: integer
+      required:
+      - made
     CashSheet:
       type: object
       properties:
@@ -8897,6 +9059,14 @@ components:
       - done
       - key
       - total
+    DecisionEnum:
+      enum:
+      - SAME
+      - DIFFERENT
+      type: string
+      description: |-
+        * `SAME` - Same person
+        * `DIFFERENT` - Two people
     DependencyStatusEnum:
       enum:
       - ok
@@ -10202,6 +10372,88 @@ components:
           type: string
           format: uuid
           nullable: true
+    EventPeople:
+      type: object
+      properties:
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventPerson'
+        pairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaybeSamePair'
+        typed_only:
+          type: array
+          items:
+            $ref: '#/components/schemas/TypedOnly'
+        counts:
+          $ref: '#/components/schemas/PeopleCounts'
+      required:
+      - counts
+      - pairs
+      - people
+      - typed_only
+    EventPerson:
+      type: object
+      description: 'Staff only: it holds the phone and father''s name.'
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        father_or_spouse_name:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        phone:
+          type: string
+        has_account:
+          type: boolean
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonGame'
+        cultural:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonGame'
+        fun:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonGame'
+        over_limit:
+          type: boolean
+        total:
+          type: integer
+        paid_amount:
+          type: integer
+        balance_due:
+          type: integer
+      required:
+      - balance_due
+      - cultural
+      - father_or_spouse_name
+      - fun
+      - games
+      - has_account
+      - invoice_number
+      - member_id
+      - name
+      - name_hi
+      - over_limit
+      - paid_amount
+      - phone
+      - total
+      - village_unit
+      - village_unit_hi
     EventRegistrationCreate:
       type: object
       properties:
@@ -10885,6 +11137,11 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
+        max_total_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
         fee_billing_basis:
           $ref: '#/components/schemas/FeeBillingBasisEnum'
         fee_instructions:
@@ -11056,6 +11313,11 @@ components:
           minimum: 1
           nullable: true
         max_cultural_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
+        max_total_per_person:
           type: integer
           maximum: 50
           minimum: 1
@@ -12187,6 +12449,9 @@ components:
         max_cultural_per_person:
           type: integer
           nullable: true
+        max_total_per_person:
+          type: integer
+          nullable: true
         fee_billing_basis:
           $ref: '#/components/schemas/FeeBillingBasisEnum'
         fee_instructions:
@@ -12220,6 +12485,7 @@ components:
       - intake_state
       - max_cultural_per_person
       - max_sports_per_person
+      - max_total_per_person
       - organizer_name
       - organizer_name_hi
       - payment_mode
@@ -12628,6 +12894,18 @@ components:
           type: integer
         balance_due:
           type: integer
+        photo_state:
+          description: |-
+            The payment photo sent for this invoice, if any.
+
+            * `WAITING` - Waiting for staff
+            * `REFUSED` - Refused
+          oneOf:
+          - $ref: '#/components/schemas/PhotoStateEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        photo_note:
+          type: string
+          description: Why staff refused the photo.
         event:
           $ref: '#/components/schemas/InvoiceEvent'
       required:
@@ -12640,6 +12918,8 @@ components:
       - name_hi
       - number
       - paid_amount
+      - photo_note
+      - photo_state
       - players
       - state
       - teams
@@ -12750,6 +13030,13 @@ components:
       required:
       - number
       - token
+    InvoicePhotoSent:
+      type: object
+      properties:
+        reference_code:
+          type: string
+      required:
+      - reference_code
     InvoicePlayer:
       type: object
       properties:
@@ -13825,6 +14112,22 @@ components:
         * `COMPLETED` - Completed
         * `WALKOVER` - Walkover
         * `CANCELLED` - Cancelled
+    MaybeSamePair:
+      type: object
+      properties:
+        one:
+          $ref: '#/components/schemas/EventPerson'
+        two:
+          $ref: '#/components/schemas/EventPerson'
+        why:
+          $ref: '#/components/schemas/WhyEnum'
+        together_over_limit:
+          type: boolean
+      required:
+      - one
+      - together_over_limit
+      - two
+      - why
     Medal:
       type: object
       properties:
@@ -14726,6 +15029,21 @@ components:
       required:
       - registration_a_id
       - registration_b_id
+    PairDecision:
+      type: object
+      properties:
+        a:
+          type: string
+          format: uuid
+        b:
+          type: string
+          format: uuid
+        decision:
+          $ref: '#/components/schemas/DecisionEnum'
+      required:
+      - a
+      - b
+      - decision
     PairEntry:
       type: object
       description: 'Spec 022 US2: add a Doubles pair by picking two people or typing
@@ -16565,6 +16883,11 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
+        max_total_per_person:
+          type: integer
+          maximum: 50
+          minimum: 1
+          nullable: true
         fee_billing_basis:
           $ref: '#/components/schemas/FeeBillingBasisEnum'
         fee_instructions:
@@ -16974,10 +17297,12 @@ components:
       enum:
       - CASH_AT_VENUE
       - PAYMENT_PHOTO
+      - CASH_OR_PHOTO
       type: string
       description: |-
         * `CASH_AT_VENUE` - Cash at the venue
         * `PAYMENT_PHOTO` - Payment photos
+        * `CASH_OR_PHOTO` - Cash at the venue or a payment photo
     PaymentReceiptApprove:
       type: object
       properties:
@@ -17304,6 +17629,22 @@ components:
       - total_verified_amount
       - verifier_id
       - verifier_name
+    PeopleCounts:
+      type: object
+      properties:
+        people:
+          type: integer
+        over_limit:
+          type: integer
+        maybe_same:
+          type: integer
+        fee_due:
+          type: integer
+      required:
+      - fee_due
+      - maybe_same
+      - over_limit
+      - people
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -17471,6 +17812,30 @@ components:
       - avatar_url
       - full_name
       - id
+    PersonGame:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+      required:
+      - group
+      - group_hi
+      - name
+      - name_hi
+    PhotoStateEnum:
+      enum:
+      - WAITING
+      - REFUSED
+      type: string
+      description: |-
+        * `WAITING` - Waiting for staff
+        * `REFUSED` - Refused
     PodiumPlace:
       type: object
       properties:
@@ -18259,6 +18624,8 @@ components:
           type: string
         source_row:
           type: integer
+        person_key:
+          type: string
         player_name:
           type: string
         partner_name:
@@ -19511,6 +19878,18 @@ components:
           type: integer
         balance_due:
           type: integer
+        photo_state:
+          description: |-
+            The payment photo sent for this invoice, if any.
+
+            * `WAITING` - Waiting for staff
+            * `REFUSED` - Refused
+          oneOf:
+          - $ref: '#/components/schemas/PhotoStateEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        photo_note:
+          type: string
+          description: Why staff refused the photo.
         event:
           $ref: '#/components/schemas/InvoiceEvent'
         member_id:
@@ -19527,6 +19906,8 @@ components:
       - name_hi
       - number
       - paid_amount
+      - photo_note
+      - photo_state
       - players
       - state
       - teams
@@ -20156,11 +20537,13 @@ components:
       - games
       - settings
       - contacts
+      - people
       type: string
       description: |-
         * `games` - Games
         * `settings` - Settings
         * `contacts` - Contacts
+        * `people` - People
     TeamEntryInput:
       type: object
       properties:
@@ -20478,6 +20861,22 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
+    TypedOnly:
+      type: object
+      properties:
+        name:
+          type: string
+        team_name:
+          type: string
+        game:
+          type: string
+        game_hi:
+          type: string
+      required:
+      - game
+      - game_hi
+      - name
+      - team_name
     UndoPaid:
       type: object
       properties:
@@ -20678,6 +21077,18 @@ components:
       description: |-
         * `MEMBERS` - Members join themselves
         * `STAFF` - Only staff enter people
+    WhyEnum:
+      enum:
+      - phone
+      - father
+      - village
+      - name
+      type: string
+      description: |-
+        * `phone` - Same phone
+        * `father` - Same father or husband
+        * `village` - Same village
+        * `name` - Same name only
     WinnersFilterOption:
       type: object
       properties:

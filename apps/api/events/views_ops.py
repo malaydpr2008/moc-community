@@ -11,6 +11,7 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
@@ -70,6 +71,7 @@ from events.services.registration_excel import (
     RegistrationImportError,
     commit_festival_registration_import,
     export_registration_template_xlsx,
+    held_rows_xlsx,
     preview_festival_registration_import,
 )
 from events.services.schedule import (
@@ -520,6 +522,55 @@ class FestivalRegistrationImportPreviewView(APIView):
             RegistrationImportResultSerializer(result).data,
             status=status.HTTP_200_OK,
         )
+
+
+class FestivalRegistrationImportHeldView(APIView):
+    """Give back the rows that were left out, so they can be corrected and uploaded again."""
+
+    permission_classes = [IsAuthenticatedMember]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        operation_id="downloadHeldRegistrationRows",
+        summary="Download only the left-out rows of an uploaded sheet, with the reasons",
+        tags=["Events Operations"],
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "format": "binary"},
+                    "reasons": {
+                        "type": "string",
+                        "description": "JSON object: row number to the reason shown beside it.",
+                    },
+                },
+                "required": ["file", "reasons"],
+            }
+        },
+        responses={(200, XLSX_CONTENT_TYPE): OpenApiTypes.BINARY},
+    )
+    def post(self, request: Request, slug: str) -> HttpResponse:
+        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
+        if not _can_export_registrations(_request_profile(request), festival):
+            raise PermissionDenied("You do not have permission to import registrations.")
+        upload = request.FILES.get("file")
+        try:
+            raw = json.loads(str(request.data.get("reasons") or ""))
+            reasons = {int(k): str(v) for k, v in raw.items()}
+        except (ValueError, AttributeError):
+            reasons = {}
+        if upload is None or not reasons:
+            return Response(
+                {"code": "bad_file", "detail": "bad_file"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            payload = held_rows_xlsx(upload, reasons)
+        except RegistrationImportError as exc:
+            return Response(exc.to_payload(), status=exc.http_status)
+        response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="{festival.slug}-left-out.xlsx"'
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class FestivalRegistrationImportCommitView(APIView):

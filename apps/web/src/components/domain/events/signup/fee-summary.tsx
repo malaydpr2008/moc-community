@@ -13,7 +13,7 @@ export function FeeSummary({ options, fees }: { options: IntakeOptions; fees: Si
   const locale = useLocale();
   if (fees.lines.length === 0) return null;
   const modules = new Map(options.modules.map((m) => [m.id, m]));
-  const cash = options.festival.payment_mode === "CASH_AT_VENUE";
+  const mode = options.festival.payment_mode;
   const note = pickField(locale, options.festival, "fee_instructions");
 
   return (
@@ -51,7 +51,11 @@ export function FeeSummary({ options, fees }: { options: IntakeOptions; fees: Si
           {fees.total > 0 ? rupees(fees.total) : t("free")}
         </span>
       </p>
-      {fees.total > 0 && cash && <p className="text-base font-medium">{t("cashNote")}</p>}
+      {fees.total > 0 && mode !== "PAYMENT_PHOTO" && (
+        <p className="text-base font-medium">
+          {t(mode === "CASH_OR_PHOTO" ? "cashOrPhotoNote" : "cashNote")}
+        </p>
+      )}
       {fees.total > 0 && note && (
         <p className="whitespace-pre-line break-words text-base text-muted-foreground">{note}</p>
       )}

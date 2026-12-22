@@ -121,6 +121,7 @@ class RegistrationImportMissingCategorySerializer(serializers.Serializer):
 class RegistrationImportRowSerializer(serializers.Serializer):
     row_key = serializers.CharField()
     source_row = serializers.IntegerField()
+    person_key = serializers.CharField(required=False, allow_blank=True)
     player_name = serializers.CharField(allow_blank=True)
     partner_name = serializers.CharField(allow_blank=True)
     split_from = serializers.CharField(allow_null=True, allow_blank=True)

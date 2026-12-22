@@ -97,10 +97,13 @@ from events.views_invoice import (
     CashSheetView,
     CategoryBuildTeamView,
     FestivalInvoicesView,
+    FestivalPeopleCardsView,
+    FestivalPeopleView,
     FestivalReadinessView,
     HideEmptyGroupsView,
     InvoiceByTokenView,
     InvoicePaidUndoView,
+    InvoicePhotoView,
     InvoicesPaidView,
     MoneyTotalsView,
     MyInvoiceView,
@@ -115,6 +118,7 @@ from events.views_ops import (
     FestivalExportRegistrationsView,
     FestivalPaymentReconciliationExportView,
     FestivalRegistrationImportCommitView,
+    FestivalRegistrationImportHeldView,
     FestivalRegistrationImportPreviewView,
     FestivalRegistrationStateView,
     FestivalRegistrationTemplateView,
@@ -493,6 +497,13 @@ urlpatterns = [
     ),
     # Spec 032: invoices, ready-to-open check, hiding empty groups and building teams
     path("invoices/<str:token>/", InvoiceByTokenView.as_view(), name="invoice-by-token"),
+    path("invoices/<str:token>/photo/", InvoicePhotoView.as_view(), name="invoice-photo"),
+    path("festivals/<slug:slug>/people/", FestivalPeopleView.as_view(), name="festival-people"),
+    path(
+        "festivals/<slug:slug>/people/cards/",
+        FestivalPeopleCardsView.as_view(),
+        name="festival-people-cards",
+    ),
     path(
         "festivals/<slug:slug>/invoices/",
         FestivalInvoicesView.as_view(),
@@ -597,6 +608,11 @@ urlpatterns = [
         "festivals/<slug:slug>/registrations/import/commit/",
         FestivalRegistrationImportCommitView.as_view(),
         name="festival-registration-import-commit",
+    ),
+    path(
+        "festivals/<slug:slug>/registrations/import/left-out/",
+        FestivalRegistrationImportHeldView.as_view(),
+        name="festival-registration-import-left-out",
     ),
     # Spec 024 (Wave 2): bracket Excel round-trip, dynamic schedule, and Mark Live switch
     path(

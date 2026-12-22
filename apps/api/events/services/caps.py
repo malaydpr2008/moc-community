@@ -26,7 +26,9 @@ CULTURAL_TEMPLATES = (
     ActivityModule.TemplateType.JUDGE_RUBRIC,
     ActivityModule.TemplateType.PARTICIPATION,
 )
-CapBucket = Literal["sports", "cultural"]
+CapBucket = Literal["sports", "cultural", "total"]
+# "total" is main games and cultural events together (spec 033).
+BUCKETS: tuple[CapBucket, ...] = ("sports", "cultural", "total")
 
 
 class CapError(Exception):
@@ -75,6 +77,8 @@ def _bucket_for_module(module: ActivityModule) -> CapBucket:
 
 
 def _bucket_limit(festival: Festival, bucket: CapBucket) -> int | None:
+    if bucket == "total":
+        return festival.max_total_per_person
     if bucket == "cultural":
         return festival.max_cultural_per_person
     return festival.max_sports_per_person
@@ -83,14 +87,36 @@ def _bucket_limit(festival: Festival, bucket: CapBucket) -> int | None:
 def _split_distinct_modules(
     festival: Festival, modules: Iterable[ActivityModule]
 ) -> dict[CapBucket, set[UUID]]:
-    buckets: dict[CapBucket, set[UUID]] = {"sports": set(), "cultural": set()}
+    buckets: dict[CapBucket, set[UUID]] = {"sports": set(), "cultural": set(), "total": set()}
     for module in modules:
         if module is None or module.festival_id != festival.id:
             continue
         if not counts_toward_limit(module):
             continue
         buckets[_bucket_for_module(module)].add(module.id)
+        buckets["total"].add(module.id)
     return buckets
+
+
+def _new_violations(
+    festival: Festival,
+    before: dict[CapBucket, set[UUID]],
+    after: dict[CapBucket, set[UUID]],
+) -> list[dict[str, Any]]:
+    """Limits broken by the step from ``before`` to ``after``; what was there already is left."""
+    return [
+        {
+            "code": "entry_limit_exceeded",
+            "bucket": bucket,
+            "current": len(before[bucket]),
+            "combined": len(after[bucket]),
+            "limit": limit,
+        }
+        for bucket in BUCKETS
+        if (limit := _bucket_limit(festival, bucket)) is not None
+        and after[bucket] - before[bucket]
+        and len(after[bucket]) > limit
+    ]
 
 
 def evaluate_selection_caps(
@@ -106,7 +132,7 @@ def evaluate_selection_caps(
     cultural_limit = festival.max_cultural_per_person
     violations: list[dict[str, Any]] = []
 
-    for bucket in ("sports", "cultural"):
+    for bucket in BUCKETS:
         limit = _bucket_limit(festival, bucket)
         selected = len(buckets[bucket])
         if limit is not None and selected > limit:
@@ -246,26 +272,8 @@ def evaluate_member_combined_caps(
 
     sports_limit = festival.max_sports_per_person
     cultural_limit = festival.max_cultural_per_person
-    violations: list[dict[str, Any]] = []
-    combined_buckets: dict[CapBucket, set[UUID]] = {}
-
-    for bucket in ("sports", "cultural"):
-        current_ids = existing_buckets[bucket]
-        incoming_ids = incoming_buckets[bucket]
-        combined_ids = current_ids | incoming_ids
-        combined_buckets[bucket] = combined_ids
-        added_new = bool(incoming_ids - current_ids)
-        limit = _bucket_limit(festival, bucket)
-        if added_new and limit is not None and len(combined_ids) > limit:
-            violations.append(
-                {
-                    "code": "entry_limit_exceeded",
-                    "bucket": bucket,
-                    "current": len(current_ids),
-                    "combined": len(combined_ids),
-                    "limit": limit,
-                }
-            )
+    combined_buckets = {b: existing_buckets[b] | incoming_buckets[b] for b in BUCKETS}
+    violations = _new_violations(festival, existing_buckets, combined_buckets)
 
     return {
         "ok": not violations,
@@ -275,8 +283,24 @@ def evaluate_member_combined_caps(
         "cultural_current": len(existing_buckets["cultural"]),
         "cultural_combined": len(combined_buckets["cultural"]),
         "cultural_limit": cultural_limit,
+        "total_combined": len(combined_buckets["total"]),
+        "total_limit": festival.max_total_per_person,
         "violations": violations,
     }
+
+
+def limit_problems(
+    festival: Festival, current: Iterable[ActivityModule], incoming: Iterable[ActivityModule] = ()
+) -> list[dict[str, Any]]:
+    """The one rule, for callers that already know a person's games (sheets, the people list).
+
+    With ``incoming`` only what the new games break is returned; without it, whether what the
+    person has now is too much.
+    """
+    now, new = list(current), list(incoming)
+    before = _split_distinct_modules(festival, now if new else [])
+    after = _split_distinct_modules(festival, [*now, *new])
+    return _new_violations(festival, before, after)
 
 
 def assert_ready_to_open(festival: Festival) -> None:

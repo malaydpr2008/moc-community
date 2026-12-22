@@ -4,9 +4,15 @@
 
 **Created**: 2026-12-22
 
-**Status**: Ready for planning. The owner approves the look before it is built (FR-018)
+**Status**: Built on 2026-12-22. The owner approved the look the same day (FR-018)
 
 **Input**: Owner request of 2026-12-22: "our ui need a full site workout. keep site easy to navigate. right now our current event still display first as card and we have to click it to enter inside page … make current event take all exposure on website … we can maintain this type of cards in some other page … simplify registration page. use professional words."
+
+**Addition by the owner, 2026-12-22**: "we should ask people to signup when register, they can say no thanks and register as guest. those who register with signin should be asked one question in registration as first line. in both languages. is it you or you are registering someone else? if they are them selves then we link that registration to their account, if register for someone else then that another person can still link with its me."
+
+**Second addition by the owner, 2026-12-22**: "we should no longer use 'registration' word and replace it with 'digitization' everywhere on our website … make our intent clear that we are digitizing records for simulation purpose." See `docs/adr/0010`. Where this spec says "registration", the site says "digitization" or "entry".
+
+**Pictures**: [Public site redesign](https://claude.ai/artifact/4aUZcNQzf7M7cB2ms7ZdDJ) (private to the owner)
 
 **Related**: Earlier review in [docs/11](../../docs/11-ui-ux-audit-and-simplification.md). The staff side is [spec 039](../039-organizer-workspace-redesign/spec.md).
 
@@ -94,8 +100,12 @@ A member who has signed in does not type what the site already knows. They choos
 1. **Given** a member with a complete profile, **When** they open registration, **Then** they start at the events step, with their details shown in one line and a way to change them.
 2. **Given** linked children, **When** the member registers, **Then** "Me" and each child are choices, and each is filled in.
 3. **Given** something is missing in the profile, **When** they register, **Then** only that is asked, and it is saved for next time.
-4. **Given** a visitor who is not signed in, **When** they open registration, **Then** they see in one sentence what signing in gives them: no typing, approval at once where the rules allow it, and all entries, times and invoices in one place. Registering without an account stays possible.
+4. **Given** a visitor who is not signed in, **When** they open registration, **Then** they are first asked to sign up or sign in, with its advantages: no typing, approval at once where the rules allow it, and all entries, times and invoices in one place. "No thanks, register as a guest" is an equally clear second button and leads straight to the form.
 5. **Given** a visitor who has just registered, **When** they see "Done", **Then** they are offered an account, and their entry is linked to it.
+6. **Given** a signed-in member, **When** the form opens, **Then** its first line asks "Who are you registering?" with the answers "Myself" and "Someone else", in both languages. Nothing else is asked before it is answered.
+7. **Given** the answer "Myself", **When** the registration is sent, **Then** the entry belongs to the member's account.
+8. **Given** the answer "Someone else", **When** the registration is sent, **Then** the entry belongs to that person and not to the member's account. That person can connect it to their own account later with "It's me", and "Done" explains this and offers a link to send.
+9. **Given** a visitor who signs in from the first question, **When** they come back, **Then** they are at registration again, with their earlier answers.
 
 ---
 
@@ -154,6 +164,9 @@ A member who has signed in does not type what the site already knows. They choos
 - **FR-019**: Signed-in members MUST only be asked for what is not in their profile, and MUST be able to register themselves and their linked children.
 - **FR-020**: The advantages of signing in MUST be shown at registration and after it, and MUST NOT stand in the way of registering without an account.
 - **FR-021**: The site MUST call itself only a "Digital Event Simulation & Management Platform" and MUST show the event organizer as the one responsible for the event.
+- **FR-022**: Visitors who are not signed in MUST be asked to sign up before the form, and MUST be able to say no with one tap. They MUST NOT be asked again during the same registration.
+- **FR-023**: Signed-in members MUST answer "Who are you registering?" before anything else. No answer is chosen for them. Only "Myself" links the entry to their account.
+- **FR-024**: An entry made for someone else MUST stay free to be connected with "It's me" by that person, under the rules of decision 0008.
 
 ### Key Entities
 

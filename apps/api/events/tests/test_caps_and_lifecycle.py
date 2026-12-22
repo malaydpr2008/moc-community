@@ -1140,7 +1140,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         pub_res["Content-Type"]
         == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
-    assert f"{fest.slug}-registrations-public.xlsx" in pub_res["Content-Disposition"]
+    assert f"{fest.slug}-entries-public.xlsx" in pub_res["Content-Disposition"]
     pub_sheet = load_workbook(io.BytesIO(pub_res.content)).active
     pub_rows = list(pub_sheet.iter_rows(values_only=True))
     assert list(pub_rows[0]) == [

@@ -4,8 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Mail } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 // Spec 007: members sign in only through the main site's shared account. Both buttons are plain links
 // to the API's start address (a full page change): Google goes straight to Google, email opens the
@@ -31,33 +31,28 @@ export default function LoginPage() {
   const errorKey = ERRORS[searchParams.get("error") as keyof typeof ERRORS];
 
   return (
-    <Card className="mx-auto max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">{t("title")}</CardTitle>
-        <CardDescription>{t("subtitle")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {errorKey && (
-          <div
-            role="alert"
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
-          >
-            {t(errorKey)}
-          </div>
-        )}
-
-        <Button asChild className="w-full">
+    <div className="mx-auto max-w-md space-y-5">
+      <div className="space-y-2">
+        <h1 className={PAGE_TITLE}>{t("title")}</h1>
+        <p>{t("subtitle")}</p>
+      </div>
+      {errorKey && (
+        <p role="alert" className="border-l-[3px] border-destructive pl-3 font-medium">
+          {t(errorKey)}
+        </p>
+      )}
+      <div className="space-y-3">
+        <Button asChild className="min-h-13 w-full text-[17px]">
           <a href={startHref("google", nextPath, locale)}>{t("continueGoogle")}</a>
         </Button>
-
-        <Button asChild variant="outline" className="w-full">
+        <Button asChild variant="outline" className="min-h-13 w-full text-[17px]">
           <a href={startHref("email", nextPath, locale)}>
-            <Mail className="h-4 w-4" />
+            <Mail className="h-5 w-5" aria-hidden="true" />
             {t("continueEmail")}
           </a>
         </Button>
-        <p className="text-center text-xs text-muted-foreground">{t("emailHint")}</p>
-      </CardContent>
-    </Card>
+        <p className="text-muted-foreground">{t("emailHint")}</p>
+      </div>
+    </div>
   );
 }

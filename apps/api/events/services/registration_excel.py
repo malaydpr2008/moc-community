@@ -61,6 +61,7 @@ from events.services.eligibility import (
     is_coed_doubles_category,
 )
 from events.services.excel_io import (
+    ENTRIES_SHEET,
     _safe_excel_cell,
     _style_header,
     contains_devanagari,
@@ -108,8 +109,12 @@ LOOKING_PARTNER_TOKENS = {
 }
 NEGATIVE_TICK_KEYS = {normalize_text_key(t) for t in (TICK_COLUMN_TOKENS - TRUTHY_TICK_TOKENS)}
 
+# "Registrations" is the name in files made before the rename (ADR 0010).
+ENTRIES_SHEETS = (ENTRIES_SHEET, "Registrations")
+
 REGISTRATION_HEADERS: dict[str, list[str]] = {
     "registration_id": [
+        "digitization id",
         "registration id",
         "reg id",
         "registration uuid",
@@ -280,6 +285,7 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
     "status": [
         "status",
         "entry status",
+        "digitization status",
         "registration status",
         "स्थिति",
         "दर्जा",
@@ -441,6 +447,10 @@ REQUIRED_TEMPLATE_HEADERS = {
 }
 
 STATUS_ALIASES: dict[str, str] = {
+    "digitized": EventRegistration.Status.REGISTERED,
+    "digitised": EventRegistration.Status.REGISTERED,
+    "डिजिटल प्रविष्टि": EventRegistration.Status.REGISTERED,
+    # Sheets made before the rename (ADR 0010).
     "registered": EventRegistration.Status.REGISTERED,
     "register": EventRegistration.Status.REGISTERED,
     "active": EventRegistration.Status.REGISTERED,
@@ -666,9 +676,8 @@ def _read_uploaded_rows(filename: str, content: bytes) -> list[list[Any]]:
         except Exception as exc:  # noqa: BLE001
             raise RegistrationImportError("bad_file", http_status=400, reason="unreadable") from exc
         try:
-            sheet = (
-                book["Registrations"] if "Registrations" in book.sheetnames else book.worksheets[0]
-            )
+            name = next((n for n in ENTRIES_SHEETS if n in book.sheetnames), None)
+            sheet = book[name] if name else book.worksheets[0]
             return [list(r) for r in sheet.iter_rows(values_only=True)]
         finally:
             book.close()
@@ -4027,7 +4036,7 @@ def _analyze_enrich_sheet(
                 warn = {
                     "code": "enrich_ambiguous",
                     "detail": (
-                        f"Matched {ambiguous_count} existing participants; add Registration ID, "
+                        f"Matched {ambiguous_count} existing participants; add Digitization ID, "
                         "Member ID, or Category to disambiguate."
                     ),
                     "meta": {"reason": "multiple_matches", "candidate_count": ambiguous_count},
@@ -5218,7 +5227,7 @@ def _examples_from_groups(groups: Any, blocks: list[CategoryModule]) -> list[lis
                 "Partner / Team": partner,
                 "Village / Unit": "Example Unit",
                 "Village / Unit (HI)": "उदाहरण इकाई",
-                "Status": "Registered",
+                "Status": "Digitized",
                 "Gender": "Female" if cat.gender_filter == MemberProfile.Gender.FEMALE else "Male",
                 "Father's / Husband's Name": "Example Father",
                 "Mobile No.": "9876543210",
@@ -5264,11 +5273,11 @@ def export_registration_template_xlsx(
     category_names = list(dict.fromkeys(c.display_name for c in cat_qs if c.display_name))
 
     genders = ["Male", "Female", "Other"]
-    statuses = ["Registered", "Checked In", "Withdrawn"]
+    statuses = ["Digitized", "Checked In", "Withdrawn"]
 
     book = Workbook()
     sheet = book.active
-    sheet.title = "Registrations"
+    sheet.title = ENTRIES_SHEET
 
     all_headers = list(TEMPLATE_REGISTRATION_HEADERS)
     all_widths = list(TEMPLATE_COLUMN_WIDTHS)
@@ -5348,7 +5357,7 @@ def export_registration_template_xlsx(
             "",
             "Example Unit",
             "उदाहरण इकाई",
-            "Registered",
+            "Digitized",
             "Male",
             28,
             "1998-05-12",
@@ -5370,7 +5379,7 @@ def export_registration_template_xlsx(
             "Example Player 3",
             "Example Unit",
             "",
-            "Registered",
+            "Digitized",
             "Female",
             "",
             "",
@@ -5392,7 +5401,7 @@ def export_registration_template_xlsx(
             "Looking for a partner",
             "Example Unit",
             "",
-            "Registered",
+            "Digitized",
             "",
             "60+",
             "",
@@ -5593,7 +5602,7 @@ def held_rows_xlsx(file_obj: Any, reasons: dict[int, str]) -> bytes:
         raise RegistrationImportError("bad_file", http_status=400, reason="empty")
     book = Workbook()
     sheet = book.active
-    sheet.title = "Registrations"
+    sheet.title = ENTRIES_SHEET
     width = max(len(r) for r in rows)
     for number, row in enumerate(rows, start=1):
         if number > 1 and number not in reasons:

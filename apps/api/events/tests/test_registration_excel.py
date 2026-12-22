@@ -1207,9 +1207,9 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
         res["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
     book = load_workbook(io.BytesIO(res.content))
-    assert book.sheetnames == ["Registrations", "Reference", "Games and groups"]
+    assert book.sheetnames == ["Entries", "Reference", "Games and groups"]
 
-    reg_ws = book["Registrations"]
+    reg_ws = book["Entries"]
     headers = [str(cell.value or "").rstrip("* ").strip() for cell in reg_ws[1]]
     assert headers == TEMPLATE_REGISTRATION_HEADERS
     assert "Player Name (HI)" in headers
@@ -1249,7 +1249,7 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
         "75+",
         "Male",
         "Female",
-        "Registered",
+        "Digitized",
         "Withdrawn",
     ):
         assert token in ref_flat
@@ -2386,7 +2386,7 @@ def test_t069_t070_t071_serial_date_age_group_template_demographics_and_notes():
     # T071: template.xlsx leaves Group optional (no "*").
     tmpl_res = org_client.get(f"/api/v1/festivals/{fest.slug}/registrations/template.xlsx")
     assert tmpl_res.status_code == 200
-    tmpl_ws = load_workbook(io.BytesIO(tmpl_res.content))["Registrations"]
+    tmpl_ws = load_workbook(io.BytesIO(tmpl_res.content))["Entries"]
     raw_headers = [str(c.value or "") for c in tmpl_ws[1]]
     assert "Group" in raw_headers
     assert "Group *" not in raw_headers
@@ -4217,3 +4217,25 @@ def test_spec027_enrich_mode_priority_devanagari_move_and_no_duplicates():
     fam2.refresh_from_db()
     assert fam1.village_unit == ""
     assert fam2.village_unit == ""
+
+
+def test_sheets_from_before_and_after_the_rename_are_read_alike():
+    """ADR 0010: the files say "Entries" and "Digitized"; older ones keep working."""
+    from events.services.registration_excel import (
+        REGISTRATION_HEADERS,
+        STATUS_ALIASES,
+        _read_uploaded_rows,
+    )
+
+    for title, status, header in (
+        ("Registrations", "registered", "registration id"),
+        ("Entries", "digitized", "digitization id"),
+    ):
+        book = Workbook()
+        book.active.title = "Notes"
+        book.create_sheet(title).append(["Player Name", status])
+        out = io.BytesIO()
+        book.save(out)
+        assert _read_uploaded_rows("list.xlsx", out.getvalue()) == [["Player Name", status]]
+        assert STATUS_ALIASES[status] == EventRegistration.Status.REGISTERED
+        assert header in REGISTRATION_HEADERS["registration_id"]

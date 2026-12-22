@@ -32,7 +32,7 @@ export function NoticeBand({ notices }: { notices: EventNotice[] }) {
         "flex items-start gap-3 rounded-xl px-4 py-3 text-base font-semibold",
         notice.important
           ? "bg-red-600 text-white"
-          : "border border-orange-200 bg-orange-50 text-orange-900 dark:border-orange-900 dark:bg-orange-950/50 dark:text-orange-100",
+          : "bg-accent text-accent-foreground",
       )}
     >
       <Megaphone className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -295,8 +295,8 @@ export function NoticesPanel({
             <li
               key={n.id}
               className={cn(
-                "rounded-xl border bg-card p-4 text-base",
-                n.important ? "border-red-300 dark:border-red-900" : "border-border",
+                "border-t border-border py-4 text-base",
+                n.important && "border-t-[3px] border-t-destructive",
               )}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">

@@ -59,11 +59,11 @@ export function InningsFiguresCard({ memberId }: { memberId: string }) {
       <h2 className="font-heading text-base font-bold">{t("figuresTitle")}</h2>
       {groups.map((g) => (
         <div key={g.title} className="space-y-1">
-          <h3 className="text-sm font-semibold text-muted-foreground">{g.title}</h3>
+          <h3 className="text-base font-semibold text-muted-foreground">{g.title}</h3>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {g.items.map(([label, value]) => (
               <div key={label} className="rounded-lg bg-muted/50 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dt className="text-base text-muted-foreground">{label}</dt>
                 <dd className="text-lg font-bold tabular-nums">{value}</dd>
               </div>
             ))}

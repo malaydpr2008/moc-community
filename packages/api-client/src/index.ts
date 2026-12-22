@@ -111,6 +111,7 @@ export type BracketLockedError = components["schemas"]["BracketLockedError"];
 export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
 // Spec 023: event pre-registration intake, review, pairing & verification summary
 export type IntakeOptions = components["schemas"]["IntakeOptions"];
+export type IntakePerson = components["schemas"]["IntakePerson"];
 export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
 // Spec 032: invoices, the ready-to-open check and building teams
 export type Invoice = components["schemas"]["Invoice"];

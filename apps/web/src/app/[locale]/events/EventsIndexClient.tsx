@@ -5,7 +5,8 @@ import { Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { EventLiveCount, FestivalList } from "@moc-community/api-client";
 
-import { EventCard, SectionTitle } from "@/components/domain/site/event-bits";
+import { EventRow, SectionTitle } from "@/components/domain/site/event-bits";
+import { NOTHING_BOX, PlainList } from "@/components/domain/site/plain-list";
 import { eventState } from "@/lib/events/dates";
 import { pickField } from "@/lib/pick";
 
@@ -69,27 +70,27 @@ export function EventsIndexClient({
   const finishedYears = Array.from(byYear.keys()).sort((a, b) => b.localeCompare(a));
 
   const grid = (list: FestivalList[]) => (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <PlainList>
       {list.map((f) => (
-        <EventCard key={f.id} festival={f} liveCount={counts.get(f.slug ?? "")} />
+        <EventRow key={f.id} festival={f} liveCount={counts.get(f.slug ?? "")} />
       ))}
-    </div>
+    </PlainList>
   );
-  const select = "min-h-11 rounded-lg border border-border bg-background px-3 text-sm";
+  const select = "min-h-13 rounded-[10px] border border-input bg-background px-3 text-base";
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-3xl space-y-8">
       {events.length > 1 && (
         <div className="flex flex-wrap gap-2">
           <label className="relative min-w-0 flex-1 basis-56">
             <span className="sr-only">{t("search")}</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("search")}
-              className="min-h-11 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm"
+              className="min-h-13 w-full rounded-[10px] border border-input bg-background pl-10 pr-3 text-base"
             />
           </label>
           {years.length > 1 && (
@@ -121,7 +122,7 @@ export function EventsIndexClient({
       )}
 
       {events.length > 0 && shown.length === 0 && (
-        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <p className={NOTHING_BOX}>
           {t("noneMatch")}
         </p>
       )}

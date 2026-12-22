@@ -3,6 +3,7 @@ import {
   type EventRegistrationPublic,
   type FestivalRequestsResponse,
   type IntakeOptions,
+  type IntakePerson,
   type IntakeReceipt,
   type RegistrationRequestStaff,
   type VerificationSummary,
@@ -11,6 +12,7 @@ import {
 export type {
   FestivalRequestsResponse,
   IntakeOptions,
+  IntakePerson,
   IntakeReceipt,
   RegistrationRequestStaff as IntakeStaffRequest,
   VerificationSummary,
@@ -43,6 +45,11 @@ export function fetchIntakeOptions(slug: string) {
   return apiFetch<IntakeOptions>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/options/`);
 }
 
+/** Signed-in people only: me and my linked children, with what their cards lack (spec 038). */
+export function fetchIntakePeople(slug: string) {
+  return apiFetch<IntakePerson[]>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/people/`);
+}
+
 export function submitIntake(
   slug: string,
   body: {
@@ -62,6 +69,8 @@ export function submitIntake(
     is_on_behalf?: boolean;
     /** Signed-in people only: enter my own profile (FR-023). */
     for_self?: boolean;
+    /** Signed-in people only: enter a child linked to my account (spec 038). */
+    for_member_id?: string | null;
     submitted_by_name?: string;
     submitted_by_phone?: string;
     correction_note?: string;

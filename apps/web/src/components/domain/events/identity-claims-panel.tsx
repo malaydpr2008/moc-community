@@ -274,7 +274,7 @@ export function IdentityClaimsPanel({
               <span>{tab.label}</span>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-sm font-bold",
+                  "rounded-full px-2 py-0.5 text-base font-bold",
                   statusFilter === tab.key
                     ? "bg-primary-foreground/20 text-primary-foreground"
                     : "bg-secondary text-secondary-foreground",

@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { useReplyError } from "@/components/domain/events/use-reply-error";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchMyInvoices, invoicePath, removeMyChild } from "@/lib/events/invoice-api";
@@ -72,17 +72,10 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
   };
 
   return (
-    <Card id="my-invoices" className="scroll-mt-20">
-      <CardHeader className="flex-row items-center gap-3 space-y-0">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-          <FileText className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <CardTitle className="text-lg">{t("title")}</CardTitle>
-          <CardDescription className="text-base">{t("hint")}</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4 text-base">
+    <section id="my-invoices" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
+      <h2 className={SECTION_TITLE}>{t("title")}</h2>
+      <p className="text-muted-foreground">{t("hint")}</p>
+      <div className="space-y-4 text-base">
         {said && (
           <p
             role={said.bad ? "alert" : "status"}
@@ -150,7 +143,7 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
               {person.events.length === 0 && (
                 <p className="text-muted-foreground">
                   {t("noEntry")}{" "}
-                  <Link href="/events" className="font-semibold text-primary underline">
+                  <Link href="/events" className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
                     {t("seeEvents")}
                   </Link>
                 </p>
@@ -215,7 +208,7 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
             {t("notHere")}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

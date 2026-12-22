@@ -70,7 +70,7 @@ function resolveStageIndex(festival: EventLifecycleBarProps["festival"]): number
 /**
  * Spec 024 (T020): Unified 5-stage Event Lifecycle Bar with single prominent
  * Open / Close / Reopen Registration button, accessible pre-close confirm modal,
- * copyable /register link preserving /hi prefix, offline outbox fallback, and
+ * copyable /digitize link preserving /hi prefix, offline outbox fallback, and
  * Next step: Create Brackets callout.
  */
 export function EventLifecycleBar({
@@ -156,7 +156,7 @@ export function EventLifecycleBar({
     };
   }, [closeModalOpen]);
 
-  const registerPath = `${localePrefix}/events/${slug}/register`;
+  const registerPath = `${localePrefix}/events/${slug}/digitize`;
 
   const copyRegisterLink = async () => {
     if (!slug) return;
@@ -413,7 +413,7 @@ export function EventLifecycleBar({
           )}
         </div>
 
-        {/* Copyable /register link when open */}
+        {/* Copyable /digitize link when open */}
         {festival.public_intake_open && slug && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-950/30">
             <span className="text-base font-semibold text-emerald-950 dark:text-emerald-100">

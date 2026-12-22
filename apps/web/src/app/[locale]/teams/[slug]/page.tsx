@@ -40,8 +40,8 @@ export default async function TeamRoute({ params }: { params: Params }) {
   const players = squadOrder(team.players, team.roles);
   const medals = [
     { key: "gold", n: team.medals.gold, cls: "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200" },
-    { key: "silver", n: team.medals.silver, cls: "bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100" },
-    { key: "bronze", n: team.medals.bronze, cls: "bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200" },
+    { key: "silver", n: team.medals.silver, cls: "bg-secondary text-secondary-foreground" },
+    { key: "bronze", n: team.medals.bronze, cls: "bg-secondary text-secondary-foreground" },
   ] as const;
 
   return (
@@ -49,7 +49,7 @@ export default async function TeamRoute({ params }: { params: Params }) {
       <header className="flex flex-wrap items-center gap-4">
         <TeamBadge name={team.name} colour={team.colour} logo={team.logo_url} size="lg" />
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="font-heading text-3xl font-extrabold">{name}</h1>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{name}</h1>
           <p className="text-base text-muted-foreground">
             {[game, team.area].filter(Boolean).join(" · ")}
           </p>
@@ -67,7 +67,7 @@ export default async function TeamRoute({ params }: { params: Params }) {
           {medals
             .filter((m) => m.n > 0)
             .map((m) => (
-              <span key={m.key} className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-base font-bold", m.cls)}>
+              <span key={m.key} className={cn("inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 text-base font-bold", m.cls)}>
                 <Medal className="h-4 w-4" />
                 {t(m.key, { count: m.n })}
               </span>
@@ -80,14 +80,14 @@ export default async function TeamRoute({ params }: { params: Params }) {
         {players.length === 0 ? (
           <p className="text-base text-muted-foreground">{t("noPlayers")}</p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-x-8 sm:grid-cols-2">
             {players.map((p, i) => (
-              <li key={`${p.full_name}-${i}`} className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card p-3">
+              <li key={`${p.full_name}-${i}`} className="flex min-h-16 items-center gap-3 border-t border-border py-2">
                 <Face name={p.full_name} url={p.avatar_url} />
                 <div className="min-w-0">
                   <p className="truncate text-base font-semibold">{p.full_name}</p>
                   {p.roles.length > 0 && (
-                    <p className="truncate text-sm text-primary">
+                    <p className="truncate text-base text-primary">
                       {p.roles.map((c) => roleLabel(team.roles, c, locale)).join(" · ")}
                     </p>
                   )}
@@ -101,21 +101,21 @@ export default async function TeamRoute({ params }: { params: Params }) {
       <section className="space-y-3">
         <h2 className="text-xl font-bold">{t("events")}</h2>
         {team.events.length === 0 && <p className="text-base text-muted-foreground">{t("noEvents")}</p>}
-        <ul className="space-y-2">
+        <ul className="divide-y divide-border">
           {team.events.map((e) => (
-            <li key={e.category_id} className="space-y-1.5 rounded-xl border border-border bg-card p-4">
+            <li key={e.category_id} className="space-y-1.5 py-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Link href={`/events/${e.festival_slug}`} className="flex-1 text-base font-bold hover:underline">
                   {pickField(locale, { title: e.festival_title, title_hi: e.festival_title_hi }, "title")}
                 </Link>
                 {e.place && e.place <= 3 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-base font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                     <Trophy className="h-4 w-4" />
                     {t(`place${e.place}`)}
                   </span>
                 )}
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 {pickField(locale, { name: e.module_name, name_hi: e.module_name_hi }, "name")} ·{" "}
                 {pickField(locale, { name: e.category_name, name_hi: e.category_name_hi }, "name")}
               </p>
@@ -125,14 +125,14 @@ export default async function TeamRoute({ params }: { params: Params }) {
               <div className="flex flex-wrap gap-3 pt-1">
                 <Link
                   href={`/events/${e.festival_slug}/bracket/${e.category_id}`}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+                  className="inline-flex min-h-12 items-center text-base font-semibold text-primary hover:underline"
                 >
                   {t("bracket")}
                 </Link>
               </div>
               {e.players.length > 0 && (
-                <details className="text-sm">
-                  <summary className="min-h-11 cursor-pointer py-2 font-semibold">{t("eventSquad", { count: e.players.length })}</summary>
+                <details className="text-base">
+                  <summary className="min-h-12 cursor-pointer py-2 font-semibold">{t("eventSquad", { count: e.players.length })}</summary>
                   <p className="text-muted-foreground">{e.players.join(", ")}</p>
                 </details>
               )}

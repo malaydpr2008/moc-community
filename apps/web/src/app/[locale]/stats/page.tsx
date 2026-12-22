@@ -52,8 +52,8 @@ export default async function StatsPage({
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("title")}</h1>
+          <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {data && <YearPicker years={data.years} year={data.year} basePath="/stats" />}
@@ -65,18 +65,18 @@ export default async function StatsPage({
       {innings && innings.events.length > 0 && (
         <Link
           href="/stats/innings"
-          className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 hover:border-primary"
+          className="flex min-h-14 items-center justify-between gap-3 border-y border-border py-3 hover:text-primary"
         >
           <span>
             <span className="block text-base font-bold">{ti("title")}</span>
-            <span className="block text-sm text-muted-foreground">{ti("linkHint")}</span>
+            <span className="block text-base text-muted-foreground">{ti("linkHint")}</span>
           </span>
           <span aria-hidden className="text-primary">→</span>
         </Link>
       )}
 
       {!data || data.games.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl bg-secondary p-5 text-base">
           {t("empty", { year: data?.year ?? new Date().getFullYear() })}
         </div>
       ) : (
@@ -87,7 +87,7 @@ export default async function StatsPage({
                 action={
                   <Link
                     href={`/stats/${g.module_slug}${year ? `?year=${year}` : ""}`}
-                    className="text-sm font-semibold text-primary hover:underline"
+                    className="text-base font-semibold text-primary hover:underline"
                   >
                     {t("fullTable")}
                   </Link>

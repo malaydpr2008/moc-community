@@ -31,7 +31,7 @@ export function BracketTabsMobile({
 
   if (!activeGroup) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground lg:hidden">
+      <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-base text-muted-foreground lg:hidden">
         {t("noMatchesYet")}
       </div>
     );
@@ -45,7 +45,7 @@ export function BracketTabsMobile({
             key={r.key}
             type="button"
             onClick={() => setSelectedRound(r.key)}
-            className={`min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`min-h-12 shrink-0 rounded-full px-4 py-2 text-base font-semibold transition-colors ${
               r.key === activeGroup.key
                 ? "bg-primary text-primary-foreground"
                 : "border border-border bg-card text-muted-foreground"
@@ -66,11 +66,11 @@ export function BracketTabsMobile({
           return (
             <div
               key={match.id}
-              className={`rounded-xl border bg-card p-4 shadow-xs ${
+              className={`rounded-xl border bg-card p-4 ${
                 isBye ? "border-border/60 opacity-75" : "border-border"
               }`}
             >
-              <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+              <div className="mb-2 flex items-center justify-between text-base text-muted-foreground">
                 <span>{match.court_or_table || activeGroup.label}</span>
                 <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
                   {isBye ? "BYE" : t(`matchStatus.${match.status}`, { defaultValue: match.status })}
@@ -79,7 +79,7 @@ export function BracketTabsMobile({
 
               <div className="space-y-1.5">
                 <div
-                  className={`rounded-lg px-3 py-2 text-sm ${
+                  className={`rounded-lg px-3 py-2 text-base ${
                     aWon
                       ? "border-l-4 border-emerald-600 bg-emerald-50/70 font-bold dark:bg-emerald-950/30"
                       : "bg-muted/30"
@@ -89,7 +89,7 @@ export function BracketTabsMobile({
                   {sideName(match.side_a_name, locale)}
                 </div>
                 <div
-                  className={`rounded-lg px-3 py-2 text-sm ${
+                  className={`rounded-lg px-3 py-2 text-base ${
                     bWon
                       ? "border-l-4 border-emerald-600 bg-emerald-50/70 font-bold dark:bg-emerald-950/30"
                       : "bg-muted/30"
@@ -101,7 +101,7 @@ export function BracketTabsMobile({
               </div>
 
               {summary && !isBye && (
-                <div className="mt-2.5 text-sm font-semibold text-foreground tabular-nums">
+                <div className="mt-2.5 text-base font-semibold text-foreground tabular-nums">
                   {summary}
                 </div>
               )}
@@ -110,7 +110,7 @@ export function BracketTabsMobile({
                 isInnings ? (
                   <Link
                     href={`/work/scorecard/${match.id}`}
-                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                    className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-base font-semibold text-primary-foreground"
                   >
                     {t("scoreMatch")}
                   </Link>
@@ -118,7 +118,7 @@ export function BracketTabsMobile({
                   <button
                     type="button"
                     onClick={() => onSelectMatch(match)}
-                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                    className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 py-2 text-base font-semibold text-primary-foreground"
                   >
                     {t("scoreMatch")}
                   </button>

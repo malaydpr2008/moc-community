@@ -7,6 +7,7 @@ import type { ActivityModule, EventInfo, EventNotice, InfoContact, InfoPlace, In
 
 import { BilingualField } from "@/components/domain/bilingual-field";
 import { NoticesPanel } from "@/components/domain/live/notices";
+import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Input } from "@/components/ui/input";
 import { fetchFestivalDetail, fetchFestivalInfo, fetchNotices, saveFestivalInfo } from "@/lib/events/api";
 import { pick, pickField } from "@/lib/pick";
@@ -45,8 +46,8 @@ function toDraft(info: EventInfo): Draft {
 
 function Card({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
-      <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-bold">
+    <section>
+      <h2 className="mb-2 flex items-center gap-2 font-heading text-[19px] font-bold">
         {icon}
         {title}
       </h2>
@@ -62,6 +63,7 @@ function Text({ value }: { value: string }) {
 /** Spec 019 US7: what people ask at the help desk; Organizers edit it here. */
 export function InfoView({ slug }: { slug: string }) {
   const t = useTranslations("live.info");
+  const tSections = useTranslations("site.sections");
   const tCoord = useTranslations("coordinators");
   const locale = useLocale();
   const [info, setInfo] = React.useState<FullInfo | null>(null);
@@ -99,7 +101,8 @@ export function InfoView({ slug }: { slug: string }) {
   const empty = !reach && !info.map_link && !timings && !facilities && !info.places.length && !info.qa.length && !info.contacts.length && !notices.length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
+      <h1 className={PAGE_TITLE}>{tSections("info")}</h1>
       <NoticesPanel slug={slug} notices={notices} modules={modules} onChanged={load} />
       {info.can_edit && (
         <button
@@ -111,11 +114,9 @@ export function InfoView({ slug }: { slug: string }) {
         </button>
       )}
       {empty && (
-        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
-          {t("empty")}
-        </p>
+        <p className="rounded-xl bg-secondary p-5">{t("empty")}</p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2">
         {(reach || info.map_link) && (
           <Card icon={<Navigation className="h-5 w-5 text-primary" />} title={t("howToReach")}>
             {reach && <Text value={reach} />}
@@ -158,7 +159,7 @@ export function InfoView({ slug }: { slug: string }) {
         )}
         {info.contacts.length > 0 && (
           <Card icon={<Users className="h-5 w-5 text-primary" />} title={t("contacts")}>
-            <ul className="space-y-3 text-base">
+            <ul className="divide-y divide-border text-base">
               {info.contacts.map((c, i) => {
                 const digits = c.show_phone && c.phone ? phoneDigits(c.phone) : "";
                 const village = pick(locale, c.village_unit ?? "", c.village_unit_hi ?? "");
@@ -167,7 +168,7 @@ export function InfoView({ slug }: { slug: string }) {
                   .filter((m): m is ActivityModule => Boolean(m))
                   .map((m) => pickField(locale, m, "name"));
                 return (
-                  <li key={i} className="space-y-2 rounded-lg border border-border/70 bg-background p-3">
+                  <li key={i} className="space-y-2 py-3">
                     <div className="space-y-0.5">
                       <p className="font-semibold text-foreground">
                         {pick(locale, c.name, c.name_hi ?? "")}
@@ -428,7 +429,7 @@ function InfoForm({
                   type="checkbox"
                   checked={Boolean(c.show_phone)}
                   onChange={(e) => update({ show_phone: e.target.checked })}
-                  className="h-5 w-5 accent-orange-600"
+                  className="h-5 w-5 accent-primary"
                 />
                 {tCoord("showPhoneLabel")}
               </label>

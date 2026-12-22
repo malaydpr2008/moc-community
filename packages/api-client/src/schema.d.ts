@@ -570,8 +570,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download draw import .xlsx template with Registered Entries reference sheet
-         * @description Download an Excel draw import template with a Registered Entries reference sheet.
+         * Download draw import .xlsx template with Digitized Entries reference sheet
+         * @description Download an Excel draw import template with a Digitized Entries reference sheet.
          */
         get: operations["downloadDrawTemplate"];
         put?: never;
@@ -1434,6 +1434,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/intake/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the signed-in person can register, and what their cards lack
+         * @description Spec 038: me and my linked children, so that nothing known is typed again.
+         */
+        get: operations["getIntakePeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/intake/status/{reference_code}/": {
         parameters: {
             query?: never;
@@ -1897,7 +1917,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a forgiving registration or bilingual enrich Excel/CSV upload
-         * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich mode report registration_action='unmatched'/'ambiguous' with warnings 'enrich_unmatched'/'enrich_ambiguous'.
+         * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update matching Digitization ID -> Member ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich mode report registration_action='unmatched'/'ambiguous' with warnings 'enrich_unmatched'/'enrich_ambiguous'.
          */
         post: operations["previewFestivalRegistrationImport"];
         delete?: never;
@@ -3564,6 +3584,10 @@ export interface components {
             /** Format: date-time */
             readonly live_ended_at: string | null;
             readonly categories_count: number;
+            /** @description Groups visitors should hear about: open for entries, or with entries. */
+            readonly open_categories_count: number;
+            /** @description The group, when there is only one to hear about. */
+            readonly only_open_category: components["schemas"]["OnlyCategory"] | null;
             readonly registrations_count: number;
             readonly has_existing_scores: boolean;
             readonly coordinators: components["schemas"]["PublicCoordinatorOption"][];
@@ -5015,8 +5039,8 @@ export interface components {
             readonly updated_at: string;
         };
         /**
-         * @description * `open` - Open registration
-         *     * `close` - Close registration
+         * @description * `open` - Open digitization
+         *     * `close` - Close digitization
          * @enum {string}
          */
         FestivalRegistrationActionEnum: "open" | "close";
@@ -5043,11 +5067,12 @@ export interface components {
             photos: boolean;
             news: boolean;
             info: boolean;
+            people_count: number;
         };
         /**
          * @description * `DRAFT` - Draft
-         *     * `OPEN_FOR_REGISTRATION` - Open for Registration
-         *     * `REGISTRATION_CLOSED` - Registration Closed
+         *     * `OPEN_FOR_REGISTRATION` - Open for digitization
+         *     * `REGISTRATION_CLOSED` - Digitization closed
          *     * `LIVE` - Live
          *     * `COMPLETED` - Completed
          *     * `ARCHIVED` - Archived
@@ -5541,6 +5566,23 @@ export interface components {
          * @enum {string}
          */
         IntakePartnerModeEnum: "NONE" | "NAMED" | "LOOKING";
+        /** @description Spec 038: someone a signed-in person can register without typing anything again. */
+        IntakePerson: {
+            /** Format: uuid */
+            member_id: string;
+            is_me: boolean;
+            full_name: string;
+            full_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            gender: string;
+            /** @description On the first day of the event. */
+            age: number | null;
+            /** @description Details the card lacks: only these are asked. */
+            missing: string[];
+            no_fee: boolean;
+            entered_category_ids: string[];
+        };
         IntakePromptChoiceOption: {
             value: string;
             label: string;
@@ -5624,6 +5666,11 @@ export interface components {
              * @default false
              */
             for_self: boolean;
+            /**
+             * Format: uuid
+             * @description Signed-in people only: enter a child linked to my account.
+             */
+            for_member_id?: string | null;
             /** @default  */
             submitted_by_name: string;
             /**
@@ -6404,6 +6451,11 @@ export interface components {
          * @enum {string}
          */
         OnMatchEnum: "update" | "skip";
+        OnlyCategory: {
+            name: string;
+            name_hi: string;
+            entry_type: components["schemas"]["EntryTypeEnum"];
+        };
         /**
          * @description * `UPSERT` - UPSERT
          * @enum {string}
@@ -6871,6 +6923,10 @@ export interface components {
             /** Format: date-time */
             readonly live_ended_at?: string | null;
             readonly categories_count?: number;
+            /** @description Groups visitors should hear about: open for entries, or with entries. */
+            readonly open_categories_count?: number;
+            /** @description The group, when there is only one to hear about. */
+            readonly only_open_category?: components["schemas"]["OnlyCategory"] | null;
             readonly registrations_count?: number;
             readonly has_existing_scores?: boolean;
             readonly coordinators?: components["schemas"]["PublicCoordinatorOption"][];
@@ -7849,7 +7905,7 @@ export interface components {
             version: number;
         };
         /**
-         * @description * `REGISTERED` - Registered
+         * @description * `REGISTERED` - Digitized
          *     * `CHECKED_IN` - Checked In
          *     * `WITHDRAWN` - Withdrawn
          *     * `DISQUALIFIED` - Disqualified
@@ -11419,6 +11475,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntakeOptions"];
+                };
+            };
+        };
+    };
+    getIntakePeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakePerson"][];
                 };
             };
         };

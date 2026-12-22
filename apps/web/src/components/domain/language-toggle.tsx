@@ -23,10 +23,10 @@ export function LanguageToggle() {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       onClick={handleToggle}
       aria-label={t("toggleLabel")}
-      className="h-11 min-w-11 shrink-0 px-3 text-xs font-bold"
+      className="h-12 min-w-12 shrink-0 px-2 text-base font-semibold"
     >
       {t("switchTo")}
     </Button>

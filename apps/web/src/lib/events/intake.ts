@@ -168,8 +168,8 @@ export function buildReceiptShareText(opts: {
   const list = opts.activities.length ? opts.activities.join(", ") : "—";
   if (hi) {
     return [
-      `${opts.eventTitle} — पंजीकरण रसीद`,
-      `कोड: ${opts.referenceCode}`,
+      `${opts.eventTitle} — डिजिटलीकरण रसीद`,
+      `प्रविष्टि नंबर: ${opts.referenceCode}`,
       `नाम: ${who}`,
       `स्थिति: ${statusText}`,
       `गतिविधियाँ: ${list}`,
@@ -177,8 +177,8 @@ export function buildReceiptShareText(opts: {
     ].join("\n");
   }
   return [
-    `${opts.eventTitle} — Registration receipt`,
-    `Code: ${opts.referenceCode}`,
+    `${opts.eventTitle} — Digitization receipt`,
+    `Entry number: ${opts.referenceCode}`,
     `Name: ${who}`,
     `Status: ${statusText}`,
     `Activities: ${list}`,
@@ -201,7 +201,7 @@ export function buildVerificationShareText(opts: {
   const lines = opts.activities.map((a) => `• ${a.name}: ${a.count}`);
   if (hi) {
     return [
-      `${opts.eventTitle} — सूची जाँच और पंजीकरण`,
+      `${opts.eventTitle} — सूची जाँच और डिजिटलीकरण`,
       `कुल प्रविष्टियाँ: ${opts.approvedEntries}`,
       ...lines,
       "",
@@ -211,13 +211,13 @@ export function buildVerificationShareText(opts: {
     ].join("\n");
   }
   return [
-    `${opts.eventTitle} — Participant list & registration`,
+    `${opts.eventTitle} — Participant list & digitization`,
     `Total entries: ${opts.approvedEntries}`,
     ...lines,
     "",
     ...(opts.platformLine ? [opts.platformLine] : []),
     `View lists: ${opts.listUrl}`,
-    `Register / Add event / Fix details: ${opts.registerUrl}`,
+    `Digitize entry / Add event / Fix details: ${opts.registerUrl}`,
   ].join("\n");
 }
 

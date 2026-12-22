@@ -42,7 +42,7 @@ export default async function InningsStatsPage({
       key={href}
       href={href}
       className={cn(
-        "inline-flex min-h-12 items-center rounded-full border px-4 text-sm font-semibold",
+        "inline-flex min-h-12 items-center rounded-full border px-4 text-base font-semibold",
         active ? "border-primary bg-primary/10 text-primary" : "border-border bg-card hover:border-primary",
       )}
     >
@@ -53,15 +53,15 @@ export default async function InningsStatsPage({
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/stats" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground hover:text-foreground">
+        <Link href="/stats" className="inline-flex min-h-12 items-center text-base font-semibold text-muted-foreground hover:text-foreground">
           ← {t("back")}
         </Link>
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">{t("title")}</h1>
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("title")}</h1>
         <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>
       </div>
 
       {!data || data.events.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
+        <p className="rounded-xl bg-secondary p-5 text-base">
           {t("empty")}
         </p>
       ) : (
@@ -92,14 +92,14 @@ function Board({ title, hint, rows, empty }: { title: string; hint: string; rows
   return (
     <section className="rounded-xl border border-border bg-card p-4">
       <h2 className="font-heading text-lg font-bold">{title}</h2>
-      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-base text-muted-foreground">{hint}</p>}
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{empty}</p>
+        <p className="mt-2 text-base text-muted-foreground">{empty}</p>
       ) : (
         <ol className="mt-2 divide-y divide-border/70">
           {rows.map((r, i) => (
             <li key={r.member_id} className="flex min-h-12 items-center gap-3 py-2">
-              <span className="w-5 text-sm font-bold tabular-nums text-muted-foreground">{i + 1}</span>
+              <span className="w-5 text-base font-bold tabular-nums text-muted-foreground">{i + 1}</span>
               <span className={cn("flex-1 text-base", i === 0 && "font-bold")}>{r.name}</span>
               <span className="text-base font-bold tabular-nums">{r.value}</span>
             </li>

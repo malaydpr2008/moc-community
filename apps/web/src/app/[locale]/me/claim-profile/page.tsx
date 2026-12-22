@@ -1,14 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Ticket, ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 
-import { Link, useRouter } from "@/i18n/routing";
+import { useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
+import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -54,56 +53,36 @@ export default function ClaimProfilePage() {
   };
 
   return (
-    <Card className="mx-auto max-w-md">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-xl">
-          <Ticket className="h-5 w-5 text-primary" />
-          {t("title")}
-        </CardTitle>
-        <CardDescription>{t("subtitle")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
-          >
-            {error}
-          </div>
-        )}
-        {success && (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
-          >
-            {t("success")}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="claim-code">{t("codeLabel")}</Label>
-            <Input
-              id="claim-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder={t("codePlaceholder")}
-              className="font-mono uppercase tracking-wider"
-            />
-          </div>
-          <Button type="submit" disabled={busy} className="w-full">
-            {busy ? t("claiming") : t("submit")}
-          </Button>
-        </form>
-
-        <Button asChild variant="ghost" className="w-full">
-          <Link href="/me">
-            <ArrowLeft className="h-4 w-4" />
-            {t("backToProfile")}
-          </Link>
+    <div className="mx-auto max-w-md space-y-5">
+      <div className="space-y-2">
+        <h1 className={PAGE_TITLE}>{t("title")}</h1>
+        <p>{t("subtitle")}</p>
+      </div>
+      {error && (
+        <p role="alert" className="border-l-[3px] border-destructive pl-3 font-medium">
+          {error}
+        </p>
+      )}
+      {success && (
+        <p role="status" className="border-l-[3px] border-success pl-3 font-medium">
+          {t("success")}
+        </p>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="claim-code">{t("codeLabel")}</Label>
+          <Input
+            id="claim-code"
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            className="font-mono uppercase tracking-wider"
+          />
+        </div>
+        <Button type="submit" disabled={busy} className="min-h-13 w-full text-[17px]">
+          {busy ? t("claiming") : t("submit")}
         </Button>
-      </CardContent>
-    </Card>
+      </form>
+    </div>
   );
 }

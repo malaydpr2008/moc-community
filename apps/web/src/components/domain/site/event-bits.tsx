@@ -1,7 +1,8 @@
-import { Calendar, MapPin, Medal, Trophy } from "lucide-react";
+import { Calendar, MapPin, Medal } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { CategoryWinners, FestivalList, GameRanking } from "@moc-community/api-client";
+import type { CategoryWinners, FestivalList } from "@moc-community/api-client";
 
+import { PlainRow } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { eventState, formatDateRange } from "@/lib/events/dates";
@@ -19,9 +20,8 @@ export function EventStateBadge({
   const t = useTranslations("site.state");
   const state = eventState(festival.start_date, festival.end_date);
   const styles: Record<string, string> = {
-    live: "bg-red-600 text-white",
-    startsIn:
-      "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-200",
+    live: "bg-primary text-primary-foreground",
+    startsIn: "bg-accent text-accent-foreground",
     finished: "bg-secondary text-secondary-foreground",
     undated: "bg-secondary text-secondary-foreground",
   };
@@ -42,13 +42,13 @@ export function EventStateBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-base font-bold",
         styles[state.kind],
         className,
       )}
     >
       {state.kind === "live" && (
-        <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-white" />
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary-foreground" />
       )}
       {text}
     </span>
@@ -67,7 +67,7 @@ export function EventMeta({
   const venue = pickField(locale, festival, "venue");
   if (!dates && !venue) return null;
   return (
-    <div className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm", className)}>
+    <div className={cn("flex flex-wrap gap-x-4 gap-y-1 text-base", className)}>
       {dates && (
         <span className="inline-flex items-center gap-1.5">
           <Calendar className="h-4 w-4" />
@@ -84,52 +84,31 @@ export function EventMeta({
   );
 }
 
-export function EventCard({ festival, liveCount }: { festival: FestivalList; liveCount?: number }) {
+/** One event in a list: name, dates, place, and what is on now. */
+export function EventRow({ festival, liveCount }: { festival: FestivalList; liveCount?: number }) {
   const locale = useLocale();
   const tLive = useTranslations("site.eventsIndex");
-  const cover = mediaPath(festival.cover_url);
+  const state = eventState(festival.start_date, festival.end_date).kind;
+  const line = [
+    formatDateRange(locale, festival.start_date, festival.end_date),
+    pickField(locale, festival, "venue"),
+  ].filter(Boolean);
   return (
-    <Link
-      href={`/events/${festival.slug}`}
-      className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors hover:border-orange-300 dark:hover:border-orange-800"
-    >
-      {cover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={cover} alt="" loading="lazy" className="aspect-[16/7] w-full object-cover" />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="flex aspect-[16/7] w-full items-center justify-center bg-gradient-to-br from-orange-100 to-amber-50 dark:from-orange-950/50 dark:to-stone-900"
-        >
-          <Trophy className="h-8 w-8 text-orange-400" />
-        </div>
-      )}
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <EventStateBadge festival={festival} className="w-fit" />
-          {festival.event_type ? (
-            // Spec 011 Part C: the kind of event, from the library.
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
-              {festival.event_type.icon ? `${festival.event_type.icon} ` : ""}
-              {pickField(locale, festival.event_type, "name")}
-            </span>
-          ) : null}
+    <PlainRow href={`/events/${festival.slug}`} title={pickField(locale, festival, "title")}>
+      {line.length > 0 && <span className="block">{line.join(", ")}</span>}
+      {(state === "live" || state === "startsIn" || Boolean(liveCount)) && (
+        <span className="mt-1 flex flex-wrap items-center gap-2">
+          {state !== "undated" && state !== "finished" && <EventStateBadge festival={festival} />}
           {liveCount ? (
-            <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
-              {tLive("liveCount", { count: liveCount })}
-            </span>
+            <span className="font-semibold text-foreground">{tLive("liveCount", { count: liveCount })}</span>
           ) : null}
-        </div>
-        <h3 className="font-heading text-base font-bold leading-snug group-hover:text-primary">
-          {pickField(locale, festival, "title")}
-        </h3>
-        <EventMeta festival={festival} className="text-xs text-muted-foreground" />
-      </div>
-    </Link>
+        </span>
+      )}
+    </PlainRow>
   );
 }
 
-const MEDAL = ["", "text-amber-500", "text-stone-400", "text-orange-700"];
+const MEDAL = ["", "text-amber-500", "text-stone-400", "text-amber-800 dark:text-amber-700"];
 
 export function WinnersGrid({
   winners,
@@ -141,20 +120,20 @@ export function WinnersGrid({
   const t = useTranslations("site.winners");
   const locale = useLocale();
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
       {winners.map((w) => (
-        <div key={w.category_id} className="rounded-xl border border-border bg-card p-4 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <div key={w.category_id} className="border-t border-border pt-3">
+          <p className="text-muted-foreground">
             {pickField(locale, w, "module_name")}
-            {showEvent ? ` · ${pickField(locale, w, "festival_title")}` : ""}
+            {showEvent ? `, ${pickField(locale, w, "festival_title")}` : ""}
           </p>
           <Link
             href={`/events/${w.festival_slug}/activities/${w.module_slug}`}
-            className="font-heading text-base font-bold hover:text-primary"
+            className="inline-flex min-h-12 items-center font-heading text-[19px] font-bold hover:text-primary"
           >
             {pickField(locale, w, "category_name")}
           </Link>
-          <ol className="mt-3 space-y-2">
+          <ol className="space-y-2">
             {w.places.map((p) => {
               const avatar = mediaPath(p.avatar_url);
               return (
@@ -165,11 +144,11 @@ export function WinnersGrid({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={avatar} alt="" loading="lazy" className="h-8 w-8 rounded-full object-cover" />
                   ) : (
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-xs font-bold">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-base font-bold">
                       {Array.from(p.name)[0]?.toUpperCase()}
                     </span>
                   )}
-                  <span className={cn("text-sm", p.rank === 1 ? "font-bold" : "font-medium")}>
+                  <span className={cn("text-base", p.rank === 1 ? "font-bold" : "")}>
                     {p.name}
                   </span>
                 </li>
@@ -177,37 +156,6 @@ export function WinnersGrid({
             })}
           </ol>
         </div>
-      ))}
-    </div>
-  );
-}
-
-export function RankingsMini({ games }: { games: GameRanking[] }) {
-  const t = useTranslations("site.stats");
-  const locale = useLocale();
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {games.map((g) => (
-        <Link
-          key={g.module_slug}
-          href={`/stats/${g.module_slug}`}
-          className="rounded-xl border border-border bg-card p-4 shadow-xs hover:border-orange-300"
-        >
-          <p className="font-heading text-base font-bold">{pickField(locale, g, "module_name")}</p>
-          <ol className="mt-2 space-y-1.5">
-            {g.rows.map((r) => (
-              <li key={r.registration_id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="truncate">
-                  <span className="mr-2 font-mono text-xs text-muted-foreground">{r.position}.</span>
-                  {r.display_name}
-                </span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                  {t("pointsShort", { points: r.points })}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Link>
       ))}
     </div>
   );
@@ -222,7 +170,7 @@ export function SectionTitle({
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-      <h2 className="font-heading text-lg font-bold tracking-tight">{children}</h2>
+      <h2 className="font-heading text-[19px] font-bold lg:text-[22px]">{children}</h2>
       {action}
     </div>
   );

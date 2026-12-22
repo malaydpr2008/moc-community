@@ -3,6 +3,11 @@
  * team player names, and the answers kept on the phone until they are sent.
  */
 
+import { checkCategoryEligibility, type IntakeCategoryLike } from "./intake.ts";
+
+/** Spec 038: whom this registration is for. Empty until the person has answered. */
+export type SignupWho = "" | "SELF" | "OTHER" | "GUEST";
+
 export type PartnerMode = "NONE" | "NAMED" | "LOOKING";
 export type TeamMode = "NONE" | "HAVE_TEAM" | "FIND_TEAM";
 
@@ -154,6 +159,74 @@ export function missingDetails(
   return missing;
 }
 
+/** Why a group cannot be chosen by this person. */
+export type NoFit = "age" | "gender" | "ask" | "closed" | "entered";
+
+export interface PlayerLike {
+  age: number | null;
+  gender: string;
+}
+
+export function noFit(
+  category: IntakeCategoryLike & { id: string },
+  player: PlayerLike,
+  entered: ReadonlySet<string> = new Set(),
+  gameClosed = false,
+): NoFit | null {
+  if (entered.has(category.id)) return "entered";
+  if (gameClosed) return "closed";
+  const fit = checkCategoryEligibility({ ...player, category });
+  if (fit.warnings.includes("gender_mismatch")) return "gender";
+  if (fit.hardMismatch) return "age";
+  // Neither man nor woman, and the group is for one of them: the organizer decides, not a form.
+  if (player.gender && fit.warnings.includes("missing_gender")) return "ask";
+  return null;
+}
+
+/** Games with the groups that fit the person; everything else goes behind one link, with its reason. */
+export function fittingGames<
+  C extends IntakeCategoryLike & { id: string },
+  M extends { categories: readonly C[]; intake_state?: string | null },
+>(
+  modules: readonly M[],
+  player: PlayerLike,
+  entered: ReadonlySet<string> = new Set(),
+): { games: { mod: M; groups: C[] }[]; others: { mod: M; group: C; reason: NoFit }[] } {
+  const games: { mod: M; groups: C[] }[] = [];
+  const others: { mod: M; group: C; reason: NoFit }[] = [];
+  for (const mod of modules) {
+    const closed = mod.intake_state === "CLOSED" || mod.intake_state === "NOT_YET";
+    const groups: C[] = [];
+    for (const group of mod.categories) {
+      const reason = noFit(group, player, entered, closed);
+      if (reason) others.push({ mod, group, reason });
+      else groups.push(group);
+    }
+    if (groups.length > 0) games.push({ mod, groups });
+  }
+  return { games, others };
+}
+
+/** The one fee of all games that cost something, or null when they differ: then each row says its own. */
+export function commonFee(modules: readonly { entry_fee_amount?: number | null }[]): number | null {
+  const fees = new Set(modules.map((m) => Number(m.entry_fee_amount ?? 0)).filter((f) => f > 0));
+  return fees.size === 1 ? ([...fees][0] ?? null) : null;
+}
+
+/** What the first step asks somebody the site knows: only what the card lacks. */
+export function askedDetails(
+  missing: readonly string[],
+  groups: Parameters<typeof missingDetails>[1],
+): string[] {
+  const needed = new Set<string>(
+    missingDetails(
+      { fatherName: "x", villageUnit: "x", phone: "x", submittedByPhone: "", age: null, gender: "" },
+      groups,
+    ),
+  );
+  return missing.filter((f) => (f !== "age" && f !== "gender") || needed.has(f));
+}
+
 /** The answers on the form, kept on this phone until they are sent or cleared (FR-026). */
 export interface SignupDraft {
   savedAt: number;
@@ -161,13 +234,16 @@ export interface SignupDraft {
   key: string;
   form: Record<string, string>;
   onBehalf: boolean;
-  forSelf: boolean;
+  who: SignupWho;
+  /** A child linked to the account, when the registration is for them. */
+  childId: string;
   selected: Record<string, SignupChoice>;
   answers: Record<string, Record<string, string>>;
   rules: Record<string, boolean>;
 }
 
 const DRAFT_DAYS = 14;
+const WHO: readonly SignupWho[] = ["SELF", "OTHER", "GUEST"];
 
 export function draftKey(slug: string): string {
   return `moc_signup_draft:${slug}`;
@@ -215,7 +291,9 @@ export function parseDraft(raw: string | null, now: number = Date.now()): Signup
     key: data.key,
     form: textMap(data.form),
     onBehalf: data.onBehalf === true,
-    forSelf: data.forSelf === true,
+    // Drafts from before spec 038 only knew "for me".
+    who: WHO.find((w) => w === data.who) ?? (data.forSelf === true ? "SELF" : ""),
+    childId: typeof data.childId === "string" ? data.childId : "",
     selected,
     answers,
     rules,

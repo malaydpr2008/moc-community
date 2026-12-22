@@ -3,7 +3,10 @@ import { test } from "node:test";
 
 import {
   addKeptInvoice,
+  askedDetails,
+  commonFee,
   draftHasAnswers,
+  fittingGames,
   keepKnownChoices,
   missingDetails,
   newChoice,
@@ -94,7 +97,8 @@ test("a draft comes back whole; old or damaged ones are ignored", () => {
     key: "k",
     form: { fullName: "Asha" },
     onBehalf: true,
-    forSelf: false,
+    who: "OTHER" as const,
+    childId: "c1",
     selected: { a0: newChoice("SOLO"), gone: newChoice("SOLO") },
     answers: { a: { q: "x" } },
     rules: { a: true },
@@ -104,6 +108,9 @@ test("a draft comes back whole; old or damaged ones are ignored", () => {
   assert.deepEqual(Object.keys(keepKnownChoices(back!.selected, new Set(["a0"]))), ["a0"]);
   assert.equal(parseDraft(JSON.stringify(draft), 1_000 + 15 * 86_400_000), null);
   assert.equal(parseDraft("{", 0), null);
+  const old = { savedAt: 1, key: "k", form: {}, forSelf: true };
+  assert.equal(parseDraft(JSON.stringify(old), 2)?.who, "SELF");
+  assert.equal(parseDraft(JSON.stringify({ ...old, forSelf: false, who: "?" }), 2)?.who, "");
   assert.equal(parseDraft(null), null);
   assert.equal(draftHasAnswers({ form: { a: " " }, selected: {} }), false);
   assert.equal(draftHasAnswers(draft), true);
@@ -118,4 +125,39 @@ test("sign-ups kept on the phone are listed once, newest first", () => {
   assert.deepEqual(parseKeptInvoices("[1,{}]"), []);
   // Kept before invoices needed signing in: the secret of the old link is dropped.
   assert.deepEqual(parseKeptInvoices('[{"number":"REG-1","token":"old","name":"A"}]'), [one]);
+});
+
+test("only fitting groups are offered; the others come with their reason", () => {
+  const men = { id: "men", gender_filter: "MALE" };
+  const women = { id: "women", gender_filter: "FEMALE" };
+  const kids = { id: "kids", age_max: 14 };
+  const all = { id: "all" };
+  const modules = [
+    { id: "a", categories: [men, women, all] },
+    { id: "b", categories: [kids] },
+    { id: "c", categories: [all], intake_state: "CLOSED" },
+  ];
+  const ids = (r: ReturnType<typeof fittingGames<(typeof modules)[number]["categories"][number], (typeof modules)[number]>>) => [
+    r.games.map((g) => [g.mod.id, ...g.groups.map((c) => c.id)].join(" ")),
+    r.others.map((o) => `${o.mod.id} ${o.group.id} ${o.reason}`),
+  ];
+  assert.deepEqual(ids(fittingGames(modules, { age: 30, gender: "FEMALE" }, new Set(["women"]))), [
+    ["a all"],
+    ["a men gender", "a women entered", "b kids age", "c all closed"],
+  ]);
+  assert.deepEqual(ids(fittingGames(modules, { age: 9, gender: "OTHER" })), [
+    ["a all", "b kids"],
+    ["a men ask", "a women ask", "c all closed"],
+  ]);
+});
+
+test("one fee for all is said once", () => {
+  assert.equal(commonFee([{ entry_fee_amount: 100 }, { entry_fee_amount: 0 }, { entry_fee_amount: 100 }]), 100);
+  assert.equal(commonFee([{ entry_fee_amount: 100 }, { entry_fee_amount: 50 }]), null);
+  assert.equal(commonFee([{ entry_fee_amount: 0 }]), null);
+});
+
+test("a member is asked only for what the card lacks and a group needs", () => {
+  assert.deepEqual(askedDetails(["phone", "age", "gender"], [{ gender_filter: "MALE" }]), ["phone", "gender"]);
+  assert.deepEqual(askedDetails([], [{ age_max: 14 }]), []);
 });

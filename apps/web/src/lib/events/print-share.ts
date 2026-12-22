@@ -274,7 +274,7 @@ export function formatWhatsAppVerificationNotice(params: {
     deadlineLabel ? `Please verify before: ${deadlineLabel}` : "",
     "Please check your name, partner/team, category, and village/unit. If anything needs fixing, tap 'Suggest an Edit' on the list.",
     `Verify list: ${listUrl}`,
-    registerUrl ? `Register / Add entry: ${registerUrl}` : "",
+    registerUrl ? `Digitize / Add entry: ${registerUrl}` : "",
   ].filter(Boolean);
 
   const hiLines = [
@@ -283,7 +283,7 @@ export function formatWhatsAppVerificationNotice(params: {
     deadlineHi ? `कृपया इस समय से पहले जाँच लें: ${deadlineHi}` : "",
     "कृपया अपना नाम, जोड़ीदार/टीम, श्रेणी और गाँव/इकाई जाँच लें। यदि कोई सुधार हो तो सूची में 'सुधार का सुझाव दें' दबाएँ।",
     `सूची देखें: ${listUrl}`,
-    registerUrl ? `पंजीकरण / नाम जोड़ें: ${registerUrl}` : "",
+    registerUrl ? `डिजिटलीकरण / नाम जोड़ें: ${registerUrl}` : "",
   ].filter(Boolean);
 
   if (mode === "en") return enLines.join("\n");

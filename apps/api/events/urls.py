@@ -84,6 +84,7 @@ from events.views_intake import (
     FestivalRequestsListView,
     FestivalVerificationSummaryView,
     IntakeOptionsView,
+    IntakePeopleView,
     IntakeStatusView,
     IntakeSubmitView,
     RequestApplyCorrectionView,
@@ -478,6 +479,11 @@ urlpatterns = [
         "festivals/<slug:slug>/intake/options/",
         IntakeOptionsView.as_view(),
         name="intake-options",
+    ),
+    path(
+        "festivals/<slug:slug>/intake/people/",
+        IntakePeopleView.as_view(),
+        name="intake-people",
     ),
     path(
         "festivals/<slug:slug>/intake/",

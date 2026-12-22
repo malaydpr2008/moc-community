@@ -172,7 +172,7 @@ export function downloadRegistrationsExcel(
   }
   const url = `/api/v1/festivals/${encodeURIComponent(slug)}/exports/registrations.xlsx?${qs.toString()}`;
   const suffix = bilingual && (mode === "public" || mode === "staff") ? `${mode}-bilingual` : mode;
-  return downloadExcelBlob(url, `${slug}-registrations-${suffix}.xlsx`);
+  return downloadExcelBlob(url, `${slug}-entries-${suffix}.xlsx`);
 }
 
 export interface RegistrationImportUploadOptions {
@@ -257,8 +257,8 @@ export function downloadPeopleList(slug: string) {
 export function downloadRegistrationTemplate(slug: string, moduleId?: string) {
   const url = festivalRegistrationTemplateUrl(slug, moduleId);
   const fallback = moduleId
-    ? `${slug}-${moduleId}-registrations-template.xlsx`
-    : `${slug}-registrations-template.xlsx`;
+    ? `${slug}-${moduleId}-entries-template.xlsx`
+    : `${slug}-entries-template.xlsx`;
   return downloadExcelBlob(url, fallback);
 }
 

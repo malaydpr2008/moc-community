@@ -78,7 +78,7 @@ export async function generateMetadata({
 }
 
 export const viewport: Viewport = {
-  themeColor: "#EA580C",
+  themeColor: "#B93A0B",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

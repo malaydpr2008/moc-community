@@ -17,7 +17,7 @@ from events.services.schedule import SCHEDULE_ACTIONS
 
 class RegistrationStateRequestSerializer(serializers.Serializer):
     action = serializers.ChoiceField(
-        choices=[("open", "Open registration"), ("close", "Close registration")]
+        choices=[("open", "Open digitization"), ("close", "Close digitization")]
     )
     publish_if_draft = serializers.BooleanField(default=True, required=False)
 

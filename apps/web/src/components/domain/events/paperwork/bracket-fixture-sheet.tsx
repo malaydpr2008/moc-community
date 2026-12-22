@@ -465,7 +465,7 @@ export function BracketFixtureSheet({
           {category.participants.length > 0 ? (
             <div className="break-inside-avoid print:break-inside-avoid">
               <h3 className="mb-1.5 text-sm font-bold text-stone-900">
-                {pl(lang, "Registered Entries", "पंजीकृत प्रविष्टियाँ")} ({category.participants.length})
+                {pl(lang, "Digitized Entries", "डिजिटल प्रविष्टियाँ")} ({category.participants.length})
               </h3>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 print:grid-cols-2">
                 {category.participants.map((p) => (

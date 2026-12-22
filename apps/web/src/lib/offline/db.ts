@@ -87,6 +87,9 @@ export interface LocalModuleRecord {
   rules_declaration_text?: string;
   rules_declaration_text_hi?: string;
   categories_count?: number;
+  /** Spec 038: groups a visitor should hear about, and the group when it is the only one. */
+  open_categories_count?: number;
+  only_open_category?: { name: string; name_hi: string; entry_type: string } | null;
   registrations_count?: number;
   version?: number;
   updated_at?: string;

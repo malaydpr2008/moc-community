@@ -252,9 +252,7 @@ class MatchSyncHandler:
             pk=payload.get("side_b_registration_id"), category=category
         ).first()
         if reg_a is None or reg_b is None or reg_a.id == reg_b.id:
-            raise InvalidSyncPayloadError(
-                "Valid distinct side_a and side_b registrations required."
-            )
+            raise InvalidSyncPayloadError("Valid distinct side_a and side_b entries required.")
 
         new_status = str(payload.get("status") or Match.Status.SCHEDULED).upper()
         try:
@@ -417,14 +415,14 @@ class EventRegistrationSyncHandler:
             if not can_enter_people(actor, category.module):
                 raise ForbiddenSyncError(
                     "Only Organizers, scoped Scorers, or global Member Managers "
-                    "can sync offline walk-in registrations."
+                    "can sync offline walk-in entries."
                 )
             if override_cap and not can_manage_festival(actor, category.module.festival_id):
                 raise ForbiddenSyncError("override_cap_forbidden")
             return
 
         if not can_enter_people(actor, instance.category.module):
-            raise ForbiddenSyncError("You do not have permission to update this registration.")
+            raise ForbiddenSyncError("You do not have permission to update this entry.")
         if override_cap and not can_manage_festival(actor, instance.category.module.festival_id):
             raise ForbiddenSyncError("override_cap_forbidden")
 
@@ -438,7 +436,7 @@ class EventRegistrationSyncHandler:
             if key == "status":
                 val = str(value or "").upper()
                 if val not in set(EventRegistration.Status.values):
-                    raise InvalidSyncPayloadError(f"Invalid registration status '{val}'.")
+                    raise InvalidSyncPayloadError(f"Invalid entry status '{val}'.")
                 cleaned[key] = val
             elif key == "seed_number":
                 if value in (None, ""):
@@ -476,7 +474,7 @@ class EventRegistrationSyncHandler:
             raise InvalidSyncPayloadError("Target EventCategory not found.")
         member = MemberProfile.objects.filter(pk=payload.get("member_id")).first()
         if member is None:
-            raise InvalidSyncPayloadError("Target MemberProfile not found for registration.")
+            raise InvalidSyncPayloadError("Target MemberProfile not found for this entry.")
 
         cleaned = self.validate_fields(payload)
         new_status = cleaned.get("status", EventRegistration.Status.CHECKED_IN)
@@ -505,7 +503,7 @@ class EventRegistrationSyncHandler:
             )
         except IntegrityError as exc:
             raise InvalidSyncPayloadError(
-                "This participant already has an active registration in this category."
+                "This participant already has an active entry in this category."
             ) from exc
         if cap_overridden_violations:
             record(
@@ -756,7 +754,7 @@ class PerformanceEntrySyncHandler:
             )
         except IntegrityError as exc:
             raise InvalidSyncPayloadError(
-                "A performance entry already exists for this registration."
+                "A performance entry already exists for this entry."
             ) from exc
 
     def apply_fields(

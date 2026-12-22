@@ -43,7 +43,10 @@ Code names differ from the words users see:
 | `ActivityModule` | Game or activity |
 | `EventCategory` | Group or list within a game |
 | `EventRegistration` | Entry |
-| `RegistrationRequest` | A public sign-up waiting for staff review |
+| `RegistrationRequest` | An entry sent for digitization, waiting for staff review |
+
+On screen, never write "register" or "registration" ("पंजीकरण"): say "digitize", "digitization" or "entry"
+(`docs/adr/0010`).
 
 ## Commands
 

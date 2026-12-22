@@ -255,7 +255,7 @@ class FestivalExportRegistrationsView(APIView):
         festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
         profile = _request_profile(request)
         if not _can_export_registrations(profile, festival):
-            raise PermissionDenied("You do not have permission to export these registrations.")
+            raise PermissionDenied("You do not have permission to export these entries.")
 
         mode = (request.query_params.get("mode") or "public").strip().lower()
         if mode not in VALID_EXPORT_MODES:
@@ -306,7 +306,7 @@ class FestivalExportRegistrationsView(APIView):
         response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
         suffix = f"{mode}-bilingual" if bilingual and mode != "translation" else mode
         response["Content-Disposition"] = (
-            f'attachment; filename="{festival.slug}-registrations-{suffix}.xlsx"'
+            f'attachment; filename="{festival.slug}-entries-{suffix}.xlsx"'
         )
         return response
 
@@ -390,7 +390,7 @@ class FestivalRegistrationTemplateView(APIView):
         payload = export_registration_template_xlsx(festival, module_id=module_id)
         response = HttpResponse(payload, content_type=XLSX_CONTENT_TYPE)
         response["Content-Disposition"] = (
-            f'attachment; filename="{festival.slug}-registration-template.xlsx"'
+            f'attachment; filename="{festival.slug}-entries-template.xlsx"'
         )
         return response
 
@@ -406,7 +406,7 @@ class FestivalRegistrationImportPreviewView(APIView):
         summary="Preview a forgiving registration or bilingual enrich Excel/CSV upload",
         description=(
             "Optional form field 'mode' accepts 'import' (default, additive/update) or "
-            "'enrich' (duplicate-safe bilingual update matching Registration ID -> Member ID -> "
+            "'enrich' (duplicate-safe bilingual update matching Digitization ID -> Member ID -> "
             "Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich "
             "mode report registration_action='unmatched'/'ambiguous' with warnings "
             "'enrich_unmatched'/'enrich_ambiguous'."
@@ -419,7 +419,7 @@ class FestivalRegistrationImportPreviewView(APIView):
         festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
         profile = _request_profile(request)
         if not _can_export_registrations(profile, festival):
-            raise PermissionDenied("You do not have permission to import registrations.")
+            raise PermissionDenied("You do not have permission to import entries.")
 
         upload = request.FILES.get("file")
         if upload is None:
@@ -495,7 +495,7 @@ class FestivalRegistrationImportHeldView(APIView):
     def post(self, request: Request, slug: str) -> HttpResponse:
         festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
         if not _can_export_registrations(_request_profile(request), festival):
-            raise PermissionDenied("You do not have permission to import registrations.")
+            raise PermissionDenied("You do not have permission to import entries.")
         upload = request.FILES.get("file")
         try:
             raw = json.loads(str(request.data.get("reasons") or ""))
@@ -538,7 +538,7 @@ class FestivalRegistrationImportCommitView(APIView):
         festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
         profile = _request_profile(request)
         if not _can_export_registrations(profile, festival):
-            raise PermissionDenied("You do not have permission to import registrations.")
+            raise PermissionDenied("You do not have permission to import entries.")
 
         upload = request.FILES.get("file")
         if upload is None:
@@ -656,13 +656,13 @@ class CategoryExportBracketView(APIView):
 
 
 class CategoryDrawTemplateView(APIView):
-    """Download an Excel draw import template with a Registered Entries reference sheet."""
+    """Download an Excel draw import template with a Digitized Entries reference sheet."""
 
     permission_classes = [IsAuthenticatedMember]
 
     @extend_schema(
         operation_id="downloadDrawTemplate",
-        summary="Download draw import .xlsx template with Registered Entries reference sheet",
+        summary="Download draw import .xlsx template with Digitized Entries reference sheet",
         tags=["Events Operations"],
         responses={(200, XLSX_CONTENT_TYPE): bytes},
     )

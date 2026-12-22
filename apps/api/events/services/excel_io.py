@@ -92,8 +92,11 @@ BILINGUAL_PUBLIC_REGISTRATION_HEADERS = [
 ]
 BILINGUAL_PUBLIC_COLUMN_WIDTHS = [22, 16, 14, 16, 26, 26, 26, 28, 22, 22, 16]
 
+# The sheet of entries in every file we write. Older files call it "Registrations".
+ENTRIES_SHEET = "Entries"
+
 TRANSLATION_HEADERS = [
-    "Registration ID",
+    "Digitization ID",
     "Member ID",
     "Serial No",
     "Game / Activity",
@@ -429,7 +432,7 @@ def export_brackets_xlsx(
 
 
 def export_draw_template_xlsx(category: EventCategory) -> bytes:
-    """Generate a draw import template with a ``Bracket`` sheet and ``Registered Entries`` sheet."""
+    """Generate a draw import template with a ``Bracket`` sheet and ``Digitized Entries`` sheet."""
     entries = draws.active_entries(category)
     draw = Draw.objects.filter(category=category).first()
     book = Workbook()
@@ -456,7 +459,7 @@ def export_draw_template_xlsx(category: EventCategory) -> bytes:
             for idx in range(1, max(len(entries), 2) + 1):
                 sheet.append(["League", 1, idx, "LEAGUE", "", "", "", "Draft", "", ""])
 
-    ref = book.create_sheet("Registered Entries")
+    ref = book.create_sheet("Digitized Entries")
     ref.append(["Display Name", "Village / Unit", "Entry Type", "Seed"])
     _style_header(ref, [28, 22, 14, 10])
     entry_type_label = category.get_entry_type_display()
@@ -1344,7 +1347,7 @@ def export_registrations_xlsx(
     if mode == "translation":
         book = Workbook()
         sheet = book.active
-        sheet.title = "Registrations"
+        sheet.title = ENTRIES_SHEET
         sheet.append(TRANSLATION_HEADERS)
         _style_header(sheet, TRANSLATION_COLUMN_WIDTHS)
         for item in iter_festival_translation_rows(
@@ -1408,7 +1411,7 @@ def export_registrations_xlsx(
 
     book = Workbook()
     sheet = book.active
-    sheet.title = "Registrations"
+    sheet.title = ENTRIES_SHEET
 
     if bilingual:
         headers = list(BILINGUAL_PUBLIC_REGISTRATION_HEADERS)

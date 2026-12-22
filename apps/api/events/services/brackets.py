@@ -107,9 +107,7 @@ def generate_knockout_bracket(
     participants = _eligible_registrations(category, checked_in_only=checked_in_only)
     n = len(participants)
     if n < 2:
-        raise ValidationError(
-            "At least 2 eligible registrations are required to generate a bracket."
-        )
+        raise ValidationError("At least 2 eligible entries are required to generate a bracket.")
     if n > 64:
         raise ValidationError("Knockout bracket supports up to 64 participants per category.")
 
@@ -270,7 +268,7 @@ def generate_round_robin_schedule(
     participants = _eligible_registrations(category, checked_in_only=checked_in_only)
     if len(participants) < 2:
         raise ValidationError(
-            "At least 2 eligible registrations are required to generate a Round-Robin schedule."
+            "At least 2 eligible entries are required to generate a Round-Robin schedule."
         )
 
     Match.objects.filter(category=category).delete()

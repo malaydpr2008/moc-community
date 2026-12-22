@@ -33,7 +33,7 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
     village_unit: "North Unit",
     village_unit_hi: "उत्तर इकाई",
     status: "REGISTERED",
-    status_label: "Registered",
+    status_label: "Digitized",
     seed_number: null,
     entry_fee_amount: 100,
     effective_fee_billing_basis: "PER_ACTIVITY",
@@ -161,14 +161,14 @@ test("formatWhatsAppVerificationNotice builds clean EN, HI, and bilingual notice
     festival,
     totalEntries: 12,
     listUrl: "https://example.test/hi/events/annual-meet/participants",
-    registerUrl: "https://example.test/hi/events/annual-meet/register",
+    registerUrl: "https://example.test/hi/events/annual-meet/digitize",
     mode: "both",
     deadlineLabel: "27 Dec",
   });
   assert.match(both, /वार्षिक उत्सव/);
   assert.match(both, /Annual Meet/);
   assert.match(both, /27 Dec/);
-  assert.match(both, /register/);
+  assert.match(both, /digitize/);
 });
 
 test("formatCircularShareText formats numbered bilingual circulars without truncation", () => {

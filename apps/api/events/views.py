@@ -40,7 +40,6 @@ from events.models import (
     PerformanceEntry,
     PushSubscription,
     RegistrationRequest,
-    ScheduleTrack,
     Team,
     TeamMember,
 )
@@ -373,7 +372,7 @@ class FestivalDetailView(APIView):
             return Response(
                 {
                     "code": "casual_bucket_forbidden",
-                    "detail": "Public registration cannot be opened on the casual matches bucket.",
+                    "detail": "Public digitization cannot be opened on the casual matches bucket.",
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -385,7 +384,7 @@ class FestivalDetailView(APIView):
             return Response(
                 {
                     "code": "invalid_registration_transition",
-                    "detail": "Cannot reopen registration for a completed or archived festival.",
+                    "detail": "Cannot reopen digitization for a completed or archived festival.",
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -824,7 +823,7 @@ class CategoryDetailView(APIView):
             return Response(
                 {
                     "code": "has_entries",
-                    "detail": "Cannot delete a list that already has registered participants.",
+                    "detail": "Cannot delete a list that already has participants.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -860,7 +859,7 @@ class CategoryDetailView(APIView):
             return Response(
                 {
                     "code": "has_waiting_requests",
-                    "detail": "Cannot delete a list that has pending registration requests.",
+                    "detail": "Cannot delete a list that has entries waiting for review.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -1008,7 +1007,7 @@ class CategoryRegistrationListCreateView(APIView):
                     target_member_id = data.get("member_id") or profile.id
                     if not is_staff_scorer and target_member_id != profile.id:
                         return Response(
-                            {"detail": "You can only self-register in Solo categories."},
+                            {"detail": "You can only enter yourself in Solo categories."},
                             status=status.HTTP_403_FORBIDDEN,
                         )
                     target_member = get_object_or_404(MemberProfile, pk=target_member_id)
@@ -1237,7 +1236,7 @@ class CategoryRegistrationListCreateView(APIView):
                     )
         except IntegrityError:
             return Response(
-                {"detail": "This participant or team is already registered in this category."},
+                {"detail": "This participant or team already has an entry in this category."},
                 status=status.HTTP_409_CONFLICT,
             )
         except DjangoValidationError as exc:
@@ -1279,7 +1278,7 @@ class RegistrationUpdateView(APIView):
 
         if not is_staff_scorer and not is_self:
             return Response(
-                {"detail": "You do not have permission to update this registration."},
+                {"detail": "You do not have permission to update this entry."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -1290,7 +1289,7 @@ class RegistrationUpdateView(APIView):
         if not is_staff_scorer:
             if data.get("status") != EventRegistration.Status.WITHDRAWN:
                 return Response(
-                    {"detail": "Members can only withdraw their own registration."},
+                    {"detail": "Members can only withdraw their own entry."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             if eligibility.draw_made(registration.category):
@@ -1893,7 +1892,7 @@ class CategoryMatchCreateView(APIView):
 
         if data["side_a_registration_id"] == data["side_b_registration_id"]:
             return Response(
-                {"detail": "Side A and Side B must be different registrations."},
+                {"detail": "Side A and Side B must be different entries."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -2519,7 +2518,7 @@ class CategoryPerformanceListCreateView(APIView):
             entry = PerformanceEntry.objects.create(**create_kwargs)
         except IntegrityError:
             return Response(
-                {"detail": "This registration already has a performance entry in this category."},
+                {"detail": "This entry already has a performance entry in this category."},
                 status=status.HTTP_409_CONFLICT,
             )
 
@@ -3090,11 +3089,7 @@ class FestivalSectionsView(APIView):
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
-        sections = dict(sections_of(festival))
-        sections["schedule"] = bool(
-            sections.get("schedule") or ScheduleTrack.objects.filter(festival=festival).exists()
-        )
-        return Response(sections)
+        return Response(sections_of(festival))
 
 
 class FestivalWinnersView(APIView):

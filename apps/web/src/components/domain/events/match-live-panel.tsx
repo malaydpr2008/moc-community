@@ -76,7 +76,7 @@ export function MatchLivePanel({
 
   const old = lastOk === null ? 0 : minutesSince(lastOk, now);
   const late = failed && (
-    <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+    <p className="flex items-center gap-2 text-base text-amber-700 dark:text-amber-300">
       <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
       {old > 0 ? t("lastUpdated", { minutes: old }) : t("cannotReach")}
     </p>
@@ -86,7 +86,7 @@ export function MatchLivePanel({
   if (live?.rally && !doneRef.current) {
     return (
       <section aria-label={t("title")} className={box}>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-sm font-bold text-white">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-base font-bold text-white">
           <Radio className="h-4 w-4 animate-pulse" aria-hidden />
           {t("live")}
         </span>
@@ -109,12 +109,12 @@ export function MatchLivePanel({
   return (
     <section aria-label={t("title")} className={box}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-sm font-bold text-white">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-base font-bold text-white">
           <Radio className="h-4 w-4 animate-pulse" aria-hidden />
           {live.super_over ? t("superOver") : t("live")}
         </span>
         {live.run_rate != null && (
-          <span className="text-sm text-muted-foreground tabular-nums">{t("runRate", { rate: live.run_rate.toFixed(2) })}</span>
+          <span className="text-base text-muted-foreground tabular-nums">{t("runRate", { rate: live.run_rate.toFixed(2) })}</span>
         )}
       </div>
       <p className="flex flex-wrap items-baseline justify-between gap-2">
@@ -153,12 +153,12 @@ export function MatchLivePanel({
       </ul>
       {(live.this_over?.length ?? 0) > 0 && (
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-muted-foreground">{t("thisOver")}</p>
+          <p className="text-base font-semibold text-muted-foreground">{t("thisOver")}</p>
           <ol className="flex flex-wrap gap-1.5">
             {live.this_over!.map((ball, i) => (
               <li
                 key={i}
-                className="inline-flex h-9 min-w-9 items-center justify-center rounded-full border border-border px-2 text-sm font-bold tabular-nums"
+                className="inline-flex h-9 min-w-12 items-center justify-center rounded-full border border-border px-2 text-base font-bold tabular-nums"
               >
                 {ball}
               </li>

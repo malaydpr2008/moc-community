@@ -103,7 +103,7 @@ export function EntrySettings({
 
   const copyRegisterLink = async () => {
     if (!slug) return;
-    const path = `${localePrefix}/events/${slug}/register`;
+    const path = `${localePrefix}/events/${slug}/digitize`;
     const url = typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
     setCopyFailed(false);
     try {
@@ -224,7 +224,7 @@ export function EntrySettings({
               <p className="text-sm font-semibold">{tIntake("publicToggleTitle")}</p>
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <code className="max-w-full break-all rounded bg-background px-2.5 py-1.5 text-sm">
-                  {localePrefix}/events/{slug}/register
+                  {localePrefix}/events/{slug}/digitize
                 </code>
                 <button
                   type="button"

@@ -32,12 +32,14 @@ const withSerwist = withSerwistInit({
 // Old addresses keep working (spec 015 FR-002, FR-006, FR-007), in English and under /hi.
 // Every page folder under events/[slug] must be named here; `event-pages.test.ts` checks it.
 const EVENT_SUB_PAGES =
-  "participants|schedule|draws|results|winners|photos|news|info|activities|tv|register|invoice|nominations|receipts|bracket|matches";
+  "participants|people|schedule|draws|results|winners|photos|news|info|activities|tv|digitize|register|invoice|nominations|receipts|bracket|matches";
 
 const MOVED: { source: string; destination: string }[] = [
   { source: "/directory", destination: "/members" },
   { source: "/casual", destination: "/stats" },
   { source: "/casual/new", destination: "/stats/log" },
+  // Links shared before the page was renamed (ADR 0010).
+  { source: "/events/:slug/register/:rest*", destination: "/events/:slug/digitize/:rest*" },
   {
     source: `/events/:slug/:activity((?!(?:${EVENT_SUB_PAGES})$)[^/]+)`,
     destination: "/events/:slug/activities/:activity",

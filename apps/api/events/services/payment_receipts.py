@@ -2089,6 +2089,7 @@ def build_payment_reconciliation(
     paid_units_count = 0
     pending_units_count = 0
     unpaid_units_count = 0
+    marked_by_hand = 0  # Spec 032: cash and other money noted without a photo.
     for mod, subj, unit_reg_id in units_map.values():
         fee = int(mod.entry_fee_amount or 0)
         eps = None
@@ -2104,6 +2105,8 @@ def build_payment_reconciliation(
         if eps is not None and eps.status == EntryPaymentStatus.Status.VERIFIED:
             row["paid_units"] += 1
             paid_units_count += 1
+            if eps.verified_receipt_id is None:
+                marked_by_hand += int(eps.fee_amount_snapshot or 0) or fee
         elif eps is not None and eps.status == EntryPaymentStatus.Status.PENDING:
             row["pending_units"] += 1
             pending_units_count += 1
@@ -2222,7 +2225,9 @@ def build_payment_reconciliation(
         "summary": {
             "total_verified_amount": total_verified_amount,
             "total_expected_fee": total_expected_fee,
-            "balance_remaining": max(0, total_expected_fee - total_verified_amount),
+            "balance_remaining": max(
+                0, total_expected_fee - total_verified_amount - marked_by_hand
+            ),
             "verified_receipts_count": verified_receipts_count,
             "pending_receipts_count": pending_receipts_count,
             "rejected_receipts_count": rejected_receipts_count,
@@ -2488,6 +2493,7 @@ def build_fee_verification_register(
         rows.append(
             {
                 "member_id": str(mem.id),
+                "team_member_id": "",
                 "display_name": mem.full_name or "",
                 "display_name_hi": mem.full_name_hi or "",
                 "father_or_spouse_name": mem.father_or_spouse_name or "",
@@ -2499,6 +2505,50 @@ def build_fee_verification_register(
                 "total_verified": total_verified,
             }
         )
+
+    # Spec 032 (FR-030): players known only by name owe the fee too.
+    for reg in active_regs:
+        if reg.team is None:
+            continue
+        mod = reg.category.module
+        fee = int(mod.entry_fee_amount or 0)
+        by_team = fee > 0 and is_team_fee(effective_fee_billing_basis(festival, mod), reg)
+        if by_team and reg_payers[reg.id] is not None:
+            continue
+        named = [tm for tm in reg.team.members.all() if tm.member_id is None]
+        for tm in named[:1] if by_team else named:
+            if fee:
+                partial_or_unpaid_count += 1
+            else:
+                free_only_count += 1
+            rows.append(
+                {
+                    "member_id": "",
+                    "team_member_id": str(tm.id),
+                    "display_name": tm.guest_name,
+                    "display_name_hi": "",
+                    "father_or_spouse_name": "",
+                    "village_unit": "",
+                    "village_unit_hi": "",
+                    "phone": "",
+                    "games": [
+                        {
+                            "module_id": str(mod.id),
+                            "module_name": mod.display_name,
+                            "module_name_hi": mod.name_hi or "",
+                            "category_names": [reg.category.display_name],
+                            "entry_fee_amount": fee,
+                            "payment_status": EntryPaymentStatus.Status.UNVERIFIED
+                            if fee
+                            else DISPLAY_STATUS_FREE,
+                            "fee_due": fee,
+                            "receipt_code": "",
+                        }
+                    ],
+                    "total_due": fee,
+                    "total_verified": 0,
+                }
+            )
 
     if normalized_group_by == "village":
         rows.sort(
@@ -2603,8 +2653,9 @@ def set_entry_payment_status_direct(
         update_fields: list[str] = []
         if status_value is not None and eps.status != status_value:
             eps.status = status_value
+            eps.clear_paid_mark()
             stamps["status"] = now_iso
-            update_fields.append("status")
+            update_fields += ["status", "paid_by", "paper_receipt_number", "paid_at"]
         if note is not None:
             cleaned_note = note.strip()[:300]
             if eps.note != cleaned_note:

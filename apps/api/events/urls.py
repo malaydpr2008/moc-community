@@ -99,6 +99,9 @@ from events.views_invoice import (
     FestivalReadinessView,
     HideEmptyGroupsView,
     InvoiceByTokenView,
+    InvoicePaidUndoView,
+    InvoicesPaidView,
+    MoneyTotalsView,
     MyInvoiceView,
 )
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
@@ -494,6 +497,17 @@ urlpatterns = [
         FestivalInvoicesView.as_view(),
         name="festival-invoices",
     ),
+    path(
+        "festivals/<slug:slug>/invoices/paid/",
+        InvoicesPaidView.as_view(),
+        name="festival-invoices-paid",
+    ),
+    path(
+        "festivals/<slug:slug>/invoices/paid/undo/",
+        InvoicePaidUndoView.as_view(),
+        name="festival-invoices-paid-undo",
+    ),
+    path("festivals/<slug:slug>/money/", MoneyTotalsView.as_view(), name="festival-money"),
     path("festivals/<slug:slug>/my-invoice/", MyInvoiceView.as_view(), name="my-invoice"),
     path(
         "festivals/<slug:slug>/readiness/",

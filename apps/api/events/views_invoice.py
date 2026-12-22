@@ -24,16 +24,25 @@ from events.serializers_invoice import (
     HideEmptyGroupsSerializer,
     InvoiceLinkSerializer,
     InvoiceSerializer,
+    MarkedPaidSerializer,
+    MarkInvoicesPaidSerializer,
+    MoneyTotalsSerializer,
     ReadinessSerializer,
     StaffInvoiceListSerializer,
+    UndonePaidSerializer,
+    UndoPaidSerializer,
 )
+from events.services import cash_desk, readiness
 from events.services import intake as intake_svc
 from events.services import invoices as svc
-from events.services import readiness
 from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
 
 FORBIDDEN = {"code": "forbidden", "detail": "forbidden"}
 NOT_FOUND = {"code": "not_found", "detail": "not_found"}
+
+
+def _cash_error(exc: cash_desk.CashDeskError) -> Response:
+    return _private({"code": exc.code, "detail": exc.code, **exc.params}, exc.http_status)
 
 
 def _private(payload: Any, http_status: int = status.HTTP_200_OK) -> Response:
@@ -120,6 +129,72 @@ class FestivalInvoicesView(APIView):
         if invoice is None:
             return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
         return _private({"number": invoice.number, "token": invoice.token})
+
+
+class InvoicesPaidView(APIView):
+    """Organizers, Admins and Member Managers note the money; only organizers take it back."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="markInvoicesPaid",
+        summary="Mark everything still due on one or more invoices as paid",
+        tags=["Invoices"],
+        request=MarkInvoicesPaidSerializer,
+        responses={200: MarkedPaidSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not _can_review_intake(profile, festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = MarkInvoicesPaidSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            done = cash_desk.mark_paid(festival, actor=profile, **serializer.validated_data)
+        except cash_desk.CashDeskError as exc:
+            return _cash_error(exc)
+        return _private(done)
+
+
+class InvoicePaidUndoView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="undoInvoicePaid",
+        summary="Take back a paid mark, with a reason",
+        tags=["Invoices"],
+        request=UndoPaidSerializer,
+        responses={200: UndonePaidSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = UndoPaidSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            amount = cash_desk.undo_paid(festival, actor=profile, **serializer.validated_data)
+        except cash_desk.CashDeskError as exc:
+            return _cash_error(exc)
+        return _private({"amount": amount})
+
+
+class MoneyTotalsView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getMoneyTotals",
+        summary="Fees expected, paid and due, for the event, each game and each day",
+        tags=["Invoices"],
+        responses={200: MoneyTotalsSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return _private(MoneyTotalsSerializer(cash_desk.money_totals(festival)).data)
 
 
 class MyInvoiceView(APIView):

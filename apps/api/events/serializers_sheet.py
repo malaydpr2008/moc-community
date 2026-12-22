@@ -684,7 +684,8 @@ class FeeRegisterGameSerializer(serializers.Serializer):
 
 
 class FeeRegisterRowSerializer(serializers.Serializer):
-    member_id = serializers.UUIDField()
+    member_id = serializers.CharField(help_text="Empty for a player known only by name.")
+    team_member_id = serializers.CharField(required=False)
     display_name = serializers.CharField(allow_blank=True)
     display_name_hi = serializers.CharField(allow_blank=True)
     father_or_spouse_name = serializers.CharField(allow_blank=True)

@@ -1515,6 +1515,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/invoices/paid/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark everything still due on one or more invoices as paid
+         * @description Organizers, Admins and Member Managers note the money; only organizers take it back.
+         */
+        post: operations["markInvoicesPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/invoices/paid/undo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a paid mark, with a reason */
+        post: operations["undoInvoicePaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/library-activities/": {
         parameters: {
             query?: never;
@@ -1595,6 +1632,23 @@ export interface paths {
         };
         /** Retrieve a module and its categories inside a festival */
         get: operations["getFestivalModuleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/money/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fees expected, paid and due, for the event, each game and each day */
+        get: operations["getMoneyTotals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4790,8 +4844,9 @@ export interface components {
             receipt_code: string;
         };
         FeeRegisterRow: {
-            /** Format: uuid */
+            /** @description Empty for a player known only by name. */
             member_id: string;
+            team_member_id?: string;
             display_name: string;
             display_name_hi: string;
             father_or_spouse_name: string;
@@ -5898,6 +5953,20 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        MarkInvoicesPaid: {
+            numbers: string[];
+            /** @default CASH */
+            paid_by: components["schemas"]["PaidByEnum"];
+            /** @default  */
+            paper_receipt_number: string;
+            /** @default  */
+            note: string;
+        };
+        MarkedPaid: {
+            invoices: number;
+            games: number;
+            amount: number;
+        };
         /**
          * @description Spec 031 Part D: a live match's score for the match page (names only). With
          *     ``unchanged`` true only ``version`` is sent.
@@ -6121,6 +6190,43 @@ export interface components {
             live_ended_at: string | null;
             version: number;
         };
+        MoneyBucket: {
+            expected: number;
+            cash: number;
+            online: number;
+            /** @description Marked paid without saying how. */
+            other: number;
+            due: number;
+            payers: number;
+            unpaid: number;
+        };
+        MoneyDay: {
+            /** Format: date */
+            date: string;
+            staff_name: string;
+            amount: number;
+            games: number;
+        };
+        MoneyGame: {
+            expected: number;
+            cash: number;
+            online: number;
+            /** @description Marked paid without saying how. */
+            other: number;
+            due: number;
+            payers: number;
+            unpaid: number;
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            fee: number;
+        };
+        MoneyTotals: {
+            total: components["schemas"]["MoneyBucket"];
+            games: components["schemas"]["MoneyGame"][];
+            days: components["schemas"]["MoneyDay"][];
+        };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
             /** Format: uuid */
@@ -6326,6 +6432,12 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description * `CASH` - Cash at the venue
+         *     * `ONLINE` - Online earlier
+         * @enum {string}
+         */
+        PaidByEnum: "CASH" | "ONLINE";
         PairCombine: {
             /** Format: uuid */
             registration_a_id: string;
@@ -8606,12 +8718,19 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        UndoPaid: {
+            number: string;
+            reason: string;
+        };
         UndoRequest: {
             base_version?: number | null;
             /** @default  */
             review_note: string;
             /** @default false */
             confirm_payment: boolean;
+        };
+        UndonePaid: {
+            amount: number;
         };
         UnpublishWinnersResponse: {
             winners_published: boolean;
@@ -11494,6 +11613,60 @@ export interface operations {
             };
         };
     };
+    markInvoicesPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkInvoicesPaid"];
+                "application/x-www-form-urlencoded": components["schemas"]["MarkInvoicesPaid"];
+                "multipart/form-data": components["schemas"]["MarkInvoicesPaid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkedPaid"];
+                };
+            };
+        };
+    };
+    undoInvoicePaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoPaid"];
+                "application/x-www-form-urlencoded": components["schemas"]["UndoPaid"];
+                "multipart/form-data": components["schemas"]["UndoPaid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndonePaid"];
+                };
+            };
+        };
+    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -11617,6 +11790,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityModule"];
+                };
+            };
+        };
+    };
+    getMoneyTotals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyTotals"];
                 };
             };
         };

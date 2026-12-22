@@ -64,7 +64,7 @@ Built on: Django REST API, Next.js app, Dexie, PostgreSQL 17, browser printing. 
 | Migration | Release | Change |
 |---|---|---|
 | `0034` | A | `Festival.organizer_name`, `organizer_name_hi`, `payment_mode`; `Kind.FUN`; `EntryInvoice`; `RegistrationRequest.is_late`; `ActivityModule.on_entry_form`; no cultural limit by default for new events |
-| `0035` | B | `EntryPaymentStatus.paid_by`, `paper_receipt_number` |
+| `0035` | B | `EntryPaymentStatus.paid_by`, `paper_receipt_number`, `paid_at` |
 
 Both only add. Invoices for the 169 existing entries are made when first opened or printed, not in the migration.
 New private names go into `PRIVATE_FIELDS`: the invoice token and `paper_receipt_number`.

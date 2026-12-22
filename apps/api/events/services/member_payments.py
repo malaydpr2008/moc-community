@@ -38,9 +38,15 @@ def merge_entry_payment_row(source: EntryPaymentStatus, dest: EntryPaymentStatus
         dest.note = source.note or dest.note
         dest.fee_amount_snapshot = source.fee_amount_snapshot or dest.fee_amount_snapshot
         dest.updated_by = source.updated_by or dest.updated_by
+        dest.paid_by = source.paid_by
+        dest.paper_receipt_number = source.paper_receipt_number
+        dest.paid_at = source.paid_at
         dest.version += 1
         dest.field_updated_at = {**(dest.field_updated_at or {}), "status": _now_iso()}
         update_fields = [
+            "paid_by",
+            "paper_receipt_number",
+            "paid_at",
             "status",
             "verified_receipt",
             "note",

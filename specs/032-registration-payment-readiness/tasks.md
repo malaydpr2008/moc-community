@@ -67,14 +67,14 @@ Every task with a screen or an address also needs: Hindi and English texts (FR-0
 
 - [x] T028 Load test on PostgreSQL: 300 sign-ups in 10 minutes with repeats and dropped connections; compare the lists; SC-002
 - [x] T029 Whole sign-up in a real browser at 360 px, Hindi and English, slow network; SC-001
-- [ ] T030 `just ci`, pull request, owner's yes, deploy, then one test sign-up on the live site, removed afterwards
+- [x] T030 `just ci`, pull request, owner's yes, deploy, then one test sign-up on the live site, removed afterwards
 
 ## Release B: paper kit and paid marks (Story 6)
 
-- [ ] T031 Migration `0035`: `paid_by`, `paper_receipt_number`
-- [ ] T032 Mark one or more invoices paid, and undo with a reason; permission and history tests; FR-032
-- [ ] T033 Totals from paid lines: expected, cash, online earlier, due; FR-033. Closes 029 FR-005
-- [ ] T034 Players known only by name on the paid and unpaid list and in all totals, with a test for a pair and a team;
+- [x] T031 Migration `0035`: `paid_by`, `paper_receipt_number`
+- [x] T032 Mark one or more invoices paid, and undo with a reason; permission and history tests; FR-032
+- [x] T033 Totals from paid lines: expected, cash, online earlier, due; FR-033. Closes 029 FR-005
+- [x] T034 Players known only by name on the paid and unpaid list and in all totals, with a test for a pair and a team;
   FR-030, FR-033. Closes 029 FR-008
 - [ ] T035 [P] Blank sign-up form and late request form; FR-030
 - [ ] T036 [P] Cash sheet with page totals, and day total sheet; FR-030

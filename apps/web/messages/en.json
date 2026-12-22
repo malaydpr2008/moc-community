@@ -4707,7 +4707,11 @@
     "copied": "Copied.",
     "empty": "Nobody found.",
     "denied": "Only organizers and member managers can see invoices.",
-    "loadFailed": "Could not load the invoices. Please check your internet."
+    "loadFailed": "Could not load the invoices. Please check your internet.",
+    "pick": "Choose, to mark several together",
+    "markPaid": "Mark paid",
+    "undoPaid": "Take back paid mark",
+    "markPicked": "Mark {count} as paid: {amount}"
   },
   "gamesSetup": {
     "title": "Games, fees and dates",
@@ -4767,5 +4771,36 @@
       "cultural_limit": "One person can join at most {value} cultural events. Leave it empty for no limit.",
       "no_contact": "No contact number is shown to people."
     }
+  },
+  "money": {
+    "title": "Money",
+    "expected": "Expected",
+    "cash": "Paid in cash",
+    "online": "Paid online",
+    "other": "Paid, way not noted",
+    "due": "Still due",
+    "byGame": "Each game",
+    "byDay": "Cash by day and staff",
+    "gameLine": "Paid {paid} · Due {due}"
+  },
+  "markPaid": {
+    "title": "{count, plural, one {Mark paid: {amount}} other {Mark # invoices paid: {amount}}}",
+    "way": {
+      "CASH": "Cash",
+      "ONLINE": "Online earlier"
+    },
+    "receipt": "Number of the paper receipt",
+    "note": "Note (optional)",
+    "confirm": "Yes, {amount} received",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Saved: {amount} paid.",
+    "denied": "You are not allowed to mark payments.",
+    "failed": "Not saved. Please check your internet and try again.",
+    "reason": "Why are you taking it back?",
+    "undoConfirm": "Yes, take it back",
+    "undone": "Taken back: {amount} is due again.",
+    "undoDenied": "Only an organizer can take back a paid mark.",
+    "undoPhoto": "This was paid with a payment photo. Cancel that photo in the payments list."
   }
 }

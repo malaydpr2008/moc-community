@@ -1,13 +1,15 @@
 "use client";
 
 import type { FestivalDetail, StaffInvoice, StaffInvoiceList } from "@moc-community/api-client";
-import { ArrowLeft, Printer, Send } from "lucide-react";
+import { ArrowLeft, IndianRupee, Printer, Send } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { DocumentLangPicker } from "@/components/domain/events/document-lang-picker";
 import { InvoiceCard } from "@/components/domain/events/invoice-card";
+import { MarkPaidForm, UndoPaidForm } from "@/components/domain/events/mark-paid-form";
+import { MoneyPanel } from "@/components/domain/events/money-panel";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail } from "@/lib/events/api";
@@ -33,6 +35,10 @@ export function StaffInvoices({ slug }: { slug: string }) {
   const [onlyOne, setOnlyOne] = useState<string | null>(null);
   const [given, setGiven] = useState<{ number: string; text: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [paying, setPaying] = useState<string | null>(null); // One number, or PICKED for all ticked ones.
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const [changes, setChanges] = useState(0);
 
   useEffect(() => {
     void orOffline(fetchFestivalDetail(slug)).then((r) => r.ok && setFestival(r.data));
@@ -57,6 +63,9 @@ export function StaffInvoices({ slug }: { slug: string }) {
 
   useEffect(() => {
     setGiven(null);
+    setPicked(new Set());
+    setPaying(null);
+    setUndoing(null);
     void load();
   }, [load]);
 
@@ -71,6 +80,22 @@ export function StaffInvoices({ slug }: { slug: string }) {
     [data, onlyOwing],
   );
   const due = shown.reduce((sum, i) => sum + i.balance_due, 0);
+
+  const finished = (text: string) => {
+    setMessage(text);
+    setPicked(new Set());
+    setPaying(null);
+    setUndoing(null);
+    setChanges((n) => n + 1);
+    void load();
+  };
+  const toggle = (number: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(number)) next.add(number);
+      return next;
+    });
+  const chosen = (data?.results ?? []).filter((i) => picked.has(i.number) && i.balance_due > 0);
 
   const print = (number: string | null) => {
     flushSync(() => setOnlyOne(number));
@@ -128,6 +153,8 @@ export function StaffInvoices({ slug }: { slug: string }) {
           <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
           <p className="text-base text-muted-foreground">{t("hint")}</p>
         </header>
+
+        <MoneyPanel slug={slug} refreshKey={changes} />
 
         <div className="grid grid-cols-2 gap-2">
           {(["PERSON", "TEAM"] as const).map((k) => (
@@ -232,7 +259,37 @@ export function StaffInvoices({ slug }: { slug: string }) {
                 <span className="font-mono">{invoice.number}</span> ·{" "}
                 {invoice.lines.map((l) => pickField(locale, l, "module_name")).join(", ")}
               </p>
+              {invoice.balance_due > 0 && (
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base font-medium">
+                  <input
+                    type="checkbox"
+                    checked={picked.has(invoice.number)}
+                    onChange={() => toggle(invoice.number)}
+                    className="h-6 w-6 shrink-0"
+                  />
+                  {t("pick")}
+                </label>
+              )}
               <div className="flex flex-wrap gap-2">
+                {invoice.balance_due > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPaying(invoice.number)}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
+                  >
+                    <IndianRupee className="h-5 w-5" aria-hidden="true" />
+                    {t("markPaid")}
+                  </button>
+                )}
+                {invoice.paid_amount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setUndoing(invoice.number)}
+                    className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                  >
+                    {t("undoPaid")}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => print(invoice.number)}
@@ -250,6 +307,22 @@ export function StaffInvoices({ slug }: { slug: string }) {
                   {t("give")}
                 </button>
               </div>
+              {paying === invoice.number && (
+                <MarkPaidForm
+                  slug={slug}
+                  invoices={[invoice]}
+                  onDone={finished}
+                  onCancel={() => setPaying(null)}
+                />
+              )}
+              {undoing === invoice.number && (
+                <UndoPaidForm
+                  slug={slug}
+                  number={invoice.number}
+                  onDone={finished}
+                  onCancel={() => setUndoing(null)}
+                />
+              )}
               {given?.number === invoice.number && (
                 <div className="space-y-2 rounded-lg bg-muted/50 p-3">
                   <p className="text-base">{t("giveHint")}</p>
@@ -278,6 +351,29 @@ export function StaffInvoices({ slug }: { slug: string }) {
             </li>
           ))}
         </ul>
+        {chosen.length > 0 && (
+          <div className="sticky bottom-20 z-20 lg:bottom-4">
+            {paying === "PICKED" ? (
+              <MarkPaidForm
+                slug={slug}
+                invoices={chosen}
+                onDone={finished}
+                onCancel={() => setPaying(null)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPaying("PICKED")}
+                className="min-h-14 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground shadow-lg"
+              >
+                {t("markPicked", {
+                  count: chosen.length,
+                  amount: rupees(chosen.reduce((sum, i) => sum + i.balance_due, 0)),
+                })}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {data && (

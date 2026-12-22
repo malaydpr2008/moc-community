@@ -50,7 +50,9 @@ export interface FeeRegisterGame {
  * GET /api/v1/festivals/<slug>/fee-verification-register/.
  */
 export interface FeeRegisterRow {
+  /** Empty for a player known only by name. */
   member_id: string;
+  team_member_id?: string;
   display_name: string;
   display_name_hi?: string | null;
   father_or_spouse_name?: string | null;
@@ -219,7 +221,7 @@ function buildSections(
         headingHi: "",
         showHeading: false,
         entries: rows.map((row) => ({
-          key: `player-${row.member_id}`,
+          key: `player-${row.member_id || row.team_member_id}`,
           row,
           focusedGame: null,
         })),
@@ -245,7 +247,7 @@ function buildSections(
         map.set(key, section);
       }
       section.entries.push({
-        key: `village-${key}-${row.member_id}`,
+        key: `village-${key}-${row.member_id || row.team_member_id}`,
         row,
         focusedGame: null,
       });
@@ -269,7 +271,7 @@ function buildSections(
         map.set(game.module_id, section);
       }
       section.entries.push({
-        key: `activity-${game.module_id}-${row.member_id}`,
+        key: `activity-${game.module_id}-${row.member_id || row.team_member_id}`,
         row,
         focusedGame: game,
       });

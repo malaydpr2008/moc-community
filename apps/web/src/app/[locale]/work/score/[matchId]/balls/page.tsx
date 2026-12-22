@@ -3,10 +3,11 @@
 import { ArrowLeft, ArrowLeftRight, CloudOff, Lock, RotateCcw, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useBackOnline } from "@/hooks/use-back-online";
 import { Link } from "@/i18n/routing";
 import {
   ballId,
@@ -85,7 +86,15 @@ export default function BallByBallPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; runs: number; extra: Extra } | null>(null);
 
+  // What is on screen now, for a refresh that must not undo a ball saved while it was loading.
+  const shown = useRef<LocalMatchRecord | null>(null);
+  const busy = useRef(false);
+  useEffect(() => {
+    shown.current = match;
+  }, [match]);
+
   const load = useCallback(async () => {
+    const before = shown.current;
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
       if (!m) await pullDeltaFromServer().catch(() => null);
@@ -100,6 +109,7 @@ export default function BallByBallPage() {
       }
       m = m ?? (await localDb.matches.get(matchId));
     }
+    if (before && (busy.current || shown.current !== before || !m)) return;
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
@@ -135,6 +145,15 @@ export default function BallByBallPage() {
       if (navigator.onLine) void releaseMatchScoring(matchId).catch(() => null);
     };
   }, [haveMatch, matchId, take]);
+
+  // The internet is back: send what waits, hold the match again, and show balls another Scorer
+  // may have saved meanwhile. What the Scorer has picked for the next ball stays.
+  useBackOnline(async () => {
+    if (!session.authenticated) return;
+    await syncNow().catch(() => null);
+    if (haveMatch) await take(false);
+    await load();
+  });
 
   const names = useMemo(() => {
     const map = new Map<string, string>();
@@ -226,6 +245,7 @@ export default function BallByBallPage() {
 
   const persist = async (nextBalls: Ball[], nextSetup: BallSetup, finish: boolean, overrideNotLive = false) => {
     setSaving(true);
+    busy.current = true;
     setToast(null);
     setProblem(null);
     const prev = match;
@@ -311,6 +331,7 @@ export default function BallByBallPage() {
         if (fresh) setMatch(fresh);
       }
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   };

@@ -4,10 +4,11 @@ import { apiFetch, type AuthSession, type ScoringHold } from "@moc-community/api
 import { ArrowLeft, ChevronDown, ChevronUp, CloudOff, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
@@ -104,7 +105,15 @@ export default function ScorecardPage() {
   const [paperAsk, setPaperAsk] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  // What the form held when it was filled from the match, to know if something was typed since.
+  const typed = JSON.stringify([cards, reduced, target, noResult, finished]);
+  const typedNow = useRef(typed);
+  const filledWith = useRef<string | null>(null);
+  useEffect(() => {
+    typedNow.current = typed;
+  }, [typed]);
+
+  const load = useCallback(async (mayReplace?: () => boolean) => {
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
       if (!m) await pullDeltaFromServer().catch(() => null);
@@ -119,6 +128,7 @@ export default function ScorecardPage() {
       }
       m = m ?? (await localDb.matches.get(matchId));
     }
+    if (mayReplace && (!m || !mayReplace())) return;
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
@@ -132,15 +142,23 @@ export default function ScorecardPage() {
       const p = (m.score_payload ?? {}) as Record<string, unknown>;
       const saved = Array.isArray(p.innings) ? (p.innings as Record<string, unknown>[]) : [];
       const bySide = (s: Side) => saved.find((i) => String(i.side) === s);
-      setCards({
-        A: inningsFrom(bySide("A"), "A", lu.A?.players ?? []),
-        B: inningsFrom(bySide("B"), "B", lu.B?.players ?? []),
-      });
+      const filled = {
+        cards: {
+          A: inningsFrom(bySide("A"), "A", lu.A?.players ?? []),
+          B: inningsFrom(bySide("B"), "B", lu.B?.players ?? []),
+        },
+        reduced: p.reduced_overs ? String(p.reduced_overs) : "",
+        target: p.target ? String(p.target) : "",
+        noResult: Boolean(p.no_result),
+        finished: m.status === "COMPLETED",
+      };
+      filledWith.current = JSON.stringify(Object.values(filled));
+      setCards(filled.cards);
       setFirst(saved[0]?.side === "B" ? "B" : "A");
-      setReduced(p.reduced_overs ? String(p.reduced_overs) : "");
-      setTarget(p.target ? String(p.target) : "");
-      setNoResult(Boolean(p.no_result));
-      setFinished(m.status === "COMPLETED");
+      setReduced(filled.reduced);
+      setTarget(filled.target);
+      setNoResult(filled.noResult);
+      setFinished(filled.finished);
       if (m.is_casual) {
         setIsCasual(true);
         setModuleLiveStatus("LIVE");
@@ -212,6 +230,16 @@ export default function ScorecardPage() {
       if (navigator.onLine) void releaseMatchScoring(matchId);
     };
   }, [haveMatch, matchId, take]);
+
+  // The internet is back: send what waits, hold the scorecard again, and show the newest copy,
+  // but never over figures typed and not saved yet.
+  useBackOnline(async () => {
+    if (!session.authenticated) return;
+    await syncNow().catch(() => null);
+    if (!haveMatch) return load();
+    await take(false);
+    await load(() => typedNow.current === filledWith.current);
+  });
 
   const names = useMemo(() => {
     const map = new Map<string, string>();

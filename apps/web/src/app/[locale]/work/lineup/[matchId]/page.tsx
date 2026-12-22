@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
@@ -131,6 +132,12 @@ export default function LineupPage() {
   useEffect(() => {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
+
+  // Opened without internet and the match wasn't on this phone: get it once the internet is back.
+  // A match already open is left alone, so an XI not saved yet stays.
+  useBackOnline(async () => {
+    if (session.authenticated && !match) await load();
+  });
 
   const myTeams = useMemo(
     () =>

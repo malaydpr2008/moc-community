@@ -1,6 +1,7 @@
 import { WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ReloadWhenOnline } from "@/components/domain/reload-when-online";
 import { Link } from "@/i18n/routing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ export default function OfflinePage() {
 
   return (
     <Card className="mx-auto max-w-lg text-center">
+      <ReloadWhenOnline />
       <CardHeader className="items-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary text-muted-foreground">
           <WifiOff className="h-6 w-6" />

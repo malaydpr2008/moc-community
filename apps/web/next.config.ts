@@ -7,6 +7,9 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
   swDest: "public/sw.js",
+  // On by default: it reloaded every page when the internet came back, which lost unsaved typing and
+  // cut off the first sync. Screens that need fresh data then use `useBackOnline`.
+  reloadOnOnline: false,
   disable: process.env.NODE_ENV === "development",
 });
 

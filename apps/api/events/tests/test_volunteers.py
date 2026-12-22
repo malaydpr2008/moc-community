@@ -75,6 +75,8 @@ def test_visitor_sees_the_tasks_but_must_sign_in_to_offer(event) -> None:  # noq
         "approved_tasks": [],
         "half_days": [],
         "plays": [],
+        "group_link": "",
+        "ask_parents": False,
     }
     assert "no-store" in res["Cache-Control"]
     assert _offer(APIClient(), "SCORER").status_code in (401, 403)

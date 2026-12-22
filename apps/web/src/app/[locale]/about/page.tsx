@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MessageCircle, Phone } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { ChannelLink } from "@/components/domain/site/channel";
 import { SiteInvite } from "@/components/domain/site/invite";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getSite } from "@/lib/site/server";
@@ -28,6 +29,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("site.about");
+  const tf = await getTranslations("footer");
   const site = await getSite();
   const name = siteName(site, locale);
   const about = siteAbout(site, locale);
@@ -72,7 +74,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           {purpose && <p className="whitespace-pre-line text-base leading-relaxed">{purpose}</p>}
         </section>
       )}
-      {(site.contactPhone || whatsapp) && (
+      {(site.contactPhone || whatsapp || site.whatsappChannel) && (
         <section className="space-y-3">
           <h2 className="font-heading text-lg font-bold">{t("contact")}</h2>
           <div className="flex flex-wrap gap-2">
@@ -96,6 +98,10 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
                 WhatsApp
               </a>
             )}
+            <ChannelLink className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:bg-secondary">
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              {tf("channel")}
+            </ChannelLink>
           </div>
         </section>
       )}

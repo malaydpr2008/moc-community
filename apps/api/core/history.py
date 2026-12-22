@@ -24,6 +24,7 @@ PRIVATE_FIELDS = {
     "nominator_name",
     "invoice_token",
     "paper_receipt_number",
+    "volunteer_group_link",
 }
 CHANGED = "changed"
 

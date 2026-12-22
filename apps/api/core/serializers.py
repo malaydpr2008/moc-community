@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from core.models import SiteSettings
+from core.whatsapp import LinkError, channel_link
 
 
 class HealthChecksSerializer(serializers.Serializer):
@@ -57,6 +58,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             "purpose_hi",
             "contact_phone",
             "whatsapp",
+            "whatsapp_channel",
             "is_default",
             "updated_at",
         ]
@@ -84,6 +86,17 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
 
     def validate_name_hi(self, value: str) -> str:
         return value.strip()
+
+    def validate_whatsapp_channel(self, value: str) -> str:
+        try:
+            return channel_link(value)
+        except LinkError as exc:
+            message = (
+                "This is a group link. Everyone would see it, so it cannot be saved here."
+                if exc.code == "channel_is_group"
+                else "Paste the link of the channel. It starts with https://whatsapp.com/channel/"
+            )
+            raise serializers.ValidationError(message, code=exc.code) from exc
 
     def validate(self, attrs):  # noqa: ANN001, ANN201
         # Spec 020: English, Hindi or both, but not neither (once the Admin touches a name).

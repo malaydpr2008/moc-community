@@ -39,3 +39,11 @@ export function setVolunteerTasksOff(slug: string, tasksOff: VolunteerTask[]) {
     body: JSON.stringify({ tasks_off: tasksOff }),
   });
 }
+
+/** Empty removes it. The link is private: never keep it on the phone. */
+export function setVolunteerGroup(slug: string, link: string) {
+  return apiFetch<VolunteerList>(`${event(slug)}/volunteers/group/`, {
+    method: "PUT",
+    body: JSON.stringify({ link }),
+  });
+}

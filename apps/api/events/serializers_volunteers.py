@@ -39,6 +39,10 @@ class MyVolunteeringSerializer(_EventSerializer):
     approved_tasks = _tasks()
     half_days = _half_days()
     plays = NamedSerializer(many=True, help_text="Games the person plays in.")
+    group_link = serializers.CharField(
+        allow_blank=True, help_text="WhatsApp group, only for approved people who are not under 18."
+    )
+    ask_parents = serializers.BooleanField(help_text="Approved, but under 18: no group link.")
 
 
 class OfferHelpSerializer(serializers.Serializer):
@@ -67,6 +71,7 @@ class VolunteerListSerializer(_EventSerializer):
     people = VolunteerPersonSerializer(many=True)
     waiting = serializers.IntegerField()
     tasks_off = _tasks()
+    group_link = serializers.CharField(allow_blank=True)
 
 
 class DecideVolunteersSerializer(serializers.Serializer):
@@ -78,3 +83,9 @@ class DecideVolunteersSerializer(serializers.Serializer):
 
 class VolunteerTasksOffSerializer(serializers.Serializer):
     tasks_off = _tasks(max_length=len(Task.values))
+
+
+class VolunteerGroupSerializer(serializers.Serializer):
+    link = serializers.CharField(
+        allow_blank=True, max_length=300, help_text="https://chat.whatsapp.com/… Empty: remove it."
+    )

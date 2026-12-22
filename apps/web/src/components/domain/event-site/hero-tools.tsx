@@ -4,23 +4,29 @@ import * as React from "react";
 import { Check, Download, MessageCircle, Share2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ChannelLink, useChannel } from "@/components/domain/site/channel";
 import { useInstall } from "@/components/domain/use-install";
 import { useShare, type ShareContent } from "@/components/domain/use-share";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 const TOOL =
-  "flex min-h-16 flex-1 flex-col items-center justify-center gap-1 px-1 text-center text-base font-semibold leading-5 text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:min-h-13 sm:flex-none sm:flex-row sm:gap-2.5 sm:px-5";
+  "flex min-h-16 flex-auto flex-col items-center justify-center gap-1 px-1 py-1.5 text-center text-base font-semibold leading-5 text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:min-h-13 sm:flex-none sm:flex-row sm:gap-2.5 sm:px-5";
 
-/** One quiet row under the first block: the app, WhatsApp and share, all of the same weight. */
+/**
+ * One quiet row under the first block: the app, WhatsApp and share, all of the same weight. With a
+ * channel, "Follow channel" takes the place of sending on WhatsApp: two such signs would confuse.
+ */
 export function HeroTools({ share, className }: { share: ShareContent | null; className?: string }) {
   const t = useTranslations("join");
   const tShare = useTranslations("share");
   const { installed, isIos, canInstall, install } = useInstall();
   const { copied, shareNow, whatsapp } = useShare(share ?? { title: "" });
+  const tChannel = useTranslations("channel");
+  const { link: channel } = useChannel();
   const [help, setHelp] = React.useState(false);
 
-  if (installed && !share) return null;
+  if (installed && !share && !channel) return null;
   return (
     <>
       <div
@@ -30,17 +36,23 @@ export function HeroTools({ share, className }: { share: ShareContent | null; cl
         )}
       >
         {!installed && (
-          <button type="button" className={cn(TOOL, "flex-[1.4]")} onClick={() => (canInstall ? void install() : setHelp(true))}>
+          <button type="button" className={TOOL} onClick={() => (canInstall ? void install() : setHelp(true))}>
             <Download className="h-6 w-6 shrink-0" aria-hidden="true" />
             {t("app")}
           </button>
         )}
+        <ChannelLink className={TOOL}>
+          <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+          {tChannel("short")}
+        </ChannelLink>
         {share && (
           <>
-            <button type="button" className={TOOL} onClick={whatsapp} aria-label={tShare("whatsappAriaLabel")}>
-              <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
-              {tShare("whatsapp")}
-            </button>
+            {!channel && (
+              <button type="button" className={TOOL} onClick={whatsapp} aria-label={tShare("whatsappAriaLabel")}>
+                <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
+                {tShare("whatsapp")}
+              </button>
+            )}
             <button type="button" className={TOOL} onClick={() => void shareNow()} aria-label={tShare("shareAriaLabel")}>
               {copied ? (
                 <Check className="h-6 w-6 shrink-0" aria-hidden="true" />

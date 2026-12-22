@@ -2169,6 +2169,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/volunteers/group/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the link of the volunteers' WhatsApp group; empty removes it */
+        put: operations["setVolunteerGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/volunteers/tasks/": {
         parameters: {
             query?: never;
@@ -6285,6 +6302,10 @@ export interface components {
             half_days: string[];
             /** @description Games the person plays in. */
             plays: components["schemas"]["Named"][];
+            /** @description WhatsApp group, only for approved people who are not under 18. */
+            group_link: string;
+            /** @description Approved, but under 18: no group link. */
+            ask_parents: boolean;
         };
         Named: {
             name: string;
@@ -7212,6 +7233,7 @@ export interface components {
             purpose_hi?: string;
             contact_phone?: string;
             whatsapp?: string;
+            whatsapp_channel?: string;
             readonly is_default?: boolean;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -8110,6 +8132,7 @@ export interface components {
             purpose_hi?: string;
             contact_phone?: string;
             whatsapp?: string;
+            whatsapp_channel?: string;
             readonly is_default: boolean;
             /** Format: date-time */
             readonly updated_at: string;
@@ -8616,6 +8639,10 @@ export interface components {
             people_count: number;
             entries: components["schemas"]["VerificationVillageEntry"][];
         };
+        VolunteerGroup: {
+            /** @description https://chat.whatsapp.com/… Empty: remove it. */
+            link: string;
+        };
         VolunteerList: {
             title: string;
             title_hi: string;
@@ -8625,6 +8652,7 @@ export interface components {
             people: components["schemas"]["VolunteerPerson"][];
             waiting: number;
             tasks_off: components["schemas"]["VolunteerTaskEnum"][];
+            group_link: string;
         };
         /** @description What an organizer needs to decide. No phone number, email or age. */
         VolunteerPerson: {
@@ -12483,6 +12511,33 @@ export interface operations {
                 "application/json": components["schemas"]["DecideVolunteers"];
                 "application/x-www-form-urlencoded": components["schemas"]["DecideVolunteers"];
                 "multipart/form-data": components["schemas"]["DecideVolunteers"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
+                };
+            };
+        };
+    };
+    setVolunteerGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VolunteerGroup"];
+                "application/x-www-form-urlencoded": components["schemas"]["VolunteerGroup"];
+                "multipart/form-data": components["schemas"]["VolunteerGroup"];
             };
         };
         responses: {

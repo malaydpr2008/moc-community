@@ -47,6 +47,11 @@ export function forApproveAll<P extends { status: string; under_18: boolean }>(p
   return people.filter((p) => p.status === "WAITING" && !p.under_18);
 }
 
+/** Who gets the link of the WhatsApp group: in the team for something, and not under 18 (spec 053). */
+export function canSeeGroup(p: { status: string; approved_tasks: readonly string[]; under_18: boolean }): boolean {
+  return p.status !== "DECLINED" && p.approved_tasks.length > 0 && !p.under_18;
+}
+
 const HOUR = 60 * 60 * 1000;
 
 /** A task tapped before signing in, kept in this tab while the person signs in. */

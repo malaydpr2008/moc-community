@@ -8,11 +8,12 @@ import * as React from "react";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
+import { GroupLink } from "@/components/domain/volunteers/group-link";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { decideVolunteers, fetchVolunteers, setVolunteerTasksOff } from "@/lib/events/volunteer-api";
-import { forApproveAll, halfDays, TASKS, toggled } from "@/lib/events/volunteers";
+import { decideVolunteers, fetchVolunteers, setVolunteerGroup, setVolunteerTasksOff } from "@/lib/events/volunteer-api";
+import { canSeeGroup, forApproveAll, halfDays, TASKS, toggled } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -59,15 +60,21 @@ export function VolunteerRequests({ slug }: { slug: string }) {
   const decide = async (people: VolunteerPerson[], decision: Exclude<VolunteerDecision, "UNDO">) => {
     setBusy(true);
     const ids = people.map((p) => p.id);
+    // Only the organizer can take somebody out of the WhatsApp group.
+    const inGroup = decision === "DECLINE" && Boolean(data?.group_link) && people.some(canSeeGroup);
     const ok = take(await orOffline(decideVolunteers(slug, ids, decision)));
     setBusy(false);
     if (!ok) return;
     setDone({
       ids,
-      text:
+      text: [
         people.length > 1
           ? t("approvedMany", { count: people.length })
           : t(decision === "APPROVE" ? "approvedOne" : "declinedOne", { name: nameOf(people[0]) }),
+        inGroup ? t("group.takeOut") : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     });
   };
 
@@ -217,6 +224,18 @@ export function VolunteerRequests({ slug }: { slug: string }) {
           </section>
 
           <AlertsCard slug={slug} purpose={t("alerts")} />
+
+          <GroupLink
+            link={data.group_link}
+            count={people.filter(canSeeGroup).length}
+            busy={busy}
+            onSave={async (link) => {
+              setBusy(true);
+              const ok = take(await orOffline(setVolunteerGroup(slug, link)));
+              setBusy(false);
+              return ok;
+            }}
+          />
 
           {team.length > 0 && (
             <section className="space-y-3">

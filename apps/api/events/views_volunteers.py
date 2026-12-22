@@ -21,6 +21,7 @@ from events.serializers_volunteers import (
     DecideVolunteersSerializer,
     MyVolunteeringSerializer,
     OfferHelpSerializer,
+    VolunteerGroupSerializer,
     VolunteerListSerializer,
     VolunteerTasksOffSerializer,
 )
@@ -137,4 +138,25 @@ class VolunteerTasksView(_OrganizerView):
         body = VolunteerTasksOffSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         volunteers.set_tasks_off(found[0], body.validated_data["tasks_off"], found[1])
+        return self.listed(found[0])
+
+
+class VolunteerGroupView(_OrganizerView):
+    @extend_schema(
+        operation_id="setVolunteerGroup",
+        summary="Save the link of the volunteers' WhatsApp group; empty removes it",
+        tags=["Volunteers"],
+        request=VolunteerGroupSerializer,
+        responses={200: VolunteerListSerializer},
+    )
+    def put(self, request: Request, slug: str) -> Response:
+        found = self.allowed(request, slug)
+        if found is None:
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        body = VolunteerGroupSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            volunteers.set_group_link(found[0], body.validated_data["link"], found[1])
+        except volunteers.VolunteerError as exc:
+            return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         return self.listed(found[0])

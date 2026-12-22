@@ -19,6 +19,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22; its fee parts replaced by 0013 |
 | [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
 | [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22 |
+| [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23 |
 
 ## Rules
 

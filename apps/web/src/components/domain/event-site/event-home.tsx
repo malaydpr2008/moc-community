@@ -13,6 +13,7 @@ import { NowCard } from "@/components/domain/event-site/now-card";
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
+import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
@@ -404,6 +405,7 @@ export function EventHome({
               ))}
             </section>
           )}
+          {during && <ChannelLine text="live" />}
           {upNext.length > 0 && (
             <section>
               <h2 className={H2}>{t("next")}</h2>
@@ -448,6 +450,7 @@ export function EventHome({
             </section>
           )}
           {results}
+          {!during && <ChannelBox />}
           {games}
           {festival.volunteers_open && <VolunteerBox slug={festival.slug} />}
           {festival.is_published !== false && <InviteBox title={title} text={shareText} path={base} />}

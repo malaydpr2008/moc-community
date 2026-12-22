@@ -14,6 +14,7 @@
 - [x] T008 Links with the number of waiting people in Workspace and on the event page for organizers
 - [x] T009 Tests for permission, privacy, undo, under 18 and alerts; both languages in a browser at 360 px
 - [ ] T010 A code to scan for the Volunteer page (FR-001), together with the codes of spec 047
+- [x] T012 The volunteers' WhatsApp group on the page of approved people ([spec 053](../053-whatsapp/spec.md), story 2)
 - [ ] T011 Try the alerts on a real phone on the live site
 
 ## Stories 3 to 6

@@ -25,6 +25,7 @@ import {
   type LocalScheduleTrackRecord,
 } from "./db";
 import { withLocalBalls } from "../balls";
+import { savedKeysToDrop } from "../saved-copies";
 import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
@@ -1328,6 +1329,31 @@ async function getUnsyncedLineupFields(): Promise<Map<string, Set<string>>> {
   return map;
 }
 
+/** An event was deleted on the server (ADR 0011): its copies go, changes still waiting here stay. */
+async function dropSavedCopies(): Promise<void> {
+  const waiting = new Set((await localDb.sync_outbox.toArray()).map((i) => i.entity_id));
+  for (const table of [
+    localDb.members,
+    localDb.festivals,
+    localDb.modules,
+    localDb.categories,
+    localDb.registrations,
+    localDb.matches,
+    localDb.performances,
+    localDb.judge_scores,
+    localDb.lineups,
+    localDb.registration_requests,
+    localDb.schedule_tracks,
+    localDb.schedule_blocks,
+    localDb.schedule_breaks,
+    localDb.podium_heats,
+    localDb.category_podiums,
+  ]) {
+    const keys = (await table.toCollection().primaryKeys()) as string[];
+    await table.bulkDelete(savedKeysToDrop(keys, waiting));
+  }
+}
+
 export async function pullDeltaFromServer(options?: {
   fullPull?: boolean;
 }): Promise<{
@@ -1357,6 +1383,7 @@ export async function pullDeltaFromServer(options?: {
   }
 
   const data = res.data;
+  if (data.reset) await dropSavedCopies();
   const unsyncedFields = await getUnsyncedFieldsByEntity();
   const selfProfile = data.self_profile as
     | { id?: string | null; roles?: AuthRoleLike[] }

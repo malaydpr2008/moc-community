@@ -47,9 +47,9 @@ test("replyCode explains sign-in refusals that carry no code", () => {
     replyCode({
       status: 401,
       error: "x",
-      errorBody: { code: "login_required_for_withdraw" },
+      errorBody: { code: "login_required" },
     }),
-    "login_required_for_withdraw",
+    "login_required",
   );
 });
 

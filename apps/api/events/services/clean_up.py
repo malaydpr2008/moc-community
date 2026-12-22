@@ -1,0 +1,359 @@
+"""Deleting an event with everything under it, and starting the site fresh (ADR 0011).
+
+Both are for Admins and cannot be undone. Whoever asks first sees what goes, and the answer to that
+question (``seen``) must still be true when they confirm.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.db import transaction
+from django.db.models import Model, Q, QuerySet
+from django.utils import timezone
+
+from accounts.models import MemberProfile, RoleAssignment, User
+from core.history import record
+from core.models import HistoryEntry
+from events.models import (
+    ActivityModule,
+    CategoryPodium,
+    DirectPodiumHeat,
+    Draw,
+    EntryInvoice,
+    EventAward,
+    EventCategory,
+    EventFeedbackNote,
+    EventInfo,
+    EventNotice,
+    EventRegistration,
+    FeeWaiver,
+    Festival,
+    IdentityClaimRequest,
+    JudgeScore,
+    LastingTeam,
+    LastingTeamPlayer,
+    Match,
+    PerformanceEntry,
+    PushSubscription,
+    RegistrationEditSuggestion,
+    RegistrationImport,
+    RegistrationRequest,
+    ScheduleBlock,
+    ScheduleBreak,
+    ScheduleTrack,
+    TalentNomination,
+    Team,
+    TeamMember,
+)
+from sync_engine.models import SyncConflict
+
+EVENT_DELETED = "event.delete"
+FRESH_START = "site.fresh_start"
+
+# What people and helpers added to an event, and the way from each to its event. A fresh start
+# deletes these and keeps the event, its games, groups, rules and contacts.
+ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
+    (ScheduleBlock, "track__festival"),
+    (ScheduleTrack, "festival"),
+    (ScheduleBreak, "festival"),
+    (JudgeScore, "entry__category__module__festival"),
+    (PerformanceEntry, "category__module__festival"),
+    (CategoryPodium, "category__module__festival"),
+    (DirectPodiumHeat, "category__module__festival"),
+    (Match, "category__module__festival"),
+    (Draw, "category__module__festival"),
+    (EntryInvoice, "festival"),
+    (FeeWaiver, "festival"),
+    (RegistrationEditSuggestion, "festival"),
+    (IdentityClaimRequest, "festival"),
+    (RegistrationRequest, "festival"),
+    (EventRegistration, "category__module__festival"),
+    (Team, "category__module__festival"),
+    (TalentNomination, "festival"),
+    (EventAward, "festival"),
+    (EventFeedbackNote, "festival"),
+    (EventNotice, "festival"),
+    (RegistrationImport, "festival"),
+    (PushSubscription, "festival"),
+)
+SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)
+
+
+class CleanUpError(Exception):
+    def __init__(self, code: str, http_status: int = 400) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = http_status
+
+
+def last_clearing() -> datetime | None:
+    """Phones that last synced before this still hold deleted records."""
+    return (
+        HistoryEntry.objects.filter(action__in=[EVENT_DELETED, FRESH_START])
+        .order_by("-created_at")
+        .values_list("created_at", flat=True)
+        .first()
+    )
+
+
+def _ids(queryset: QuerySet, field: str = "pk") -> set[UUID]:
+    return {value for value in queryset.values_list(field, flat=True) if value}
+
+
+def _people_in(festivals: Q) -> set[UUID]:
+    """Everyone with an entry, a place in a team, a request, a nomination or a prize there."""
+    found: set[UUID] = set()
+    for model, path, field in (
+        (EventRegistration, "category__module__festival", "member_id"),
+        (TeamMember, "team__category__module__festival", "member_id"),
+        (RegistrationRequest, "festival", "matched_member_id"),
+        (TalentNomination, "festival", "linked_member_id"),
+        (EventAward, "festival", "member_id"),
+    ):
+        inside = Festival.objects.filter(festivals)
+        found |= _ids(model.objects.filter(**{f"{path}__in": inside}), field)
+    return found
+
+
+def _lasting_teams_only_in(festival: Festival) -> QuerySet[LastingTeam]:
+    here = Team.objects.filter(category__module__festival=festival, lasting_team__isnull=False)
+    elsewhere = Team.objects.exclude(category__module__festival=festival)
+    return LastingTeam.objects.filter(
+        pk__in=_ids(here, "lasting_team_id") - _ids(elsewhere, "lasting_team_id"),
+        created_at__gte=festival.created_at,
+    )
+
+
+def _people_only_in(festival: Festival) -> QuerySet[MemberProfile]:
+    """Cards made for this event: no account, no role, no parent, and nothing in another event."""
+    others = _people_in(~Q(pk=festival.pk))
+    others |= _ids(
+        LastingTeamPlayer.objects.exclude(team__in=_lasting_teams_only_in(festival)), "member_id"
+    )
+    return MemberProfile.objects.filter(
+        pk__in=_people_in(Q(pk=festival.pk)) - others,
+        user__isnull=True,
+        is_guest_profile=True,
+        created_at__gte=festival.created_at,
+        linked_guardians__isnull=True,
+        role_assignments__isnull=True,
+    )
+
+
+def _with_seen(counts: dict[str, Any]) -> dict[str, Any]:
+    text = json.dumps(counts, sort_keys=True, default=str)
+    return {**counts, "seen": hashlib.sha256(text.encode()).hexdigest()[:16]}
+
+
+def _contents(festivals: QuerySet[Festival]) -> dict[str, int]:
+    inside = {"category__module__festival__in": festivals}
+    return {
+        "entries": EventRegistration.objects.filter(**inside).count(),
+        "matches": Match.objects.filter(**inside).count(),
+        "requests": RegistrationRequest.objects.filter(festival__in=festivals).count(),
+    }
+
+
+def _titles(festivals: Iterable[Festival]) -> list[str]:
+    return [f.title or f.title_hi or f.slug for f in festivals]
+
+
+def _check(festival: Festival, preview: dict[str, Any], confirm: str, seen: str) -> None:
+    typed = " ".join(confirm.split()).casefold()
+    names = {" ".join(t.split()).casefold() for t in (festival.title, festival.title_hi) if t}
+    if typed not in (names or {festival.slug}):
+        raise CleanUpError("wrong_name")
+    if seen != preview["seen"]:
+        raise CleanUpError("changed", 409)
+
+
+def _delete_files(files: Iterable[Any]) -> None:
+    """Photos and proofs leave the disk only after the records are really gone."""
+    for file in [f for f in files if f]:
+        transaction.on_commit(lambda f=file: f.storage.delete(f.name), robust=True)
+
+
+def _delete_people(people: QuerySet[MemberProfile]) -> None:
+    _delete_files(p.avatar for p in people.exclude(avatar="").exclude(avatar__isnull=True))
+    people.delete()
+
+
+def _delete_teams(teams: QuerySet[LastingTeam]) -> None:
+    _delete_files(t.logo for t in teams.exclude(logo="").exclude(logo__isnull=True))
+    teams.delete()
+
+
+def _delete_events(festivals: QuerySet[Festival]) -> None:
+    _delete_files(f.cover for f in festivals)
+    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival__in=festivals))
+    festivals.delete()
+
+
+def _drop_loose_roles() -> None:
+    """Roles for an event, game or team that no longer exists."""
+    for field, model in (
+        ("scope_festival_id", Festival),
+        ("scope_module_id", ActivityModule),
+        ("scope_team_id", LastingTeam),
+    ):
+        RoleAssignment.objects.filter(**{f"{field}__isnull": False}).exclude(
+            **{f"{field}__in": model.objects.values("pk")}
+        ).delete()
+
+
+# ---- One event -----------------------------------------------------------------------------
+
+
+def preview_event(festival: Festival) -> dict[str, Any]:
+    this = Festival.objects.filter(pk=festival.pk)
+    return _with_seen(
+        {
+            "events": _titles([festival]),
+            "games": festival.modules.count(),
+            **_contents(this),
+            "teams": sorted(t.name for t in _lasting_teams_only_in(festival)),
+            "people": _people_only_in(festival).count(),
+            "accounts": 0,
+        }
+    )
+
+
+@transaction.atomic
+def delete_event(
+    festival: Festival, *, actor: MemberProfile | None, confirm: str, seen: str
+) -> dict[str, Any]:
+    festival = Festival.objects.select_for_update().get(pk=festival.pk)
+    preview = preview_event(festival)
+    _check(festival, preview, confirm, seen)
+    _remove_event(festival)
+    record(actor, EVENT_DELETED, "festival", "", preview["events"][0], _numbers(preview))
+    return preview
+
+
+def _remove_event(festival: Festival) -> None:
+    people = _ids(_people_only_in(festival))
+    teams = _ids(_lasting_teams_only_in(festival))
+    gone = {festival.pk, *people, *teams, *_ids(festival.modules.all())}
+    for model, path in ADDED_TO_EVENT:
+        gone |= _ids(model.objects.filter(**{path: festival}))
+    gone |= _ids(EventCategory.objects.filter(module__festival=festival))
+
+    _delete_events(Festival.objects.filter(pk=festival.pk))
+    _delete_teams(LastingTeam.objects.filter(pk__in=teams))
+    _delete_people(MemberProfile.objects.filter(pk__in=people))
+    _drop_loose_roles()
+    HistoryEntry.objects.filter(target_id__in=[str(pk) for pk in gone]).delete()
+    SyncConflict.objects.filter(entity_id__in=gone).delete()
+
+
+def _numbers(preview: dict[str, Any]) -> dict[str, int]:
+    return {
+        key: len(value) if isinstance(value, list) else value
+        for key, value in preview.items()
+        if key != "seen"
+    }
+
+
+# ---- The whole site ------------------------------------------------------------------------
+
+
+def _staff_ids(keep: Festival, with_games: bool) -> set[UUID]:
+    """Everyone whose role still means something afterwards."""
+    games = _ids(keep.modules.all()) if with_games else set()
+    return _ids(
+        RoleAssignment.objects.exclude(
+            role__in=[RoleAssignment.Role.MEMBER, RoleAssignment.Role.TEAM_MANAGER]
+        )
+        .filter(Q(scope_festival_id__isnull=True) | Q(scope_festival_id=keep.pk))
+        .filter(Q(scope_module_id__isnull=True) | Q(scope_module_id__in=games)),
+        "member_id",
+    )
+
+
+def _people_to_go(
+    keep: Festival, actor: MemberProfile, *, games: bool, accounts: bool
+) -> tuple[QuerySet[MemberProfile], QuerySet[User]]:
+    stay = _staff_ids(keep, with_games=not games) | {actor.pk}
+    people = MemberProfile.objects.exclude(pk__in=stay)
+    if not accounts:
+        return people.filter(user__isnull=True), User.objects.none()
+    users = User.objects.exclude(member_profile__in=stay).exclude(is_superuser=True)
+    return people.exclude(user__is_superuser=True), users
+
+
+def preview_fresh_start(
+    keep: Festival, *, actor: MemberProfile, games: bool, accounts: bool
+) -> dict[str, Any]:
+    others = Festival.objects.exclude(pk=keep.pk)
+    people, users = _people_to_go(keep, actor, games=games, accounts=accounts)
+    gone_games = ActivityModule.objects.filter(festival__in=others)
+    return _with_seen(
+        {
+            "events": _titles(others.filter(is_casual_bucket=False)),
+            "games": gone_games.count() + (keep.modules.count() if games else 0),
+            **_contents(Festival.objects.all()),
+            "teams": sorted(LastingTeam.objects.values_list("name", flat=True)),
+            "people": people.filter(user__isnull=True).count(),
+            "accounts": users.count(),
+        }
+    )
+
+
+@transaction.atomic
+def fresh_start(
+    keep: Festival,
+    *,
+    actor: MemberProfile,
+    games: bool,
+    accounts: bool,
+    confirm: str,
+    seen: str,
+) -> dict[str, Any]:
+    """Delete all entries, results, teams, people and other events; keep one event's setup."""
+    keep = Festival.objects.select_for_update().get(pk=keep.pk)
+    preview = preview_fresh_start(keep, actor=actor, games=games, accounts=accounts)
+    _check(keep, preview, confirm, seen)
+    people, users = _people_to_go(keep, actor, games=games, accounts=accounts)
+    people_ids, user_ids = _ids(people), _ids(users)
+
+    _delete_events(Festival.objects.exclude(pk=keep.pk))
+    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=keep))
+    for model, path in ADDED_TO_EVENT:
+        model.objects.filter(**{path: keep}).delete()
+    _delete_teams(LastingTeam.objects.all())
+    _delete_people(MemberProfile.objects.filter(pk__in=people_ids))
+    User.objects.filter(pk__in=user_ids).delete()
+    if games:
+        keep.modules.all().delete()
+    _reset_setup(keep)
+    _drop_loose_roles()
+    SyncConflict.objects.all().delete()
+    HistoryEntry.objects.all().delete()  # It names the people who are gone.
+    record(actor, FRESH_START, "festival", keep.pk, _titles([keep])[0], _numbers(preview))
+    return preview
+
+
+def _reset_setup(festival: Festival) -> None:
+    """Games as they were before anybody played."""
+    now = timezone.now()
+    festival.modules.update(
+        live_status=ActivityModule.LiveStatus.UPCOMING,
+        live_started_at=None,
+        live_ended_at=None,
+        live_updated_by=None,
+        updated_at=now,
+    )
+    EventCategory.objects.filter(module__festival=festival).update(
+        winners_published=False,
+        winners_published_at=None,
+        calling_queue_locked=False,
+        calling_queue_locked_at=None,
+        calling_session_starts_at=None,
+        updated_at=now,
+    )

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MessageCircle, Phone } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
+import { SiteInvite } from "@/components/domain/site/invite";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getSite } from "@/lib/site/server";
 import {
@@ -98,6 +99,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           </div>
         </section>
       )}
+      <SiteInvite />
     </article>
   );
 }

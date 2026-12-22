@@ -1,7 +1,7 @@
 "use client";
 
 import type { FestivalList } from "@moc-community/api-client";
-import { ArrowLeft, CalendarPlus, ChevronRight } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChevronRight, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -14,6 +14,7 @@ import { manageScope } from "@/lib/roles";
 /** Spec 011 Part D: the events I run; drafts open the helper at their step, others the dashboard. */
 export default function WorkEventsPage() {
   const t = useTranslations("eventHelper");
+  const tCleanUp = useTranslations("cleanUp");
   const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [events, setEvents] = useState<FestivalList[] | null>(null);
@@ -81,6 +82,16 @@ export default function WorkEventsPage() {
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
               </Link>
+              {session.is_global_admin && (
+                <Link
+                  href={`/work/events/${f.slug ?? ""}/delete`}
+                  aria-label={tCleanUp("eventTitle", { name: pickField(locale, f, "title") })}
+                  className="inline-flex min-h-12 items-center gap-2 px-4 text-base font-semibold text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  {tCleanUp("deleteLink")}
+                </Link>
+              )}
             </li>
           ))}
         </ul>

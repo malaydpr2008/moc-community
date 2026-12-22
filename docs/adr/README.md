@@ -15,10 +15,11 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0008](0008-one-person-one-number.md) | One permanent number for each person, and when two cards are one person | Accepted 2026-12-22 |
 | [0009](0009-calculations-apart-from-data.md) | Calculations live apart from the data they use | Accepted 2026-12-22 |
 | [0010](0010-digitization-not-registration.md) | The site says "digitization", not "registration" | Accepted 2026-12-22 |
+| [0011](0011-deleting-for-good.md) | Admins can delete an event for good, and start the site fresh | Accepted 2026-12-22 |
 
 ## Rules
 
-- Next free number, short name: `docs/adr/0011-short-name.md`. Copy the headings of an existing one.
+- Next free number, short name: `docs/adr/0012-short-name.md`. Copy the headings of an existing one.
 - The owner decides. Write "Proposed" until the owner has said yes, then "Accepted" with the date.
 - Never rewrite an accepted decision. Write a new one, and set the old one to "Replaced by 00NN".
 - A spec says what to build; an ADR says why this way. Link them to each other.

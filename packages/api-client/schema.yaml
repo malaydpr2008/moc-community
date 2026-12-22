@@ -4,6 +4,66 @@ info:
   version: 1.0.0
   description: 'Community site REST API: events, games, results and members (moc-community)'
 paths:
+  /api/v1/admin/fresh-start/:
+    get:
+      operationId: previewFreshStart
+      summary: What a fresh start deletes, keeping one event (Admin)
+      parameters:
+      - in: query
+        name: accounts
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: games
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: keep
+        schema:
+          type: string
+          maxLength: 160
+          pattern: ^[-a-zA-Z0-9_]+$
+          minLength: 1
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleanUpPreview'
+          description: ''
+    post:
+      operationId: freshStart
+      summary: Delete all entries, results, teams, people and other events (Admin)
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreshStart'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FreshStart'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FreshStart'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleanUpPreview'
+          description: ''
   /api/v1/admin/guests/{guest_id}/merge/:
     post:
       operationId: mergeGuestProfile
@@ -2608,6 +2668,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventDashboard'
+          description: ''
+  /api/v1/festivals/{slug}/delete/:
+    get:
+      operationId: previewEventDelete
+      summary: What deleting this event takes along (Admin)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleanUpPreview'
+          description: ''
+    post:
+      operationId: deleteEvent
+      summary: Delete an event with its games, entries, results and its own people
+        (Admin)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteEvent'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeleteEvent'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeleteEvent'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CleanUpPreview'
           description: ''
   /api/v1/festivals/{slug}/edit-suggestions/:
     get:
@@ -8611,6 +8725,42 @@ components:
       description: |-
         * `SELF` - This is me
         * `CHILD` - This is my child
+    CleanUpPreview:
+      type: object
+      description: What goes. ``seen`` is sent back with the confirmation.
+      properties:
+        events:
+          type: array
+          items:
+            type: string
+        games:
+          type: integer
+        entries:
+          type: integer
+        matches:
+          type: integer
+        requests:
+          type: integer
+        teams:
+          type: array
+          items:
+            type: string
+        people:
+          type: integer
+        accounts:
+          type: integer
+        seen:
+          type: string
+      required:
+      - accounts
+      - entries
+      - events
+      - games
+      - matches
+      - people
+      - requests
+      - seen
+      - teams
     CodeEnum:
       enum:
       - player_of_tournament
@@ -8804,6 +8954,18 @@ components:
       description: |-
         * `SAME` - Same person
         * `DIFFERENT` - Two people
+    DeleteEvent:
+      type: object
+      properties:
+        confirm:
+          type: string
+          maxLength: 200
+        seen:
+          type: string
+          maxLength: 32
+      required:
+      - confirm
+      - seen
     DependencyStatusEnum:
       enum:
       - ok
@@ -11221,6 +11383,29 @@ components:
       - items
       - own
       - signed_in
+    FreshStart:
+      type: object
+      properties:
+        keep:
+          type: string
+          maxLength: 160
+          pattern: ^[-a-zA-Z0-9_]+$
+        games:
+          type: boolean
+          default: false
+        accounts:
+          type: boolean
+          default: false
+        confirm:
+          type: string
+          maxLength: 200
+        seen:
+          type: string
+          maxLength: 32
+      required:
+      - confirm
+      - keep
+      - seen
     GameRanking:
       type: object
       properties:
@@ -19403,6 +19588,9 @@ components:
       properties:
         next_cursor:
           type: string
+        reset:
+          type: boolean
+          default: false
         open_conflicts_count:
           type: integer
         self_profile:

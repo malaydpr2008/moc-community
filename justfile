@@ -20,6 +20,10 @@ dev-down:
 migrate:
     {{dc_dev}} exec -T api uv run python manage.py migrate --noinput
 
+# Make the demo event with made-up people (dev stack); run again for a new one
+seed:
+    {{dc_dev}} exec -T api uv run python manage.py seed_demo
+
 # Promote or create an initial global ADMIN (dev stack)
 promote-admin email:
     {{dc_dev}} exec -T api uv run python manage.py promote_admin {{email}}

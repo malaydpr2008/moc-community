@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { CategoryWinners, EventAwardsPage } from "@moc-community/api-client";
 import { Award } from "lucide-react";
 
+import { EventPageShare } from "@/components/domain/site/invite";
 import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { WinnersGrid } from "@/components/domain/site/event-bits";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
@@ -37,7 +38,10 @@ export default async function EventWinnersPage({
   const shown = awards?.awards ?? [];
   return (
     <div className="space-y-6">
-      <h1 className={PAGE_TITLE}>{ts("winners")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE}>{ts("winners")}</h1>
+        {(shown.length > 0 || Boolean(winners?.length)) && <EventPageShare page="winners" title={ts("winners")} />}
+      </div>
       {/* Spec 018 Part D: the event's awards, once the Organizer publishes them. */}
       {shown.length > 0 && (
         <section className="space-y-2">

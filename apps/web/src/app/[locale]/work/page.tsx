@@ -14,6 +14,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Trophy,
   Upload,
   Users,
@@ -41,6 +42,7 @@ import { isMemberStaff, manageScope } from "@/lib/roles";
 export default function WorkspacePage() {
   const t = useTranslations("work");
   const tSimple = useTranslations("workSimple");
+  const tCleanUp = useTranslations("cleanUp");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tDirectPodium = useTranslations("directPodium");
@@ -265,6 +267,7 @@ export default function WorkspacePage() {
               <WorkRow href="/work/library" icon={<Library className="h-4 w-4" />} label={tSimple("libraryLink")} />
               <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
               <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
+              <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
             </CardContent>
           </Card>
         )}

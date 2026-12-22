@@ -69,6 +69,7 @@ from events.views import (
     WorkAssignmentsView,
 )
 from events.views_brackets import BracketTemplateDetailView, BracketTemplateListView
+from events.views_clean_up import EventDeleteView, FreshStartView
 from events.views_draws import (
     DrawAdvanceView,
     DrawFillView,
@@ -181,6 +182,9 @@ urlpatterns = [
     path("home/", HomeView.as_view(), name="home"),
     path("festivals/current/", CurrentFestivalView.as_view(), name="festival-current"),
     path("festivals/<slug:slug>/", FestivalDetailView.as_view(), name="festival-detail"),
+    # ADR 0011: Admins only.
+    path("festivals/<slug:slug>/delete/", EventDeleteView.as_view(), name="festival-delete"),
+    path("admin/fresh-start/", FreshStartView.as_view(), name="admin-fresh-start"),
     path("festivals/<slug:slug>/live/", FestivalLiveFeedView.as_view(), name="festival-live"),
     path(
         "festivals/<slug:slug>/notices/",

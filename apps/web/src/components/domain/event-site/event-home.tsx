@@ -12,6 +12,7 @@ import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
 import { ShareButton } from "@/components/domain/ShareButton";
+import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
 import { Link } from "@/i18n/routing";
@@ -133,9 +134,11 @@ function EventHero({
   festival,
   plan,
   liveCount,
+  shareText,
 }: {
   festival: LocalFestivalRecord;
   plan: HomePlan;
+  shareText: string;
   liveCount: number;
 }) {
   const t = useTranslations("eventHome");
@@ -182,6 +185,9 @@ function EventHero({
       </Link>
       {note && <p className="font-medium">{note}</p>}
       {extra}
+      {festival.is_published !== false && (
+        <ShareButton look="hero" title={title} text={shareText} path={base} className="sm:basis-full" />
+      )}
       <p className="font-medium sm:basis-full">{t("purpose")}</p>
     </div>
   );
@@ -269,6 +275,7 @@ export function EventHome({
   const t = useTranslations("eventHome");
   const tEvents = useTranslations("events");
   const tNominate = useTranslations("talentNominations");
+  const tShare = useTranslations("share");
   const locale = useLocale();
   const { site } = useSite();
   const { session } = useAuth();
@@ -298,6 +305,12 @@ export function EventHome({
   const description = pickField(locale, festival, "description");
   const title = pickField(locale, festival, "title");
   const venue = pickField(locale, festival, "venue");
+  const shareText = [
+    [formatDateRange(locale, festival.start_date, festival.end_date), venue].filter(Boolean).join(", "),
+    plan.register === "open" ? tShare("inviteText") : "",
+  ]
+    .filter(Boolean)
+    .join(locale === "hi" ? "। " : ". ");
   const vs = (a: string, b: string) => [a, b].map((s) => sideName(s, locale)).filter(Boolean).join(" – ");
 
   const people = (
@@ -355,7 +368,7 @@ export function EventHome({
 
   return (
     <div className="space-y-7 lg:space-y-10">
-      <EventHero festival={festival} plan={plan} liveCount={live.length} />
+      <EventHero festival={festival} plan={plan} liveCount={live.length} shareText={shareText} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
         {/* On a phone the name search comes before the games; on a computer beside them. */}
@@ -413,6 +426,7 @@ export function EventHome({
           )}
           {results}
           {games}
+          {festival.is_published !== false && <InviteBox title={title} text={shareText} path={base} />}
         </div>
         <aside className="space-y-5">
           <div className="hidden lg:block">{people}</div>
@@ -428,16 +442,7 @@ export function EventHome({
             {description && <p className="whitespace-pre-line break-words">{description}</p>}
             <p>{t("organizedBy", { name: siteName(site, locale) })}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <ShareButton
-              title={title}
-              text={[formatDateRange(locale, festival.start_date, festival.end_date), venue]
-                .filter(Boolean)
-                .join(", ")}
-              path={base}
-            />
-            <OfflineFestivalButton slug={festival.slug} />
-          </div>
+          <OfflineFestivalButton slug={festival.slug} />
         </aside>
       </div>
     </div>

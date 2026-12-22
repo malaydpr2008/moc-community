@@ -8,6 +8,7 @@ import { Fact, LINE_BUTTON, MAIN_BUTTON, Steps, StepTitle } from "@/components/d
 import { Reasons } from "@/components/domain/events/signup/start-step";
 import { SignInButton } from "@/components/domain/events/sign-in-button";
 import { ShareButton } from "@/components/domain/ShareButton";
+import { EventInvite } from "@/components/domain/site/invite";
 import { TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
@@ -135,6 +136,11 @@ export function SignupDone({
             {ti("registerAnother")}
           </button>
         )}
+      </div>
+
+      {!isChange && <EventInvite />}
+
+      <div>
         <div className="flex flex-col items-center">
           {!isIn && <TextLink href={statusPath}>{t("checkMine")}</TextLink>}
           <TextLink href={`/events/${slug}`}>{t("backToEvent")}</TextLink>

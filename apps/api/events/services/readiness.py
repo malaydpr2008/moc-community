@@ -71,8 +71,6 @@ def check(festival: Festival) -> dict[str, Any]:
         items.append(_item("no_organizer_name", WARN, "settings"))
     if festival.entries_close_at is not None:
         items.extend(_last_date_items(festival.entries_close_at))
-    elif any(m.entries_close_at is None for m in modules):
-        items.append(_item("no_last_date", WARN, "settings"))
     if festival.start_date is None:
         items.append(_item("no_event_date", WARN, "settings"))
     elif festival.start_date < community_today():

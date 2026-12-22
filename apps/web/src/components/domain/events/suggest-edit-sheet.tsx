@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ChevronDown, ChevronUp, Lock, LogIn, WifiOff } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Lock, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -18,7 +18,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { usePathname } from "@/i18n/routing";
 import { groupCategoriesByActivity } from "@/lib/events/category-options";
 import { validateDobInput } from "@/lib/events/intake";
 import {
@@ -64,7 +63,6 @@ export function SuggestEditSheet({
   const t = useTranslations("suggestEdit");
   const replyError = useReplyError();
   const locale = useLocale();
-  const pathname = usePathname();
 
   const [selectedMemberIdx, setSelectedMemberIdx] = React.useState<number>(0);
   const [fullName, setFullName] = React.useState("");
@@ -76,7 +74,6 @@ export function SuggestEditSheet({
   const [partnerMode, setPartnerMode] = React.useState<PartnerEditMode>("keep");
   const [selectedPartnerRegId, setSelectedPartnerRegId] = React.useState("");
   const [needsPartner, setNeedsPartner] = React.useState(false);
-  const [withdraw, setWithdraw] = React.useState(false);
 
   const [showPrivate, setShowPrivate] = React.useState(false);
   const [phone, setPhone] = React.useState("");
@@ -128,7 +125,6 @@ export function SuggestEditSheet({
     setPartnerMode("keep");
     setSelectedPartnerRegId("");
     setNeedsPartner(Boolean(row.needs_partner));
-    setWithdraw(false);
 
     // Blind private fields always start completely blank (never expose existing values).
     setShowPrivate(false);
@@ -292,14 +288,6 @@ export function SuggestEditSheet({
       proposed.needs_partner = needsPartner;
     }
 
-    if (withdraw) {
-      if (!isSignedIn) {
-        setError(t("withdrawLoginError"));
-        return;
-      }
-      proposed.withdraw = true;
-    }
-
     const cleanPhone = phone.trim();
     if (cleanPhone) {
       proposed.phone = cleanPhone;
@@ -377,9 +365,7 @@ export function SuggestEditSheet({
 
       if (!res.ok || !res.data) {
         const code = String(res.errorBody?.code ?? "");
-        if (res.status === 401 || code === "login_required_for_withdraw") {
-          setError(t("withdrawLoginError"));
-        } else if (res.status === 409 && code === "registration_not_active") {
+        if (res.status === 409 && code === "registration_not_active") {
           setError(t("registrationNotActiveError"));
         } else if (res.status === 409 && code === "already_reviewed") {
           setError(t("alreadyReviewedError"));
@@ -446,13 +432,6 @@ export function SuggestEditSheet({
     }
   };
 
-  const rawPath = pathname || `/events/${festivalSlug}`;
-  const localizedPath =
-    locale === "hi" && rawPath !== "/hi" && !rawPath.startsWith("/hi/")
-      ? `/hi${rawPath}`
-      : rawPath;
-  const loginPrefix = locale === "hi" ? "/hi" : "";
-  const loginHref = `${loginPrefix}/auth/login?next=${encodeURIComponent(localizedPath)}`;
 
   const isDoublesRow = Boolean(row && row.entry_type === "DOUBLES");
   const isSoloDoublesRow = Boolean(isDoublesRow && row && row.members.length === 1);
@@ -843,40 +822,6 @@ export function SuggestEditSheet({
                   placeholder={t("partnerPlaceholder")}
                   className="min-h-12 text-base"
                 />
-              </div>
-            )}
-
-            {isSignedIn ? (
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-base text-foreground">
-                <input
-                  type="checkbox"
-                  checked={withdraw}
-                  onChange={(e) => setWithdraw(e.target.checked)}
-                  className="h-5 w-5 rounded border-input accent-primary"
-                />
-                <span>{t("withdrawLabel")}</span>
-              </label>
-            ) : (
-              <div className="space-y-3 rounded-xl border border-border bg-secondary/40 p-4">
-                <div className="flex items-start gap-2.5 text-base text-foreground">
-                  <Lock className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <div className="space-y-1">
-                    <p className="font-semibold">{t("withdrawLabel")}</p>
-                    <p className="text-muted-foreground">
-                      {t("withdrawLoginRequired")}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  asChild
-                  variant="outline"
-                  className="min-h-12 w-full bg-card text-base text-foreground"
-                >
-                  <a href={loginHref}>
-                    <LogIn className="h-5 w-5" aria-hidden="true" />
-                    {t("withdrawSignInButton")}
-                  </a>
-                </Button>
               </div>
             )}
 

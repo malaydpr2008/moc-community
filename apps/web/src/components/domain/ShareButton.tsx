@@ -8,6 +8,7 @@ import { useSite } from "@/components/domain/site-provider";
 import { Button } from "@/components/ui/button";
 import { shareMessage } from "@/lib/share-text";
 import { sitePlatformLine } from "@/lib/site/shared";
+import { cn } from "@/lib/utils";
 
 interface ShareButtonProps {
   title: string;
@@ -16,7 +17,20 @@ interface ShareButtonProps {
   className?: string;
   variant?: "outline" | "default" | "ghost";
   showWhatsApp?: boolean;
+  /** "hero": white on the colored block. "invite": a strong WhatsApp button first. */
+  look?: "plain" | "hero" | "invite";
 }
+
+const HERO_LOOK =
+  "border-2 border-white bg-transparent text-white hover:bg-white/15 hover:text-white focus-visible:ring-white dark:border-white dark:bg-transparent dark:text-white dark:hover:bg-white/15";
+
+const WHATSAPP_LOOK = {
+  plain:
+    "border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/60",
+  hero: HERO_LOOK,
+  invite:
+    "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white dark:border-emerald-700 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-800",
+};
 
 export function ShareButton({
   title,
@@ -25,6 +39,7 @@ export function ShareButton({
   className,
   variant = "outline",
   showWhatsApp = true,
+  look = "plain",
 }: ShareButtonProps) {
   const t = useTranslations("share");
   const locale = useLocale();
@@ -105,18 +120,18 @@ export function ShareButton({
   }
 
   return (
-    <div className={`inline-flex flex-wrap items-center gap-2 ${className ?? ""}`}>
+    <div className={`inline-flex flex-wrap items-center gap-2 print:hidden ${look === "invite" ? "max-sm:flex [&>button:last-child]:order-first max-sm:[&>button]:flex-1" : ""} ${className ?? ""}`}>
       <Button
         type="button"
         variant={variant}
         size="sm"
         onClick={() => void handleShare()}
         aria-label={t("shareAriaLabel")}
-        className="min-h-12 gap-1.5 text-base"
+        className={cn("min-h-12 gap-1.5 text-base", look === "hero" && HERO_LOOK)}
       >
         {copied ? (
           <>
-            <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <Check className={cn("h-4 w-4", look !== "hero" && "text-emerald-600 dark:text-emerald-400")} />
             <span>{t("copied")}</span>
           </>
         ) : (
@@ -134,10 +149,10 @@ export function ShareButton({
           size="sm"
           onClick={handleWhatsApp}
           aria-label={t("whatsappAriaLabel")}
-          className="min-h-12 gap-1.5 text-base border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+          className={cn("min-h-12 gap-1.5 text-base", WHATSAPP_LOOK[look])}
         >
           <MessageCircle className="h-4 w-4" />
-          <span>{t("whatsapp")}</span>
+          <span>{t(look === "plain" ? "whatsapp" : "whatsappLong")}</span>
         </Button>
       )}
     </div>

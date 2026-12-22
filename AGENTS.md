@@ -55,6 +55,7 @@ Recipes run in Git Bash, including on Windows. Dependencies: `uv` for the API, `
 ```bash
 just dev-up          # local stack: http://localhost:8090, Mailpit http://127.0.0.1:8026
 just migrate         # apply migrations in the dev stack
+just seed            # demo event with made-up people in the dev stack
 just api-schema      # regenerate packages/api-client after any API change
 just ci-api          # ruff, format, migration check, pytest
 just ci-web          # types, i18n parity, lint, tests, production build

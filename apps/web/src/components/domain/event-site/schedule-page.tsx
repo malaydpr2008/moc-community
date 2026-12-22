@@ -8,6 +8,7 @@ import { OnNow } from "@/components/domain/event-site/now-card";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
+import { EventPageShare } from "@/components/domain/site/invite";
 import { PAGE_TITLE, TextLink } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
@@ -259,6 +260,9 @@ export function SchedulePage({ slug }: { slug: string }) {
 
           <p className="text-muted-foreground">{t("timesChange")}</p>
           <TextLink href={`/events/${slug}/tv`}>{t("tv")}</TextLink>
+          <div>
+            <EventPageShare page="schedule" title={t("title")} />
+          </div>
         </>
       )}
     </div>

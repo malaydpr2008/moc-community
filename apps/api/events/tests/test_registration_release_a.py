@@ -653,7 +653,6 @@ def test_the_ready_check_names_what_is_missing_and_blocks_games_without_groups()
         "no_open_group",
         "no_fee",
         "no_organizer_name",
-        "no_last_date",
         "no_contact",
         "cultural_limit",
     }

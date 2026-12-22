@@ -21,6 +21,7 @@ from events.models import (
     EventFeedbackNote,
     EventRegistration,
     Festival,
+    RegistrationEditSuggestion,
     Team,
     TeamMember,
 )
@@ -608,10 +609,9 @@ def test_edit_suggestion_lifecycle_locks_caps_and_audit(seed_festival: dict[str,
     )
 
     # Reject suggestion leaves live list untouched + writes HistoryEntry
-    # (Withdrawal requires authenticated member per Spec 027 T022.)
     rej_sub = mem_client.post(
         submit_url,
-        {"registration_id": str(reg_solo.id), "proposed_changes": {"withdraw": True}},
+        {"registration_id": str(reg_solo.id), "proposed_changes": {"village_unit": "Elsewhere"}},
         format="json",
     )
     assert rej_sub.status_code == 201
@@ -654,15 +654,17 @@ def test_edit_suggestion_lifecycle_locks_caps_and_audit(seed_festival: dict[str,
     assert seed_festival["pair_team"].category_id == seed_festival["cat_doubles_2"].id
     assert "Requested partner change: New Partner Note" in reg_pair.notes
 
-    # Withdraw suggestion removes entry from active sheet (authenticated per Spec 027 T022)
-    wd_sub = mem_client.post(
-        submit_url,
-        {"registration_id": str(reg_solo.id), "proposed_changes": {"withdraw": True}},
-        format="json",
+    # A withdraw request sent before the option was removed can still be approved.
+    old_withdraw = RegistrationEditSuggestion.objects.create(
+        reference_code="SUG-OLD001",
+        festival=seed_festival["fest"],
+        registration=reg_solo,
+        before_snapshot={},
+        proposed_changes={"withdraw": True},
     )
     assert (
         org_client.post(
-            f"/api/v1/edit-suggestions/{wd_sub.data['id']}/approve/", format="json"
+            f"/api/v1/edit-suggestions/{old_withdraw.id}/approve/", format="json"
         ).status_code
         == 200
     )
@@ -1474,7 +1476,6 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
         EventAward,
         EventFeedbackNote,
         Follow,
-        RegistrationEditSuggestion,
     )
 
     guest = MemberProfile.objects.create(
@@ -1532,7 +1533,6 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
 ) -> None:
     from events.models import (
         Follow,
-        RegistrationEditSuggestion,
     )
 
     fest = seed_festival["fest"]
@@ -1573,14 +1573,16 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
     org_client = APIClient()
     org_client.force_authenticate(user=seed_festival["org_user"])
 
-    # T026: Unauthenticated withdrawal returns 401 login_required_for_withdraw
-    anon_wd = anon.post(
-        submit_url,
-        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
-        format="json",
-    )
-    assert anon_wd.status_code == 401
-    assert anon_wd.data["code"] == "login_required_for_withdraw"
+    # Nobody can ask to withdraw an entry here, signed in or not, and staff get nothing to review.
+    for client in (anon, client_a, client_b, org_client):
+        refused = client.post(
+            submit_url,
+            {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+            format="json",
+        )
+        assert refused.status_code == 400
+        assert refused.data["code"] == "withdraw_not_available"
+    assert not RegistrationEditSuggestion.objects.filter(registration=reg_a).exists()
 
     # Non-withdrawal guest suggestion still allowed (201)
     guest_edit = anon.post(
@@ -1590,21 +1592,21 @@ def test_spec027_us2_us3_partner_matching_mutual_and_withdraw_guard(
     )
     assert guest_edit.status_code == 201
 
-    # Self withdrawal -> is_self_request=True; on-behalf withdrawal -> is_self_request=False
-    self_wd = client_a.post(
+    # Own change -> is_self_request=True; a change for somebody else -> is_self_request=False
+    self_edit = client_a.post(
         submit_url,
-        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+        {"registration_id": str(reg_a.id), "proposed_changes": {"village_unit": "Kherwara"}},
         format="json",
     )
-    on_behalf_wd = client_b.post(
+    behalf_edit = client_b.post(
         submit_url,
-        {"registration_id": str(reg_a.id), "proposed_changes": {"withdraw": True}},
+        {"registration_id": str(reg_a.id), "proposed_changes": {"village_unit": "Kherwara"}},
         format="json",
     )
-    assert self_wd.status_code == 201 and on_behalf_wd.status_code == 201
-    wd_inbox = org_client.get(submit_url).data["results"]
-    self_item = next(r for r in wd_inbox if r["id"] == self_wd.data["id"])
-    behalf_item = next(r for r in wd_inbox if r["id"] == on_behalf_wd.data["id"])
+    assert self_edit.status_code == 201 and behalf_edit.status_code == 201
+    edit_inbox = org_client.get(submit_url).data["results"]
+    self_item = next(r for r in edit_inbox if r["id"] == self_edit.data["id"])
+    behalf_item = next(r for r in edit_inbox if r["id"] == behalf_edit.data["id"])
     assert self_item["is_self_request"] is True
     assert behalf_item["is_self_request"] is False
 

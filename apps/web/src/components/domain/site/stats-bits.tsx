@@ -15,7 +15,7 @@ export function LogGameButton() {
   return (
     <Link
       href={session.authenticated ? "/stats/log" : "/auth/login?next=/stats/log"}
-      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95"
+      className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
     >
       <Plus className="h-4 w-4" />
       {t("logGame")}
@@ -28,12 +28,12 @@ export function YearPicker({ years, year, basePath }: { years: number[]; year: n
   const router = useRouter();
   if (years.length < 2) return null;
   return (
-    <label className="inline-flex items-center gap-2 text-sm font-semibold">
+    <label className="inline-flex items-center gap-2 text-base font-semibold">
       {t("year")}
       <select
         value={year}
         onChange={(e) => router.push(`${basePath}?year=${e.target.value}`)}
-        className="h-11 rounded-lg border border-border bg-card px-3 text-sm"
+        className="h-11 rounded-lg border border-border bg-card px-3 text-base"
       >
         {years.map((y) => (
           <option key={y} value={y}>
@@ -50,10 +50,10 @@ export function RankingTable({ game, limit }: { game: GameRanking; limit?: numbe
   const locale = useLocale();
   const rows = limit ? game.rows.slice(0, limit) : game.rows;
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <table className="w-full text-base">
         <caption className="sr-only">{pickField(locale, game, "module_name")}</caption>
-        <thead className="bg-secondary/60 text-xs uppercase tracking-wide text-muted-foreground">
+        <thead className="bg-secondary/60 text-base uppercase tracking-wide text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 text-left">#</th>
             <th scope="col" className="px-3 py-2 text-left">{t("player")}</th>
@@ -65,7 +65,7 @@ export function RankingTable({ game, limit }: { game: GameRanking; limit?: numbe
         <tbody>
           {rows.map((r) => (
             <tr key={r.registration_id} className="border-t border-border">
-              <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.position}</td>
+              <td className="px-3 py-2 font-mono text-base text-muted-foreground">{r.position}</td>
               <td className="px-3 py-2 font-medium">{r.display_name}</td>
               <td className="px-3 py-2 text-right tabular-nums">{r.played}</td>
               <td className="px-3 py-2 text-right tabular-nums">{r.won}</td>

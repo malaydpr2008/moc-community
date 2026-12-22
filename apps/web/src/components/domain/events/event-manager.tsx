@@ -240,6 +240,8 @@ export function EventManager({ slug }: { slug: string }) {
           live_started_at: mod.live_started_at,
           live_ended_at: mod.live_ended_at,
           categories_count: mod.categories_count,
+          open_categories_count: mod.open_categories_count,
+          only_open_category: mod.only_open_category,
           registrations_count: mod.registrations_count,
           version: modWithVer.version ?? existingMod?.version ?? 0,
           updated_at: new Date().toISOString(),
@@ -373,6 +375,9 @@ export function EventManager({ slug }: { slug: string }) {
             live_started_at: lm.live_started_at ?? null,
             live_ended_at: lm.live_ended_at ?? null,
             categories_count: lm.categories_count ?? 0,
+            open_categories_count: lm.open_categories_count ?? 0,
+            only_open_category: (lm.only_open_category ??
+              null) as FestivalDetail["modules"][number]["only_open_category"],
             registrations_count: lm.registrations_count ?? 0,
             has_existing_scores: false,
             categories: [],

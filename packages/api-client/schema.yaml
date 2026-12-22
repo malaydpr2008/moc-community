@@ -1255,9 +1255,9 @@ paths:
   /api/v1/categories/{category_id}/draw/template.xlsx:
     get:
       operationId: downloadDrawTemplate
-      description: Download an Excel draw import template with a Registered Entries
+      description: Download an Excel draw import template with a Digitized Entries
         reference sheet.
-      summary: Download draw import .xlsx template with Registered Entries reference
+      summary: Download draw import .xlsx template with Digitized Entries reference
         sheet
       parameters:
       - in: path
@@ -3088,6 +3088,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/IntakeOptions'
           description: ''
+  /api/v1/festivals/{slug}/intake/people/:
+    get:
+      operationId: getIntakePeople
+      description: 'Spec 038: me and my linked children, so that nothing known is
+        typed again.'
+      summary: Whom the signed-in person can register, and what their cards lack
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Pre-Registration
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IntakePerson'
+          description: ''
   /api/v1/festivals/{slug}/intake/status/{reference_code}/:
     get:
       operationId: getIntakeStatus
@@ -3926,7 +3951,7 @@ paths:
     post:
       operationId: previewFestivalRegistrationImport
       description: Optional form field 'mode' accepts 'import' (default, additive/update)
-        or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member
+        or 'enrich' (duplicate-safe bilingual update matching Digitization ID -> Member
         ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous
         rows in enrich mode report registration_action='unmatched'/'ambiguous' with
         warnings 'enrich_unmatched'/'enrich_ambiguous'.
@@ -7270,6 +7295,17 @@ components:
         categories_count:
           type: integer
           readOnly: true
+        open_categories_count:
+          type: integer
+          readOnly: true
+          description: 'Groups visitors should hear about: open for entries, or with
+            entries.'
+        only_open_category:
+          allOf:
+          - $ref: '#/components/schemas/OnlyCategory'
+          nullable: true
+          readOnly: true
+          description: The group, when there is only one to hear about.
         registrations_count:
           type: integer
           readOnly: true
@@ -7314,6 +7350,8 @@ components:
       - live_ended_at
       - live_started_at
       - live_status
+      - only_open_category
+      - open_categories_count
       - registrations_count
       - updated_at
       - version
@@ -11004,8 +11042,8 @@ components:
       - close
       type: string
       description: |-
-        * `open` - Open registration
-        * `close` - Close registration
+        * `open` - Open digitization
+        * `close` - Close digitization
     FestivalRequestsResponse:
       type: object
       properties:
@@ -11067,6 +11105,8 @@ components:
           type: boolean
         info:
           type: boolean
+        people_count:
+          type: integer
       required:
       - activities
       - draws
@@ -11074,6 +11114,7 @@ components:
       - has_innings
       - info
       - news
+      - people_count
       - photos
       - results
       - schedule
@@ -11089,8 +11130,8 @@ components:
       type: string
       description: |-
         * `DRAFT` - Draft
-        * `OPEN_FOR_REGISTRATION` - Open for Registration
-        * `REGISTRATION_CLOSED` - Registration Closed
+        * `OPEN_FOR_REGISTRATION` - Open for digitization
+        * `REGISTRATION_CLOSED` - Digitization closed
         * `LIVE` - Live
         * `COMPLETED` - Completed
         * `ARCHIVED` - Archived
@@ -12304,6 +12345,54 @@ components:
         * `NONE` - None
         * `NAMED` - I have a partner
         * `LOOKING` - Looking for a partner
+    IntakePerson:
+      type: object
+      description: 'Spec 038: someone a signed-in person can register without typing
+        anything again.'
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        is_me:
+          type: boolean
+        full_name:
+          type: string
+        full_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        gender:
+          type: string
+        age:
+          type: integer
+          nullable: true
+          description: On the first day of the event.
+        missing:
+          type: array
+          items:
+            type: string
+          description: 'Details the card lacks: only these are asked.'
+        no_fee:
+          type: boolean
+        entered_category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - age
+      - entered_category_ids
+      - full_name
+      - full_name_hi
+      - gender
+      - is_me
+      - member_id
+      - missing
+      - no_fee
+      - village_unit
+      - village_unit_hi
     IntakePromptChoiceOption:
       type: object
       properties:
@@ -12484,6 +12573,11 @@ components:
           type: boolean
           default: false
           description: 'Signed-in people only: enter my own profile.'
+        for_member_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Signed-in people only: enter a child linked to my account.'
         submitted_by_name:
           type: string
           default: ''
@@ -14394,6 +14488,19 @@ components:
       description: |-
         * `update` - Update existing
         * `skip` - Skip existing
+    OnlyCategory:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        entry_type:
+          $ref: '#/components/schemas/EntryTypeEnum'
+      required:
+      - entry_type
+      - name
+      - name_hi
     OperationEnum:
       enum:
       - UPSERT
@@ -15626,6 +15733,17 @@ components:
         categories_count:
           type: integer
           readOnly: true
+        open_categories_count:
+          type: integer
+          readOnly: true
+          description: 'Groups visitors should hear about: open for entries, or with
+            entries.'
+        only_open_category:
+          allOf:
+          - $ref: '#/components/schemas/OnlyCategory'
+          nullable: true
+          readOnly: true
+          description: The group, when there is only one to hear about.
         registrations_count:
           type: integer
           readOnly: true
@@ -18093,7 +18211,7 @@ components:
       - DISQUALIFIED
       type: string
       description: |-
-        * `REGISTERED` - Registered
+        * `REGISTERED` - Digitized
         * `CHECKED_IN` - Checked In
         * `WITHDRAWN` - Withdrawn
         * `DISQUALIFIED` - Disqualified

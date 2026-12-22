@@ -533,7 +533,7 @@ def test_template_uses_the_events_own_groups_and_its_examples_are_never_people(
     book = load_workbook(io.BytesIO(data))
     listed = {(r[0], r[1]) for r in book["Games and groups"].iter_rows(min_row=2, values_only=True)}
     assert {("Song", "Duet"), ("Art 1", "Open to all"), ("Fun", "Women")} <= listed
-    names = {(r[0], r[4]) for r in book["Registrations"].iter_rows(min_row=2, values_only=True)}
+    names = {(r[0], r[4]) for r in book["Entries"].iter_rows(min_row=2, values_only=True)}
     assert names <= listed
     result = rx.commit_festival_registration_import(
         event, SimpleUploadedFile("t.xlsx", data), actor=admin[1]

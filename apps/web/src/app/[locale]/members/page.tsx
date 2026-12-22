@@ -73,32 +73,28 @@ export default function MembersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("title")}</h1>
+          <p className="text-base text-muted-foreground">{t("subtitle")}</p>
         </div>
-        <Link href="/me" className="text-xs font-semibold text-primary hover:underline">
+        <Link href="/me" className="inline-flex min-h-12 items-center text-base font-semibold text-primary underline underline-offset-4">
           {t("optInCallout")}
         </Link>
       </div>
 
       <div className="relative max-w-lg">
-        <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+        <Search className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted-foreground" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("searchPlaceholder")}
-          className="pl-9"
+          className="pl-10"
         />
       </div>
 
       {fetching ? (
-        <p className="text-sm text-muted-foreground">{t("loading")}</p>
+        <p className="text-base text-muted-foreground">{t("loading")}</p>
       ) : members.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            {t("emptyState")}
-          </CardContent>
-        </Card>
+        <p className="rounded-xl bg-secondary p-5">{t("emptyState")}</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => (
@@ -119,14 +115,14 @@ export default function MembersPage() {
                 <div className="min-w-0">
                   <CardTitle className="truncate">
                     {/* Spec 011: the member's page with their medals. */}
-                    <Link href={`/members/${m.id}`} className="hover:text-primary hover:underline">
+                    <Link href={`/members/${m.id}`} className="inline-flex min-h-12 items-center hover:text-primary hover:underline">
                       {m.full_name}
                     </Link>
                   </CardTitle>
                   {m.age_group && <CardDescription>{m.age_group}</CardDescription>}
                 </div>
               </CardHeader>
-              <CardContent className="space-y-2.5 text-xs">
+              <CardContent className="space-y-2.5 text-base">
                 {m.work_occupation && (
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Briefcase className="h-3.5 w-3.5 shrink-0" />
@@ -137,7 +133,7 @@ export default function MembersPage() {
                   <div className="flex flex-wrap gap-2 pt-1">
                     <a
                       href={`tel:${m.phone.replace(/[^\d+]/g, "")}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
+                      className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-3 text-base font-semibold hover:bg-secondary"
                     >
                       <Phone className="h-4 w-4 text-emerald-600" />
                       {t("call")}
@@ -146,7 +142,7 @@ export default function MembersPage() {
                       href={`https://wa.me/${m.phone.replace(/\D/g, "")}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
+                      className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-3 text-base font-semibold hover:bg-secondary"
                     >
                       <MessageCircle className="h-4 w-4 text-emerald-600" />
                       {t("whatsapp")}
@@ -156,7 +152,7 @@ export default function MembersPage() {
                 {Array.isArray(m.skills_interests) && m.skills_interests.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {m.skills_interests.map((tag) => (
-                      <Badge key={String(tag)} variant="secondary">
+                      <Badge key={String(tag)} variant="secondary" className="text-base">
                         {String(tag)}
                       </Badge>
                     ))}

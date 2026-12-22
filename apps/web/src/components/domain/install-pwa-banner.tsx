@@ -47,17 +47,17 @@ export function InstallPwaBanner() {
   };
 
   return (
-    <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900/60 dark:bg-orange-950/30">
+    <div className="rounded-xl bg-accent p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-bold text-orange-950 dark:text-orange-100">{t("title")}</p>
-          <p className="text-xs text-orange-900/80 dark:text-orange-200/80">
+          <p className="text-[17px] font-bold">{t("title")}</p>
+          <p className="text-base">
             {isIos && !deferredPrompt ? t("iosTip") : t("description")}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {deferredPrompt && (
-            <Button type="button" size="sm" onClick={handleInstall} className="min-h-11 px-4">
+            <Button type="button" size="sm" onClick={handleInstall} className="min-h-12 px-4 text-base">
               <Download className="h-4 w-4" />
               {t("button")}
             </Button>
@@ -68,7 +68,7 @@ export function InstallPwaBanner() {
             size="icon"
             onClick={() => setDismissed(true)}
             aria-label={t("dismiss")}
-            className="h-11 w-11 text-orange-900 hover:bg-orange-100 dark:text-orange-200 dark:hover:bg-orange-900/40"
+            className="h-12 w-12"
           >
             <X className="h-4 w-4" />
           </Button>

@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { GameRanking, Rankings } from "@moc-community/api-client";
 
 import { RankingTable, YearPicker } from "@/components/domain/site/stats-bits";
-import { Link } from "@/i18n/routing";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
 import { pickField } from "@/lib/pick";
@@ -54,21 +52,14 @@ export default async function GameRankingPage({
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/stats"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("title")}
-      </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">
           {pickField(locale, game, "module_name")} · {game.year}
         </h1>
         {all && <YearPicker years={all.years} year={game.year} basePath={`/stats/${activity}`} />}
       </div>
       {game.rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl bg-secondary p-5 text-base">
           {t("empty", { year: game.year })}
         </div>
       ) : (

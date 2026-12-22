@@ -239,16 +239,16 @@ def test_draw_template_and_knockout_import_devanagari_doubles_bye_and_errors():
     for m in (p_hi, p_en1, p_en2, p_extra):
         EventRegistration.objects.create(category=cat_ko, member=m, registered_by=org_profile)
 
-    # Template includes Bracket + Registered Entries sheets
+    # Template includes Bracket + Digitized Entries sheets
     tpl_url = f"/api/v1/categories/{cat_ko.id}/draw/template.xlsx"
     assert member_client.get(tpl_url).status_code == 403
     tpl_res = org_client.get(tpl_url)
     assert tpl_res.status_code == 200
     tpl_book = load_workbook(io.BytesIO(tpl_res.content))
     assert "Bracket" in tpl_book.sheetnames
-    assert "Registered Entries" in tpl_book.sheetnames
+    assert "Digitized Entries" in tpl_book.sheetnames
     ref_flat = "\n".join(
-        str(c or "") for r in tpl_book["Registered Entries"].iter_rows(values_only=True) for c in r
+        str(c or "") for r in tpl_book["Digitized Entries"].iter_rows(values_only=True) for c in r
     )
     assert "आरव शर्मा" in ref_flat
     assert "Meera Patel" in ref_flat
@@ -780,7 +780,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
         == 404
     )
 
-    # Team Village / Unit populated in Registered Entries sheet of draw template
+    # Team Village / Unit populated in Digitized Entries sheet of draw template
     p1 = MemberProfile.objects.create(full_name="Teammate A", village_unit="North Village")
     p2 = MemberProfile.objects.create(full_name="Teammate B", village_unit="South Village")
     team = Team.objects.create(category=cat_dbl, name="Village Pair")
@@ -790,7 +790,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
     tpl_res = org_client.get(f"/api/v1/categories/{cat_dbl.id}/draw/template.xlsx")
     assert tpl_res.status_code == 200
     ref_rows = list(
-        load_workbook(io.BytesIO(tpl_res.content))["Registered Entries"].iter_rows(values_only=True)
+        load_workbook(io.BytesIO(tpl_res.content))["Digitized Entries"].iter_rows(values_only=True)
     )
     pair_row = next(r for r in ref_rows[1:] if r[0] == "Village Pair")
     assert pair_row[1] == "North Village, South Village"

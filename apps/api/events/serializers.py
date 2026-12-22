@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Exists, OuterRef, Q
 from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -27,6 +28,7 @@ from events.models import (
 )
 from events.permissions import can_manage_festival, can_score_module
 from events.serializers_intake import PublicCoordinatorOptionSerializer
+from events.services import eligibility
 from events.services.templates import normalize_template_config
 
 ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
@@ -194,6 +196,12 @@ class EventCategorySerializer(serializers.ModelSerializer):
         return obj.performances.count()
 
 
+class OnlyCategorySerializer(serializers.Serializer):
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+    entry_type = serializers.ChoiceField(choices=EventCategory.EntryType.choices)
+
+
 class ActivityModuleSerializer(serializers.ModelSerializer):
     festival_id = serializers.UUIDField(read_only=True)
     entry_kind = serializers.SerializerMethodField(
@@ -201,6 +209,12 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     )
     categories = EventCategorySerializer(many=True, read_only=True)
     categories_count = serializers.SerializerMethodField()
+    open_categories_count = serializers.SerializerMethodField(
+        help_text="Groups visitors should hear about: open for entries, or with entries."
+    )
+    only_open_category = serializers.SerializerMethodField(
+        help_text="The group, when there is only one to hear about."
+    )
     registrations_count = serializers.SerializerMethodField()
     has_existing_scores = serializers.SerializerMethodField()
     coordinators = serializers.SerializerMethodField()
@@ -245,6 +259,8 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "live_started_at",
             "live_ended_at",
             "categories_count",
+            "open_categories_count",
+            "only_open_category",
             "registrations_count",
             "has_existing_scores",
             "coordinators",
@@ -286,6 +302,26 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
 
     def get_categories_count(self, obj: ActivityModule) -> int:
         return obj.categories.count()
+
+    def _open_categories(self, obj: ActivityModule) -> list[dict[str, Any]]:
+        if not hasattr(obj, "_open_categories"):
+            entered = EventRegistration.objects.filter(
+                category=OuterRef("pk"), status__in=eligibility.ACTIVE
+            )
+            obj._open_categories = list(
+                obj.categories.filter(Q(registration_open=True) | Exists(entered)).values(
+                    "name", "name_hi", "entry_type"
+                )
+            )
+        return obj._open_categories
+
+    def get_open_categories_count(self, obj: ActivityModule) -> int:
+        return len(self._open_categories(obj))
+
+    @extend_schema_field(OnlyCategorySerializer(allow_null=True))
+    def get_only_open_category(self, obj: ActivityModule) -> dict[str, Any] | None:
+        found = self._open_categories(obj)
+        return found[0] if len(found) == 1 else None
 
     def get_registrations_count(self, obj: ActivityModule) -> int:
         return EventRegistration.objects.filter(
@@ -1513,6 +1549,7 @@ class FestivalSectionsSerializer(serializers.Serializer):
     photos = serializers.BooleanField()
     news = serializers.BooleanField()
     info = serializers.BooleanField()
+    people_count = serializers.IntegerField()
 
 
 class LiveCountsSerializer(serializers.Serializer):

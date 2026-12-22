@@ -48,7 +48,7 @@ from events.services.caps import (
     place_limit,
 )
 from events.services.fee_waivers import move_waivers
-from events.services.fees import effective_fee_billing_basis
+from events.services.fees import effective_fee_billing_basis, freed_people
 from events.services.invoices import (
     invoice_for_request,
     move_member_invoices,
@@ -103,10 +103,10 @@ def _now_iso() -> str:
 def generate_reference_code() -> str:
     for _ in range(30):
         suffix = "".join(secrets.choice(CLAIM_ALPHABET) for _ in range(6))
-        code = f"REG-{suffix}"
+        code = f"DIG-{suffix}"
         if not RegistrationRequest.objects.filter(reference_code=code).exists():
             return code
-    raise RuntimeError("Unable to generate a unique registration reference code.")
+    raise RuntimeError("Unable to generate a unique entry reference code.")
 
 
 def parse_dob(raw: Any) -> date | None:
@@ -195,8 +195,11 @@ def build_member_match_index() -> MemberMatchIndex:
 
 
 def intake_state(festival: Festival, *, now: datetime | None = None) -> str:
-    """Whether the public form is open, not open yet, taking late requests only, or closed."""
-    if not festival.is_published or festival.status in (
+    """Whether the form is open, not open yet, taking late requests only, or closed.
+
+    Who may see an unpublished event at all is decided by the views.
+    """
+    if festival.status in (
         Festival.Status.COMPLETED,
         Festival.Status.ARCHIVED,
     ):
@@ -1220,15 +1223,65 @@ def _own_details(member: MemberProfile, data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def people_to_register(festival: Festival, account: MemberProfile) -> list[dict[str, Any]]:
+    """Spec 038: the signed-in person and their linked children, with what their cards lack."""
+    from events.services.invoices import people_of_account
+
+    people = [person for person, _ in people_of_account(account)]
+    ids = [p.pk for p in people]
+    entered: dict[Any, set[Any]] = {pk: set() for pk in ids}
+    entries = EventRegistration.objects.filter(
+        category__module__festival=festival, status__in=eligibility.ACTIVE
+    )
+    for pk, category_id in entries.filter(member__in=ids).values_list("member", "category"):
+        entered[pk].add(category_id)
+    for pk, category_id in entries.filter(team__members__member__in=ids).values_list(
+        "team__members__member", "category"
+    ):
+        if pk in entered:
+            entered[pk].add(category_id)
+    freed = freed_people(festival)
+    day = festival.start_date or community_today()
+    out = []
+    for person in people:
+        age = eligibility.effective_age(person, day)
+        lacks = {
+            "full_name": not person.full_name,
+            "father_or_spouse_name": not person.father_or_spouse_name,
+            "village_unit": not person.village_unit,
+            "phone": not person.phone,
+            "age": age is None,
+            "gender": not person.gender,
+        }
+        out.append(
+            {
+                "member_id": person.pk,
+                "is_me": person.pk == account.pk,
+                "full_name": person.full_name,
+                "full_name_hi": person.full_name_hi,
+                "village_unit": person.village_unit,
+                "village_unit_hi": person.village_unit_hi,
+                "gender": person.gender,
+                "age": age,
+                "missing": [field for field, empty in lacks.items() if empty],
+                "no_fee": person.pk in freed,
+                "entered_category_ids": sorted(entered[person.pk], key=str),
+            }
+        )
+    return out
+
+
 def submit_intake(
     *,
     festival: Festival,
     data: dict[str, Any],
     member: MemberProfile | None = None,
+    actor: MemberProfile | None = None,
 ) -> tuple[RegistrationRequest, bool]:
     """Save one public sign-up. Returns ``(request, is_replay)``.
 
-    ``member`` is the signed-in person signing up themselves. The event's row stays locked while
+    ``member`` is the signed-in person signing up themselves, or a child linked to them; then
+    ``actor`` is the parent. The event's row stays locked while
     limits are checked and the sign-up is saved, so two people cannot take the last place and a
     repeated tap finds the first sign-up (FR-018, FR-019).
     """
@@ -1242,7 +1295,7 @@ def submit_intake(
             existing = _find_replay(locked, idempotency_key)
             if existing is not None:
                 return existing, True
-            return _save_intake(locked, data, idempotency_key, member), False
+            return _save_intake(locked, data, idempotency_key, member, actor or member), False
     except IntegrityError:
         existing = _find_replay(festival, idempotency_key)
         if existing is not None:
@@ -1255,6 +1308,7 @@ def _save_intake(
     data: dict[str, Any],
     idempotency_key: str,
     member: MemberProfile | None,
+    actor: MemberProfile | None,
 ) -> RegistrationRequest:
     state = intake_state(festival)
     if state == NOT_YET:
@@ -1343,7 +1397,7 @@ def _save_intake(
             )
         for item_dict, category in evaluated["resolved_categories"]:
             reg = _create_registration_for_item(
-                category=category, member=entrant, item=item_dict, actor=member
+                category=category, member=entrant, item=item_dict, actor=actor
             )
             if reg is not None:
                 created_reg_ids.append(str(reg.id))
@@ -1385,7 +1439,7 @@ def _save_intake(
 
     if status_val == RegistrationRequest.Status.AUTO_ADDED:
         record(
-            member,
+            actor,
             "intake.auto_added",
             "intake",
             req.pk,
@@ -2435,6 +2489,6 @@ def build_verification_summary(festival: Festival) -> dict[str, Any]:
         "by_village": by_village,
         "share_links": {
             "list_url": f"/events/{festival.slug}",
-            "register_url": f"/events/{festival.slug}/register",
+            "register_url": f"/events/{festival.slug}/digitize",
         },
     }

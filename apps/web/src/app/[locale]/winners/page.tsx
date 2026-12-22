@@ -52,7 +52,7 @@ export default async function WinnersIndexPage({
       key={key}
       href={href}
       className={cn(
-        "inline-flex min-h-12 items-center rounded-full px-4 text-sm font-semibold",
+        "inline-flex min-h-12 items-center rounded-full px-4 text-base font-semibold",
         active ? "bg-foreground text-background" : "border border-border bg-card text-foreground hover:border-primary",
       )}
     >
@@ -64,8 +64,8 @@ export default async function WinnersIndexPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("title")}</h1>
+          <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>
         </div>
         <ShareButton title={t("title")} path={winnersHref(filter)} />
       </div>
@@ -99,7 +99,7 @@ export default async function WinnersIndexPage({
       )}
 
       {!data || data.items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl bg-secondary p-5 text-base">
           {filter.year || filter.activity || filter.group ? t("noneForFilter") : t("empty")}
         </div>
       ) : (

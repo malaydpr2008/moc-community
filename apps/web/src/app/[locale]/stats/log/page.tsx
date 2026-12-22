@@ -1,7 +1,6 @@
 "use client";
 
 import { apiFetch, type DirectoryMember } from "@moc-community/api-client";
-import { ArrowLeft } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -70,10 +69,10 @@ export default function NewCasualMatchPage() {
   if (!session?.authenticated) {
     return (
       <div className="rounded-xl border border-border bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">{t("signInRequired")}</p>
+        <p className="text-base text-muted-foreground">{t("signInRequired")}</p>
         <Link
           href="/auth/login"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground"
+          className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-primary px-5 py-2 text-base font-semibold text-primary-foreground"
         >
           {t("signIn")}
         </Link>
@@ -169,25 +168,17 @@ export default function NewCasualMatchPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <Link
-        href="/stats"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("backToCasual")}
-      </Link>
-
       <div>
-        <h1 className="font-heading text-2xl font-extrabold text-foreground">
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">
           {t("logCasualMatch")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t("newSubtitle")}</p>
+        <p className="mt-1 text-base text-muted-foreground">{t("newSubtitle")}</p>
       </div>
 
       {/* Game & Opponent Setup */}
-      <div className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-xs">
+      <div className="space-y-4 rounded-xl border border-border bg-card p-5">
         <div>
-          <label className="text-xs font-semibold text-muted-foreground uppercase">
+          <label className="text-base font-semibold text-muted-foreground">
             {t("selectGame")}
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -196,7 +187,7 @@ export default function NewCasualMatchPage() {
                 key={p.slug}
                 type="button"
                 onClick={() => setPresetKey(p.slug)}
-                className={`min-h-12 rounded-full px-4 text-sm font-semibold ${
+                className={`min-h-12 rounded-full px-4 text-base font-semibold ${
                   presetKey === p.slug
                     ? "bg-primary text-primary-foreground"
                     : "border border-border bg-background text-muted-foreground"
@@ -208,19 +199,19 @@ export default function NewCasualMatchPage() {
             ))}
           </div>
           {games.length === 0 && (
-            <p className="mt-2 text-sm text-muted-foreground">{t("noGamesYet")}</p>
+            <p className="mt-2 text-base text-muted-foreground">{t("noGamesYet")}</p>
           )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="text-xs font-semibold text-muted-foreground uppercase">
+            <label className="text-base font-semibold text-muted-foreground">
               {t("pickDirectoryOpponent")}
             </label>
             <select
               value={opponentMemberId}
               onChange={(e) => setOpponentMemberId(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
             >
               <option value="">{t("quickOpponentOption")}</option>
               {directoryMembers
@@ -236,7 +227,7 @@ export default function NewCasualMatchPage() {
 
           {!opponentMemberId && (
             <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase">
+              <label className="text-base font-semibold text-muted-foreground">
                 {t("quickOpponentName")}
               </label>
               <input
@@ -244,7 +235,7 @@ export default function NewCasualMatchPage() {
                 value={opponentName}
                 onChange={(e) => setOpponentName(e.target.value)}
                 placeholder={t("opponentPlaceholder")}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
               />
             </div>
           )}
@@ -252,12 +243,12 @@ export default function NewCasualMatchPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-base font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800">
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-base font-medium text-amber-800">
           {notice}
         </div>
       )}

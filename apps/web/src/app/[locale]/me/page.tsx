@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Lock, LogOut, Shield, Ticket, Upload } from "lucide-react";
+import { Lock, LogOut, Ticket, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiFetch, type SelfMemberProfile } from "@moc-community/api-client";
 
@@ -18,7 +18,7 @@ import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 export default function ProfilePage() {
   const t = useTranslations("profile");
   const tAuth = useTranslations("auth");
+  const tPeople = useTranslations("people");
   const tSync = useTranslations("sync");
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
@@ -169,7 +170,7 @@ export default function ProfilePage() {
         setMessage(tSync("savedLocallyPending"));
       }
     } catch {
-      setError("Could not save profile locally.");
+      setError(t("saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -203,11 +204,10 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{t("title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("title")}</h1>
         </div>
         <Button type="button" variant="outline" onClick={handleSignOut}>
           <LogOut className="h-4 w-4" />
@@ -215,13 +215,16 @@ export default function ProfilePage() {
         </Button>
       </div>
 
-      <PrivacyNoticeBanner />
-
       {/* Spec 034: invoices first, two taps from the profile. */}
       <MyInvoicesCard key={saves} hasPhone={phone.trim() !== ""} />
 
-      <Card>
-        <CardHeader>
+      {/* Spec 011: what I joined, with withdraw before the draw. */}
+      <MyEntriesCard />
+
+      <section className="space-y-5 border-t border-border pt-6">
+        <h2 className={SECTION_TITLE}>{t("details")}</h2>
+        <PrivacyNoticeBanner />
+        <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               {session.profile.avatar_url ? (
@@ -236,27 +239,27 @@ export default function ProfilePage() {
                   {(session.profile.full_name || "M").slice(0, 1).toUpperCase()}
                 </div>
               )}
-              <div>
-                <CardTitle>{session.profile.full_name}</CardTitle>
-                <CardDescription>{session.profile.email}</CardDescription>
+              <div className="min-w-0">
+                <p className="break-words text-[17px] font-semibold">{session.profile.full_name}</p>
+                <p className="break-all text-muted-foreground">{session.profile.email}</p>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
               {session.profile.roles && session.profile.roles.length > 0 ? (
                 session.profile.roles.map((r) => (
-                  <Badge key={r.id} variant="sports">
-                    {r.role}
+                  <Badge key={r.id} variant="secondary" className="text-base">
+                    {tPeople.has(`roles.${r.role}.name`) ? tPeople(`roles.${r.role}.name`) : r.role}
                   </Badge>
                 ))
               ) : (
-                <Badge variant="secondary">{t("memberRoleDefault")}</Badge>
+                <Badge variant="secondary" className="text-base">{t("memberRoleDefault")}</Badge>
               )}
             </div>
           </div>
-        </CardHeader>
+        </div>
 
-        <CardContent className="space-y-5">
+        <div className="space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="avatar-upload">{t("avatarLabel")}</Label>
             <div className="flex items-center gap-3">
@@ -274,7 +277,7 @@ export default function ProfilePage() {
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+              className="border-l-[3px] border-destructive pl-3 text-base font-medium"
             >
               {error}
             </div>
@@ -282,7 +285,7 @@ export default function ProfilePage() {
           {message && (
             <div
               role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
+              className="border-l-[3px] border-success pl-3 text-base font-medium"
             >
               {message}
             </div>
@@ -309,7 +312,8 @@ export default function ProfilePage() {
                   id="phone"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+919876543210"
+                  type="tel"
+                  autoComplete="tel"
                 />
               </div>
 
@@ -330,7 +334,7 @@ export default function ProfilePage() {
                   id="age-group"
                   value={ageGroup}
                   onChange={(e) => setAgeGroup(e.target.value)}
-                  className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground"
+                  className="flex h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground"
                 >
                   <option value="">{t("ageGroups.empty")}</option>
                   <option value="UNDER_12">{t("ageGroups.UNDER_12")}</option>
@@ -350,7 +354,7 @@ export default function ProfilePage() {
                   id="gender"
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
-                  className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground"
+                  className="flex h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground"
                 >
                   <option value="">{t("genders.empty")}</option>
                   <option value="MALE">{t("genders.MALE")}</option>
@@ -375,10 +379,10 @@ export default function ProfilePage() {
                   id="preferred-language"
                   value={preferredLanguage}
                   onChange={(e) => setPreferredLanguage(e.target.value as "en" | "hi")}
-                  className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground"
+                  className="flex h-12 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground"
                 >
-                  <option value="en">English (en)</option>
-                  <option value="hi">हिन्दी (hi)</option>
+                  <option value="en">English</option>
+                  <option value="hi">हिन्दी</option>
                 </select>
               </div>
             </div>
@@ -404,10 +408,10 @@ export default function ProfilePage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-background p-4">
+            <div className="flex items-center justify-between gap-4 border-y border-border py-4">
               <div className="space-y-0.5">
                 <Label htmlFor="directory-opt-in">{t("directoryOptInLabel")}</Label>
-                <p className="text-xs text-muted-foreground">{t("directoryOptInHint")}</p>
+                <p className="text-base text-muted-foreground">{t("directoryOptInHint")}</p>
               </div>
               <Switch
                 id="directory-opt-in"
@@ -417,7 +421,7 @@ export default function ProfilePage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap flex-row-reverse items-center justify-end gap-3 pt-2">
               <Button asChild variant="outline">
                 <Link href="/me/claim-profile">
                   <Ticket className="h-4 w-4" />
@@ -429,72 +433,46 @@ export default function ProfilePage() {
               </Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
-
-      {/* Spec 011: what I joined, with withdraw before the draw. */}
-      <MyEntriesCard />
+        </div>
+      </section>
 
       {/* Spec 011 Part C: my medals. */}
-      <Card id="medals" className="scroll-mt-20">
-        <CardHeader>
-          <CardTitle className="text-base">{tWin("myMedalsTitle")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <section id="medals" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
+        <h2 className={SECTION_TITLE}>{tWin("myMedalsTitle")}</h2>
+        <div className="space-y-4">
           <MedalsList memberId={session.profile.id} />
           <InningsFiguresCard memberId={session.profile.id} />
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {/* Spec 017: start a team, or run the ones you manage. */}
-      <Card>
-        <CardHeader className="flex-row items-center gap-3 space-y-0">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-            <Shield className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <CardTitle className="text-base">{tTeams("myTeamsTitle")}</CardTitle>
-            <CardDescription>{tTeams("myTeamsDesc")}</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline" className="min-h-12">
-            <Link href="/work/teams">{tTeams("openMyTeams")}</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <section className="space-y-3 border-t border-border pt-6">
+        <h2 className={SECTION_TITLE}>{tTeams("myTeamsTitle")}</h2>
+        <p className="text-muted-foreground">{tTeams("myTeamsDesc")}</p>
+        <Button asChild variant="outline">
+          <Link href="/work/teams">{tTeams("openMyTeams")}</Link>
+        </Button>
+      </section>
 
       {myPerformances.length > 0 && (
-        <Card id="entries" className="scroll-mt-20 border-indigo-200 dark:border-indigo-900/60">
-          <CardHeader>
-            <CardTitle className="text-base">{tCultural("myCulturalHistoryTitle")}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
+        <section id="entries" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
+          <h2 className={SECTION_TITLE}>{tCultural("myCulturalHistoryTitle")}</h2>
+          <ul className="divide-y divide-border">
             {myPerformances.map((perf) => (
-              <div
-                key={perf.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
-              >
-                <div>
-                  <p className="font-semibold text-foreground">
-                    #{perf.order_number} {perf.title_or_topic || perf.performer_name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{perf.status}</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {perf.final_rank != null && (
-                    <Badge className="bg-indigo-600 text-white">
-                      {tCultural("rankBadge", { rank: perf.final_rank })}
-                    </Badge>
-                  )}
-                  {perf.award_label && (
-                    <Badge className="bg-amber-500 text-stone-950">★ {perf.award_label}</Badge>
-                  )}
-                </div>
-              </div>
+              <li key={perf.id} className="py-3">
+                <p className="text-[17px] font-semibold">{perf.title_or_topic || perf.performer_name}</p>
+                <p className="text-muted-foreground">
+                  {[
+                    perf.final_rank != null ? tCultural("rankBadge", { rank: perf.final_rank }) : "",
+                    perf.award_label,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ul>
+        </section>
       )}
     </div>
   );

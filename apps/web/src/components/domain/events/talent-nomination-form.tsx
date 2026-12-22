@@ -276,14 +276,7 @@ export function TalentNominationForm({
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <Link
-          href={`/events/${encodeURIComponent(festivalSlug)}`}
-          className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {t("backToEvent")}
-        </Link>
-        <h1 className="font-heading text-3xl font-extrabold text-foreground">
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">
           {t("pageTitle")}
         </h1>
         <p className="text-base leading-relaxed text-muted-foreground">

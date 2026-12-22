@@ -43,7 +43,7 @@ def normalize_uuid_list(raw_ids: Any, *, field_name: str) -> list[str]:
     if not isinstance(raw_ids, list):
         raise DirectPodiumError(
             f"invalid_{field_name}",
-            f"{field_name} must be a list of registration UUIDs.",
+            f"{field_name} must be a list of entry UUIDs.",
             http_status=400,
         )
     deduped: list[str] = []
@@ -86,7 +86,7 @@ def validate_heat_memberships(
         if missing:
             raise DirectPodiumError(
                 "invalid_registration_id",
-                "Every registration in a heat must belong to this category.",
+                "Every entry in a heat must belong to this category.",
                 http_status=400,
             )
 

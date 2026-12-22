@@ -101,7 +101,7 @@ test("WhatsApp share text builders stay concise, bilingual, and non-private", ()
     fullName: "Kiran Patel",
     villageUnit: "North Unit",
     activities: ["Solo Song"],
-    statusUrl: "https://example.test/events/w/register/status",
+    statusUrl: "https://example.test/events/w/digitize/status",
     locale: "hi",
   });
   assert.ok(r.includes("REG-ABC123"));
@@ -111,14 +111,14 @@ test("WhatsApp share text builders stay concise, bilingual, and non-private", ()
     eventTitle: "Winter Meet",
     approvedEntries: 12,
     listUrl: "https://example.test/events/w",
-    registerUrl: "https://example.test/events/w/register",
+    registerUrl: "https://example.test/events/w/digitize",
     platformLine: "Platform line",
     locale: "en",
     activities: [{ name: "Table", count: 8 }],
   });
   assert.ok(v.includes("Total entries: 12"));
   assert.ok(v.includes("Platform line\nView lists"));
-  assert.ok(v.includes("/register"));
+  assert.ok(v.includes("/digitize"));
 });
 
 test("isCulturalModule classifies explicit flags and kind/template fallbacks", () => {

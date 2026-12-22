@@ -1,11 +1,10 @@
 "use client";
 
 import type { MyEntry } from "@moc-community/api-client";
-import { ClipboardList } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { createCategoryRegistration, fetchMyEntries, updateRegistration } from "@/lib/events/api";
@@ -71,45 +70,38 @@ export function MyEntriesCard() {
   if (entries === null) return null;
 
   return (
-    <Card id="my-entries" className="scroll-mt-20">
-      <CardHeader className="flex-row items-center gap-3 space-y-0">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-          <ClipboardList className="h-5 w-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <CardTitle className="text-base">{t("myEntriesTitle")}</CardTitle>
-          <CardDescription>{t("myEntriesDesc")}</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <section id="my-entries" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
+      <h2 className={SECTION_TITLE}>{t("myEntriesTitle")}</h2>
+      <p className="text-muted-foreground">{t("myEntriesDesc")}</p>
+      <div className="space-y-3">
         {entries.length === 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             {t("noEntries")}{" "}
-            <Link href="/events" className="font-semibold text-primary underline">
+            <Link href="/events" className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
               {t("seeEvents")}
             </Link>
           </p>
         )}
         {entries.map((e) => (
-          <div key={e.registration_id} className="space-y-2 rounded-lg border border-border bg-background p-3">
+          <div key={e.registration_id} className="space-y-2 border-t border-border py-3">
             <Link
               href={`/events/${e.festival_slug}/activities/${e.module_slug}`}
               className="block min-h-12 hover:underline"
             >
               <p className="font-semibold text-foreground">
                 {e.icon ? `${e.icon} ` : ""}
-                {pickField(locale, e, "module_name")} · {pickField(locale, e, "category_name")}
+                {pickField(locale, e, "module_name")}, {pickField(locale, e, "category_name")}
               </p>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 {pickField(locale, e, "festival_title")}
                 {e.start_date ? ` · ${day(e.start_date)}` : ""}
                 {e.end_date && e.end_date !== e.start_date ? ` – ${day(e.end_date)}` : ""}
               </p>
-              {e.team_name && <p className="text-sm text-muted-foreground">{t("inTeam", { team: e.team_name })}</p>}
+              {e.team_name && <p className="text-base text-muted-foreground">{t("inTeam", { team: e.team_name })}</p>}
             </Link>
             {e.calling_slot_number != null && (
-              <div className="space-y-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-base dark:border-indigo-900 dark:bg-indigo-950/40">
-                <p className="font-bold text-indigo-900 tabular-nums dark:text-indigo-200">
+              <div className="space-y-1 rounded-lg bg-accent px-3 py-2 text-base">
+                <p className="font-bold tabular-nums">
                   {e.calling_now_on_stage_slot != null
                     ? tQueue("confirmedSlotProgress", {
                         current: e.calling_now_on_stage_slot,
@@ -152,7 +144,7 @@ export function MyEntriesCard() {
             {e.can_withdraw ? (
               asking === e.registration_id ? (
                 <div className="space-y-2">
-                  <p className="text-sm">{t("askWithdraw")}</p>
+                  <p className="text-base">{t("askWithdraw")}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -174,13 +166,13 @@ export function MyEntriesCard() {
                 <button
                   type="button"
                   onClick={() => setAsking(e.registration_id)}
-                  className="min-h-12 rounded-lg border border-rose-300 bg-card px-4 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:text-rose-300"
+                  className="min-h-12 rounded-lg border border-input px-4 text-base font-semibold text-destructive"
                 >
                   {t("withdraw")}
                 </button>
               )
             ) : (
-              <p className="text-sm text-muted-foreground">{t("drawMade")}</p>
+              <p className="text-base text-muted-foreground">{t("drawMade")}</p>
             )}
           </div>
         ))}
@@ -214,7 +206,7 @@ export function MyEntriesCard() {
             {error}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

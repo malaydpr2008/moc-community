@@ -38,7 +38,7 @@ export function GroupTables({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-bold">{t("groupsTitle")}</h2>
         {advance > 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             {t("goThrough", { count: advance })}
           </p>
         )}
@@ -53,7 +53,7 @@ export function GroupTables({
               {t("groupN", { letter: group.label })}
             </h3>
             {group.rows.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("groupEmpty")}</p>
+              <p className="text-base text-muted-foreground">{t("groupEmpty")}</p>
             ) : (
               <ol className="space-y-1.5">
                 {group.rows.map((row, i) => (
@@ -65,7 +65,7 @@ export function GroupTables({
                     )}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="w-5 text-sm font-bold tabular-nums text-muted-foreground">
+                      <span className="w-5 text-base font-bold tabular-nums text-muted-foreground">
                         {i + 1}
                       </span>
                       <span className="flex-1 font-semibold">
@@ -75,7 +75,7 @@ export function GroupTables({
                         {t("points", { points: row.points })}
                       </span>
                     </div>
-                    <p className="pl-7 text-xs text-muted-foreground">
+                    <p className="pl-7 text-base text-muted-foreground">
                       {innings
                         ? t("rowFactsInnings", {
                             played: row.played,
@@ -97,7 +97,7 @@ export function GroupTables({
                           })}
                     </p>
                     {row.tie_break && (
-                      <p className="pl-7 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                      <p className="pl-7 text-base font-semibold text-amber-700 dark:text-amber-400">
                         {t.has(`tie.${row.tie_break}`)
                           ? t(`tie.${row.tie_break}`)
                           : t("tie.name")}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Invoice } from "@moc-community/api-client";
-import { ArrowLeft, FileText, Printer, Share2 } from "lucide-react";
+import { FileText, Printer, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
@@ -124,14 +124,6 @@ export function InvoicePage({
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-10 print:max-w-none print:space-y-0 print:pb-0">
-      <Link
-        href={isPublic ? listHref : signedIn ? "/me" : `/events/${slug}`}
-        className="inline-flex min-h-12 items-center gap-2 text-base font-medium text-muted-foreground hover:text-foreground print:hidden"
-      >
-        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        {t(isPublic ? "backToList" : signedIn ? "backToProfile" : "backToEvent")}
-      </Link>
-
       {problem && (
         <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-5 text-base">
           <p>{t(`problem.${problem}`)}</p>

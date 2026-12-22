@@ -244,8 +244,8 @@ SPECTACULAR_SETTINGS = {
         "ScheduleBlockStateEnum": "events.models.ScheduleBlock.State",
         "ScheduleBreakStateEnum": "events.models.ScheduleBreak.State",
         "FestivalRegistrationActionEnum": [
-            ("open", "Open registration"),
-            ("close", "Close registration"),
+            ("open", "Open digitization"),
+            ("close", "Close digitization"),
         ],
         "EditSuggestionStatusEnum": "events.models.RegistrationEditSuggestion.Status",
         "FeedbackTopicEnum": "events.models.EventFeedbackNote.Topic",

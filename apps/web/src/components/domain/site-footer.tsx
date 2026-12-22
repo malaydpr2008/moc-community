@@ -3,83 +3,59 @@
 import { MessageCircle, Phone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/routing";
-import { siteAbout, siteName, sitePlatformLine, siteTagline } from "@/lib/site/shared";
 import { useSite } from "@/components/domain/site-provider";
-import { LanguageToggle } from "@/components/domain/language-toggle";
-import { ThemeToggle } from "@/components/domain/theme-toggle";
+import { Link } from "@/i18n/routing";
+import { siteName, sitePlatformLine } from "@/lib/site/shared";
+import { cn } from "@/lib/utils";
 
-function firstSentence(text: string, max = 160): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const end = clean.search(/[.!?।](\s|$)/);
-  const sentence = end > 0 ? clean.slice(0, end + 1) : clean;
-  return sentence.length <= max ? sentence : `${sentence.slice(0, max - 1).trimEnd()}…`;
-}
+const digits = (phone: string) => phone.replace(/[^\d+]/g, "");
 
-function digits(phone: string): string {
-  return phone.replace(/[^\d+]/g, "");
-}
+const LINK = "inline-flex min-h-12 items-center gap-2 text-base font-semibold hover:text-primary";
 
-/** About line, contact (if set), language, dark mode and © (spec 015 US8 § 8, FR-009). */
-export function SiteFooter() {
+/** What this website is, who decides, and how to reach them (spec 015 FR-009, spec 036 FR-008). */
+export function SiteFooter({ width }: { width?: string }) {
   const t = useTranslations("footer");
   const locale = useLocale();
   const { site } = useSite();
-  const name = siteName(site, locale);
-  const line = siteTagline(site, locale) || firstSentence(siteAbout(site, locale));
-  const platformLine = sitePlatformLine(site, locale);
   const whatsapp = digits(site.whatsapp).replace(/^\+/, "");
+  const platform = sitePlatformLine(site, locale);
 
   return (
-    <footer className="border-t border-border bg-card">
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 md:grid-cols-[2fr_1fr]">
-        <div className="space-y-2">
-          <p className="font-heading text-base font-extrabold">{name}</p>
-          {line && <p className="max-w-xl text-sm text-muted-foreground">{line}</p>}
-          {platformLine && <p className="max-w-xl text-base text-muted-foreground">{platformLine}</p>}
-          <div className="flex flex-wrap gap-2 pt-1">
-            {site.contactPhone && (
-              <a
-                href={`tel:${digits(site.contactPhone)}`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
-              >
-                <Phone className="h-4 w-4" />
-                {site.contactPhone}
-              </a>
-            )}
-            {whatsapp && (
-              <a
-                href={`https://wa.me/${whatsapp}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {t("whatsapp")}
-              </a>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3 md:items-end">
-          <nav aria-label={t("links")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
-            <Link href="/about" className="min-h-11 content-center hover:text-primary">
-              {t("about")}
-            </Link>
-            <Link href="/events" className="min-h-11 content-center hover:text-primary">
-              {t("events")}
-            </Link>
-            <Link href="/stats" className="min-h-11 content-center hover:text-primary">
-              {t("stats")}
-            </Link>
-          </nav>
-          <div className="flex items-center gap-2">
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} {name}
-          </p>
-        </div>
+    <footer className="bg-secondary">
+      <div className={cn("mx-auto space-y-2 px-4 py-6 text-base sm:px-6", width)}>
+        {platform && <p className="font-bold">{platform}</p>}
+        <p className="text-muted-foreground">{t("organizerDecides")}</p>
+        <nav aria-label={t("links")} className="flex flex-wrap items-center gap-x-6">
+          <Link href="/about" className={LINK}>
+            {t("about")}
+          </Link>
+          <Link href="/events" className={LINK}>
+            {t("events")}
+          </Link>
+          <Link href="/stats" className={LINK}>
+            {t("stats")}
+          </Link>
+          {site.contactPhone && (
+            <a href={`tel:${digits(site.contactPhone)}`} className={LINK}>
+              <Phone className="h-5 w-5" aria-hidden="true" />
+              {site.contactPhone}
+            </a>
+          )}
+          {whatsapp && (
+            <a
+              href={`https://wa.me/${whatsapp}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={LINK}
+            >
+              <MessageCircle className="h-5 w-5" aria-hidden="true" />
+              {t("whatsapp")}
+            </a>
+          )}
+        </nav>
+        <p className="text-muted-foreground">
+          © {new Date().getFullYear()} {siteName(site, locale)}
+        </p>
       </div>
     </footer>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { apiFetch, type DirectoryMember, type GroupStandings, type PodiumPlace, type PublicCoordinatorOption } from "@moc-community/api-client";
-import { ArrowLeft, Award, MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
+import { MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -10,16 +10,16 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
+import { GamePeople } from "@/components/domain/event-site/game-people";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { JoinPanel } from "@/components/domain/events/join-panel";
 import { RegistrationClosed } from "@/components/domain/events/registration-closed";
-import { ParticipantSheet } from "@/components/domain/events/participant-sheet";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
-import { InfoTip } from "@/components/ui/info-tip";
+import { PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import {
   orderActivityTabs,
@@ -41,7 +41,6 @@ import {
   intakeExtrasProblem,
   type IntakeAnswers,
 } from "@/lib/events/intake";
-import type { ParticipantSheetCounts } from "@/lib/events/sheet-api";
 import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
 import {
   localDb,
@@ -53,6 +52,9 @@ import {
 } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+
+const LINE_LINK =
+  "inline-flex min-h-12 items-center gap-2 rounded-lg border border-input px-4 text-base font-semibold hover:border-primary";
 
 type ModuleTabKey = ActivityTabKey | "lineup";
 
@@ -128,7 +130,7 @@ function ModuleDetailInner() {
   const [nowOnStageSlot, setNowOnStageSlot] = useState<number | null>(null);
   const [upNextSlot, setUpNextSlot] = useState<number | null>(null);
   const [drawLocked, setDrawLocked] = useState(false);
-  const [sheetCounts, setSheetCounts] = useState<ParticipantSheetCounts | null>(null);
+  const [sheetCounts, setSheetCounts] = useState<{ entries: number; locked: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState<ModuleTabKey>("participants");
   const userPickedTabRef = useRef(false);
   const userPickedCatRef = useRef(false);
@@ -444,69 +446,48 @@ function ModuleDetailInner() {
   const entriesClosed = hasPassed(closesAt);
   const feeInstructions = pickField(locale, festivalInfo, "fee_instructions");
 
+  // A tab without anything in it is not offered (spec 038, FR-006).
   const tabOrder: ModuleTabKey[] = isCulturalModule
-    ? ["participants", "lineup"]
-    : orderActivityTabs(activeCategory?.format);
-  const participantCount = sheetCounts?.total_rows ?? registrations.length;
-  const isCategoryLocked =
-    sheetCounts && sheetCounts.total_rows > 0
-      ? sheetCounts.locked_rows > 0 && sheetCounts.unlocked_rows === 0
-      : drawLocked;
+    ? performances.length > 0
+      ? ["participants", "lineup"]
+      : ["participants"]
+    : matches.length > 0
+      ? orderActivityTabs(activeCategory?.format)
+      : ["participants"];
+  const shownTab: ModuleTabKey = tabOrder.includes(activeTab) ? activeTab : "participants";
+  const participantCount = sheetCounts?.entries ?? registrations.length;
+  const isCategoryLocked = sheetCounts?.entries ? sheetCounts.locked : drawLocked;
+  const canRegister = publicIntakeOpen && !entriesClosed && !isCategoryLocked;
 
   return (
     <div className="space-y-6">
-      <Link
-        href={`/events/${slug}`}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("backToFestival")}
-      </Link>
-
-      <div
-        className={`rounded-xl border bg-card p-6 shadow-xs ${
-          isCulturalModule ? "border-indigo-200 dark:border-indigo-900/60" : "border-border"
-        }`}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span
-              className={`inline-flex rounded-full px-3 py-0.5 text-sm font-bold ${
-                isCulturalModule
-                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                  : "bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
-              }`}
+      <header className="space-y-3">
+        <h1 className={PAGE_TITLE}>{pickField(locale, moduleData, "name")}</h1>
+        {entryFee !== undefined && (
+          <p className="text-[17px] font-semibold tabular-nums">
+            {entryFee > 0 ? t("entryFeeLine", { amount: entryFee }) : t("freeEntry")}
+          </p>
+        )}
+        {pickField(locale, moduleData, "rules_summary") && (
+          <p className="max-w-3xl whitespace-pre-line break-words">
+            {pickField(locale, moduleData, "rules_summary")}
+          </p>
+        )}
+        {entryFee !== undefined && entryFee > 0 && feeInstructions && (
+          <p className="max-w-3xl whitespace-pre-line break-words text-muted-foreground">
+            {feeInstructions}
+          </p>
+        )}
+        <RegistrationClosed closesAt={closesAt} />
+        <div className="flex flex-wrap items-center gap-3">
+          {canRegister && whoCanJoin !== "MEMBERS" && (
+            <Link
+              href={`/events/${slug}/digitize`}
+              className="inline-flex min-h-12 items-center rounded-[10px] bg-primary px-6 text-[17px] font-bold text-primary-foreground hover:bg-primary-strong"
             >
-              {moduleData.kind === "FUN"
-                ? t("funGame")
-                : moduleData.template_type === "JUDGE_RUBRIC"
-                ? tCultural("rubricBadge")
-                : moduleData.template_type === "PARTICIPATION"
-                  ? tCultural("participationBadge")
-                  : t(`templateLabels.${moduleData.template_type}`, {
-                      defaultValue: moduleData.template_type,
-                    })}
-            </span>
-            <h1 className="mt-2 font-heading text-3xl font-extrabold text-foreground">
-              {pickField(locale, moduleData, "name")}
-            </h1>
-            {pickField(locale, moduleData, "rules_summary") && (
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                {pickField(locale, moduleData, "rules_summary")}
-              </p>
-            )}
-            {entryFee !== undefined && (
-              <p className="mt-2 text-base font-bold text-foreground tabular-nums">
-                {entryFee > 0 ? t("entryFeeLine", { amount: entryFee }) : t("freeEntry")}
-              </p>
-            )}
-            {entryFee !== undefined && entryFee > 0 && feeInstructions && (
-              <p className="mt-1 whitespace-pre-line break-words text-base text-muted-foreground">
-                {feeInstructions}
-              </p>
-            )}
-            <RegistrationClosed closesAt={closesAt} />
-          </div>
+              {t("registerNow")}
+            </Link>
+          )}
           <ShareButton
             title={pickField(locale, moduleData, "name")}
             text={pickField(locale, moduleData, "rules_summary") || undefined}
@@ -514,19 +495,19 @@ function ModuleDetailInner() {
         </div>
 
         {coordinators.length > 0 && (
-          <div className="mt-4 space-y-2 border-t border-border pt-4">
-            <h2 className="text-base font-bold text-foreground">{tCoord("heading")}</h2>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="pt-3">
+            <h2 className="font-heading text-[19px] font-bold">{tCoord("heading")}</h2>
+            <div className="divide-y divide-border">
               {coordinators.map((c, idx) => {
                 const digits = c.show_phone && c.phone ? c.phone.replace(/\D/g, "") : "";
                 const village = pickField(locale, c, "village_unit");
                 return (
                   <div
                     key={`${c.name}-${idx}`}
-                    className="space-y-2 rounded-xl border border-border bg-background p-3"
+                    className="space-y-2 py-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:space-y-0"
                   >
                     <div>
-                      <p className="text-base font-semibold text-foreground">
+                      <p className="text-[17px] font-semibold">
                         {pickField(locale, c, "name")}
                         {pickField(locale, c, "role") ? (
                           <span className="font-normal text-muted-foreground">
@@ -567,10 +548,10 @@ function ModuleDetailInner() {
             </div>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Category Selector Pills */}
-      {categories.length > 0 && (
+      {/* One category needs no choice, only its name. */}
+      {categories.length > 1 && (
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
             <button
@@ -580,7 +561,7 @@ function ModuleDetailInner() {
               className={`min-h-12 rounded-full px-4 py-2 text-base font-semibold transition-colors ${
                 cat.id === selectedCatId
                   ? "bg-primary text-primary-foreground"
-                  : "border border-border bg-card text-foreground hover:border-orange-300"
+                  : "border border-input bg-background text-foreground hover:border-primary"
               }`}
             >
               {pickField(locale, cat, "name")}
@@ -594,22 +575,9 @@ function ModuleDetailInner() {
           {/* Category Info & Self-Register CTA */}
           {podiumPlaces.length > 0 &&
             (activeCategory.format === "DIRECT_PODIUM" || activeCategory.winners_published) && (
-              <section className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
-                      <Award className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-                      <span>{tDirectPodium("publicTitle")}</span>
-                    </h2>
-                    <p className="text-base text-muted-foreground">
-                      {tDirectPodium("publicSubtitle")}
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center rounded-full bg-emerald-600 px-3 py-1 text-base font-bold text-white">
-                    {tDirectPodium("publicPublishedBadge")}
-                  </span>
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <section className="space-y-2 rounded-xl bg-accent p-4 sm:p-5">
+                <h2 className="font-heading text-[19px] font-bold">{tDirectPodium("publicTitle")}</h2>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {[1, 2, 3].map((rankNum) => {
                     const winnersForRank = podiumPlaces.filter((p) => p.rank === rankNum);
                     if (winnersForRank.length === 0) return null;
@@ -623,14 +591,14 @@ function ModuleDetailInner() {
                     return (
                       <div
                         key={rankNum}
-                        className="space-y-2 rounded-xl border border-border bg-card p-3.5"
+                        className="space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-heading text-base font-extrabold text-foreground">
+                          <span className="text-base font-bold text-accent-foreground">
                             {rankLabel}
                           </span>
                           {isTied && (
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                            <span className="text-base font-semibold text-muted-foreground">
                               {tDirectPodium("tiedBadge")}
                             </span>
                           )}
@@ -638,7 +606,7 @@ function ModuleDetailInner() {
                         <ul className="space-y-1.5">
                           {winnersForRank.map((w) => (
                             <li key={`${rankNum}-${w.registration_id}`} className="min-w-0">
-                              <p className="truncate text-base font-semibold text-foreground">
+                              <p className="break-words text-[17px] font-semibold">
                                 {w.name}
                               </p>
                               {w.result_note ? (
@@ -655,22 +623,6 @@ function ModuleDetailInner() {
                 </div>
               </section>
             )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
-              <span className="rounded-full bg-muted px-2.5 py-1">{activeCategory.entry_type}</span>
-              <span className="rounded-full bg-muted px-2.5 py-1">{activeCategory.format}</span>
-              {activeCategory.age_group_filter && (
-                <span className="rounded-full bg-muted px-2.5 py-1">
-                  {activeCategory.age_group_filter}
-                </span>
-              )}
-              <span className="rounded-full bg-muted px-2.5 py-1 tabular-nums">
-                {registrations.length} {t("participants")}
-              </span>
-            </div>
-
-          </div>
 
           {whoCanJoin === "MEMBERS" && (
             <JoinPanel
@@ -701,9 +653,9 @@ function ModuleDetailInner() {
           {showRegForm && (
             <form
               onSubmit={handleSelfRegister}
-              className="space-y-4 rounded-xl border border-orange-200 bg-orange-50/40 p-5 dark:border-orange-900 dark:bg-orange-950/20"
+              className="space-y-4 rounded-xl bg-secondary p-4 sm:p-5"
             >
-              <h3 className="font-heading text-base font-bold">
+              <h3 className="font-heading text-[19px] font-bold">
                 {activeCategory.entry_type === "SOLO"
                   ? t("confirmSoloRegistration")
                   : t("registerTeamTitle")}
@@ -731,7 +683,7 @@ function ModuleDetailInner() {
                       required
                       value={teamName}
                       onChange={(e) => setTeamName(e.target.value)}
-                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base"
                     />
                   </div>
 
@@ -765,7 +717,7 @@ function ModuleDetailInner() {
                               ),
                             )
                           }
-                          className="min-h-12 min-w-0 rounded-lg border border-border bg-card px-2.5 text-base"
+                          className="min-h-12 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base"
                         >
                           <option value="">{t("typeTeammateNameOption")}</option>
                           {directoryMembers.map((dm) => (
@@ -786,7 +738,7 @@ function ModuleDetailInner() {
                                 ),
                               )
                             }
-                            className="min-h-12 min-w-0 rounded-lg border border-border bg-card px-2.5 text-base"
+                            className="min-h-12 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base"
                           />
                         )}
                         <div className="flex items-center gap-2">
@@ -801,7 +753,7 @@ function ModuleDetailInner() {
                                 ),
                               )
                             }
-                            className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-base"
+                            className="min-h-12 min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 text-base"
                           />
                           <button
                             type="button"
@@ -832,7 +784,7 @@ function ModuleDetailInner() {
                     onChange={(e) => setPerformanceTitle(e.target.value)}
                     placeholder={tCultural("titleOrTopicPlaceholder")}
                     maxLength={200}
-                    className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
+                    className="mt-1 min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base"
                   />
                 </div>
               )}
@@ -858,7 +810,7 @@ function ModuleDetailInner() {
           )}
 
           {/* Sub-view Tabs (Participants always first for both sports and cultural activities) */}
-          <div role="tablist" className="flex flex-wrap gap-2 border-b border-border pb-2">
+          {tabOrder.length > 1 && <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border">
             {tabOrder.map((tabKey) => {
               const label =
                 tabKey === "participants"
@@ -873,24 +825,24 @@ function ModuleDetailInner() {
                   key={tabKey}
                   type="button"
                   role="tab"
-                  aria-selected={activeTab === tabKey}
+                  aria-selected={shownTab === tabKey}
                   onClick={() => {
                     userPickedTabRef.current = true;
                     setActiveTab(tabKey);
                   }}
-                  className={`min-h-12 rounded-lg px-4 text-base font-semibold transition-colors ${
-                    activeTab === tabKey
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground"
+                  className={`-mb-px min-h-12 shrink-0 border-b-[3px] px-3 text-base font-semibold ${
+                    shownTab === tabKey
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {label}
                 </button>
               );
             })}
-          </div>
+          </div>}
 
-          {isCulturalModule && activeTab === "lineup" && (
+          {isCulturalModule && shownTab === "lineup" && (
             <CulturalLineupView
               templateType={moduleData.template_type}
               winnersPublished={Boolean(activeCategory.winners_published)}
@@ -918,13 +870,13 @@ function ModuleDetailInner() {
             />
           )}
 
-          {!isCulturalModule && activeTab === "bracket" && (
+          {!isCulturalModule && shownTab === "bracket" && (
             <div className="space-y-3">
               {activeCategory && matches.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/events/${slug}/bracket/${activeCategory.id}`}
-                    className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                    className={LINE_LINK}
                   >
                     {t("openBracketPage")}
                   </Link>
@@ -937,7 +889,7 @@ function ModuleDetailInner() {
                   />
                   <Link
                     href={`/events/${slug}/bracket/${activeCategory.id}?print=1`}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                    className={LINE_LINK}
                   >
                     <Printer className="h-4 w-4" />
                     {tBracket("print")}
@@ -964,41 +916,39 @@ function ModuleDetailInner() {
             </div>
           )}
 
-          {!isCulturalModule && activeTab === "standings" && (
+          {!isCulturalModule && shownTab === "standings" && (
             <StandingsTable rows={standings} innings={moduleData?.template_type === "CRICKET_INNINGS"} />
           )}
 
-          {!isCulturalModule && activeTab === "matches" && (
-            <div className="space-y-3">
+          {!isCulturalModule && shownTab === "matches" && (
+            <div className="divide-y divide-border">
               {matches.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                  {t("noMatchesYet")}
-                </div>
+                <p className="text-muted-foreground">{t("noMatchesYet")}</p>
               ) : (
                 matches.map((m) => {
                   const summary = String(m.score_payload?.summary ?? "");
                   return (
                     <div
                       key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-xs"
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
                       <div>
-                        <div className="text-sm font-semibold text-muted-foreground">
+                        <div className="text-base text-muted-foreground">
                           {pickField(locale, m, "round_label")}
-                          {m.court_or_table ? ` • ${m.court_or_table}` : ""} •{" "}
+                          {m.court_or_table ? `, ${m.court_or_table}` : ""},{" "}
                           {t(`matchStatus.${m.status}`, { defaultValue: m.status })}
                         </div>
-                        <div className="mt-1 text-base font-bold text-foreground">
-                          <span className={m.winner_side === "A" ? "text-emerald-600" : ""}>
+                        <div className="text-[17px] font-semibold">
+                          <span className={m.winner_side === "A" ? "text-success dark:text-emerald-400" : ""}>
                             {m.side_a_name}
                           </span>{" "}
                           <span className="text-muted-foreground">vs</span>{" "}
-                          <span className={m.winner_side === "B" ? "text-emerald-600" : ""}>
+                          <span className={m.winner_side === "B" ? "text-success dark:text-emerald-400" : ""}>
                             {m.side_b_name}
                           </span>
                         </div>
                         {summary && (
-                          <div className="mt-1 text-sm font-semibold text-muted-foreground tabular-nums">
+                          <div className="text-base font-semibold tabular-nums">
                             {summary}
                           </div>
                         )}
@@ -1009,7 +959,7 @@ function ModuleDetailInner() {
                         (m.score_payload.innings as unknown[]).length > 0 && (
                           <Link
                             href={`/events/${slug}/matches/${m.id}`}
-                            className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+                            className={LINE_LINK}
                           >
                             {tsc("open")}
                           </Link>
@@ -1017,7 +967,7 @@ function ModuleDetailInner() {
                       {Boolean(m.score_payload?.rally_setup) && (
                         <Link
                           href={`/events/${slug}/matches/${m.id}`}
-                          className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
+                          className={LINE_LINK}
                         >
                           {tRally("openPublic")}
                         </Link>
@@ -1026,7 +976,7 @@ function ModuleDetailInner() {
                         moduleData?.template_type === "CRICKET_INNINGS" ? (
                           <Link
                             href={`/work/scorecard/${m.id}`}
-                            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                            className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
                           >
                             {t("scoreMatch")}
                           </Link>
@@ -1034,7 +984,7 @@ function ModuleDetailInner() {
                           <button
                             type="button"
                             onClick={() => setQuickMatch(m)}
-                            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                            className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
                           >
                             {t("scoreMatch")}
                           </button>
@@ -1047,56 +997,31 @@ function ModuleDetailInner() {
             </div>
           )}
 
-          {activeTab === "participants" && (
+          {shownTab === "participants" && (
             <div className="space-y-4">
-              <div
-                className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${
-                  isCategoryLocked
-                    ? "border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30"
-                    : "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
-                }`}
-              >
-                <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="font-heading text-base font-bold text-foreground">
-                      {isCategoryLocked
-                        ? t("participantsFirst.lockedTitle")
-                        : t("participantsFirst.openTitle")}
-                    </h2>
-                    <p className="text-base text-muted-foreground">
-                      {isCategoryLocked
-                        ? t("participantsFirst.lockedBody")
-                        : entriesClosed
-                          ? t("participantsFirst.closedBody")
-                          : t("participantsFirst.openBody")}
-                    </p>
-                  </div>
-                  <InfoTip
-                    label={t("participantsFirst.infoLabel")}
-                    title={t("participantsFirst.infoTitle")}
-                  >
-                    <p>{t("participantsFirst.infoBody")}</p>
-                  </InfoTip>
-                </div>
-                {publicIntakeOpen && (
-                  <Link
-                    href={`/events/${slug}/register?mode=add_events`}
-                    className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border border-primary bg-background px-4 text-base font-semibold text-primary hover:bg-primary/10"
-                  >
-                    {t(entriesClosed ? "lateOrFix" : "addEventOrFix")}
-                  </Link>
-                )}
-              </div>
-
-              <ParticipantSheet
-                festivalSlug={slug}
+              {tabOrder.length === 1 && (
+                <h2 className={SECTION_TITLE}>
+                  {t("tabs.participants")} ({participantCount})
+                </h2>
+              )}
+              <p className="max-w-3xl text-muted-foreground">
+                {isCategoryLocked
+                  ? t("participantsFirst.lockedBody")
+                  : entriesClosed
+                    ? t("participantsFirst.closedBody")
+                    : t("participantsFirst.openBody")}
+              </p>
+              <GamePeople
+                slug={slug}
                 moduleSlug={moduleSlug}
                 categoryId={activeCategory.id}
-                showActivityFilter={false}
-                showCategoryFilter={false}
-                hideStatusBanner
-                onCountsChange={setSheetCounts}
+                onCount={setSheetCounts}
               />
+              {publicIntakeOpen && !isCategoryLocked && (
+                <TextLink href={`/events/${slug}/digitize`}>
+                  {t(entriesClosed ? "lateOrFix" : "notOnList")}
+                </TextLink>
+              )}
             </div>
           )}
 

@@ -1,23 +1,17 @@
 import type { Metadata } from "next";
-import { ArrowRight, Info, Medal } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { FestivalSections, HomePayload } from "@moc-community/api-client";
+import type { CategoryWinners, FestivalDetail, HomePayload } from "@moc-community/api-client";
 
+import { EventHome } from "@/components/domain/event-site/event-home";
 import { InstallPwaBanner } from "@/components/domain/install-pwa-banner";
-import { ShareButton } from "@/components/domain/ShareButton";
-import {
-  EventCard,
-  EventMeta,
-  EventStateBadge,
-  SectionTitle,
-  WinnersGrid,
-} from "@/components/domain/site/event-bits";
+import { EventMeta, EventRow, EventStateBadge, SectionTitle, WinnersGrid } from "@/components/domain/site/event-bits";
 import { AdminStartHint, MemberQuickButtons } from "@/components/domain/site/home-client-bits";
+import { Hero, HERO_BUTTON, PlainList, TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
+import { pickField } from "@/lib/pick";
 import { buildPageMetadata, getBrand } from "@/lib/seo/metadata";
 import { fetchPublicJson, getSite } from "@/lib/site/server";
-import { mediaPath, siteAbout, siteName, siteTagline } from "@/lib/site/shared";
-import { pickField } from "@/lib/pick";
+import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
 
 export const revalidate = 30;
 
@@ -31,136 +25,69 @@ export async function generateMetadata({
   return buildPageMetadata({ locale, path: "/", title: brand.siteName, isHome: true });
 }
 
-const SECTION_LINKS: { key: keyof FestivalSections; path: string; icon: typeof Medal }[] = [
-  { key: "winners", path: "winners", icon: Medal },
-  { key: "info", path: "info", icon: Info },
-];
-
-const QUICK =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold hover:border-orange-300 hover:text-primary";
-
+/** The current event takes the whole first page; without one, the community and its events (spec 038). */
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("site.home");
-  const tSection = await getTranslations("site.sections");
-  const [site, home] = await Promise.all([
-    getSite(),
-    fetchPublicJson<HomePayload>("/api/v1/home/", 30),
-  ]);
+  const [site, home] = await Promise.all([getSite(), fetchPublicJson<HomePayload>("/api/v1/home/", 30)]);
 
   const current = home?.current.festival ?? null;
-  const sections = home?.current.sections ?? null;
-  const live = home?.current.live ?? null;
-  const upcoming = (home?.upcoming ?? []).filter((f) => f.id !== current?.id);
-  const finished = (home?.finished ?? []).filter((f) => f.id !== current?.id);
+  if (current?.slug) {
+    const path = `/api/v1/festivals/${encodeURIComponent(current.slug)}`;
+    const sections = home?.current.sections ?? null;
+    const [detail, winners] = await Promise.all([
+      fetchPublicJson<FestivalDetail>(`${path}/`, 30),
+      sections?.winners ? fetchPublicJson<CategoryWinners[]>(`${path}/winners/`, 30) : null,
+    ]);
+    return (
+      <div className="space-y-8">
+        <EventHome slug={current.slug} initial={detail} sections={sections} winners={winners ?? []} />
+        <AdminStartHint hasEvents />
+        <InstallPwaBanner />
+      </div>
+    );
+  }
+
+  const upcoming = home?.upcoming ?? [];
+  const finished = home?.finished ?? [];
   const winners = home?.latest_winners ?? [];
-  const hasEvents = Boolean(current || upcoming.length || finished.length || home?.live_now.length);
-  const name = siteName(site, locale);
+  const next = upcoming[0];
   const aboutLine = siteTagline(site, locale) || siteAbout(site, locale);
-  const cover = current ? mediaPath(current.cover_url) : site.coverUrl;
-  const currentTitle = pickField(locale, current, "title");
-  const currentDescription = pickField(locale, current, "description");
-  const currentVenue = pickField(locale, current, "venue");
-  const liveCount = (live?.matches_live ?? 0) + (live?.performances_live ?? 0);
 
   return (
-    <div className="space-y-8">
-      {/* 1. The current event, or the samaj's cover */}
-      <section
-        className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-orange-700 via-orange-600 to-amber-500 text-white shadow-sm"
-        aria-labelledby="home-hero-title"
-      >
-        {cover && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cover}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            fetchPriority="high"
-          />
-        )}
-        <div className={cover ? "relative bg-gradient-to-t from-black/80 via-black/50 to-black/20" : "relative"}>
-          <div className="p-6 sm:p-8 lg:p-10">
-            {current ? (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <EventStateBadge festival={current} className="bg-white/90 text-orange-800" />
-                  {liveCount > 0 && (
-                    <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-bold">
-                      {t("liveCount", { count: liveCount })}
-                    </span>
-                  )}
-                </div>
-                <h1 id="home-hero-title" className="mt-3 font-heading text-2xl font-extrabold leading-tight sm:text-4xl">
-                  {currentTitle}
-                </h1>
-                <EventMeta festival={current} className="mt-2 text-white/90" />
-                {currentDescription && (
-                  <p className="mt-3 line-clamp-3 max-w-2xl text-sm text-white/90 sm:text-base">
-                    {currentDescription}
-                  </p>
-                )}
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <Link
-                    href={`/events/${current.slug}`}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-orange-700 hover:bg-orange-50"
-                  >
-                    {t("openEvent")}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <ShareButton
-                    title={currentTitle}
-                    text={currentDescription || currentVenue || undefined}
-                    path={`/events/${current.slug}`}
-                    className="[&_button]:border-white/40 [&_button]:bg-black/20 [&_button]:text-white [&_button]:hover:bg-black/30"
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <h1 id="home-hero-title" className="font-heading text-2xl font-extrabold leading-tight sm:text-4xl">
-                  {name}
-                </h1>
-                {aboutLine && (
-                  <p className="mt-3 line-clamp-3 max-w-2xl text-sm text-white/90 sm:text-base">{aboutLine}</p>
-                )}
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link
-                    href="/events"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-orange-700 hover:bg-orange-50"
-                  >
-                    {t("allEvents")}
-                  </Link>
-                  <Link
-                    href="/about"
-                    className="inline-flex min-h-11 items-center rounded-lg border border-white/40 bg-black/20 px-5 text-sm font-bold text-white hover:bg-black/30"
-                  >
-                    {t("aboutUs")}
-                  </Link>
-                </div>
-              </>
-            )}
-          </div>
+    <div className="space-y-8 lg:space-y-10">
+      <Hero>
+        <div className="space-y-4">
+          <h1 className="font-heading text-[28px] font-extrabold leading-tight tracking-tight text-balance lg:text-[44px]">
+            {siteName(site, locale)}
+          </h1>
+          {aboutLine && <p className="line-clamp-3 max-w-2xl text-lg">{aboutLine}</p>}
+          <Link href="/events" className={HERO_BUTTON}>
+            {t("allEvents")}
+          </Link>
         </div>
-      </section>
+      </Hero>
 
-      <AdminStartHint hasEvents={hasEvents} />
-
-      {/* 2. Quick buttons */}
+      <AdminStartHint hasEvents={Boolean(upcoming.length || finished.length)} />
       <nav aria-label={t("quickButtons")} className="flex flex-wrap gap-2 empty:hidden">
-        {current &&
-          sections &&
-          SECTION_LINKS.filter((s) => sections[s.key]).map(({ key, path, icon: Icon }) => (
-            <Link key={key} href={`/events/${current.slug}/${path}`} className={QUICK}>
-              <Icon className="h-4 w-4" />
-              {tSection(key)}
-            </Link>
-          ))}
         <MemberQuickButtons />
       </nav>
 
-      {/* 4. Latest winners */}
+      {next && (
+        <section className="space-y-2">
+          <SectionTitle>{t("nextEvent")}</SectionTitle>
+          <EventStateBadge festival={next} />
+          <h2 className="font-heading text-2xl font-extrabold leading-tight">
+            <Link href={`/events/${next.slug}`} className="hover:text-primary">
+              {pickField(locale, next, "title")}
+            </Link>
+          </h2>
+          <EventMeta festival={next} className="text-base text-muted-foreground" />
+          <TextLink href={`/events/${next.slug}`}>{t("openEvent")}</TextLink>
+        </section>
+      )}
+
       {winners.length > 0 && (
         <section>
           <SectionTitle>{t("latestWinners")}</SectionTitle>
@@ -168,46 +95,15 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         </section>
       )}
 
-      {/* 6. Upcoming and past events */}
-      {(upcoming.length > 0 || finished.length > 0) && (
-        <div className="grid gap-8 lg:grid-cols-2">
-          {upcoming.length > 0 && (
-            <section>
-              <SectionTitle
-                action={
-                  <Link href="/events" className="text-sm font-semibold text-primary hover:underline">
-                    {t("allEvents")}
-                  </Link>
-                }
-              >
-                {t("upcoming")}
-              </SectionTitle>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {upcoming.map((f) => (
-                  <EventCard key={f.id} festival={f} />
-                ))}
-              </div>
-            </section>
-          )}
-          {finished.length > 0 && (
-            <section>
-              <SectionTitle
-                action={
-                  <Link href="/events" className="text-sm font-semibold text-primary hover:underline">
-                    {t("allEvents")}
-                  </Link>
-                }
-              >
-                {t("past")}
-              </SectionTitle>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {finished.map((f) => (
-                  <EventCard key={f.id} festival={f} />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+      {finished.length > 0 && (
+        <section>
+          <SectionTitle action={<TextLink href="/events">{t("allEvents")}</TextLink>}>{t("past")}</SectionTitle>
+          <PlainList className="max-w-3xl">
+            {finished.map((f) => (
+              <EventRow key={f.id} festival={f} />
+            ))}
+          </PlainList>
+        </section>
       )}
 
       <InstallPwaBanner />

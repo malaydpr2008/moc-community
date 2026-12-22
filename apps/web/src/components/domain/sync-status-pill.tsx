@@ -39,19 +39,21 @@ export function SyncStatusPill({ onClick }: SyncStatusPillProps) {
         onClick={onClick}
         aria-label={t("drawerTitle")}
         className={cn(
-          "inline-flex h-11 min-h-11 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-full border px-3 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           pillClass,
         )}
       >
-        <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", dotClass)} />
-        <span className="tabular-nums">{label}</span>
+        <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", dotClass)} />
+        {/* On a phone the event's name needs the room: a dot, and the number that waits. */}
+        <span className="hidden tabular-nums sm:inline">{label}</span>
+        {pendingCount > 0 && <span className="tabular-nums sm:hidden">{pendingCount}</span>}
       </button>
 
       {openConflictsCount > 0 && (
         <Link
           href="/work/conflicts"
           aria-label={t("conflictsBadgeLabel")}
-          className="inline-flex h-9 items-center rounded-full bg-rose-600 px-2.5 text-xs font-bold text-white tabular-nums hover:bg-rose-700"
+          className="inline-flex h-12 items-center rounded-full bg-rose-600 px-3 text-base font-bold text-white tabular-nums hover:bg-rose-700"
         >
           ▲ {openConflictsCount}
         </Link>

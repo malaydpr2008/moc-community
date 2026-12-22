@@ -44,7 +44,6 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
     outboxItems,
     pendingCount,
     lastSyncedAt,
-    cachedMemberCount,
     syncNow,
     refreshOfflineCache,
     clearLocalCache,
@@ -95,7 +94,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
         <Separator />
 
         {authExpired && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 space-y-2">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 space-y-2">
             <div className="flex items-center gap-2 font-bold">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{t("authExpiredTitle")}</span>
@@ -107,7 +106,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
           </div>
         )}
 
-        <div className="space-y-3 text-sm">
+        <div className="space-y-3 text-base">
           <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
             <div className="flex items-center gap-2">
               {isOnline ? (
@@ -115,11 +114,11 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
               ) : (
                 <WifiOff className="h-4 w-4 text-stone-500" />
               )}
-              <span className="text-xs font-medium text-muted-foreground">
+              <span className="text-base font-medium text-muted-foreground">
                 {t("connectionLabel")}
               </span>
             </div>
-            <span className="text-xs font-semibold">
+            <span className="text-base font-semibold">
               {isOnline ? t("onlineValue") : t("offlineValue")}
             </span>
           </div>
@@ -127,18 +126,18 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
           <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
             <div className="flex items-center gap-2">
               <HardDrive className="h-4 w-4 text-primary" />
-              <span className="text-xs font-medium text-muted-foreground">
+              <span className="text-base font-medium text-muted-foreground">
                 {t("shellCacheLabel")}
               </span>
             </div>
-            <span className="text-xs font-semibold tabular-nums">
-              {shellCached ? t("shellCached") : t("shellPending")} ({cachedMemberCount})
+            <span className="text-base font-semibold tabular-nums">
+              {shellCached ? t("shellCached") : t("shellPending")}
             </span>
           </div>
 
           {lastSyncedAt && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Clock className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-2 text-base text-muted-foreground">
+              <Clock className="h-5 w-5" />
               <span>
                 {t("lastChecked")}:{" "}
                 <span className="tabular-nums">
@@ -150,19 +149,19 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
 
           {/* Outbox Queue */}
           <div className="rounded-xl border border-border bg-background p-3 space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-base">
               <span className="font-bold">{t("pendingQueueLabel")}</span>
               <span className="font-mono font-bold tabular-nums">{pendingCount}</span>
             </div>
 
             {outboxItems.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{t("pendingEmpty")}</p>
+              <p className="text-base text-muted-foreground">{t("pendingEmpty")}</p>
             ) : (
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                 {outboxItems.map((item) => (
                   <div
                     key={item.mutation_id}
-                    className="flex items-start justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-xs"
+                    className="flex items-start justify-between gap-2 rounded-lg border border-border bg-card p-2.5 text-base"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5">
@@ -179,7 +178,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                         <span className="truncate font-semibold">{item.summary}</span>
                       </div>
                       {item.error_message && (
-                        <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                        <p className="text-base text-rose-600 dark:text-rose-400">
                           {item.entity_type === ENTRY_PLAYER && tLineup.has(`addProblem.${item.error_message}`)
                             ? tLineup(`addProblem.${item.error_message}`)
                             : item.error_message}
@@ -194,18 +193,18 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                           onClick={() => void retryRejected(item.mutation_id)}
                           aria-label={t("retryItem")}
                           title={t("retryItem")}
-                          className="rounded p-1 text-indigo-600 hover:bg-indigo-50 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-primary hover:bg-secondary disabled:opacity-40"
                         >
-                          <RefreshCw className="h-3.5 w-3.5" />
+                          <RefreshCw className="h-5 w-5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => void dismissRejected(item.mutation_id)}
                           aria-label={t("dismissItem")}
                           title={t("dismissItem")}
-                          className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <X className="h-5 w-5" />
                         </button>
                       </div>
                     )}
@@ -216,31 +215,28 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
           </div>
 
           {clearNotice && (
-            <p className="rounded-lg border border-border bg-secondary px-3 py-2 text-xs">
+            <p className="rounded-lg border border-border bg-secondary px-3 py-2 text-base">
               {clearNotice}
             </p>
           )}
 
           {/* Offline Festivals */}
           <div className="rounded-xl border border-border bg-background p-3 space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-base">
               <span className="font-bold">{t("offlineFestivalsLabel")}</span>
               <span className="font-mono font-bold tabular-nums">{offlineFestivals.length}</span>
             </div>
             {offlineFestivals.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{t("offlineFestivalsEmpty")}</p>
+              <p className="text-base text-muted-foreground">{t("offlineFestivalsEmpty")}</p>
             ) : (
               <div className="space-y-2">
                 {offlineFestivals.map((fest) => (
                   <div
                     key={fest.slug}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-base"
                   >
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{pickField(locale, fest, "title")}</div>
-                      <div className="text-[11px] text-muted-foreground tabular-nums">
-                        {fest.modules_count}M • {fest.matches_count}G
-                      </div>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
@@ -248,19 +244,19 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                         disabled={!isOnline || refreshingSlug === fest.slug}
                         onClick={() => void handleRefreshFestival(fest.slug)}
                         aria-label={t("refreshCacheButton")}
-                        className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40"
                       >
                         <RefreshCw
-                          className={`h-3.5 w-3.5 ${refreshingSlug === fest.slug ? "animate-spin" : ""}`}
+                          className={`h-5 w-5 ${refreshingSlug === fest.slug ? "animate-spin" : ""}`}
                         />
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleRemoveFestival(fest.slug)}
                         aria-label={t("clearCacheButton")}
-                        className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-rose-600"
+                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-rose-600"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-5 w-5" />
                       </button>
                     </div>
                   </div>
@@ -291,7 +287,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
               {t("refreshCacheButton")}
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={handleClearCache}>
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-5 w-5" />
               {t("clearCacheButton")}
             </Button>
           </div>

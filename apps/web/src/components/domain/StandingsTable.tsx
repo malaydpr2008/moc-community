@@ -17,7 +17,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+      <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-base text-muted-foreground">
         {t("noStandingsYet")}
       </div>
     );
@@ -58,7 +58,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
             )}
           >
             <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-bold tabular-nums">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-muted text-base font-bold tabular-nums">
                 {index + 1}
               </span>
               <span className="flex-1 text-base font-semibold">{row.display_name}</span>
@@ -66,7 +66,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
                 {row.points} {t("standingsCols.points")}
               </span>
             </div>
-            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-8 text-sm">
+            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-8 text-base">
               {cols.map((c) => (
                 <div key={c.key} className="flex gap-1">
                   <dt className="text-muted-foreground">{c.label}</dt>
@@ -78,10 +78,10 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
         ))}
       </ol>
 
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-xs sm:block">
-        <table className="w-full min-w-[520px] border-collapse text-sm">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
+        <table className="w-full min-w-[520px] border-collapse text-base">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground uppercase">
+            <tr className="border-b border-border bg-muted/40 text-base font-semibold text-muted-foreground uppercase">
               <th className="sticky left-0 z-10 bg-card px-4 py-3 text-left"># &amp; {t("participant")}</th>
               {cols.map((c) => (
                 <th key={c.key} className="px-3 py-3 text-right tabular-nums">
@@ -98,7 +98,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
                 className={index < 2 ? "bg-emerald-50/40 dark:bg-emerald-950/20" : "hover:bg-muted/20"}
               >
                 <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-semibold text-foreground">
-                  <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-xs font-bold tabular-nums">
+                  <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-base font-bold tabular-nums">
                     {index + 1}
                   </span>
                   <span>{row.display_name}</span>
@@ -114,7 +114,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
           </tbody>
         </table>
       </div>
-      {innings && <p className="text-sm text-muted-foreground">{t("nrrHint")}</p>}
+      {innings && <p className="text-base text-muted-foreground">{t("nrrHint")}</p>}
     </div>
   );
 }

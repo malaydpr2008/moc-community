@@ -524,7 +524,7 @@ export function SuggestEditSheet({
             </div>
 
             <div className="rounded-lg border border-emerald-300 bg-card p-4 text-center dark:border-emerald-700">
-              <p className="text-sm font-semibold text-muted-foreground">
+              <p className="text-base font-semibold text-muted-foreground">
                 {t("referenceLabel")}
               </p>
               <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-foreground">
@@ -984,7 +984,7 @@ export function SuggestEditSheet({
                 <Label htmlFor="suggest-edit-reason" className="text-base">
                   {t("reasonLabel")}
                 </Label>
-                <span className="text-sm text-muted-foreground">
+                <span className="text-base text-muted-foreground">
                   {reasonNote.length}/500
                 </span>
               </div>

@@ -1,116 +1,144 @@
 "use client";
 
-import { CheckCircle2, ClipboardCheck, FileText, Search } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { Check, Clock, FileText } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
 
+import { Fact, LINE_BUTTON, MAIN_BUTTON, Steps, StepTitle } from "@/components/domain/events/signup/parts";
+import { Reasons } from "@/components/domain/events/signup/start-step";
+import { SignInButton } from "@/components/domain/events/sign-in-button";
+import { ShareButton } from "@/components/domain/ShareButton";
+import { TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
 import { invoicePath } from "@/lib/events/invoice-api";
 import { rupees } from "@/lib/events/invoice-labels";
+import type { SignupWho } from "@/lib/events/signup";
+import { pickField } from "@/lib/pick";
 
-/** What people see after sending: whether they are in, their number, the fee, and the invoice. */
+/**
+ * After sending: whether they are on the list, the number, the fee, and the one thing to do next. For
+ * oneself that is the invoice, for somebody else the link to connect, for a guest an account.
+ */
 export function SignupDone({
   slug,
   receipt,
-  mine,
-  signedIn,
+  who,
+  child,
   onAnother,
 }: {
   slug: string;
   receipt: IntakeReceipt;
-  /** A signed-in member signed up themselves, so their invoice is ready. */
-  mine: boolean;
-  signedIn: boolean;
+  who: SignupWho;
+  /** A child linked to the account: the parent keeps the entry. */
+  child: { memberId: string } | null;
   onAnother: () => void;
 }) {
   const t = useTranslations("signup");
-  const tIntake = useTranslations("intake");
+  const ti = useTranslations("intake");
+  const locale = useLocale();
   const isIn = receipt.status === "AUTO_ADDED";
-  const link =
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground";
+  const isChange = receipt.request_type === "CORRECTION";
+  const name = receipt.full_name;
+  const statusPath = `/events/${slug}/digitize/status?code=${encodeURIComponent(receipt.reference_code)}`;
+  const findPath = `/events/${slug}/participants?q=${encodeURIComponent(name)}`;
+  const own = who === "SELF" || child !== null;
+  const games = [...new Set(receipt.items.map((i) => pickField(locale, i, "module_label")))].filter(Boolean);
+  const invoice = receipt.invoice;
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, []);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pb-10">
-      <div role="status" className="space-y-3 rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-center gap-3">
-          {isIn ? (
-            <CheckCircle2 className="h-10 w-10 shrink-0 text-emerald-600" aria-hidden="true" />
-          ) : (
-            <ClipboardCheck className="h-10 w-10 shrink-0 text-amber-600" aria-hidden="true" />
-          )}
-          <div>
-            <h1 className="font-heading text-2xl font-bold">{t(isIn ? "doneIn" : "doneWaiting")}</h1>
-            <p className="text-base text-muted-foreground">
-              {t(isIn ? "doneInHint" : receipt.is_late ? "doneLateHint" : "doneWaitingHint")}
-            </p>
-          </div>
-        </div>
-        <p className="text-base">
-          {tIntake("referenceLabel")}:{" "}
-          <strong className="font-mono text-2xl tracking-wider" data-testid="signup-number">
-            {receipt.reference_code}
-          </strong>
+    <div className="max-w-xl space-y-6 pb-6">
+      <Steps at="done" />
+      <div role="status" className="space-y-2.5">
+        <span
+          aria-hidden="true"
+          className={`flex h-14 w-14 items-center justify-center rounded-full text-white ${isIn ? "bg-success dark:bg-emerald-700" : "bg-amber-700"}`}
+        >
+          {isIn ? <Check className="h-8 w-8" strokeWidth={3} /> : <Clock className="h-8 w-8" />}
+        </span>
+        <StepTitle>
+          {isIn
+            ? who === "SELF" || who === "GUEST"
+              ? t("doneIn")
+              : t("doneInName", { name })
+            : t(isChange ? "doneChange" : "doneWaiting")}
+        </StepTitle>
+        <p className="text-[17px]">
+          {isIn
+            ? who === "SELF"
+              ? t("doneSelf")
+              : child
+                ? t("doneChild")
+                : who === "OTHER"
+                  ? t("doneOther", { name })
+                  : t("doneGuest")
+            : t(receipt.is_late ? "doneLateHint" : isChange ? "doneChangeHint" : "doneWaitingHint")}
         </p>
-        {receipt.invoice && (
-          <p className="text-base">
-            {t("yourTotal")}:{" "}
-            <strong className="text-2xl tabular-nums" data-testid="signup-total">
-              {receipt.invoice.amount_open
-                ? t("amountOpen")
-                : receipt.invoice.total > 0
-                  ? rupees(receipt.invoice.total)
-                  : t("free")}
-            </strong>
-          </p>
-        )}
-        {receipt.invoice && receipt.invoice.total > 0 && (
-          <p className="text-base">{t(isIn ? "payNote" : "payAfterApproval")}</p>
-        )}
-        <p className="text-base font-semibold">{t("keepNumber")}</p>
       </div>
 
-      {receipt.invoice && (
-        <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
-          <h2 className="font-heading text-lg font-bold">{t("invoiceHeading")}</h2>
-          {mine && signedIn ? (
-            <Link href={invoicePath(slug)} className={link}>
-              <FileText className="h-5 w-5" aria-hidden="true" />
-              {t("openInvoice")}
-            </Link>
-          ) : (
-            <>
-              <p className="text-base">{t(isIn ? "invoiceInList" : "invoiceAfterApproval")}</p>
-              {isIn && (
-                <Link href={`/events/${slug}/participants`} className={link}>
-                  <FileText className="h-5 w-5" aria-hidden="true" />
-                  {t("openList")}
-                </Link>
-              )}
-            </>
-          )}
+      <dl>
+        <Fact label={t("number")}>
+          <span className="tracking-wide" data-testid="signup-number">
+            {receipt.reference_code}
+          </span>
+        </Fact>
+        {games.length > 0 && <Fact label={t("step.events")}>{games.join(", ")}</Fact>}
+        {invoice && (
+          <Fact label={t("total")}>
+            <span className="tabular-nums" data-testid="signup-total">
+              {invoice.amount_open ? t("amountOpen") : invoice.total > 0 ? rupees(invoice.total) : t("free")}
+            </span>
+          </Fact>
+        )}
+      </dl>
+      {invoice && invoice.total > 0 && (
+        <p className="text-muted-foreground">{t(isIn ? "payOrganizer" : "payAfterApproval")}</p>
+      )}
+
+      <p className="text-muted-foreground">{t("purpose")}</p>
+
+      {who === "OTHER" && !child && !isChange && (
+        <section className="space-y-3 rounded-[14px] bg-accent p-4.5">
+          <h2 className="font-heading text-[19px] font-bold">{t("letConnect", { name })}</h2>
+          <p>{t(isIn ? "letConnectHint" : "letConnectLater", { name })}</p>
+          <ShareButton title={t("connectTitle", { name })} text={t("connectText")} path={findPath} />
+        </section>
+      )}
+      {who === "GUEST" && !isChange && (
+        <section className="space-y-3.5 rounded-[14px] bg-accent p-4.5">
+          <h2 className="font-heading text-[19px] font-bold">{t("keepInAccount")}</h2>
+          <Reasons keys={["reason.see", "reason.nothing"]} />
+          <SignInButton next={isIn ? findPath : statusPath} wide>
+            {t("signUpConnect")}
+          </SignInButton>
+          <p className="text-muted-foreground">{t(isIn ? "signUpConnectHint" : "signUpConnectLater")}</p>
         </section>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={onAnother}
-          className="min-h-12 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary"
-        >
-          {tIntake("registerAnother")}
-        </button>
-        <Link
-          href={`/events/${slug}/register/status?code=${encodeURIComponent(receipt.reference_code)}`}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary"
-        >
-          <Search className="h-5 w-5" aria-hidden="true" />
-          {tIntake("checkStatus")}
-        </Link>
+      <div className="space-y-2.5">
+        {own && invoice && (
+          <Link
+            href={invoicePath(slug, child ? { memberId: child.memberId } : undefined)}
+            prefetch={false}
+            className={MAIN_BUTTON}
+          >
+            <FileText className="h-5 w-5" aria-hidden="true" />
+            {t("openInvoice")}
+          </Link>
+        )}
+        {!isChange && (
+          <button type="button" onClick={onAnother} className={LINE_BUTTON}>
+            {ti("registerAnother")}
+          </button>
+        )}
+        <div className="flex flex-col items-center">
+          {!isIn && <TextLink href={statusPath}>{t("checkMine")}</TextLink>}
+          <TextLink href={`/events/${slug}`}>{t("backToEvent")}</TextLink>
+        </div>
       </div>
     </div>
   );

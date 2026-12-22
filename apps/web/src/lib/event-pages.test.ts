@@ -9,7 +9,7 @@ test("no page of an event is sent to a game of the same name", () => {
   const pages = readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
-  assert.ok(pages.includes("register"));
+  assert.ok(pages.includes("digitize"));
   assert.deepEqual(
     pages.filter((page) => !named.includes(page)),
     [],

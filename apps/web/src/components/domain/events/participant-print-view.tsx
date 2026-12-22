@@ -268,7 +268,7 @@ export function ParticipantPrintView({
       typeof window !== "undefined" ? window.location.origin : "";
     const listUrl = `${origin}/${locale}/events/${encodeURIComponent(festivalSlug)}/participants`;
     const registerUrl = data.festival.public_intake_open
-      ? `${origin}/${locale}/events/${encodeURIComponent(festivalSlug)}/register`
+      ? `${origin}/${locale}/events/${encodeURIComponent(festivalSlug)}/digitize`
       : undefined;
     const deadline = verificationDeadline(data.festival);
     const text = formatWhatsAppVerificationNotice({

@@ -19,10 +19,14 @@ from events.models import (
     EventAward,
     EventCategory,
     EventNotice,
+    EventRegistration,
     Festival,
     Match,
     PerformanceEntry,
+    ScheduleBlock,
+    TeamMember,
 )
+from events.services.caps import ACTIVE_STATUSES
 from events.services.rally import live_scored
 
 CURRENT_CACHE_KEY = "moc_community:current_festival_id"
@@ -93,7 +97,20 @@ def set_current(festival: Festival, is_current: bool) -> Festival:
     return festival
 
 
-def sections_of(festival: Festival) -> dict[str, bool]:
+def people_count(festival: Festival) -> int:
+    """How many people take part, each counted once however many games they play (spec 038)."""
+    entries = EventRegistration.objects.filter(
+        category__module__festival=festival, status__in=ACTIVE_STATUSES
+    )
+    alone = entries.filter(member__isnull=False).values_list("member_id", flat=True)
+    in_teams = TeamMember.objects.filter(team__registrations__in=entries)
+    linked = in_teams.filter(member__isnull=False).values_list("member_id", flat=True)
+    # A typed name without a profile has no number to recognize it by.
+    unlinked = in_teams.filter(member__isnull=True).distinct().count()
+    return len({*alone, *linked}) + unlinked
+
+
+def sections_of(festival: Festival) -> dict[str, Any]:
     """Which of the event mini-site's sub-pages have something to show (spec 015 FR-002)."""
     categories = EventCategory.objects.filter(module__festival=festival)
     matches = Match.objects.filter(category__module__festival=festival).exclude(
@@ -124,7 +141,8 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         "games": True,
         "has_innings": has_innings,
         "activities": festival.modules.exists(),
-        "schedule": matches.exists() or performances.exists(),
+        # Spec 038 FR-006: only a schedule somebody has filled in is offered.
+        "schedule": ScheduleBlock.objects.filter(track__festival=festival).exists(),
         "draws": categories.filter(
             format__in=[
                 EventCategory.Format.KNOCKOUT,
@@ -138,6 +156,7 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         "photos": False,  # spec 014
         "news": False,  # spec 013
         "info": _has_info(festival),
+        "people_count": people_count(festival),
     }
 
 

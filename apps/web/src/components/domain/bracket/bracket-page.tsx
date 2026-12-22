@@ -70,18 +70,18 @@ export function BracketPage({
     <div className="mx-auto max-w-6xl space-y-4">
       <Link
         href={moduleSlug ? `/events/${slug}/activities/${moduleSlug}` : `/events/${slug}`}
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {moduleSlug ? gameName : t("allDraws")}
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             {gameName}
           </p>
-          <h1 className="font-heading text-2xl font-bold">{groupName}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{groupName}</h1>
+          <p className="text-base text-muted-foreground">
             {t("played", { done: played, total: real.length })}
           </p>
         </div>
@@ -93,7 +93,7 @@ export function BracketPage({
           />
           <Link
             href={`${path}?print=1`}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:border-primary"
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:border-primary"
           >
             <Printer className="h-4 w-4" />
             {t("print")}
@@ -102,7 +102,7 @@ export function BracketPage({
       </div>
 
       {matches.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
+        <p className="rounded-xl bg-secondary p-5 text-base">
           {t("notYet")}
         </p>
       ) : format === "ROUND_ROBIN" ? (
@@ -146,13 +146,13 @@ function LeagueRounds({
           key={round.key}
           className="space-y-2 rounded-xl border border-border bg-card p-3"
         >
-          <h2 className="text-sm font-bold uppercase text-muted-foreground">
+          <h2 className="text-base font-bold">
             {round.label}
           </h2>
           {round.matches.map((m) => (
             <div
               key={m.id}
-              className="rounded-lg bg-muted/40 px-3 py-2 text-sm"
+              className="rounded-lg bg-muted/40 px-3 py-2 text-base"
             >
               <span className={m.winner_side === "A" ? "font-bold" : ""}>
                 {sideName(m.side_a_name, locale)}
@@ -214,7 +214,7 @@ function PrintBracket({
       <div className="no-print mx-auto mb-4 flex max-w-6xl flex-wrap items-center gap-2">
         <Link
           href={backHref}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-4 text-sm font-semibold"
+          className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-4 text-base font-semibold"
         >
           <ArrowLeft className="h-4 w-4" />
           {t("backToBracket")}
@@ -222,7 +222,7 @@ function PrintBracket({
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"
+          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
         >
           <Printer className="h-4 w-4" />
           {t("printNow", { size })}

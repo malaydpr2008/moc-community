@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import type { FestivalList } from "@moc-community/api-client";
+import type { CategoryWinners, FestivalDetail, FestivalSections } from "@moc-community/api-client";
 
+import { EventHome } from "@/components/domain/event-site/event-home";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
-import { FestivalHubClient } from "./FestivalHubClient";
 
 export async function generateMetadata({
   params,
@@ -14,16 +14,21 @@ export async function generateMetadata({
   return buildFestivalMetadata(locale, slug);
 }
 
-export default async function FestivalHubPage({
-  params,
-}: {
-  params: Promise<{ locale: string; slug: string }>;
-}) {
+/** The same first page as the site's own while the event is the current one. */
+export default async function EventPage({ params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { slug } = await params;
-  const festival = await fetchPublicJson<FestivalList>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/`,
-    30,
+  const path = `/api/v1/festivals/${encodeURIComponent(slug)}`;
+  const [detail, sections] = await Promise.all([
+    fetchPublicJson<FestivalDetail>(`${path}/`, 30),
+    fetchPublicJson<FestivalSections>(`${path}/sections/`, 30),
+  ]);
+  const winners = sections?.winners ? await fetchPublicJson<CategoryWinners[]>(`${path}/winners/`, 30) : null;
+  return (
+    <EventHome
+      slug={detail?.slug ?? slug}
+      initial={detail}
+      sections={sections}
+      winners={winners ?? []}
+    />
   );
-  // The mini-site layout shows the header for a published event.
-  return <FestivalHubClient withHeader={!festival || festival.is_published === false} />;
 }

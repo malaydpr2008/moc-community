@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, prefetch_related_objects
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
@@ -19,13 +20,14 @@ from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from accounts.services.phones import normalize_phone
 from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
-from events.permissions import can_enter_people, can_manage_festival
+from events.permissions import can_enter_people, can_manage_festival, can_view_festival
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_intake import (
     ApplyCorrectionSerializer,
     ApproveRequestSerializer,
     FestivalRequestsResponseSerializer,
     IntakeOptionsSerializer,
+    IntakePersonSerializer,
     IntakeReceiptSerializer,
     IntakeSubmitSerializer,
     MergeRequestSerializer,
@@ -37,7 +39,7 @@ from events.serializers_intake import (
 )
 from events.services import eligibility
 from events.services import intake as svc
-from events.services.invoices import invoice_for_request
+from events.services.invoices import invoice_for_request, people_of_account
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -60,6 +62,14 @@ def _can_review_intake(profile: MemberProfile | None, festival: Festival) -> boo
         scope_festival_id__isnull=True,
         scope_module_id__isnull=True,
     ).exists()
+
+
+def _open_festival(request: Request, slug: str) -> Festival:
+    """A published event, or for its staff one they are still trying out (spec 038, FR-004)."""
+    festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+    if not can_view_festival(_request_profile(request), festival):
+        raise Http404
+    return festival
 
 
 def _intake_error_response(exc: svc.IntakeError) -> Response:
@@ -97,13 +107,29 @@ class IntakeOptionsView(APIView):
         responses={200: IntakeOptionsSerializer},
     )
     def get(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(
-            Festival.objects.filter(is_published=True, is_casual_bucket=False).prefetch_related(
-                "modules__categories__division"
-            ),
-            slug=slug,
-        )
+        festival = _open_festival(request, slug)
+        prefetch_related_objects([festival], "modules__categories__division")
         return Response(svc.build_intake_options(festival))
+
+
+class IntakePeopleView(APIView):
+    """Spec 038: me and my linked children, so that nothing known is typed again."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getIntakePeople",
+        summary="Whom the signed-in person can register, and what their cards lack",
+        tags=["Pre-Registration"],
+        responses={200: IntakePersonSerializer(many=True)},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _open_festival(request, slug)
+        profile = _request_profile(request)
+        people = svc.people_to_register(festival, profile) if profile else []
+        response = Response(IntakePersonSerializer(people, many=True).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class IntakeSubmitView(APIView):
@@ -121,16 +147,24 @@ class IntakeSubmitView(APIView):
         responses={200: IntakeReceiptSerializer, 201: IntakeReceiptSerializer},
     )
     def post(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_published=True, is_casual_bucket=False)
+        festival = _open_festival(request, slug)
         serializer = IntakeSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        # FR-023: only when the person says the sign-up is for themselves, or for their own child.
+        actor = _request_profile(request)
+        member = actor if data["for_self"] else None
+        if data["for_member_id"]:
+            mine = {p.pk: p for p, _ in people_of_account(actor)} if actor else {}
+            member = mine.get(data["for_member_id"])
+            if member is None:
+                return _intake_error_response(svc.IntakeError("not_your_person", http_status=403))
         try:
-            data = serializer.validated_data
             req, is_replay = svc.submit_intake(
                 festival=festival,
                 data=data,
-                # FR-023: only when the person says the sign-up is for themselves.
-                member=_request_profile(request) if data["for_self"] else None,
+                member=member,
+                actor=actor if member else None,
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
@@ -157,7 +191,7 @@ class IntakeStatusView(APIView):
         responses={200: IntakeReceiptSerializer},
     )
     def get(self, request: Request, slug: str, reference_code: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_published=True, is_casual_bucket=False)
+        festival = _open_festival(request, slug)
         code = reference_code.strip().upper()
         req = get_object_or_404(RegistrationRequest, festival=festival, reference_code=code)
         return Response(build_receipt_payload(req, include_updated=True))

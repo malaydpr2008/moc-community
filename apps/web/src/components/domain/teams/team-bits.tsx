@@ -5,7 +5,7 @@ import { initials } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 export const btn =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary disabled:opacity-50";
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary disabled:opacity-50";
 export const input = "min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base";
 export const primary =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50";

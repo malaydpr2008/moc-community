@@ -134,7 +134,7 @@ def test_clean_public_submission_auto_adds_and_protects_privacy():
     assert res.status_code == 201, res.content
     receipt = res.json()
     assert receipt["status"] == "AUTO_ADDED"
-    assert receipt["reference_code"].startswith("REG-")
+    assert receipt["reference_code"].startswith("DIG-")
     assert receipt["village_unit"] == "North Unit"
     assert not (set(receipt.keys()) & PRIVATE_PUBLIC_FORBIDDEN_KEYS)
 
@@ -1447,7 +1447,7 @@ def test_phase11_pairs_combine_audit_guards_and_full_verification_summary():
     ]
     assert summary["share_links"] == {
         "list_url": f"/events/{fest.slug}",
-        "register_url": f"/events/{fest.slug}/register",
+        "register_url": f"/events/{fest.slug}/digitize",
     }
 
     def _collect_keys(node):

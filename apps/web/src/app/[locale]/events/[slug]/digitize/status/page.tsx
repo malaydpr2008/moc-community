@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Search, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Search, XCircle } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -55,18 +55,10 @@ function EventIntakeStatusContent() {
   }, [search, lookup]);
 
   return (
-    <div className="mx-auto max-w-xl space-y-6 pb-10">
-      <Link
-        href={`/events/${slug}/register`}
-        className="inline-flex min-h-12 items-center gap-2 text-base font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-5 w-5" />
-        {t("backToRegister")}
-      </Link>
-
+    <div className="max-w-xl space-y-6 pb-10">
       <div className="space-y-2">
-        <h1 className="font-heading text-2xl font-bold">{t("statusPageTitle")}</h1>
-        <p className="text-base text-muted-foreground">{t("statusPageSubtitle")}</p>
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{t("statusPageTitle")}</h1>
+        <p className="text-muted-foreground">{t("statusPageSubtitle")}</p>
       </div>
 
       <form
@@ -83,13 +75,13 @@ function EventIntakeStatusContent() {
           aria-label={t("referenceLabel")}
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="REG-XXXXXX"
-          className="min-h-12 flex-1 rounded-lg border border-border bg-background px-4 font-mono text-base uppercase"
+          placeholder="DIG-XXXXXX"
+          className="min-h-13 flex-1 rounded-[10px] border border-input bg-background px-4 font-mono text-base uppercase"
         />
         <button
           type="submit"
           disabled={busy || !code.trim()}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground disabled:opacity-60"
+          className="inline-flex min-h-13 items-center justify-center gap-2 rounded-[10px] bg-primary px-6 text-[17px] font-bold text-primary-foreground disabled:opacity-60"
         >
           <Search className="h-5 w-5" />
           {t("checkButton")}
@@ -97,30 +89,30 @@ function EventIntakeStatusContent() {
       </form>
 
       {errorKind === "notFound" && (
-        <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-base text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+        <p role="alert" className="border-l-[3px] border-destructive pl-3 text-base font-medium">
           {t("statusNotFound")}
         </p>
       )}
       {errorKind === "rateLimited" && (
-        <p className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-base text-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+        <p role="alert" className="border-l-[3px] border-destructive pl-3 text-base font-medium">
           {t("error.rateLimited")}
         </p>
       )}
       {errorKind === "network" && (
-        <p className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-base text-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+        <p role="alert" className="border-l-[3px] border-destructive pl-3 text-base font-medium">
           {t("statusFetchError")}
         </p>
       )}
 
       {receipt && (
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+        <div className="space-y-4 border-t border-border pt-5">
           <div className="flex items-center gap-3">
             {receipt.status === "REJECTED" || receipt.status === "UNDONE" ? (
               <XCircle className="h-7 w-7 shrink-0 text-rose-600" />
             ) : receipt.status === "AUTO_ADDED" ||
               receipt.status === "APPROVED" ||
               receipt.status === "MERGED" ? (
-              <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="h-7 w-7 shrink-0 text-success dark:text-emerald-400" />
             ) : (
               <ClipboardCheck className="h-7 w-7 shrink-0 text-amber-600" />
             )}
@@ -131,7 +123,7 @@ function EventIntakeStatusContent() {
           </div>
           <p className="text-base">
             <strong>{receipt.full_name}</strong>
-            {receipt.village_unit ? ` · ${receipt.village_unit}` : ""}
+            {receipt.village_unit ? `, ${receipt.village_unit}` : ""}
           </p>
           <p className="text-base">
             {t(`statusNext.${receipt.is_late && receipt.status === "WAITING" ? "LATE" : receipt.status}`)}
@@ -144,14 +136,14 @@ function EventIntakeStatusContent() {
               {t("statusInvoice")}{" "}
               <Link
                 href={`/events/${slug}/participants`}
-                className="font-semibold text-primary underline"
+                className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4"
               >
                 {t("openList")}
               </Link>
             </p>
           )}
           {receipt.items.length > 0 && (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-border border-y border-border">
               {receipt.items.map((item, idx) => {
                 const modLabel =
                   locale === "hi" ? item.module_label_hi || item.module_label : item.module_label;
@@ -162,9 +154,9 @@ function EventIntakeStatusContent() {
                 return (
                   <li
                     key={`${item.module_label}-${item.category_label}-${idx}`}
-                    className="rounded-lg border border-border px-3 py-2 text-base"
+                    className="py-3 text-base"
                   >
-                    {modLabel} — {catLabel}
+                    <span className="font-semibold">{modLabel}</span>, {catLabel}
                     {item.partner_mode === "LOOKING" ? ` (${t("lookingForPartner")})` : ""}
                   </li>
                 );

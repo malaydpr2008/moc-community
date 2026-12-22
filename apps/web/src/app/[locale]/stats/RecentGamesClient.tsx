@@ -1,6 +1,5 @@
 "use client";
 
-import { Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -13,6 +12,7 @@ import { pickField } from "@/lib/pick";
 /** Recent friendly games, filtered by game (formerly the Casual page). */
 export function RecentGamesClient() {
   const t = useTranslations("casual");
+  const tEvents = useTranslations("events");
   const locale = useLocale();
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [selectedGame, setSelectedGame] = useState<string>("");
@@ -59,17 +59,17 @@ export function RecentGamesClient() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-heading text-lg font-bold">{t("recentTitle")}</h2>
+      <h2 className="font-heading text-[19px] font-bold lg:text-[22px]">{t("recentTitle")}</h2>
 
       {/* Game filter chips */}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setSelectedGame("")}
-          className={`min-h-10 rounded-full px-4 text-xs font-semibold ${
+          className={`min-h-12 rounded-full px-4 text-base font-semibold ${
             selectedGame === ""
               ? "bg-primary text-primary-foreground"
-              : "border border-border bg-card text-muted-foreground"
+              : "border border-input bg-background"
           }`}
         >
           {t("allGames")}
@@ -81,10 +81,10 @@ export function RecentGamesClient() {
               key={slug}
               type="button"
               onClick={() => setSelectedGame(slug)}
-              className={`min-h-10 rounded-full px-4 text-xs font-semibold ${
+              className={`min-h-12 rounded-full px-4 text-base font-semibold ${
                 selectedGame === slug
                   ? "bg-primary text-primary-foreground"
-                  : "border border-border bg-card text-muted-foreground"
+                  : "border border-input bg-background"
               }`}
             >
               {pickField(locale, preset, "name")}
@@ -100,39 +100,36 @@ export function RecentGamesClient() {
           ))}
         </div>
       ) : matches.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
-          <Trophy className="mx-auto h-10 w-10 text-muted-foreground/60" />
-          <h2 className="mt-3 font-heading text-lg font-bold">{t("emptyTitle")}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t("emptySubtitle")}</p>
+        <div className="space-y-1 rounded-xl bg-secondary p-5">
+          <p className="text-lg font-semibold">{t("emptyTitle")}</p>
+          <p className="text-muted-foreground">{t("emptySubtitle")}</p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="divide-y divide-border">
           {matches.map((m) => {
             const summary = String(m.score_payload?.summary ?? "");
             return (
-              <div key={m.id} className="rounded-xl border border-border bg-card p-5 shadow-xs">
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="rounded-full bg-orange-50 px-2.5 py-0.5 font-bold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
-                    {pickField(locale, m, "module_name") || t("casualBadge")}
-                  </span>
-                  <span className="text-muted-foreground">{m.status}</span>
-                </div>
-                <div className="text-base font-bold text-foreground">
-                  <span className={m.winner_side === "A" ? "text-emerald-600" : ""}>
+              <div key={m.id} className="py-3">
+                <p className="text-muted-foreground">
+                  {pickField(locale, m, "module_name") || t("casualBadge")}
+                  {m.status === "COMPLETED" ? "" : `, ${tEvents(`matchStatus.${m.status}`)}`}
+                </p>
+                <div className="text-[17px] font-semibold">
+                  <span className={m.winner_side === "A" ? "text-success dark:text-emerald-400" : ""}>
                     {m.side_a_name}
                   </span>{" "}
                   <span className="text-muted-foreground">vs</span>{" "}
-                  <span className={m.winner_side === "B" ? "text-emerald-600" : ""}>
+                  <span className={m.winner_side === "B" ? "text-success dark:text-emerald-400" : ""}>
                     {m.side_b_name}
                   </span>
                 </div>
                 {summary && (
-                  <div className="mt-1.5 text-sm font-semibold text-muted-foreground tabular-nums">
+                  <div className="mt-1.5 text-base font-semibold text-muted-foreground tabular-nums">
                     {summary}
                   </div>
                 )}
                 {m.notes && (
-                  <p className="mt-2 text-xs text-muted-foreground">{m.notes}</p>
+                  <p className="mt-2 text-base text-muted-foreground">{m.notes}</p>
                 )}
               </div>
             );

@@ -184,10 +184,22 @@ def test_knockout_winners_and_sections():
     sections = _client().get(f"/api/v1/festivals/{festival.slug}/sections/")
     assert sections.status_code == 200
     assert sections.data["activities"] is True
-    assert sections.data["schedule"] is True
+    # Drawn matches alone are not a schedule: nothing empty is offered (spec 038 FR-006).
+    assert sections.data["schedule"] is False
     assert sections.data["draws"] is True
     assert sections.data["results"] is True
     assert sections.data["winners"] is True
+    assert sections.data["people_count"] == 4
+
+    # A second game does not make a second person.
+    player = EventRegistration.objects.filter(category__module__festival=festival).first()
+    module = player.category.module
+    second = EventCategory.objects.create(module=module, name="Second", entry_type="SOLO")
+    EventRegistration.objects.create(
+        category=second, member=player.member, registered_by=admin_profile
+    )
+    sections = _client().get(f"/api/v1/festivals/{festival.slug}/sections/")
+    assert sections.data["people_count"] == 4
 
     res = _client().get(f"/api/v1/festivals/{festival.slug}/winners/")
     assert res.status_code == 200

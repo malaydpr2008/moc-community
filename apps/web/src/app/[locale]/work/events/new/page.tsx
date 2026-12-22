@@ -84,7 +84,7 @@ export default function NewEventPage() {
       <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
         <BilingualField
           id="new-event-title"
-          label={tHelper("nameLabel")}
+          label={tHelper("name")}
           en={title}
           hi={titleHi}
           onEn={setTitle}
@@ -93,7 +93,7 @@ export default function NewEventPage() {
 
         {types.length > 0 && (
           <div className="space-y-2">
-            <p className="text-sm font-semibold">{tHelper("typeLabel")}</p>
+            <p className="text-sm font-semibold">{tHelper("kind")}</p>
             <div className="flex flex-wrap gap-2">
               {types.map((et) => (
                 <button
@@ -118,18 +118,18 @@ export default function NewEventPage() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
-            <span className="text-sm font-semibold">{tHelper("startLabel")}</span>
+            <span className="text-sm font-semibold">{tHelper("startDate")}</span>
             <input type="date" className={input} value={start} onChange={(e) => setStart(e.target.value)} />
           </label>
           <label className="block space-y-1">
-            <span className="text-sm font-semibold">{tHelper("endLabel")}</span>
+            <span className="text-sm font-semibold">{tHelper("endDate")}</span>
             <input type="date" className={input} value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
         </div>
 
         <BilingualField
           id="new-event-venue"
-          label={tHelper("venueLabel")}
+          label={tHelper("place")}
           en={venue}
           hi={venueHi}
           onEn={setVenue}

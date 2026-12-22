@@ -78,7 +78,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
   const data = await load(matchId);
   if (!data) {
     return (
-      <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
+      <p className="rounded-xl bg-secondary p-5 text-base">
         {tp("notFound")}
       </p>
     );
@@ -107,20 +107,20 @@ export default async function MatchScorecardPage({ params }: { params: Params })
     <div className="space-y-4 pb-8">
       <Link
         href={`/events/${slug}/activities/${m.module_slug ?? ""}`}
-        className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         ← {pickField(locale, m, "module_name")} · {pickField(locale, m, "category_name")}
       </Link>
-      <header className="space-y-2 rounded-xl border border-border bg-card p-4">
-        <p className="text-sm font-semibold text-primary">
+      <header className="space-y-2">
+        <p className="text-base font-semibold text-primary">
           {pickField(locale, m, "round_label")}
           {m.court_or_table ? ` · ${m.court_or_table}` : ""}
         </p>
-        <h1 className="font-heading text-2xl font-bold">{title}</h1>
+        <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{title}</h1>
         <ul className="space-y-1 text-base">
           {innings.map((inn) => (
             <li key={inn.side} className="flex justify-between gap-3">
-              <span className={m.winner_side === inn.side ? "font-bold text-emerald-700 dark:text-emerald-400" : ""}>
+              <span className={m.winner_side === inn.side ? "font-bold text-success dark:text-emerald-400" : ""}>
                 {sideLabel(inn.side)}
               </span>
               <span className="font-bold tabular-nums">
@@ -144,7 +144,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
 
       {/* While a match is scored point by point, the live card above has the newest sets. */}
       {sets.length > 0 && !(p.rally_setup && keepPolling(m.status, false)) && (
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className="border-t border-border pt-4">
           <h2 className="font-heading text-lg font-bold">{tr("setScores")}</h2>
           <ol className="mt-2 divide-y divide-border/70">
             {sets.map((s, i) => (
@@ -160,7 +160,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
       )}
 
       {innings.length === 0 && sets.length === 0 && !p.rally_setup && (
-        <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
+        <p className="rounded-xl bg-secondary p-5 text-base">
           {tp("notStarted")}
         </p>
       )}
@@ -192,11 +192,11 @@ function InningsCard({
   const extras = EXTRAS.reduce((s, k) => s + inn.extras[k], 0);
   const short: Record<ExtraKey, string> = { byes: "b", leg_byes: "lb", wides: "w", no_balls: "nb", penalties: "p" };
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+    <section className="space-y-3 border-t border-border pt-4">
       <h2 className="flex items-baseline justify-between gap-2 font-heading text-lg font-bold">
         <span>{t("inningsOf", { side })}</span>
         <span className="tabular-nums">
-          {inn.runs}/{inn.wickets} <span className="text-sm font-normal">({tp("oversN", { overs: inn.overs })})</span>
+          {inn.runs}/{inn.wickets} <span className="text-base font-normal">({tp("oversN", { overs: inn.overs })})</span>
         </span>
       </h2>
 
@@ -208,13 +208,13 @@ function InningsCard({
               <li key={b.member_id} className="flex items-start justify-between gap-3 py-2">
                 <div className="min-w-0">
                   <p className="text-base font-semibold">{nameOf(b.member_id)}</p>
-                  <p className="text-sm text-muted-foreground">{tp(`out.${how.key}`, how.values)}</p>
+                  <p className="text-base text-muted-foreground">{tp(`out.${how.key}`, how.values)}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-base font-bold tabular-nums">
-                    {b.runs} <span className="text-sm font-normal">({b.balls})</span>
+                    {b.runs} <span className="text-base font-normal">({b.balls})</span>
                   </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
+                  <p className="text-base text-muted-foreground tabular-nums">
                     {tp("batFacts", { fours: b.fours, sixes: b.sixes, sr: strikeRate(b.runs, b.balls) })}
                   </p>
                 </div>
@@ -224,7 +224,7 @@ function InningsCard({
         </ol>
       )}
       {(extras > 0 || batted.length > 0) && (
-        <p className="text-sm">
+        <p className="text-base">
           <span className="font-semibold">{t("extras")}</span> {extras}{" "}
           <span className="text-muted-foreground">
             ({EXTRAS.map((k) => `${short[k]} ${inn.extras[k]}`).join(", ")})
@@ -232,12 +232,12 @@ function InningsCard({
         </p>
       )}
       {dnb.length > 0 && (
-        <p className="text-sm">
+        <p className="text-base">
           <span className="font-semibold">{tp("didNotBat")}</span> {dnb.map((b) => nameOf(b.member_id)).join(", ")}
         </p>
       )}
       {inn.fall_of_wickets.length > 0 && (
-        <p className="text-sm">
+        <p className="text-base">
           <span className="font-semibold">{tp("fall")}</span>{" "}
           {inn.fall_of_wickets
             .map((f, i) => `${f.score}-${i + 1}${f.batter_id ? ` (${nameOf(f.batter_id)}, ${f.over})` : ` (${f.over})`}`)
@@ -256,7 +256,7 @@ function InningsCard({
                   <span className="block text-base font-bold tabular-nums">
                     {b.wickets}/{b.runs}
                   </span>
-                  <span className="block text-xs text-muted-foreground tabular-nums">
+                  <span className="block text-base text-muted-foreground tabular-nums">
                     {tp("bowlFacts", { overs: b.overs, maidens: b.maidens, econ: economy(b.runs, b.overs) })}
                   </span>
                 </span>
@@ -266,7 +266,7 @@ function InningsCard({
         </div>
       )}
       {inn.batting.length === 0 && inn.bowling.length === 0 && (
-        <p className="text-sm text-muted-foreground">{tp("totalsOnly")}</p>
+        <p className="text-base text-muted-foreground">{tp("totalsOnly")}</p>
       )}
     </section>
   );

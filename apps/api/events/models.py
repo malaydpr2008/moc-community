@@ -20,8 +20,8 @@ RESERVED_FESTIVAL_SLUGS = {"current", "casual"}
 class Festival(models.Model):
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
-        OPEN_FOR_REGISTRATION = "OPEN_FOR_REGISTRATION", "Open for Registration"
-        REGISTRATION_CLOSED = "REGISTRATION_CLOSED", "Registration Closed"
+        OPEN_FOR_REGISTRATION = "OPEN_FOR_REGISTRATION", "Open for digitization"
+        REGISTRATION_CLOSED = "REGISTRATION_CLOSED", "Digitization closed"
         LIVE = "LIVE", "Live"
         COMPLETED = "COMPLETED", "Completed"
         ARCHIVED = "ARCHIVED", "Archived"
@@ -504,7 +504,7 @@ class LastingTeamPlayer(models.Model):
 
 class EventRegistration(models.Model):
     class Status(models.TextChoices):
-        REGISTERED = "REGISTERED", "Registered"
+        REGISTERED = "REGISTERED", "Digitized"
         CHECKED_IN = "CHECKED_IN", "Checked In"
         WITHDRAWN = "WITHDRAWN", "Withdrawn"
         DISQUALIFIED = "DISQUALIFIED", "Disqualified"
@@ -850,9 +850,7 @@ class PerformanceEntry(models.Model):
     def clean(self) -> None:
         if self.registration_id and self.category_id:
             if self.registration.category_id != self.category_id:
-                raise ValidationError(
-                    {"registration": "Registration must belong to the same category."}
-                )
+                raise ValidationError({"registration": "Entry must belong to the same category."})
 
     @property
     def performer_name(self) -> str:

@@ -6,24 +6,36 @@ import {
   Briefcase,
   CalendarDays,
   ChevronDown,
+  ChevronLeft,
+  Clock,
   Home,
   Info,
+  LayoutList,
   ListChecks,
-  LogIn,
   LogOut,
   Menu,
   Search,
-  Star,
   Trophy,
   User,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
-import { buildNavigation, isActivePath, showSyncBadge, type NavItem, type NavKey } from "@/lib/nav";
-import { siteInitials, siteName, siteShortName } from "@/lib/site/shared";
+import {
+  activeNavKey,
+  backHref,
+  buildNavigation,
+  eventSlugOf,
+  isActivePath,
+  showSyncBadge,
+  type NavEvent,
+  type NavItem,
+  type NavKey,
+} from "@/lib/nav";
+import { siteInitials, siteName } from "@/lib/site/shared";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
@@ -32,14 +44,18 @@ import { SyncDrawer } from "@/components/domain/sync-drawer";
 import { LanguageToggle } from "@/components/domain/language-toggle";
 import { ThemeToggle } from "@/components/domain/theme-toggle";
 import { SiteFooter } from "@/components/domain/site-footer";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { pickField, pickShortName } from "@/lib/pick";
+import { pickField } from "@/lib/pick";
 
 const ICONS: Record<NavKey, LucideIcon> = {
   home: Home,
-  currentEvent: Star,
+  event: Home,
+  participants: Users,
+  schedule: Clock,
+  results: Trophy,
+  info: LayoutList,
   events: CalendarDays,
+  allEvents: CalendarDays,
   stats: BarChart3,
   about: Info,
   members: Search,
@@ -58,9 +74,9 @@ function SiteLogo({ className }: { className?: string }) {
       <img
         src={site.logoUrl}
         alt=""
-        width={36}
-        height={36}
-        className={cn("h-9 w-9 shrink-0 rounded-lg object-cover", className)}
+        width={40}
+        height={44}
+        className={cn("h-11 w-9 shrink-0 object-contain lg:w-10", className)}
       />
     );
   }
@@ -120,7 +136,7 @@ function ProfileMenu({ items }: { items: NavItem[] }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("profileMenu")}
-        className="flex h-11 items-center gap-1.5 rounded-lg border border-border px-1.5 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-12 items-center gap-2 rounded-lg px-2 text-base font-semibold hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -130,14 +146,15 @@ function ProfileMenu({ items }: { items: NavItem[] }) {
             {Array.from(name)[0]?.toUpperCase()}
           </span>
         )}
+        <span className="max-w-40 truncate">{name}</span>
         <ChevronDown className="h-4 w-4 text-muted-foreground" />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-12 z-50 w-60 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+          className="absolute right-0 top-13 z-50 w-64 rounded-xl border border-border bg-card p-1.5 shadow-lg"
         >
-          <p className="truncate px-3 py-2 text-sm font-bold">{name}</p>
+          <p className="truncate px-3 py-2 text-base font-bold">{name}</p>
           {items.map((item) => {
             const Icon = ICONS[item.key];
             return (
@@ -145,14 +162,14 @@ function ProfileMenu({ items }: { items: NavItem[] }) {
                 key={item.key}
                 href={item.href}
                 role="menuitem"
-                className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-secondary"
+                className="flex min-h-12 items-center gap-2.5 rounded-lg px-3 text-base font-medium hover:bg-secondary"
               >
                 <Icon className="h-4 w-4 text-muted-foreground" />
                 {t(item.key)}
               </Link>
             );
           })}
-          <div className="flex min-h-11 items-center justify-between gap-2 px-3 text-sm font-medium">
+          <div className="flex min-h-12 items-center justify-between gap-2 px-3 text-base font-medium">
             {t("darkMode")}
             <ThemeToggle />
           </div>
@@ -160,7 +177,7 @@ function ProfileMenu({ items }: { items: NavItem[] }) {
             type="button"
             role="menuitem"
             onClick={() => void handleSignOut()}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-destructive hover:bg-secondary"
+            className="flex min-h-12 w-full items-center gap-2.5 rounded-lg px-3 text-base font-medium text-destructive hover:bg-secondary"
           >
             <LogOut className="h-4 w-4" />
             {t("signOut")}
@@ -177,74 +194,94 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tNav = useTranslations("nav");
   const tSync = useTranslations("sync");
   const { session } = useAuth();
-  const { site, current } = useSite();
+  const { site, current, viewed } = useSite();
   const { isOnline, authExpired, pendingCount } = useSync();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
 
   React.useEffect(() => setMoreOpen(false), [pathname]);
 
-  const event = current?.festival ?? null;
+  // The event on the screen, else the current one (spec 038, FR-001 and FR-004).
+  const slugHere = eventSlugOf(pathname);
+  const currentSlug = current?.festival?.slug ?? null;
+  const shown =
+    slugHere && viewed?.slug === slugHere && slugHere !== currentSlug
+      ? { slug: slugHere, title: pickField(locale, viewed, "title"), sections: viewed.sections }
+      : currentSlug
+        ? {
+            slug: currentSlug,
+            title: pickField(locale, current?.festival, "title"),
+            sections: current?.sections ?? null,
+          }
+        : null;
+  const event: NavEvent | null = shown
+    ? { slug: shown.slug, isCurrent: shown.slug === currentSlug, sections: shown.sections }
+    : null;
+
   const nav = buildNavigation({
-    currentEvent: event
-      ? {
-          slug: event.slug ?? "",
-          title: pickField(locale, event, "title"),
-          shortName: pickShortName(locale, event),
-        }
-      : null,
+    event,
     signedIn: session.authenticated,
     isStaff: session.has_workspace_access,
   });
+  const active = activeNavKey(pathname, event);
+  const back = backHref(pathname, event);
   const syncVisible = showSyncBadge({
     isStaff: session.has_workspace_access,
     isOnline,
     pendingCount,
   });
-  const label = (item: NavItem) => item.label ?? tNav(item.key);
+  const inWork = isActivePath(pathname, "/work");
+  // The steps of the registration have their own buttons there.
+  const registering = pathname.endsWith("/digitize");
+  const title = !inWork && shown?.title ? shown.title : siteName(site, locale);
+  const width = inWork || pathname.includes("/bracket/") ? "max-w-7xl" : "max-w-6xl";
+  const label = (item: NavItem) =>
+    item.key === "me" && !session.authenticated ? tNav("signIn") : tNav(item.key);
+  const more = [
+    ...nav.more,
+    ...nav.profile.filter((i) => i.key !== "me" && !nav.more.some((m) => m.key === i.key)),
+  ];
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur print:hidden">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:h-16">
-          <div className="flex min-w-0 items-center gap-3">
+      <header className="sticky top-0 z-40 border-b border-border bg-background print:hidden">
+        <div className={cn("mx-auto flex min-h-14 items-center gap-2 pl-4 pr-1 sm:px-6 lg:min-h-17", width)}>
+          {back && (
             <Link
-              href="/"
-              className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={back}
+              aria-label={tNav("back")}
+              className="-ml-3 inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
             >
-              <SiteLogo />
-              <span className="block truncate text-sm font-extrabold leading-tight sm:text-base">
-                <span className="lg:hidden">{siteShortName(site, locale)}</span>
-                <span className="hidden lg:inline">{siteName(site, locale)}</span>
-              </span>
+              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
             </Link>
+          )}
+          <Link
+            href="/"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:max-w-sm lg:flex-none"
+          >
+            <SiteLogo className={back ? "hidden lg:flex" : undefined} />
+            <span className="line-clamp-2 text-base font-bold leading-tight lg:text-lg">{title}</span>
+          </Link>
 
-            <nav aria-label={tNav("mainMenu")} className="ml-4 hidden items-center gap-1 lg:flex">
-              {nav.main.map((item) => {
-                const active = isActivePath(pathname, item.href);
-                return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    title={item.key === "currentEvent" ? event?.title : undefined}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex h-10 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold transition-colors",
-                      active
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                      item.key === "currentEvent" && !active && "text-primary",
-                    )}
-                  >
-                    {item.key === "currentEvent" && <Trophy className="h-4 w-4" />}
-                    {label(item)}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+          <nav aria-label={tNav("mainMenu")} className="ml-4 hidden flex-1 items-stretch lg:flex">
+            {nav.main.map((item) => (
+              <Link
+                key={item.key}
+                href={item.href}
+                aria-current={active === item.key ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-12 items-center border-b-[3px] border-t-[3px] border-t-transparent px-3.5 text-[17px]",
+                  active === item.key
+                    ? "border-b-primary font-bold text-primary"
+                    : "border-b-transparent font-medium hover:text-primary",
+                )}
+              >
+                {tNav(item.key)}
+              </Link>
+            ))}
+          </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {syncVisible && <SyncStatusPill onClick={() => setDrawerOpen(true)} />}
             <LanguageToggle />
             {session.authenticated ? (
@@ -252,30 +289,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <ProfileMenu items={nav.profile} />
               </div>
             ) : (
-              <Button asChild size="sm" className="hidden h-11 px-3.5 lg:inline-flex">
-                <Link href="/auth/login">
-                  <LogIn className="h-4 w-4" />
-                  {tNav("signIn")}
-                </Link>
-              </Button>
+              <Link
+                href="/auth/login"
+                className="hidden min-h-12 items-center gap-2 rounded-lg px-3 text-base font-semibold hover:bg-secondary lg:inline-flex"
+              >
+                <User className="h-5 w-5" aria-hidden="true" />
+                {tNav("signIn")}
+              </Link>
             )}
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="icon"
-              className="h-11 w-11 lg:hidden"
+              className="inline-flex h-12 w-12 items-center justify-center rounded-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={tNav("moreMenu")}
               onClick={() => setMoreOpen(true)}
             >
-              <Menu className="h-5 w-5" />
-            </Button>
+              <Menu className="h-6 w-6" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
         {!isOnline && (
           <div
             role="status"
-            className="border-t border-stone-700 bg-stone-800 px-4 py-1.5 text-center text-xs font-medium text-stone-100"
+            className="border-t border-stone-700 bg-stone-800 px-4 py-2 text-center text-base font-medium text-stone-100"
           >
             {tSync("offlineBanner")}
           </div>
@@ -284,53 +320,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {isOnline && authExpired && pendingCount > 0 && (
           <div
             role="alert"
-            className="flex items-center justify-center gap-2 border-t border-amber-300 bg-amber-50 px-4 py-1.5 text-xs font-semibold text-amber-950"
+            className="flex flex-wrap items-center justify-center gap-2 border-t border-amber-300 bg-amber-50 px-4 text-base font-semibold text-amber-950"
           >
             <span>{tSync("authExpiredBanner", { count: pendingCount })}</span>
-            <Link href="/auth/login" className="underline">
+            <Link href="/auth/login" className="inline-flex min-h-12 items-center underline">
               {tSync("signInToSync")}
             </Link>
           </div>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 lg:py-6 print:max-w-none print:px-0 print:py-0">{children}</main>
+      <main
+        className={cn(
+          "mx-auto w-full flex-1 px-4 py-5 sm:px-6 lg:py-8 print:max-w-none print:px-0 print:py-0",
+          width,
+        )}
+      >
+        {children}
+      </main>
 
-      <div className="print:hidden">
-        <SiteFooter />
+      <div className={cn("print:hidden", registering && "hidden lg:block")}>
+        <SiteFooter width={width} />
       </div>
 
       {/* Space so the phone bottom bar never covers the footer */}
-      <div aria-hidden="true" className="h-20 lg:hidden print:hidden" />
+      {!registering && <div aria-hidden="true" className="h-20 bg-secondary lg:hidden print:hidden" />}
 
       <nav
         aria-label={tNav("phoneMenu")}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur lg:hidden print:hidden"
+        hidden={registering}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background lg:hidden print:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div
-          className="grid gap-1 px-1 py-1.5"
-          style={{ gridTemplateColumns: `repeat(${nav.bottom.length}, minmax(0, 1fr))` }}
-        >
+        {/* Each place is as wide as its word needs, so five fit on a small phone. */}
+        <div className="flex">
           {nav.bottom.map((item) => {
-            const active = isActivePath(pathname, item.href);
+            const on = active === item.key;
             const Icon = ICONS[item.key];
             return (
               <Link
                 key={item.key}
                 href={item.href}
-                aria-current={active ? "page" : undefined}
+                aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-semibold transition-colors",
-                  active
-                    ? "text-primary"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  "flex min-h-16 min-w-12 flex-auto flex-col items-center justify-center gap-0.5 border-t-[3px] text-sm",
+                  on ? "border-primary font-bold text-primary" : "border-transparent font-medium text-muted-foreground",
                 )}
               >
-                <Icon className="h-5 w-5 shrink-0" />
-                <span className="max-w-full truncate leading-snug">
-                  {item.key === "me" && !session.authenticated ? tNav("signIn") : label(item)}
-                </span>
+                <Icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap leading-tight">{label(item)}</span>
               </Link>
             );
           })}
@@ -343,23 +381,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SheetTitle>{siteName(site, locale)}</SheetTitle>
           </SheetHeader>
           <nav aria-label={tNav("moreMenu")} className="flex flex-col gap-1">
-            {[...nav.more, ...nav.profile.filter((i) => !nav.more.some((m) => m.key === i.key))].map(
-              (item) => {
-                const Icon = ICONS[item.key];
-                return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-semibold hover:bg-secondary"
-                  >
-                    <Icon className="h-5 w-5 text-muted-foreground" />
-                    {tNav(item.key)}
-                  </Link>
-                );
-              },
-            )}
+            {more.map((item) => {
+              const Icon = ICONS[item.key];
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  onClick={() => setMoreOpen(false)}
+                  className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-semibold hover:bg-secondary"
+                >
+                  <Icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                  {tNav(item.key)}
+                </Link>
+              );
+            })}
           </nav>
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4 text-sm font-medium">
+          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4 text-base font-medium">
             {tNav("darkMode")}
             <ThemeToggle />
           </div>

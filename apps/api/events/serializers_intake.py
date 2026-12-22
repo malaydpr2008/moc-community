@@ -203,6 +203,12 @@ class IntakeSubmitSerializer(serializers.Serializer):
         default=False,
         help_text="Signed-in people only: enter my own profile.",
     )
+    for_member_id = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Signed-in people only: enter a child linked to my account.",
+    )
     submitted_by_name = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=150
     )
@@ -219,6 +225,24 @@ class IntakeSubmitSerializer(serializers.Serializer):
         required=False, allow_blank=True, default="", max_length=1000
     )
     items = IntakeSubmitItemSerializer(many=True, required=False, default=list)
+
+
+class IntakePersonSerializer(serializers.Serializer):
+    """Spec 038: someone a signed-in person can register without typing anything again."""
+
+    member_id = serializers.UUIDField()
+    is_me = serializers.BooleanField()
+    full_name = serializers.CharField(allow_blank=True)
+    full_name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    gender = serializers.CharField(allow_blank=True)
+    age = serializers.IntegerField(allow_null=True, help_text="On the first day of the event.")
+    missing = serializers.ListField(
+        child=serializers.CharField(), help_text="Details the card lacks: only these are asked."
+    )
+    no_fee = serializers.BooleanField()
+    entered_category_ids = serializers.ListField(child=serializers.UUIDField())
 
 
 class IntakeInvoiceSerializer(serializers.Serializer):

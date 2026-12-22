@@ -47,7 +47,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           <img src={site.logoUrl} alt="" className="h-16 w-16 rounded-xl object-cover" />
         )}
         <div>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">{name}</h1>
+          <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{name}</h1>
           {tagline && <p className="mt-1 text-muted-foreground">{tagline}</p>}
         </div>
       </header>
@@ -60,12 +60,12 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           ))}
         </div>
       ) : (
-        <p className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
+        <p className="rounded-xl bg-secondary p-5">
           {t("empty")}
         </p>
       )}
       {(platformLine || purpose) && (
-        <section className="space-y-2 rounded-2xl border border-border bg-card p-5">
+        <section className="space-y-2 border-t border-border pt-5">
           <h2 className="font-heading text-lg font-bold">{t("thisWebsite")}</h2>
           {platformLine && <p className="text-base font-semibold text-primary">{platformLine}</p>}
           {purpose && <p className="whitespace-pre-line text-base leading-relaxed">{purpose}</p>}
@@ -78,7 +78,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
             {site.contactPhone && (
               <a
                 href={`tel:${site.contactPhone.replace(/[^\d+]/g, "")}`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:bg-secondary"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:bg-secondary"
               >
                 <Phone className="h-4 w-4" />
                 {site.contactPhone}
@@ -89,7 +89,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
                 href={`https://wa.me/${whatsapp}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:bg-secondary"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:bg-secondary"
               >
                 <MessageCircle className="h-4 w-4" />
                 WhatsApp

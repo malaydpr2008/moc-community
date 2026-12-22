@@ -1,10 +1,9 @@
 "use client";
 
 import {
-  Eye,
+  ChevronDown,  Eye,
   EyeOff,
   LogIn,
-  MessageSquare,
   Pencil,
   Reply,
   Trash2,
@@ -55,7 +54,29 @@ function formatDateTime(iso: string | null | undefined, locale: string): string 
   });
 }
 
-export function EventFeedbackSection({
+/** Questions and suggestions stay closed at the end of a page until somebody opens them (spec 038). */
+export function EventFeedbackSection(props: { festivalSlug: string; moduleId?: string; moduleName?: string }) {
+  const t = useTranslations("eventFeedback");
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="border-y border-border">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-14 w-full items-center justify-between gap-3 text-left text-[17px] font-semibold hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t("heading")}
+          <ChevronDown className={cn("h-5 w-5 shrink-0", open && "rotate-180")} aria-hidden="true" />
+        </button>
+      </h2>
+      {open && <FeedbackBody {...props} />}
+    </div>
+  );
+}
+
+function FeedbackBody({
   festivalSlug,
   moduleId,
   moduleName,
@@ -412,18 +433,10 @@ export function EventFeedbackSection({
   ];
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+    <section className="space-y-4 pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1">
-          <MessageSquare
-            className="mr-1 h-5 w-5 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <h2 className="text-xl font-bold text-foreground">
-            {moduleName
-              ? t("activityHeading", { module: moduleName })
-              : t("heading")}
-          </h2>
+          {moduleName && <p className="font-semibold">{t("activityHeading", { module: moduleName })}</p>}
           <InfoTip label={t("infoLabel")} title={t("infoTitle")}>
             <p>{t("infoBody")}</p>
           </InfoTip>

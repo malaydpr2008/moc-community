@@ -34,6 +34,7 @@ import { sideName } from "@/lib/draw";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { usesRally } from "@/lib/rally";
 import { isMemberStaff, manageScope } from "@/lib/roles";
 
 /** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
@@ -57,6 +58,7 @@ export default function WorkspacePage() {
   const [assignedFestivals, setAssignedFestivals] = React.useState<
     Array<{ slug: string; title: string; title_hi: string }>
   >([]);
+  const tRally = useTranslations("rally");
   const [quickMatch, setQuickMatch] = React.useState<LocalMatchRecord | null>(null);
 
   React.useEffect(() => {
@@ -404,7 +406,11 @@ export default function WorkspacePage() {
                     {String(m.score_payload?.summary ?? m.status)}
                   </div>
                 </div>
-                {m.module_template_type === "CRICKET_INNINGS" ? (
+                {usesRally(m) ? (
+                  <Button asChild size="sm" className="min-h-12">
+                    <Link href={`/work/score/${m.id}/points`}>{tRally("score")}</Link>
+                  </Button>
+                ) : m.module_template_type === "CRICKET_INNINGS" ? (
                   <Button asChild size="sm" className="min-h-12">
                     <Link href={`/work/scorecard/${m.id}`}>{tSimple("scoreboard")}</Link>
                   </Button>

@@ -13457,6 +13457,10 @@ components:
           type: string
         has_balls:
           type: boolean
+        rally:
+          allOf:
+          - $ref: '#/components/schemas/MatchLiveRally'
+          nullable: true
         innings:
           type: integer
         super_over:
@@ -13540,6 +13544,64 @@ components:
       - overs
       - runs
       - wickets
+    MatchLiveRally:
+      type: object
+      description: |-
+        Spec 032 Release C: a match scored point by point. ``set_point`` and ``match_point`` name
+        the side (A, B or AB) that wins with the next point.
+      properties:
+        sets:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchLiveSet'
+        sets_won_a:
+          type: integer
+        sets_won_b:
+          type: integer
+        best_of:
+          type: integer
+        set:
+          type: integer
+        a:
+          type: integer
+        b:
+          type: integer
+        target:
+          type: integer
+        serving:
+          type: string
+        set_point:
+          type: string
+        match_point:
+          type: string
+        winner:
+          type: string
+        match_over:
+          type: boolean
+      required:
+      - a
+      - b
+      - best_of
+      - match_over
+      - match_point
+      - serving
+      - set
+      - set_point
+      - sets
+      - sets_won_a
+      - sets_won_b
+      - target
+      - winner
+    MatchLiveSet:
+      type: object
+      properties:
+        a:
+          type: integer
+        b:
+          type: integer
+      required:
+      - a
+      - b
     MatchPublic:
       type: object
       description: |-

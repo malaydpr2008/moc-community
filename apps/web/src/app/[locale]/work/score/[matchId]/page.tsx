@@ -17,6 +17,7 @@ import {
   enqueueMatchMutation,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { usesRally } from "@/lib/rally";
 
 type SavePayload = {
   score_payload: Record<string, unknown>;
@@ -329,6 +330,11 @@ export default function MatchScorerPage() {
       {/* Spec 018: innings games can fill a full scorecard. */}
       {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} />}
 
+      {/* Spec 032: point by point, for games that chose it. */}
+      {usesRally(match) && (
+        <RallyLink matchId={match.id} replaces={Array.isArray(match.score_payload?.points) && match.score_payload.points.length > 0} />
+      )}
+
       {toast && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-base font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           {toast}
@@ -402,6 +408,21 @@ function LineupLink({ matchId, registrationIds }: { matchId: string; registratio
     >
       {tl("open")}
     </Link>
+  );
+}
+
+function RallyLink({ matchId, replaces }: { matchId: string; replaces: boolean }) {
+  const t = useTranslations("rally");
+  return (
+    <div className="space-y-2">
+      <Link
+        href={`/work/score/${matchId}/points`}
+        className="flex min-h-14 items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+      >
+        {t("open")}
+      </Link>
+      {replaces && <p className="rounded-lg bg-amber-50 p-3 text-base font-semibold dark:bg-amber-950/40">{t("typingReplaces")}</p>}
+    </div>
   );
 }
 

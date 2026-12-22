@@ -39,9 +39,33 @@ import {
   type LocalScheduleTrackRecord,
 } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { rallyLiveFrom } from "@/lib/rally";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 20_000;
+
+/** Spec 032: the running set, in big figures, of a match scored point by point. */
+function TvRally({ payload, names }: { payload: unknown; names: [string, string] }) {
+  const t = useTranslations("rally");
+  const live = rallyLiveFrom(payload);
+  if (!live) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-xl font-bold text-slate-200">
+        {t("setN", { n: live.set })} · {t("setsWon", { a: live.sets_won_a, b: live.sets_won_b })}
+      </p>
+      {([live.a, live.b] as const).map((score, i) => (
+        <p key={i} className="flex items-center justify-between gap-4 text-3xl font-extrabold text-white">
+          <span className="min-w-0 truncate">
+            {names[i]}
+            {live.serving === (i === 0 ? "A" : "B") && <span className="ml-3 text-xl font-bold text-amber-300">{t("serving")}</span>}
+          </span>
+          <span className="text-6xl tabular-nums text-amber-300">{score}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 interface TvScheduleState {
   festivalTitle: string;
@@ -682,7 +706,8 @@ export default function EventTvPage() {
                         ? `${sideName(item.side_a_name, locale)} vs ${sideName(item.side_b_name, locale)}`
                         : item.performer_name || pickField(locale, item, "title_or_topic")}
                     </p>
-                    {item.score_summary && (
+                    <TvRally payload={item.score_payload} names={[sideName(item.side_a_name, locale), sideName(item.side_b_name, locale)]} />
+                    {item.score_summary && !rallyLiveFrom(item.score_payload) && (
                       <p className="mt-2 font-mono text-2xl font-extrabold text-amber-300 tabular-nums">
                         {item.score_summary}
                       </p>

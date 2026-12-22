@@ -2013,6 +2013,30 @@ class MatchLiveBowlerSerializer(serializers.Serializer):
     wickets = serializers.IntegerField()
 
 
+class MatchLiveSetSerializer(serializers.Serializer):
+    a = serializers.IntegerField()
+    b = serializers.IntegerField()
+
+
+class MatchLiveRallySerializer(serializers.Serializer):
+    """Spec 032 Release C: a match scored point by point. ``set_point`` and ``match_point`` name
+    the side (A, B or AB) that wins with the next point."""
+
+    sets = MatchLiveSetSerializer(many=True)
+    sets_won_a = serializers.IntegerField()
+    sets_won_b = serializers.IntegerField()
+    best_of = serializers.IntegerField()
+    set = serializers.IntegerField()
+    a = serializers.IntegerField()
+    b = serializers.IntegerField()
+    target = serializers.IntegerField()
+    serving = serializers.CharField(allow_blank=True)
+    set_point = serializers.CharField(allow_blank=True)
+    match_point = serializers.CharField(allow_blank=True)
+    winner = serializers.CharField(allow_blank=True)
+    match_over = serializers.BooleanField()
+
+
 class MatchLiveSerializer(serializers.Serializer):
     """Spec 031 Part D: a live match's score for the match page (names only). With
     ``unchanged`` true only ``version`` is sent."""
@@ -2021,6 +2045,7 @@ class MatchLiveSerializer(serializers.Serializer):
     unchanged = serializers.BooleanField()
     status = serializers.CharField(required=False)
     has_balls = serializers.BooleanField(required=False)
+    rally = MatchLiveRallySerializer(required=False, allow_null=True)
     innings = serializers.IntegerField(required=False)
     super_over = serializers.BooleanField(required=False)
     batting_side = serializers.CharField(required=False, allow_blank=True)

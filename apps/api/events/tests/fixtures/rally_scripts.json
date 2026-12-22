@@ -1,0 +1,124 @@
+{
+  "about": "Matches scored point by point, counted by hand (spec 032 T044). points: 'A24' is 24 points in a row for side A. undo: how many of the last points are then taken back. The server and the phone both replay them.",
+  "scripts": [
+    {
+      "name": "24-24 then one more point: 25-24 goes on",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A24 B24 A1",
+      "expect": {
+        "sets": [[25, 24]], "sets_won": [0, 0], "summary": "0–0 (25-24)",
+        "live": { "set": 1, "a": 25, "b": 24, "target": 25, "serving": "A", "set_point": "A", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "a two-point lead ends the set and the other side serves first in the next one",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A24 B24 A2",
+      "expect": {
+        "sets": [[26, 24]], "sets_won": [1, 0], "summary": "1–0 (26-24)",
+        "live": { "set": 2, "a": 0, "b": 0, "target": 25, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "side-out: the side that wins the point serves next",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A1 B1 A2 B1",
+      "expect": {
+        "sets": [[3, 2]], "sets_won": [0, 0], "summary": "0–0 (3-2)",
+        "live": { "set": 1, "a": 3, "b": 2, "target": 25, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "before the first point the side chosen after the toss serves",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["B"] },
+      "points": "",
+      "expect": {
+        "sets": [], "sets_won": [0, 0], "summary": "",
+        "live": { "set": 1, "a": 0, "b": 0, "target": 25, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "the last set is to 15, but 15-14 goes on",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A25 B25 A14 B14 A1",
+      "expect": {
+        "sets": [[25, 0], [0, 25], [15, 14]], "sets_won": [1, 1], "summary": "1–1 (25-0, 0-25, 15-14)",
+        "live": { "set": 3, "a": 15, "b": 14, "target": 15, "serving": "A", "set_point": "A", "match_point": "A", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "the last set won 15-13 wins the match; a tap after that does not count",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A25 B25 A13 B15 A1",
+      "expect": {
+        "sets": [[25, 0], [0, 25], [13, 15]], "sets_won": [1, 2], "summary": "1–2 (25-0, 0-25, 13-15)",
+        "live": { "set": 3, "a": 13, "b": 15, "target": 15, "serving": "", "set_point": "", "match_point": "", "match_over": true, "winner": "B" }
+      }
+    },
+    {
+      "name": "two sets to nil ends the match without a third set",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "B10 A25 B20 A25",
+      "expect": {
+        "sets": [[25, 10], [25, 20]], "sets_won": [2, 0], "summary": "2–0 (25-10, 25-20)",
+        "live": { "set": 2, "a": 25, "b": 20, "target": 25, "serving": "", "set_point": "", "match_point": "", "match_over": true, "winner": "A" }
+      }
+    },
+    {
+      "name": "undo a set point: 25-23 goes back to 24-23 in the same set",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A24 B23 A1",
+      "undo": 1,
+      "expect": {
+        "sets": [[24, 23]], "sets_won": [0, 0], "summary": "0–0 (24-23)",
+        "live": { "set": 1, "a": 24, "b": 23, "target": 25, "serving": "B", "set_point": "A", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "a new toss before the last set chooses who serves",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A", "", "B"] },
+      "points": "A25 B25",
+      "expect": {
+        "sets": [[25, 0], [0, 25]], "sets_won": [1, 1], "summary": "1–1 (25-0, 0-25)",
+        "live": { "set": 3, "a": 0, "b": 0, "target": 15, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "walkover in the first set: the points played stay on the card",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A4 B10",
+      "walkover": "A",
+      "expect": {
+        "sets": [[4, 10]], "sets_won": [0, 0], "summary": "0–0 (4-10)",
+        "live": { "set": 1, "a": 4, "b": 10, "target": 25, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "without the two-point lead, 24-24 is set point for both sides",
+      "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": false, "serves": ["A"] },
+      "points": "A25 A24 B24",
+      "expect": {
+        "sets": [[25, 0], [24, 24]], "sets_won": [1, 0], "summary": "1–0 (25-0, 24-24)",
+        "live": { "set": 2, "a": 24, "b": 24, "target": 25, "serving": "B", "set_point": "AB", "match_point": "A", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "a single set is played to the full points",
+      "setup": { "best_of": 1, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["B"] },
+      "points": "A24 B3",
+      "expect": {
+        "sets": [[24, 3]], "sets_won": [0, 0], "summary": "0–0 (24-3)",
+        "live": { "set": 1, "a": 24, "b": 3, "target": 25, "serving": "B", "set_point": "A", "match_point": "A", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "two sets only, one each: over without a winner",
+      "setup": { "best_of": 2, "points": 15, "last_points": 15, "win_by_two": true, "serves": ["A"] },
+      "points": "A15 B15",
+      "expect": {
+        "sets": [[15, 0], [0, 15]], "sets_won": [1, 1], "summary": "1–1 (15-0, 0-15)",
+        "live": { "set": 2, "a": 0, "b": 15, "target": 15, "serving": "", "set_point": "", "match_point": "", "match_over": true, "winner": "" }
+      }
+    }
+  ]
+}

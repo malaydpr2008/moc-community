@@ -482,14 +482,22 @@ def normalize(
     return out, winner, tie
 
 
+# Whole-match lists that only the phone holding the match may change.
+SCORED_LISTS = ("balls", "points")
+
+
 def slim_score(payload: Any) -> Any:
-    """Spec 031 T040: a match's score without its ball list, for lists and the live feed. The
-    card, super over and ``live`` block stay; the match detail and the sync pull keep the balls."""
-    if not isinstance(payload, dict) or not payload.get("balls"):
+    """Spec 031 T040: a match's score without its ball list (spec 032: or point list), for lists
+    and the live feed. The card, sets and ``live`` block stay; the match detail and the sync pull
+    keep the whole list."""
+    if not isinstance(payload, dict):
         return payload
-    out = {k: v for k, v in payload.items() if k != "balls"}
-    # Phones must not keep this copy as the match's score: they fetch the match itself.
-    out["balls_omitted"] = len(payload["balls"])
+    out = payload
+    for key in SCORED_LISTS:
+        if payload.get(key):
+            out = {k: v for k, v in out.items() if k != key}
+            # Phones must not keep this copy as the match's score: they fetch the match itself.
+            out[f"{key}_omitted"] = len(payload[key])
     return out
 
 
@@ -526,14 +534,17 @@ def take_scoring(match: Any, member: Any, take_over: bool = False) -> dict[str, 
 
 
 def balls_held_by_other(match: Any, member: Any, new_payload: Any) -> bool:
-    """Spec 031: balls are one list per match, so only the phone holding the scorecard may change
-    them. A late save from a phone whose hold was taken over is refused, not merged."""
+    """Spec 031: balls (spec 032: or points) are one list per match, so only the phone holding the
+    match may change them. A late save from a phone whose hold was taken over is refused, not
+    merged. Set scores typed by hand would replace the points, so they count as a change."""
     from datetime import timedelta
 
     from django.utils import timezone
 
-    new_balls = new_payload.get("balls") if isinstance(new_payload, dict) else None
-    if new_balls is None or new_balls == (match.score_payload or {}).get("balls"):
+    new, saved = (p if isinstance(p, dict) else {} for p in (new_payload, match.score_payload))
+    balls_changed = new.get("balls") is not None and new["balls"] != saved.get("balls")
+    rally_changed = any(new.get(k) != saved.get(k) for k in ("points", "rally_setup"))
+    if not balls_changed and not rally_changed:
         return False
     holder = match.scoring_by_id
     fresh = match.scoring_at is not None and timezone.now() - match.scoring_at < timedelta(

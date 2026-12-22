@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "@/i18n/routing";
+import { RallyLiveCard } from "@/components/domain/events/rally-live-card";
 import { fetchMatchLive } from "@/lib/events/api";
 import { LIVE_POLL_MS, keepPolling, minutesSince } from "@/lib/events/live-score";
 
@@ -52,7 +53,7 @@ export function MatchLivePanel({
       if (res.data.unchanged) return;
       versionRef.current = res.data.version;
       setLive(res.data);
-      const innings = res.data.innings ?? 0;
+      const innings = res.data.rally?.set ?? res.data.innings ?? 0;
       const ended = !keepPolling(res.data.status, res.data.match_over);
       // A new innings or the end: reload the server-made scorecard below.
       if (ended || (inningsRef.current !== undefined && innings !== inningsRef.current)) router.refresh();
@@ -73,6 +74,28 @@ export function MatchLivePanel({
     };
   }, [matchId, router]);
 
+  const old = lastOk === null ? 0 : minutesSince(lastOk, now);
+  const late = failed && (
+    <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+      <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+      {old > 0 ? t("lastUpdated", { minutes: old }) : t("cannotReach")}
+    </p>
+  );
+  const box = "space-y-3 rounded-xl border-2 border-red-500/70 bg-card p-4";
+
+  if (live?.rally && !doneRef.current) {
+    return (
+      <section aria-label={t("title")} className={box}>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-sm font-bold text-white">
+          <Radio className="h-4 w-4 animate-pulse" aria-hidden />
+          {t("live")}
+        </span>
+        <RallyLiveCard rally={live.rally} sideLabel={sideLabel} />
+        {late}
+      </section>
+    );
+  }
+
   if (!live || !live.has_balls || !live.innings) {
     return failed ? (
       <p className="flex items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-50 p-3 text-base dark:bg-amber-950/30">
@@ -83,9 +106,8 @@ export function MatchLivePanel({
   }
 
   const side = live.batting_side === "B" ? "B" : "A";
-  const old = lastOk === null ? 0 : minutesSince(lastOk, now);
   return (
-    <section aria-label={t("title")} className="space-y-3 rounded-xl border-2 border-red-500/70 bg-card p-4">
+    <section aria-label={t("title")} className={box}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-sm font-bold text-white">
           <Radio className="h-4 w-4 animate-pulse" aria-hidden />
@@ -144,12 +166,7 @@ export function MatchLivePanel({
           </ol>
         </div>
       )}
-      {failed && (
-        <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
-          <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
-          {old > 0 ? t("lastUpdated", { minutes: old }) : t("cannotReach")}
-        </p>
-      )}
+      {late}
     </section>
   );
 }

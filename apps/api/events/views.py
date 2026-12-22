@@ -194,6 +194,7 @@ from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.live_score import live_summary
 from events.services.participant_sheet import has_active_registration_conflict
+from events.services.rally import may_go_live
 from events.services.schedule import mark_linked_blocks_completed
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
@@ -2106,6 +2107,9 @@ class MatchDetailUpdateView(APIView):
         if (
             new_status == Match.Status.IN_PROGRESS
             and match.category.module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS
+            and not may_go_live(
+                raw_payload, match.score_payload, match.category.module.template_config
+            )
         ):
             return Response(
                 {
@@ -2152,6 +2156,14 @@ class MatchDetailUpdateView(APIView):
             )
         except DjangoValidationError as exc:
             msg = exc.messages[0]
+            if msg == "rally_not_finished":
+                return Response(
+                    {
+                        "code": msg,
+                        "detail": "The match is not over yet: play the remaining points first.",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if msg == "draw_not_allowed":
                 return Response(
                     {

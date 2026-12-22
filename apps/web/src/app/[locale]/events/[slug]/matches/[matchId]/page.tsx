@@ -38,6 +38,12 @@ async function resultLine(locale: string, data: MatchScorecard): Promise<string>
   const p = (m.score_payload ?? {}) as Payload;
   if (p.no_result) return t("noResult");
   if (m.is_draw) return t("tie");
+  if (p.rally_setup && m.status === "COMPLETED" && (m.winner_side === "A" || m.winner_side === "B")) {
+    const won = [Number(p.sets_won_a) || 0, Number(p.sets_won_b) || 0];
+    const [a, b] = m.winner_side === "A" ? won : [won[1], won[0]];
+    const tr = await getTranslations({ locale, namespace: "rally" });
+    return tr("wonSets", { side: sideName(m.winner_side === "A" ? m.side_a_name : m.side_b_name, locale), a, b });
+  }
   const text = String(p.result_text ?? "");
   const by = /won by (\d+) (wicket|run)/.exec(text);
   if (by && (m.winner_side === "A" || m.winner_side === "B")) {
@@ -88,6 +94,8 @@ export default async function MatchScorecardPage({ params }: { params: Params })
       const side: Side = String(raw.side) === "B" ? "B" : "A";
       return inningsFrom(raw, side, []);
     });
+  const sets = Array.isArray(p.sets) ? (p.sets as { a: number; b: number }[]) : [];
+  const tr = await getTranslations({ locale, namespace: "rally" });
   const line = await resultLine(locale, data);
   // A quick score fills the toss in by itself; ball by ball a Scorer recorded it.
   const toss = p.ball_setup ? tossFrom(p) : null;
@@ -134,7 +142,24 @@ export default async function MatchScorecardPage({ params }: { params: Params })
         <MatchLivePanel matchId={m.id} status={m.status ?? ""} sideLabel={{ A: sideLabel("A"), B: sideLabel("B") }} />
       )}
 
-      {innings.length === 0 && (
+      {/* While a match is scored point by point, the live card above has the newest sets. */}
+      {sets.length > 0 && !(p.rally_setup && keepPolling(m.status, false)) && (
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="font-heading text-lg font-bold">{tr("setScores")}</h2>
+          <ol className="mt-2 divide-y divide-border/70">
+            {sets.map((s, i) => (
+              <li key={i} className="flex justify-between gap-3 py-2 text-base">
+                <span>{tr("setN", { n: i + 1 })}</span>
+                <span className="font-bold tabular-nums">
+                  {s.a}–{s.b}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {innings.length === 0 && sets.length === 0 && !p.rally_setup && (
         <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">
           {tp("notStarted")}
         </p>

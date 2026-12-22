@@ -68,6 +68,8 @@ function toForm(tab: TabKey, item: LibraryItem | null): Form {
       best_of: cfg.best_of != null ? String(cfg.best_of) : "",
       points_to_win: cfg.points_to_win != null ? String(cfg.points_to_win) : "",
       track_queen: Boolean(cfg.track_queen),
+      last_set_points: cfg.last_set_points != null ? String(cfg.last_set_points) : "",
+      rally_scoring: Boolean(cfg.rally_scoring),
       overs_per_side: cfg.overs_per_side != null ? String(cfg.overs_per_side) : "",
       score_unit: String(cfg.score_unit ?? ""),
     };
@@ -131,6 +133,8 @@ function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, 
     if (f.best_of) cfg.best_of = Number(f.best_of);
     if (f.points_to_win) cfg.points_to_win = Number(f.points_to_win);
     cfg.track_queen = Boolean(f.track_queen);
+    cfg.last_set_points = f.last_set_points ? Number(f.last_set_points) : null;
+    cfg.rally_scoring = Boolean(f.rally_scoring);
   } else if (style === "CRICKET_INNINGS") {
     if (f.overs_per_side) cfg.overs_per_side = Number(f.overs_per_side);
   } else if (style === "GENERIC_SCORE") {
@@ -154,6 +158,7 @@ function toBody(tab: TabKey, f: Form, item: LibraryItem | null): Record<string, 
 export default function LibraryPage() {
   const t = useTranslations("library");
   const tGames = useTranslations("gamesSetup");
+  const tRally = useTranslations("rally.settings");
   const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [tab, setTab] = useState<TabKey>("activities");
@@ -534,6 +539,28 @@ export default function LibraryPage() {
                       />
                       <span className="text-sm">{t("cfg.queen")}</span>
                     </label>
+                    <label className="col-span-3 flex min-h-12 items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5"
+                        checked={Boolean(form.rally_scoring)}
+                        onChange={(e) => set("rally_scoring", e.target.checked)}
+                      />
+                      <span className="text-base">{tRally("on")}</span>
+                    </label>
+                    <div className="col-span-3">
+                      <Field label={tRally("last")}>
+                        <input
+                          className={input}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={200}
+                          value={String(form.last_set_points ?? "")}
+                          onChange={(e) => set("last_set_points", e.target.value)}
+                        />
+                      </Field>
+                    </div>
                   </div>
                 )}
                 {style === "CRICKET_INNINGS" && (

@@ -23,6 +23,7 @@ from events.models import (
     Match,
     PerformanceEntry,
 )
+from events.services.rally import live_scored
 
 CURRENT_CACHE_KEY = "moc_community:current_festival_id"
 CURRENT_CACHE_SECONDS = 60
@@ -110,8 +111,13 @@ def sections_of(festival: Festival) -> dict[str, bool]:
         festival_has_winners(festival)
         or EventAward.objects.filter(festival=festival, published=True).exists()
     )
+    # Games with a live score: innings, or sets scored point by point (spec 032).
     has_innings = festival.modules.filter(
-        template_type=ActivityModule.TemplateType.CRICKET_INNINGS
+        Q(template_type=ActivityModule.TemplateType.CRICKET_INNINGS)
+        | Q(
+            template_type=ActivityModule.TemplateType.SETS_POINTS,
+            template_config__rally_scoring=True,
+        )
     ).exists()
 
     return {
@@ -145,11 +151,9 @@ def _has_info(festival: Festival) -> bool:
 
 
 def live_counts(festival: Festival) -> dict[str, Any]:
-    """Spec 022 FR-007: count only live innings-style (single-ground) matches."""
-    matches = Match.objects.filter(
-        category__module__festival=festival,
-        category__module__template_type=ActivityModule.TemplateType.CRICKET_INNINGS,
-    )
+    """Spec 022 FR-007: count only live innings-style (single-ground) matches, and since spec 032
+    those scored point by point."""
+    matches = Match.objects.filter(live_scored(), category__module__festival=festival)
     return {
         "matches_live": matches.filter(status=Match.Status.IN_PROGRESS).count(),
         "performances_live": 0,

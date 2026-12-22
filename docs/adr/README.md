@@ -6,9 +6,9 @@ site works across several features, or is hard to undo. One decision per file, o
 | No. | Decision | Status |
 |---|---|---|
 | [0001](0001-record-decisions.md) | Keep decision records | Accepted 2026-12-22 |
-| [0002](0002-invoices-only-no-payment-tracking.md) | The site gives invoices and does not track payments | Invoices replaced by 0012; no payment tracking stays |
+| [0002](0002-invoices-only-no-payment-tracking.md) | The site gives invoices and does not track payments | Invoices replaced by 0012, fees by 0013; no payment tracking stays |
 | [0003](0003-invoices-are-for-members.md) | Invoices are a benefit for members | Replaced by 0007 |
-| [0004](0004-honored-people-pay-no-fee.md) | People honored for studies or achievements pay no fee | Accepted 2026-12-22 |
+| [0004](0004-honored-people-pay-no-fee.md) | People honored for studies or achievements pay no fee | Replaced by 0013 |
 | [0005](0005-automatic-approval-needs-phone-and-email.md) | Automatic approval needs both the phone number and the email to match | Accepted 2026-12-22 |
 | [0006](0006-we-manage-the-event.md) | The site manages the event; it does not compete for sign-ups | Accepted 2026-12-22 |
 | [0007](0007-invoices-for-everyone.md) | Everyone can open and print any player's invoice | Replaced by 0012 |
@@ -16,7 +16,9 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0009](0009-calculations-apart-from-data.md) | Calculations live apart from the data they use | Accepted 2026-12-22 |
 | [0010](0010-digitization-not-registration.md) | The site says "digitization", not "registration" | Accepted 2026-12-22 |
 | [0011](0011-deleting-for-good.md) | Admins can delete an event for good, and start the site fresh | Accepted 2026-12-22 |
-| [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22 |
+| [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22; its fee parts replaced by 0013 |
+| [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
+| [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22 |
 
 ## Rules
 

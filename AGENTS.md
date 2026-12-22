@@ -90,8 +90,11 @@ appear in public pages, public API responses, public printouts or public offline
 `accounts/permissions.py`, `accounts/services/roles.py` and `events/permissions.py`. Never set `is_staff` or
 `is_superuser` by hand. Hiding a button is not a permission check; the API must refuse too.
 
-**Money.** The site gives no invoices (`docs/adr/0012`) and never records who has paid (`docs/adr/0002`). Anything approved without staff goes
-through `accounts/services/auto_approval.py`: phone number and email must both match (`docs/adr/0005`).
+**Money.** The site says nothing about fees, payments or cash, not even "free" (`docs/adr/0013`), and gives no invoices
+(`docs/adr/0012`). `apps/web/src/lib/words.test.ts` guards the texts.
+
+**Automatic approval.** Anything approved without staff goes through `accounts/services/auto_approval.py`: phone number and
+email must both match (`docs/adr/0005`).
 
 **No fixed names.** Code must not contain the community's name, or the name of any game, programme, group or event.
 Those are data managed from the site. Two checks enforce this: `just names` and
@@ -114,7 +117,7 @@ keys.
 - Entities that sync use UUID primary keys, an integer `version` and a `field_updated_at` map.
 - Annotate views with `extend_schema`. Give a new choice enum a stable name in `ENUM_NAME_OVERRIDES`
   (`config/settings/base.py`).
-- Record staff changes to people, entries, money or roles with `core.history.record`.
+- Record staff changes to people, entries or roles with `core.history.record`.
 - Public write endpoints need a throttle scope (`DEFAULT_THROTTLE_RATES`).
 - Event dates are local dates in `COMMUNITY_TIME_ZONE`. Use the existing `today()` / `community_today()` helpers.
 - Escape Excel cells that start like a formula (`_safe_excel_cell` in `events/services/excel_io.py`).

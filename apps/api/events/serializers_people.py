@@ -1,10 +1,8 @@
-"""Specs 032 to 037: people and their entries, the cash sheet, the ready check and teams."""
+"""Specs 032 to 037: people and their entries, the ready check and teams."""
 
 from __future__ import annotations
 
 from rest_framework import serializers
-
-from events.models import FeeWaiver
 
 
 class NamedSerializer(serializers.Serializer):
@@ -56,23 +54,6 @@ class MyFamilySerializer(serializers.Serializer):
     cards = FittingCardSerializer(many=True)
 
 
-class CashSheetRowSerializer(serializers.Serializer):
-    person_number = serializers.CharField(allow_blank=True)
-    name = serializers.CharField(allow_blank=True)
-    name_hi = serializers.CharField(allow_blank=True)
-    village_unit = serializers.CharField(allow_blank=True)
-    village_unit_hi = serializers.CharField(allow_blank=True)
-    team_name = serializers.CharField(allow_blank=True)
-    games = NamedSerializer(many=True)
-    amount = serializers.IntegerField()
-    waived = serializers.BooleanField(help_text="Shown as No fee; the reason is for staff only.")
-
-
-class CashSheetSerializer(serializers.Serializer):
-    rows = CashSheetRowSerializer(many=True)
-    total = serializers.IntegerField()
-
-
 class ReadinessItemSerializer(serializers.Serializer):
     code = serializers.CharField()
     level = serializers.ChoiceField(choices=[("BLOCK", "Blocks opening"), ("WARN", "Warning")])
@@ -117,13 +98,8 @@ class PersonGameSerializer(serializers.Serializer):
     group_hi = serializers.CharField()
 
 
-class FeeWaiverReasonSerializer(serializers.Serializer):
-    reason = serializers.ChoiceField(choices=FeeWaiver.Reason.choices)
-    note = serializers.CharField(allow_blank=True)
-
-
 class EventPersonSerializer(serializers.Serializer):
-    """Staff only: it holds the phone, father's name and why someone owes no fee."""
+    """Staff only: it holds the phone and the father's name."""
 
     member_id = serializers.UUIDField()
     person_number = serializers.CharField()
@@ -139,8 +115,6 @@ class EventPersonSerializer(serializers.Serializer):
     cultural = PersonGameSerializer(many=True)
     fun = PersonGameSerializer(many=True)
     over_limit = serializers.BooleanField()
-    total = serializers.IntegerField()
-    waivers = FeeWaiverReasonSerializer(many=True)
 
 
 class MaybeSamePairSerializer(serializers.Serializer):
@@ -170,8 +144,6 @@ class PeopleCountsSerializer(serializers.Serializer):
     people = serializers.IntegerField()
     over_limit = serializers.IntegerField()
     maybe_same = serializers.IntegerField()
-    with_fee = serializers.IntegerField()
-    no_fee = serializers.IntegerField()
     several = serializers.IntegerField()
     no_birth_date = serializers.IntegerField()
     no_phone = serializers.IntegerField()
@@ -189,13 +161,6 @@ class EventPeopleSerializer(serializers.Serializer):
     pairs = MaybeSamePairSerializer(many=True)
     typed_only = TypedOnlySerializer(many=True)
     counts = PeopleCountsSerializer()
-    can_free = serializers.BooleanField(help_text="May free someone from fees: organizers only.")
-
-
-class GiveWaiverSerializer(serializers.Serializer):
-    member_id = serializers.UUIDField()
-    reason = serializers.ChoiceField(choices=[(r.value, r.label) for r in FeeWaiver.STAFF_REASONS])
-    note = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
 
 
 class PairDecisionSerializer(serializers.Serializer):

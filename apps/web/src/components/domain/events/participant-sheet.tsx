@@ -416,16 +416,6 @@ export function ParticipantSheet({
 
   const isStaffView = Boolean(data?.is_staff_view && !isOfflineData);
   const canDirectEdit = Boolean(data?.can_direct_edit && !isOfflineData);
-  const hasAnyPaidFee = Boolean(
-    data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0),
-  );
-  const feeInstructionsText = data
-    ? pick(
-        locale,
-        data.festival.fee_instructions,
-        data.festival.fee_instructions_hi,
-      )
-    : "";
   const counts = data?.counts ?? {
     total_rows: 0,
     unlocked_rows: 0,
@@ -543,33 +533,9 @@ export function ParticipantSheet({
         </div>
       ) : null}
 
-      {/* Festival bilingual entry fee instructions banner (public config only) */}
-      {feeInstructionsText ? (
-        <div className="space-y-1 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-base text-foreground">
-          <p className="font-bold">{t("feeInstructionsHeading")}</p>
-          <p className="whitespace-pre-wrap break-words leading-relaxed">
-            {feeInstructionsText}
-          </p>
-          {hasAnyPaidFee ? (
-            <p className="text-base text-muted-foreground">
-              {data.festival.fee_billing_basis === "PER_ENTRY"
-                ? t("billingBasisPerEntry")
-                : data.festival.fee_billing_basis === "PER_TEAM"
-                  ? t("billingBasisPerTeam")
-                  : t("billingBasisPerActivity")}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
       {/* Personal "My Entries & Status" strip (signed-in users only, never cached publicly) */}
       {isSignedIn && !isOfflineData ? (
-        <MySheetStatusStrip
-          status={myStatus}
-          feeInstructions={data.festival.fee_instructions}
-          feeInstructionsHi={data.festival.fee_instructions_hi}
-          festivalSlug={festivalSlug}
-        />
+        <MySheetStatusStrip status={myStatus} />
       ) : null}
 
       {/* Staff view indicator */}

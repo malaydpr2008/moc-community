@@ -24,7 +24,6 @@ from events.models import (
     PerformanceEntry,
     RegistrationEditSuggestion,
 )
-from events.services.fees import effective_fee_billing_basis, freed_people, total_fee
 from events.services.intake import ACTIVE_STATUSES
 from events.services.participant_sheet import project_custom_intake_responses
 
@@ -766,8 +765,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 "partner_team_hi": partner_team_hi,
                 "needs_partner": bool(reg.needs_partner),
                 "is_locked_for_draw": cat.id in locked_cat_ids,
-                "entry_fee_amount": int(mod.entry_fee_amount or 0),
-                "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
                 # A pair or team holds one set of answers, and nobody can tell whose each one is:
                 # everybody on it sees only what the public sheet shows.
                 "custom_intake_responses": [
@@ -861,6 +858,4 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
         "my_entries": my_entries,
         "my_claims": my_claims,
         "my_edit_suggestions": my_edit_suggestions,
-        "total_fee": total_fee(festival, actor, entry_regs),
-        "no_fee": actor.id in freed_people(festival),
     }

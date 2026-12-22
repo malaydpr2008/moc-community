@@ -267,20 +267,6 @@ export function downloadBracketsExcel(slug: string) {
   return downloadExcelBlob(url, `${slug}-brackets.xlsx`);
 }
 
-export function downloadPaymentReconciliationExcel(
-  slug: string,
-  params?: { status?: string; module?: string; q?: string },
-) {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set("status", params.status);
-  if (params?.module) qs.set("module", params.module);
-  const q = params?.q?.trim();
-  if (q) qs.set("q", q);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const url = `/api/v1/festivals/${encodeURIComponent(slug)}/exports/payment-reconciliation.xlsx${query}`;
-  return downloadExcelBlob(url, `${slug}-payment-reconciliation.xlsx`);
-}
-
 export function downloadCategoryBracketExcel(categoryId: string) {
   const url = `/api/v1/categories/${encodeURIComponent(categoryId)}/draw/export.xlsx`;
   return downloadExcelBlob(url, `bracket-${categoryId}.xlsx`);

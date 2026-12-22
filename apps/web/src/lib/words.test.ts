@@ -29,16 +29,41 @@ for (const language of ["en", "hi"]) {
   });
 }
 
-test("no fixed text or link in the code speaks of registration", () => {
+// The site does not mention fees or money (ADR 0013). "जमा" also means "submitted", "छूट" also means
+// "leave out" and "free" also has other meanings, so those words are only refused next to money.
+const MONEY =
+  /₹|\b(?:fees?|pays?|paid|paying|payments?|payable|cash|money|amounts?|rupees?|receipts?|refunds?|billing|waive[a-z]*|charges?|charged|costs?|prices?)\b|\bfree (?:entry|of charge)\b|\bfree\.|शुल्क|भुगतान|नकद|कैश शीट|कैश काउंटर|फ़ीस|फीस|राशि|पैसे|पैसा|रुपय|रसीद|मुफ़्त|मुफ्त/i;
+
+for (const language of ["en", "hi"]) {
+  test(`no text of ${language}.json is about money`, () => {
+    const file = new URL(`../../messages/${language}.json`, import.meta.url);
+    const found = texts(JSON.parse(readFileSync(file, "utf8"))).filter(([, text]) => MONEY.test(text));
+    assert.deepEqual(found, []);
+  });
+}
+
+/** Lines of the code that are not comments and match. */
+function codeLines(pattern: RegExp): string[] {
   const src = new URL("../", import.meta.url);
   const found: string[] = [];
   for (const path of readdirSync(src, { recursive: true, encoding: "utf8" })) {
     if (!/\.tsx?$/.test(path) || /\.test\.ts$/.test(path)) continue;
-    const code = readFileSync(new URL(path.replaceAll("\\", "/").replaceAll("[", "%5B").replaceAll("]", "%5D"), src), "utf8");
-    code.split(/\r?\n/).forEach((line, i) => {
+    const name = path.replaceAll("\\", "/").replaceAll("[", "%5B").replaceAll("]", "%5D");
+    readFileSync(new URL(name, src), "utf8").split(/\r?\n/).forEach((line, i) => {
       if (/^\s*(\/\/|\{?\/?\*)/.test(line)) return;
-      if (/पंजी|\bRegist(?:er|ered|ration|rations)\b[ :/]|[}"'`]\/register\b|\}\/register\b/.test(line)) found.push(`${path}:${i + 1}`);
+      if (pattern.test(line)) found.push(`${path}:${i + 1}`);
     });
   }
-  assert.deepEqual(found, []);
+  return found;
+}
+
+test("no fixed text on a page or paper is about money", () => {
+  assert.deepEqual(codeLines(/₹|शुल्क|भुगतान|नकद|\b(?:[Ff]ees?|[Cc]ash|[Pp]ay|[Pp]aid|[Pp]ayments?|[Rr]upees)\b|entry_fee|\bfee_/), []);
+});
+
+test("no fixed text or link in the code speaks of registration", () => {
+  assert.deepEqual(
+    codeLines(/पंजी|\bRegist(?:er|ered|ration|rations)\b[ :/]|[}"'`]\/register\b|\}\/register\b/),
+    [],
+  );
 });

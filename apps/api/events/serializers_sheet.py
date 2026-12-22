@@ -30,9 +30,6 @@ class ParticipantSheetFestivalSerializer(serializers.Serializer):
     venue_hi = serializers.CharField(allow_blank=True)
     entries_close_at = serializers.DateTimeField(allow_null=True)
     public_intake_open = serializers.BooleanField()
-    fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
-    fee_instructions = serializers.CharField(allow_blank=True)
-    fee_instructions_hi = serializers.CharField(allow_blank=True)
     nominations_open = serializers.BooleanField()
     nominations_close_at = serializers.DateTimeField(allow_null=True)
 
@@ -148,8 +145,6 @@ class ParticipantSheetRowSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=EventRegistration.Status.choices)
     status_label = serializers.CharField()
     seed_number = serializers.IntegerField(allow_null=True)
-    entry_fee_amount = serializers.IntegerField()
-    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     public_intake_responses = PublicIntakeResponseSerializer(many=True)
     needs_partner = serializers.BooleanField()
     is_locked_for_draw = serializers.BooleanField()
@@ -353,8 +348,6 @@ class MySheetEntrySerializer(serializers.Serializer):
     partner_team_hi = serializers.CharField(allow_blank=True)
     needs_partner = serializers.BooleanField()
     is_locked_for_draw = serializers.BooleanField()
-    entry_fee_amount = serializers.IntegerField()
-    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     custom_intake_responses = StaffIntakeResponseSerializer(many=True)
     rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
     # Spec 030 (Q3: A): confirmed calling queue slot fields (no auto-calculated clock times).
@@ -404,8 +397,6 @@ class MySheetStatusResponseSerializer(serializers.Serializer):
     my_entries = MySheetEntrySerializer(many=True)
     my_claims = MySheetClaimSerializer(many=True)
     my_edit_suggestions = MySheetEditSuggestionSerializer(many=True)
-    total_fee = serializers.IntegerField()
-    no_fee = serializers.BooleanField(help_text="Organizers freed this person from all fees.")
 
 
 class IdentityClaimCreateSerializer(serializers.Serializer):

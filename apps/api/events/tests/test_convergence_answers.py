@@ -14,7 +14,6 @@ from events.models import (
 from events.services import intake
 from events.tests.intake_client import IntakeClient
 from events.tests.test_moves_and_rejoins import (
-    PER_ENTRY,
     PROMPT,
     _entry,
     _guest,
@@ -29,7 +28,7 @@ WITHDRAWN = EventRegistration.Status.WITHDRAWN
 
 @pytest.fixture
 def env() -> dict[str, Any]:
-    return _open(PER_ENTRY)
+    return _open()
 
 
 def _ask(env: dict[str, Any], cat: str, **prompt: Any) -> None:

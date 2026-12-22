@@ -1,4 +1,4 @@
-"""Specs 032 to 037: people and their entries, the cash sheet, the ready check and teams."""
+"""Specs 032 to 037: people and their entries, the ready check and teams."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from uuid import UUID
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import GuardianLink, MemberProfile
+from accounts.models import GuardianLink
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, Festival, RegistrationImport
 from events.permissions import (
@@ -26,9 +26,7 @@ from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_people import (
     BuildTeamSerializer,
     CardsMadeSerializer,
-    CashSheetSerializer,
     EventPeopleSerializer,
-    GiveWaiverSerializer,
     HideEmptyGroupsSerializer,
     ImportUndoneSerializer,
     MyFamilySerializer,
@@ -36,7 +34,6 @@ from events.serializers_people import (
     PastImportSerializer,
     ReadinessSerializer,
 )
-from events.services import cash_sheet as cash_svc
 from events.services import identity_claims as claim_svc
 from events.services import intake as intake_svc
 from events.services import people as people_svc
@@ -57,30 +54,6 @@ def _private(payload: Any, http_status: int = status.HTTP_200_OK) -> Response:
     response["Referrer-Policy"] = "no-referrer"
     response["X-Robots-Tag"] = "noindex"
     return response
-
-
-class CashSheetView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="getCashSheet",
-        summary="Everyone who has a fee, for the printed sheet at the cash counter",
-        tags=["Event people"],
-        parameters=[OpenApiParameter("module_id", OpenApiTypes.UUID, many=True)],
-        responses={200: CashSheetSerializer},
-    )
-    def get(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        if not _can_review_intake(_request_profile(request), festival):
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        try:
-            module_ids = {UUID(v) for v in request.query_params.getlist("module_id") if v}
-        except ValueError:
-            return Response(
-                {"code": "invalid_module_id", "detail": "invalid_module_id"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return _private(CashSheetSerializer(cash_svc.cash_sheet(festival, module_ids)).data)
 
 
 class MyFamilyView(APIView):
@@ -181,9 +154,8 @@ class CategoryBuildTeamView(APIView):
         return Response({**data, "warnings": []}, status=status.HTTP_201_CREATED)
 
 
-def _people(festival: Festival, viewer: MemberProfile | None) -> Any:
-    can_free = viewer is not None and can_manage_festival(viewer, festival.id)
-    return EventPeopleSerializer(people_svc.people_of(festival) | {"can_free": can_free}).data
+def _people(festival: Festival) -> Any:
+    return EventPeopleSerializer(people_svc.people_of(festival)).data
 
 
 class FestivalPeopleView(APIView):
@@ -193,7 +165,7 @@ class FestivalPeopleView(APIView):
 
     @extend_schema(
         operation_id="listFestivalPeople",
-        summary="Every person in an event with their games, limit and fee (staff only)",
+        summary="Every person in an event with their games and limit (staff only)",
         tags=["Event people"],
         responses={200: EventPeopleSerializer},
     )
@@ -202,7 +174,7 @@ class FestivalPeopleView(APIView):
         profile = _request_profile(request)
         if not _can_review_intake(profile, festival):
             return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        return _private(_people(festival, profile))
+        return _private(_people(festival))
 
     @extend_schema(
         operation_id="decideFestivalPair",
@@ -232,57 +204,7 @@ class FestivalPeopleView(APIView):
                 people_svc.say_different(festival, actor=profile, a=d["a"], b=d["b"])
         except people_svc.PeopleError as exc:
             return _private({"code": exc.code, "detail": exc.code, **exc.params}, exc.http_status)
-        return _private(_people(festival, profile))
-
-
-class FestivalFeeWaiversView(APIView):
-    """Spec 035: free someone honored for studies or achievements from every fee of the event."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="giveFeeWaiver",
-        summary="Free a person from all fees of an event (organizers only)",
-        tags=["Event people"],
-        request=GiveWaiverSerializer,
-        responses={200: EventPeopleSerializer},
-    )
-    def post(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        profile = _request_profile(request)
-        if profile is None or not can_manage_festival(profile, festival.id):
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        serializer = GiveWaiverSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        d = serializer.validated_data
-        try:
-            people_svc.free_from_fees(
-                festival, d["member_id"], actor=profile, reason=d["reason"], note=d["note"]
-            )
-        except people_svc.PeopleError as exc:
-            return _private({"code": exc.code, "detail": exc.code}, exc.http_status)
-        return _private(_people(festival, profile))
-
-
-class FestivalFeeWaiverView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="takeBackFeeWaiver",
-        summary="Take back a waiver that staff gave (organizers only)",
-        tags=["Event people"],
-        responses={200: EventPeopleSerializer},
-    )
-    def delete(self, request: Request, slug: str, member_id: UUID) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        profile = _request_profile(request)
-        if profile is None or not can_manage_festival(profile, festival.id):
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        try:
-            people_svc.charge_again(festival, member_id, actor=profile)
-        except people_svc.PeopleError as exc:
-            return _private({"code": exc.code, "detail": exc.code}, exc.http_status)
-        return _private(_people(festival, profile))
+        return _private(_people(festival))
 
 
 class FestivalPeopleCardsView(APIView):
@@ -308,7 +230,7 @@ class FestivalPeopleListFileView(APIView):
 
     @extend_schema(
         operation_id="downloadFestivalPeopleList",
-        summary="One row per person with games, limit and fee, as an Excel sheet (staff only)",
+        summary="One row per person with games and limit, as an Excel sheet (staff only)",
         tags=["Event people"],
         responses={(200, XLSX_CONTENT_TYPE): OpenApiTypes.BINARY},
     )

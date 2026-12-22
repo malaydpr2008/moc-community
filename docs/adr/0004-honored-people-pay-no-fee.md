@@ -1,6 +1,6 @@
 # 0004: People honored for studies or achievements pay no fee
 
-**Status**: Accepted 2026-12-22 (owner). Built by [spec 035](../../specs/035-fee-waiver-for-honorees/spec.md).
+**Status**: Replaced by [0013](0013-no-fees.md). Accepted 2026-12-22 (owner). Built by [spec 035](../../specs/035-fee-waiver-for-honorees/spec.md).
 
 ## Context
 

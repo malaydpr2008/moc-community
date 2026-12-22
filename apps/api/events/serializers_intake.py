@@ -13,7 +13,6 @@ from accounts.models import MemberProfile
 from events.models import (
     EventCategory,
     EventRegistration,
-    Festival,
     RegistrationRequest,
 )
 from events.services.intake import SAME_PERSON, find_member_matches
@@ -88,8 +87,6 @@ class IntakeModuleOptionSerializer(serializers.Serializer):
     template_type = serializers.CharField()
     is_cultural = serializers.BooleanField()
     live_status = serializers.CharField()
-    entry_fee_amount = serializers.IntegerField()
-    effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     entries_close_at = serializers.DateTimeField(allow_null=True)
     is_registration_closed = serializers.BooleanField()
     intake_state = serializers.ChoiceField(choices=INTAKE_STATE_CHOICES)
@@ -115,9 +112,6 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     max_sports_per_person = serializers.IntegerField(allow_null=True)
     max_cultural_per_person = serializers.IntegerField(allow_null=True)
     max_total_per_person = serializers.IntegerField(allow_null=True)
-    fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
-    fee_instructions = serializers.CharField(allow_blank=True)
-    fee_instructions_hi = serializers.CharField(allow_blank=True)
     entries_open_at = serializers.DateTimeField(allow_null=True)
     entries_close_at = serializers.DateTimeField(allow_null=True)
     intake_state = serializers.ChoiceField(choices=INTAKE_STATE_CHOICES)
@@ -239,13 +233,7 @@ class IntakePersonSerializer(serializers.Serializer):
     missing = serializers.ListField(
         child=serializers.CharField(), help_text="Details the card lacks: only these are asked."
     )
-    no_fee = serializers.BooleanField()
     entered_category_ids = serializers.ListField(child=serializers.UUIDField())
-
-
-class IntakeFeeSerializer(serializers.Serializer):
-    total = serializers.IntegerField()
-    amount_open = serializers.BooleanField(help_text="The event organizer writes the amount.")
 
 
 class IntakeReceiptItemSerializer(serializers.Serializer):
@@ -270,18 +258,12 @@ class IntakeReceiptSerializer(serializers.Serializer):
     has_warnings = serializers.BooleanField()
     review_note = serializers.CharField(required=False, allow_blank=True)
     is_late = serializers.BooleanField()
-    fee = IntakeFeeSerializer(
-        required=False,
-        allow_null=True,
-        help_text="Only in the answer to the phone that sent the form, never by reference code.",
-    )
 
 
 def build_receipt_payload(
     req: RegistrationRequest,
     *,
     include_updated: bool = False,
-    fee: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     raw_items = list(req.items or [])
     missing_cat_ids: set[uuid.UUID] = set()
@@ -334,8 +316,6 @@ def build_receipt_payload(
         "has_warnings": any(w.get("code") != SAME_PERSON for w in req.warnings or []),
         "is_late": req.is_late,
     }
-    if fee is not None:
-        out["fee"] = fee
     if include_updated:
         out["updated_at"] = req.updated_at
         out["review_note"] = (

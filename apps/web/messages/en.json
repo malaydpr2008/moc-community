@@ -237,8 +237,6 @@
     "inviteText": "See the games and digitize your entry"
   },
   "events": {
-    "entryFeeLine": "Entry fee: ₹{amount}",
-    "freeEntry": "Free entry",
     "title": "Community Festivals & Sports",
     "subtitle": "Browse published events, draws, league standings, and live match scores.",
     "viewCasualMatches": "Casual Matches",
@@ -554,7 +552,7 @@
     "about": "About this website",
     "events": "All events",
     "stats": "Stats & rankings",
-    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event and its fees."
+    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event."
   },
   "site": {
     "state": {
@@ -1753,7 +1751,7 @@
     "advancedHint": "Optional rules for signed-in self-join and automatic opening or closing dates.",
     "maxTotalLabel": "Max main games and cultural events together, per person",
     "title": "Become a member",
-    "lead": "Free. Use your Google account, then add your phone number.",
+    "lead": "Use your Google account, then add your phone number.",
     "see": "See your entries and times at any time",
     "nothing": "Your details are filled in for you next time",
     "google": "Continue with Google",
@@ -2396,41 +2394,6 @@
     "exportExcelPublicHint": "Public-safe hides phone, email, address, DOB, approx. age, father's/husband's name, and district.",
     "exportGroupExcel": "Export Excel",
     "exportGroupExcelDownloading": "Preparing Excel…",
-    "fees": {
-      "heading": "Entry fees & instructions",
-      "description": "Set the entry fees for this event and tell players how to pay at the venue.",
-      "billingBasisLabel": "Fee billing basis",
-      "billingBasisPerActivity": "Per game (multiple categories in one game counted once)",
-      "billingBasisPerActivityHint": "For example, entering two categories in the same game counts that game's fee once.",
-      "billingBasisPerEntry": "Per entry (each category charged separately)",
-      "billingBasisPerEntryHint": "Each selected category entry adds its own fee.",
-      "billingBasisOverrideLabel": "Fee billing override",
-      "billingBasisOverrideInherit": "Use event default",
-      "feeInstructionsEnLabel": "Fee instructions (English)",
-      "feeInstructionsEnPlaceholder": "Explain where and to whom to pay at the venue…",
-      "feeInstructionsHiLabel": "Fee instructions (Hindi)",
-      "feeInstructionsHiPlaceholder": "The same in Hindi (optional)…",
-      "activityFeesTitle": "Per-activity entry fees",
-      "activityFeesHint": "Set a fee amount for each activity in this event. Leave at 0 for free activities.",
-      "noActivitiesYet": "Add activities in the Lists tab to set their entry fees.",
-      "activityFeeLabel": "Entry fee (₹)",
-      "activityFeeHint": "Enter 0 for a free activity.",
-      "activityFeeInvalid": "Please enter a whole number of 0 or more.",
-      "saveFeeSettings": "Save fee settings",
-      "savingFeeSettings": "Saving…",
-      "feeSettingsSaved": "Fee settings saved.",
-      "festivalFeesSaveError": "Could not save fee settings. Please try again.",
-      "saveActivityFee": "Save fee",
-      "savingActivityFee": "Saving…",
-      "activityFeeSaved": "Activity fee saved.",
-      "activityFeeSaveError": "Could not save activity fee. Please try again.",
-      "freeLabel": "Free",
-      "billingBasisPerTeam": "One fee per team",
-      "billingBasisPerTeamHint": "A team entry pays one fee. The captain carries it; the other players owe nothing for this game.",
-      "organizerEnLabel": "Organizer's name in English",
-      "organizerHiLabel": "Organizer's name in Hindi",
-      "organizerHint": "Printed at the top of every paper. If empty, the site's name is used."
-    },
     "activitySettings": {
       "heading": "Deadlines, cap & custom questions",
       "description": "Set an optional closing time, choose whether this activity counts toward the event limit, and ask extra questions or rules confirmation.",
@@ -2474,15 +2437,26 @@
       "invalidPromptError": "Please fill in a key and English label (and at least one choice for choice questions).",
       "printVerificationList": "Print Verification List",
       "printCheckInSheet": "Print Check-In Sheet",
-      "printFeeVerificationRegister": "Print Fee Verification Sheet",
       "printPaperworkPack": "Print papers"
     },
-    "gamesSetupLink": "Games, fees and dates",
+    "gamesSetupLink": "Games and dates",
     "notReady": "Not opened: something is missing. See the list below.",
-    "peopleLink": "People and limits"
+    "peopleLink": "People and limits",
+    "organizer": {
+      "heading": "Organizer and questions",
+      "hint": "The name is printed at the top of every paper. If it is empty, the site's name is used.",
+      "nameEn": "Organizer's name in English",
+      "nameHi": "Organizer's name in Hindi",
+      "save": "Save the name",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "saveError": "Could not save. Please try again.",
+      "gamesTitle": "Questions and rules of each game",
+      "gamesHint": "What people answer or agree to when they take part.",
+      "noGames": "There are no games yet. Add them under Lists."
+    }
   },
   "intake": {
-    "feeInstructionsHeading": "How to pay the entry fee",
     "registrationClosed": "Digitization closed",
     "closedOnLabel": "Closed on: {time}",
     "pageTitle": "Digitize entry / Add event / Fix details",
@@ -3254,9 +3228,6 @@
     "rulesDeclarationNotAccepted": "Rules declaration pending",
     "yesLabel": "Yes",
     "noLabel": "No",
-    "feeInstructionsHeading": "Entry fee instructions",
-    "billingBasisPerActivity": "Charged once per game (even if entered in multiple categories).",
-    "billingBasisPerEntry": "Charged separately for each category entry.",
     "staffFieldsHeading": "Staff-only details",
     "staffMembersHeading": "Team member details (staff only)",
     "staffMembersToggle": "Member details ({count})",
@@ -3277,8 +3248,7 @@
     "offlineBanner": "You are offline. Showing the last saved public list on this device — edit suggestions will turn back on when you reconnect.",
     "offlineEmpty": "You are offline and this participant list has not been saved on this device yet. Connect to the internet to load it.",
     "loadError": "Could not load the participant list right now.",
-    "retry": "Try again",
-    "billingBasisPerTeam": "One fee for each team, paid by the team."
+    "retry": "Try again"
   },
   "suggestEdit": {
     "title": "Suggest an Edit",
@@ -3527,9 +3497,6 @@
     "lookingForPartner": "Looking for partner or team",
     "locked": "Locked for draw",
     "noPartner": "No partner yet",
-    "feeInstructionsHeading": "Fee instructions",
-    "entryFeeLabel": "Fee: ₹{amount}",
-    "entryFeeFree": "Free",
     "claimPending": "Pending",
     "claimApproved": "Approved",
     "claimRejected": "Rejected",
@@ -3539,13 +3506,11 @@
     "entryAnswers": "Answers on this entry",
     "rulesAccepted": "Rules accepted for this entry",
     "emptyHint": "Your linked entries, requests and edit suggestions appear here.",
-    "referenceCode": "Ref {code}",
-    "totalFee": "Total fee: ₹{amount}",
-    "noFee": "No fee for you in this event"
+    "referenceCode": "Ref {code}"
   },
   "adminDirectEdit": {
     "restoreConflictError": "This entry cannot be restored because this player (or a teammate) already has another active entry in this group.",
-    "otherActivityHint": "This is another activity, so the fee may be different. The earlier answers stay in the notes.",
+    "otherActivityHint": "This is another activity. The earlier answers stay in the notes.",
     "editButton": "Edit",
     "showWithdrawnToggle": "Show withdrawn",
     "withdrawnBadge": "Withdrawn",
@@ -3809,10 +3774,7 @@
     "callingSheetBack": "Back to event manager",
     "callingSheetPrint": "Print / Save as PDF",
     "callingSheetStaffOnlyTitle": "Staff access required",
-    "callingSheetStaffOnlyBody": "The ceremony calling sheet is only available to authorized organizers and admins.",
-    "feeFreed": "This person pays no fee in this event.",
-    "feeNobodyFreed": "Nobody is freed from the fee yet. Link the person above and approve again.",
-    "feeOnApprove": "When you approve this, the linked person pays no fee in this event."
+    "callingSheetStaffOnlyBody": "The ceremony calling sheet is only available to authorized organizers and admins."
   },
   "nominationSettings": {
     "heading": "Talent felicitation nominations",
@@ -3982,7 +3944,7 @@
     "judgeCopiesLabel": "Judge copies",
     "judgeCopiesHint": "1 to 10 numbered sheets (Judge 1..N) for each rubric activity.",
     "invalidOptionsHint": "Enter blank sheets from 0 to 50 and judge copies from 1 to 10.",
-    "privacyNotice": "Papers for the grounds, judges and stage never show phone numbers, ages, family names, notes or fees.",
+    "privacyNotice": "Papers for the grounds, judges and stage never show phone numbers, ages, family names or notes.",
     "summaryActivities": "{count, plural, one {# activity} other {# activities}}",
     "summaryGroups": "{count, plural, one {# group} other {# groups}}",
     "summaryGeneratedAt": "Prepared on {time}",
@@ -4003,16 +3965,12 @@
     "matchSideUnknown": "To be decided",
     "matchHint": "Prints only this match's team sheets and innings sheets, as chosen below. For fixtures, squad forms and blank copies choose “All matches”.",
     "printEverything": "Print everything",
-    "everythingHint": "Prints the forms and the schedule, then each game’s papers, the winners sheet and the cash sheets. Buttons with a small arrow open their own page; print those there.",
-    "moneyInAll": "The last pages are the cash sheet and day total. Take them out before you hand out the rest.",
-    "moneyOnly": "Only for the cash counter. Do not put this up or hand it out.",
-    "someMissing": "The entry forms or cash sheet could not be loaded, so they may be missing below. Press Refresh.",
+    "everythingHint": "Prints the forms and the schedule, then each game’s papers and the winners sheet. Buttons with a small arrow open their own page; print those there.",
+    "someMissing": "The entry forms could not be loaded, so they may be missing below. Press Refresh.",
     "paper": {
       "all": "Everything",
       "signup_form": "Blank entry form",
       "late_form": "Late request form",
-      "cash_sheet": "Cash sheet",
-      "day_total": "Day total sheet",
       "team_sheets": "Team sheets",
       "brackets": "Draws and fixtures",
       "schedule": "Day schedule",
@@ -4026,7 +3984,6 @@
     },
     "group": {
       "signup": "Entries",
-      "money": "Money (staff only)",
       "teams": "Teams",
       "matches": "Matches",
       "scoring": "Scoring",
@@ -4325,8 +4282,6 @@
     },
     "upTo": "Choose up to {limit}. Chosen: {count}.",
     "noLimit": "Choose as many as you like.",
-    "free": "Free",
-    "teamFee": "Whole team or pair: {players} players, {amount}. Each player pays once.",
     "send": "Submit for digitization",
     "sendLate": "Send a late request",
     "needsInternet": "Sending needs internet. Your answers stay on this phone until they are sent.",
@@ -4348,13 +4303,10 @@
     "doneWaiting": "Your request is saved",
     "doneWaitingHint": "The organizer will check it. The name is not on the list yet. Keep this number.",
     "doneLateHint": "This is a late request. An organizer will decide. The name is not on the list yet.",
-    "payAfterApproval": "Pay the event organizer only after the approval.",
     "keepNumber": "Write this number down or take a screenshot.",
     "signIn": "Sign in",
     "email": "Email (optional)",
     "emailHint": "The email you sign in with. With the phone number, it brings this entry into your profile. Never shown publicly.",
-    "noFee": "No fee",
-    "amountOpen": "the event organizer writes the amount",
     "openList": "Open the list",
     "steps": "Steps",
     "step": {
@@ -4417,7 +4369,6 @@
     "chosenCount": "{count} chosen.",
     "mostSports": "At most {limit} can be sports.",
     "mostCultural": "At most {limit} can be cultural programs.",
-    "feeEach": "Each costs {amount}, unless marked free.",
     "groupsToChoose": "{count} categories to choose from",
     "howTakePart": "How will you take part?",
     "moreThanOne": "You can choose more than one.",
@@ -4433,14 +4384,11 @@
       "entered": "Already digitized"
     },
     "yourRegistration": "Your entry",
-    "total": "Total",
-    "feeAlready": "already counted",
     "findsTeam": "looking for a team",
     "withPartner": "with {name}",
     "reviewTitle": "Is everything right?",
     "ageYears": "{age} years",
     "noEventChosen": "No event chosen",
-    "whoSetsFee": "The event organizer sets the fee, and you pay the organizer. This site does not take money.",
     "submit": "Submit for digitization",
     "sendChange": "Send the request",
     "correctionEmpty": "Please write what should change.",
@@ -4452,7 +4400,6 @@
     "doneChange": "Your request is sent",
     "doneChangeHint": "The organizer will look at it. Keep this number.",
     "number": "Entry number",
-    "payOrganizer": "Pay the event organizer. This site does not take money.",
     "letConnect": "Let {name} connect it",
     "letConnectHint": "{name} signs in, opens the name on the list and presses “This is me”. Then the entry is in their own account.",
     "letConnectLater": "When the organizer has approved it, {name} signs in, opens the name on the list and presses “This is me”.",
@@ -4463,7 +4410,7 @@
     "signUpConnectHint": "After signing in, open your name and press “This is me”.",
     "signUpConnectLater": "When the organizer has approved it, open your name on the list and press “This is me”.",
     "backToEvent": "Back to the event",
-    "purpose": "This website digitizes event records for simulation. The event organizer decides everything about the event and its fees.",
+    "purpose": "This website digitizes event records for simulation. The event organizer decides everything about the event.",
     "openMine": "See it in my profile"
   },
   "teamBuilder": {
@@ -4485,7 +4432,7 @@
     }
   },
   "gamesSetup": {
-    "title": "Games, fees and dates",
+    "title": "Games and dates",
     "back": "Back to the event",
     "kind": "Kind",
     "kinds": {
@@ -4494,10 +4441,9 @@
       "CULTURAL": "Cultural event",
       "OTHER": "Other"
     },
-    "fee": "Fee per player (₹)",
     "lastDate": "Last date (whole day)",
     "mainHint": "Counts toward the limit of main games. Without a last date, the event's date is used.",
-    "funHint": "Never counts toward a limit and never gets full. It may have a fee.",
+    "funHint": "Never counts toward a limit and never gets full.",
     "culturalHint": "Does not use up a main game. Without a last date, the event's date is used.",
     "onForm": "Show this game on the digitization form",
     "noGroups": "This game has no groups, so nobody can join it.",
@@ -4518,7 +4464,6 @@
     "saved": "Saved.",
     "nothingChanged": "Nothing has changed.",
     "notSaved": "Not saved: {games}. Your changes are still here. Please try again.",
-    "badFee": "write the fee as a whole number, or 0 for free.",
     "badPlaces": "write the places as a whole number, or leave it empty for no limit.",
     "loadFailed": "Could not load the event. Please check your internet."
   },
@@ -4531,7 +4476,6 @@
     "code": {
       "no_games": "The event has no games on the digitization form.",
       "no_open_group": "{game} has no open group, so nobody can join it. Add a group, or take the game off the form.",
-      "no_fee": "{game} has no fee.",
       "last_date_past": "{game} The last date has passed: {value}.",
       "last_date_part_day": "{game} Entries close in the middle of the day on {value}. Save the last date again to include the whole day.",
       "no_organizer_name": "The organizer's name is empty. It is printed on every paper.",
@@ -4613,8 +4557,6 @@
       "all": "Everyone",
       "over": "Over the limit",
       "same": "Maybe the same person",
-      "fee": "With a fee",
-      "nofee": "No fee",
       "several": "More than one game",
       "sharing": "Games sharing players",
       "nodob": "No birth date",
@@ -4649,7 +4591,6 @@
     "searchHint": "Name, village, phone or P-0427",
     "print": "Print ({count})",
     "overLimit": "Over the limit",
-    "free": "Free",
     "empty": "Nobody found.",
     "noPairs": "Nobody seems to be on the list twice.",
     "denied": "Only organizers and member managers can see this list.",
@@ -4664,36 +4605,10 @@
       "card_has_role": "One of them has a staff role. Only an administrator can join them.",
       "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
       "play_each_other": "They play against each other in the draw. Correct the draw first.",
-      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first.",
-      "waiver_from_nomination": "This comes from an approved nomination. Change the nomination instead.",
-      "no_waiver": "This was already removed. Open the page again.",
-      "note_required": "Write the reason in a few words."
+      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first."
     },
     "download": "Download as a sheet",
     "downloadHint": "The sheet has everyone, with phone numbers. It is for staff only; please do not share it in groups.",
-    "noFee": "No fee",
-    "waiver": {
-      "give": "Free from all fees",
-      "takeBack": "Charge the normal fee again",
-      "because": "No fee because of:",
-      "fromNomination": "This comes from an approved nomination. To end it, change the nomination.",
-      "why": "Why does this person pay no fee?",
-      "reason": {
-        "STUDIES": "Good studies",
-        "ACHIEVEMENT": "Extraordinary achievement",
-        "OTHER": "Other",
-        "NOMINATION": "Approved nomination"
-      },
-      "note": "Write the reason in a few words",
-      "allGames": "This covers all their games in this event, also later ones. Only staff see the reason.",
-      "save": "Save: no fee",
-      "cancel": "Cancel",
-      "askTakeBack": "Charge this person the normal fee again?",
-      "askTakeBackStays": "Remove this reason? The person still pays no fee because of the approved nomination.",
-      "yesTakeBack": "Yes, remove it",
-      "given": "{name} pays no fee in this event.",
-      "takenBack": "Removed for {name}."
-    },
     "sure": "Birth date and other details agree: almost certainly one person",
     "sharingHint": "These games need the same people. Do not play them at the same time.",
     "sharingCount": "{count, plural, one {# person} other {# people}}",
@@ -4726,13 +4641,6 @@
       "offline": "No internet. Nothing was removed.",
       "failed": "Could not undo the import. Please try again."
     }
-  },
-  "receiptsGone": {
-    "title": "This page is no longer used",
-    "body": "The site no longer keeps payment receipts. If you have already paid, bring your receipt and show it at the venue.",
-    "staffBody": "The site no longer records payments. Print the cash sheet from the papers page and write the payments on it at the venue.",
-    "openProfile": "Open my profile",
-    "openPapers": "Open the papers"
   },
   "birthDate": {
     "choose": "Choose the date",
@@ -4868,10 +4776,10 @@
     "freshText": "Deletes all entries, matches, results, teams, people and every other event. One event stays, ready for new entries.",
     "freshButton": "Delete all this and start fresh",
     "keepEvent": "The event that stays",
-    "whatStays": "Its name, dates, place, rules, contacts, fees and limits stay. Organizers and other helpers keep their access.",
+    "whatStays": "Its name, dates, place, rules, contacts and limits stay. Organizers and other helpers keep their access.",
     "also": {
       "games": "Also delete the games of this event",
-      "gamesHint": "Otherwise the games, their groups and fees stay, without any players.",
+      "gamesHint": "Otherwise the games and their groups stay, without any players.",
       "accounts": "Also delete the accounts of people without a role",
       "accountsHint": "They can sign in again later and start with an empty profile."
     },

@@ -17,8 +17,6 @@ export type StarterResult = components["schemas"]["StarterResult"];
 export type JoinCheck = components["schemas"]["JoinCheck"];
 export type MyFamily = components["schemas"]["MyFamily"];
 export type FittingCard = components["schemas"]["FittingCard"];
-export type FeeWaiverStaffReasonEnum = components["schemas"]["FeeWaiverStaffReasonEnum"];
-export type GiveWaiver = components["schemas"]["GiveWaiver"];
 export type ClaimRelationEnum = components["schemas"]["ClaimRelationEnum"];
 export type MyEntry = components["schemas"]["MyEntry"];
 export type CategoryDivision = components["schemas"]["CategoryDivision"];
@@ -111,8 +109,6 @@ export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
 export type IntakeOptions = components["schemas"]["IntakeOptions"];
 export type IntakePerson = components["schemas"]["IntakePerson"];
 export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
-// Spec 032: the cash sheet, the ready-to-open check and building teams
-export type CashSheet = components["schemas"]["CashSheet"];
 // Spec 033: one line per person, and people who may be on the list twice
 export type EventPeople = components["schemas"]["EventPeople"];
 export type ImportUndone = components["schemas"]["ImportUndone"];
@@ -178,13 +174,8 @@ export type IdentityClaimStaff = components["schemas"]["IdentityClaimStaff"];
 export type IdentityClaimCounts = components["schemas"]["IdentityClaimCounts"];
 export type IdentityClaimListResponse = components["schemas"]["IdentityClaimListResponse"];
 export type IdentityClaimDecision = components["schemas"]["IdentityClaimDecision"];
-// Spec 029 (US1 MVP): verified payment amount & Official Payment Receipt
-// Spec 029 (US2): payment revocation & reconciliation dashboard
-// Spec 029 (US3): offline printable entry-desk fee verification register
 export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
 export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
-// Spec 028 (US1 MVP): per-game / per-entry fees & private fee summary
-export type FeeBillingBasisEnum = components["schemas"]["FeeBillingBasisEnum"];
 // Spec 028 (US3): staggered deadlines, cap exemption, custom intake prompts & coordinators
 export type IntakeFestivalOption = components["schemas"]["IntakeFestivalOption"];
 export type IntakeModuleOption = components["schemas"]["IntakeModuleOption"];

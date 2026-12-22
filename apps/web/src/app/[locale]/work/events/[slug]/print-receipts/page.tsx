@@ -1,5 +1,11 @@
-import { ReceiptsGone } from "@/components/domain/events/receipts-gone";
+import { redirect } from "@/i18n/routing";
 
-export default async function OldPaymentListPage({ params }: { params: Promise<{ slug: string }> }) {
-  return <ReceiptsGone staffSlug={(await params).slug} />;
+/** An address from before ADR 0002 that staff may still have saved. */
+export default async function OldPageRedirect({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}) {
+  const { locale, slug } = await params;
+  redirect({ href: `/work/events/${slug}/paperwork`, locale });
 }

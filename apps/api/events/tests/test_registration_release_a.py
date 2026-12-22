@@ -1,4 +1,4 @@
-"""Spec 032, Release A: fees, fun games, safe sign-up, teams, opening and closing."""
+"""Spec 032, Release A: fun games, safe sign-up, teams, opening and closing."""
 
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ from events.models import (
     Team,
 )
 from events.services import caps, draws, intake, setup
-from events.services.cash_sheet import cash_sheet
 from events.services.entry_book import EntryBook
 
 pytestmark = pytest.mark.django_db
@@ -60,7 +59,6 @@ def _game(
     fest: Festival,
     name: str,
     *,
-    fee: int = 100,
     kind: str = ActivityModule.Kind.GAME,
     types: tuple[str, ...] = (SOLO,),
     template: str = ActivityModule.TemplateType.GENERIC_SCORE,
@@ -72,7 +70,6 @@ def _game(
         name_hi=f"{name} हिंदी",
         kind=kind,
         template_type=template,
-        entry_fee_amount=fee,
         **extra,
     )
     return {
@@ -117,8 +114,10 @@ def _send(fest: Festival, *cats: Any, client: APIClient | None = None, **over: A
     return (client or APIClient()).post(url, _body(*cats, **over), format="json")
 
 
-def _owes(fest: Festival, name: str = "Asha Rao") -> int:
-    return EntryBook(fest).total(MemberProfile.objects.get(full_name=name).pk)
+def _games_of(fest: Festival, name: str = "Asha Rao") -> list[str]:
+    member = MemberProfile.objects.get(full_name=name)
+    regs = EntryBook(fest).of_member.get(member.pk, [])
+    return sorted(r.category.module.name for r in regs)
 
 
 def _signed(fest: Festival, *cats: Any, **over: Any) -> dict[str, Any]:
@@ -127,36 +126,10 @@ def _signed(fest: Festival, *cats: Any, **over: Any) -> dict[str, Any]:
     return res.json()
 
 
-# --- Story 1: fees ---------------------------------------------------------------------------
+# --- Story 1: who is entered in what ----------------------------------------------------------
 
 
-def test_two_paid_games_and_a_free_one_cost_200(fest: Festival) -> None:
-    one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
-    free = _game(fest, "Gamma", fee=0, kind=ActivityModule.Kind.CULTURAL)[SOLO]
-    sent = _signed(fest, one, two, free)
-    assert sent["status"] == "AUTO_ADDED"
-    assert sent["fee"] == {"total": 200, "amount_open": False}
-    assert _owes(fest) == 200
-
-
-def test_only_free_games_cost_nothing(fest: Festival) -> None:
-    free = _game(fest, "Gamma", fee=0, kind=ActivityModule.Kind.FUN)[SOLO]
-    assert _signed(fest, free)["fee"]["total"] == 0
-    assert _owes(fest) == 0
-
-
-def test_singles_and_doubles_of_one_game_are_one_fee(fest: Festival) -> None:
-    game = _game(fest, "Alpha", types=(SOLO, PAIR))
-    pair = {
-        "category_id": str(game[PAIR].id),
-        "partner_mode": "NAMED",
-        "partner_name": "Bina Rao",
-    }
-    assert _signed(fest, game[SOLO], pair)["fee"]["total"] == 100
-    assert _owes(fest) == 100
-
-
-def test_every_player_of_a_team_has_the_fee(fest: Festival) -> None:
+def test_every_player_of_a_team_is_entered(fest: Festival) -> None:
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     players = [f"Player {n}" for n in range(2, 12)]
@@ -167,7 +140,7 @@ def test_every_player_of_a_team_has_the_fee(fest: Festival) -> None:
         "team_players": players,
     }
     sent = _signed(fest, item)
-    assert (sent["status"], sent["fee"]["total"]) == ("WAITING", 100)
+    assert sent["status"] == "WAITING"
 
     req = RegistrationRequest.objects.get()
     res = staff.post(f"/api/v1/requests/{req.id}/approve/", {}, format="json")
@@ -176,8 +149,8 @@ def test_every_player_of_a_team_has_the_fee(fest: Festival) -> None:
     assert entry.team is not None
     assert (entry.team.name, entry.team.members.count()) == ("Blue Team", 11)
 
-    assert _owes(fest) == 100
-    assert cash_sheet(fest)["total"] == 1100
+    assert _games_of(fest) == ["Alpha"]
+    assert len(EntryBook(fest).of_member) == 11
 
 
 def test_games_added_later_count_too(fest: Festival) -> None:
@@ -185,24 +158,22 @@ def test_games_added_later_count_too(fest: Festival) -> None:
     _signed(fest, one)
     member = MemberProfile.objects.get(full_name="Asha Rao")
     EventRegistration.objects.create(category=two, member=member)
-    assert _owes(fest) == 200
+    assert _games_of(fest) == ["Alpha", "Beta"]
     EventRegistration.objects.filter(category=one).update(status=EventRegistration.Status.WITHDRAWN)
-    assert _owes(fest) == 100
+    assert _games_of(fest) == ["Beta"]
 
 
-def test_a_changed_fee_counts_and_is_recorded(fest: Festival) -> None:
+def test_a_changed_rule_is_recorded(fest: Festival) -> None:
     staff, admin = _client("Admin Person", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
-    _signed(fest, cat)
     url = f"/api/v1/modules/{cat.module_id}/"
-    assert staff.patch(url, {"entry_fee_amount": 150}, format="json").status_code == 200
-    assert _owes(fest) == 150
+    assert staff.patch(url, {"counts_toward_cap": False}, format="json").status_code == 200
     change = HistoryEntry.objects.get(action="module.settings_changed")
-    assert change.changes["entry_fee_amount"] == [100, 150]
+    assert change.changes == {"counts_toward_cap": [True, False]}
     assert change.actor_id == admin.pk
 
 
-def test_refused_and_undone_sign_ups_have_nothing_to_pay(fest: Festival) -> None:
+def test_refused_and_undone_sign_ups_leave_no_entry(fest: Festival) -> None:
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     cat = _game(fest, "Alpha")[SOLO]
     _signed(fest, cat)
@@ -213,11 +184,10 @@ def test_refused_and_undone_sign_ups_have_nothing_to_pay(fest: Festival) -> None
     assert _signed(fest, cat, full_name="Bina Rao")["status"] == "WAITING"
     second = RegistrationRequest.objects.get(full_name="Bina Rao")
     staff.post(f"/api/v1/requests/{second.id}/reject/", {}, format="json")
-    url = f"/api/v1/festivals/{fest.slug}"
-    assert staff.get(f"{url}/cash-sheet/").json() == {"rows": [], "total": 0}
+    assert EntryBook(fest).regs == []
 
 
-def test_joining_a_sign_up_to_a_person_adds_up_the_fees(fest: Festival) -> None:
+def test_joining_a_sign_up_to_a_person_adds_its_games(fest: Festival) -> None:
     # Without a birth date, staff decide whether it is the same person.
     no_birth_date = {"date_of_birth": None, "approx_age": 36}
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
@@ -230,7 +200,7 @@ def test_joining_a_sign_up_to_a_person_adds_up_the_fees(fest: Festival) -> None:
         f"/api/v1/requests/{req.id}/merge/", {"target_member_id": str(person.id)}, format="json"
     )
     assert res.status_code == 200, res.content
-    assert _owes(fest) == 200
+    assert _games_of(fest) == ["Alpha", "Beta"]
 
 
 def test_my_family_shows_no_private_detail_and_is_not_cached(fest: Festival) -> None:
@@ -246,7 +216,7 @@ def test_my_family_shows_no_private_detail_and_is_not_cached(fest: Festival) -> 
 
 def test_there_are_no_invoices_any_more(fest: Festival) -> None:
     cat = _game(fest, "Alpha")[SOLO]
-    sent = _signed(fest, cat)
+    _signed(fest, cat)
     anon = APIClient()
     for url in (
         f"/api/v1/festivals/{fest.slug}/",
@@ -258,8 +228,6 @@ def test_there_are_no_invoices_any_more(fest: Festival) -> None:
         res = anon.get(url)
         assert res.status_code == 200, url
         assert "invoice" not in res.content.decode().lower(), url
-    status = anon.get(f"/api/v1/festivals/{fest.slug}/intake/status/{sent['reference_code']}/")
-    assert "fee" not in status.json()  # The number alone does not show the amount.
     base = f"/api/v1/festivals/{fest.slug}"
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     old = [f"{base}/{name}/" for name in ("invoice", "invoices", "my-invoice")]
@@ -324,14 +292,14 @@ def test_a_fun_game_is_never_cultural_and_never_full(fest: Festival) -> None:
     fest.max_cultural_per_person = 1
     fest.save()
     assert not caps.is_cultural_module(fun.module)
-    song = _game(fest, "Song", fee=0, kind=ActivityModule.Kind.CULTURAL)[SOLO]
+    song = _game(fest, "Song", kind=ActivityModule.Kind.CULTURAL)[SOLO]
     assert _signed(fest, fun, song)["status"] == "AUTO_ADDED"
     assert _signed(fest, fun, full_name="Bina Rao", phone="9876500000")["status"] == "AUTO_ADDED"
 
 
 def test_cultural_events_have_no_limit_unless_one_is_set(fest: Festival) -> None:
     assert fest.max_cultural_per_person is None
-    songs = [_game(fest, f"C{n}", fee=0, kind=ActivityModule.Kind.CULTURAL)[SOLO] for n in range(5)]
+    songs = [_game(fest, f"C{n}", kind=ActivityModule.Kind.CULTURAL)[SOLO] for n in range(5)]
     assert _signed(fest, *songs)["status"] == "AUTO_ADDED"
 
 
@@ -343,7 +311,6 @@ def test_a_fun_game_from_the_library_starts_with_one_open_group(fest: Festival) 
         group = module.categories.get()
         assert group.format == EventCategory.Format.DIRECT_PODIUM
         assert (group.max_participants, group.registration_open) == (None, True)
-        assert module.entry_fee_amount == 0
 
 
 # --- Story 2: teams --------------------------------------------------------------------------
@@ -383,7 +350,7 @@ def test_find_me_a_team_makes_a_waiting_player_and_staff_build_the_team(fest: Fe
     assert team.members.count() == 3
     assert len(draws.active_entries(cat)) == 1
     assert team.name == "New Team"
-    assert _owes(fest, "Player 2") == 100
+    assert _games_of(fest, "Player 2") == ["Alpha"]
     assert staff.post(url, body, format="json").status_code == 409
 
 
@@ -413,7 +380,7 @@ def test_a_team_needs_a_name_and_players_and_linked_players_keep_the_limit(fest:
 # --- Story 4: nobody lost or doubled ---------------------------------------------------------
 
 
-def test_a_captain_who_lists_their_own_name_is_charged_once(fest: Festival) -> None:
+def test_a_captain_who_lists_their_own_name_is_listed_once(fest: Festival) -> None:
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     item = {
         "category_id": str(cat.id),
@@ -428,7 +395,6 @@ def test_a_captain_who_lists_their_own_name_is_charged_once(fest: Festival) -> N
     entry = EventRegistration.objects.get()
     assert entry.team is not None
     assert sorted(p.display_name for p in entry.team.members.all()) == ["Asha Rao", "Two"]
-    assert cash_sheet(fest)["total"] == 200
 
 
 def test_sending_again_gives_the_same_sign_up(fest: Festival) -> None:
@@ -436,7 +402,7 @@ def test_sending_again_gives_the_same_sign_up(fest: Festival) -> None:
     first = _send(fest, cat, idempotency_key="one-form")
     again = _send(fest, cat, idempotency_key="one-form")
     assert (first.status_code, again.status_code) == (201, 200)
-    assert first.json()["fee"] == again.json()["fee"]
+    assert first.json() == again.json()
     # Even after closing: the phone may only now get its answer.
     fest.public_intake_open = False
     fest.save()
@@ -517,7 +483,7 @@ def test_a_signed_in_member_is_entered_as_themselves(fest: Festival) -> None:
     assert me.father_or_spouse_name == "Secret Father"  # An empty detail was filled in.
     assert me.village_unit == "My Village"
     assert MemberProfile.objects.filter(user=None).count() == 0
-    assert sent.json()["fee"]["total"] == _owes(fest, "Plain Member") == 100
+    assert _games_of(fest, "Plain Member") == ["Alpha"]
 
     # The same limit applies, and the same game twice is refused in plain words.
     assert _send(fest, two, three, client=client, for_self=True).json()["code"] == (
@@ -551,16 +517,15 @@ def test_the_ready_check_names_what_is_missing_and_blocks_games_without_groups()
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     member, _ = _client("Plain Member")
     fest = Festival.objects.create(title="New Meet", slug="new-meet", max_cultural_per_person=1)
-    empty = _game(fest, "Empty", fee=0, types=())
+    empty = _game(fest, "Empty", types=())
     assert empty == {}
-    _game(fest, "Alpha", fee=0)
+    _game(fest, "Alpha")
     url = f"/api/v1/festivals/{fest.slug}/readiness/"
     assert member.get(url).status_code == 403
     data = staff.get(url).json()
     codes = {i["code"] for i in data["items"]}
     assert codes >= {
         "no_open_group",
-        "no_fee",
         "no_organizer_name",
         "no_contact",
         "cultural_limit",

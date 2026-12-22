@@ -248,13 +248,6 @@ SPECTACULAR_SETTINGS = {
         "EditSuggestionStatusEnum": "events.models.RegistrationEditSuggestion.Status",
         "FeedbackTopicEnum": "events.models.EventFeedbackNote.Topic",
         "FeedbackStatusEnum": "events.models.EventFeedbackNote.Status",
-        "FeeBillingBasisEnum": "events.models.Festival.FeeBillingBasis",
-        "FeeWaiverReasonEnum": "events.models.FeeWaiver.Reason",
-        "FeeWaiverStaffReasonEnum": [
-            ("STUDIES", "Good studies"),
-            ("ACHIEVEMENT", "Extraordinary achievement"),
-            ("OTHER", "Other"),
-        ],
         "IntakeStateEnum": [
             ("OPEN", "Open"),
             ("NOT_YET", "Not open yet"),

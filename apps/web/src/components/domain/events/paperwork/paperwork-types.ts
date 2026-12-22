@@ -7,7 +7,7 @@
  *
  * Privacy invariant: none of these interfaces carry private personal fields
  * (phone, email, address, date_of_birth, approx_age, father_or_spouse_name,
- * verification notes, staff notes, or payment receipt data).
+ * verification notes, or staff notes).
  */
 
 export type PaperworkLang = "en" | "hi" | "both";

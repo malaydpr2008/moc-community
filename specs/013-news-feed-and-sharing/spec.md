@@ -4,7 +4,12 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft (waits for the owner's yes on [the plan](../../docs/10-community-solution-plan.md))
+**Status**: Draft, waits for the owner's yes. Changed on 2026-12-22: news has its own page, results write drafts (now P1), and
+helpers send photos and news (story 6). Pictures: row "Alerts and news" on the
+[design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
+
+**Before 2 January**: stories 1, 4, 5 and 6 in their small form: photo, short words, post, share. Formatting, planned posts,
+pinning, albums and the preview picture come after the event.
 
 **Input**: owner, 2026-12-19: "we want to make our home page a news feed for community and allow sharing."
 
@@ -57,7 +62,7 @@ pinned after that date by themselves.
 
 ---
 
-### User Story 4 - Automatic posts from events (Priority: P2)
+### User Story 4 - Automatic posts from events (Priority: P1)
 
 When an Organizer publishes an event, opens entries, or publishes winners, the site prepares a news post (title,
 short text, the event's cover, a link) as a **draft for an Editor's OK** (owner's question 4 in the plan). The
@@ -78,7 +83,32 @@ news** loads the next ones. Filters: All, Announcements, Results, Events.
 **Independent Test**: 25 posts: the home shows the latest 10; More news shows the next 10; the Results filter shows
 only winners' posts.
 
+### User Story 6 - Photos and news from helpers (Priority: P1)
+
+A person whom the organizer allowed ([spec 047](../047-helpers/spec.md)) takes a photo at a court and taps **Send**. The place and
+match are known already. The organizer opens **News to look at** and has three buttons: Post it, Change words, Do not post.
+
+**Why this priority**: one organizer cannot take photos at eight places.
+
+**Independent Test**: a helper sends three photos, one of them without internet; the organizer posts one, changes one and
+refuses one; a visitor sees only what was posted.
+
+**Acceptance Scenarios**:
+
+1. **Given** a finished match, **When** its winner is saved, **Then** one draft in both languages is ready, with the names and the
+   score if there is one.
+2. **Given** a helper's photo of the same match, **When** it arrives, **Then** it is offered as the photo of that draft, not as a
+   second post.
+3. **Given** the result is corrected, **When** the draft is not posted yet, **Then** its words follow. When it is posted, the
+   organizer is asked to correct it.
+4. **Given** more than 10 drafts of early rounds, **When** the organizer opens the list, **Then** finals and winners come first, and
+   the rest can be dropped with one tap.
+5. **Given** a helper who may post without asking, **When** they send, **Then** the post appears at once and is marked with their
+   name for the organizer.
+
 ### Edge Cases
+
+- Someone asks to have a photo taken down: the organizer sees it under "Needs you" and hides it with one tap.
 
 - An Editor deletes a post that was shared: the link shows "This news was removed" with a link to the home page.
 - A post's linked event is deleted: the post stays, without the link.
@@ -92,7 +122,8 @@ only winners' posts.
   photos, an optional event and album, a kind (news, announcement, result, event), visibility (public, members), state
   (draft, scheduled, published), pin-until, published time and author.
 - **FR-002**: Editors and Admins MUST be able to write, edit, publish, schedule, pin, unpublish and delete posts;
-  Organizers MAY write posts linked to their own events as drafts.
+  Organizers MUST be able to write, post, change and hide news of their own event. Helpers with this right MAY send
+  photos and news for their place or event, which wait for an OK unless the organizer decided otherwise.
 - **FR-003**: Photos MUST be resized to at most 2048 px, given a 480 px thumbnail, and have EXIF data (including
   location) removed; formats JPEG, PNG, WebP, HEIC accepted.
 - **FR-004**: Every post MUST have a share link with an Open Graph preview image (photo, title, logo), made with
@@ -102,6 +133,11 @@ only winners' posts.
 - **FR-006**: The feed API MUST be paged and cached briefly; members-only posts MUST never be sent to visitors.
 - **FR-007**: Text MUST be cleaned on the server (no scripts, no unsafe links).
 - **FR-008**: No comments in this version (plan D1).
+- **FR-009**: A photo MUST be for members only, unless an organizer or editor opens it. Words of a post MAY be public without it.
+- **FR-010**: A photo that waits MUST be seen only by its sender and the organizers, and MUST be deleted when it is refused.
+- **FR-011**: Photos MUST be made smaller on the phone and MUST wait there safely without internet.
+- **FR-012**: Drafts MUST be written for winners of a game and for finals. An organizer MUST be able to add semi-finals or all
+  matches.
 
 ### Key Entities
 

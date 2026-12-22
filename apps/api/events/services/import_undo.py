@@ -17,7 +17,6 @@ from events.models import (
     DirectPodiumHeat,
     Draw,
     EventRegistration,
-    FeeWaiver,
     Festival,
     Match,
     PerformanceEntry,
@@ -249,8 +248,6 @@ def undo_import(
         *EventRegistration.objects.filter(member__in=log.people).values_list("member", flat=True),
         *TeamMember.objects.filter(member__in=log.people).values_list("member", flat=True),
         *RoleAssignment.objects.filter(member__in=log.people).values_list("member", flat=True),
-        # Someone staff freed from fees stays freed when the corrected sheet is uploaded.
-        *FeeWaiver.objects.filter(member__in=log.people).values_list("member", flat=True),
     }
     cards = MemberProfile.objects.filter(
         pk__in=log.people, deleted_at__isnull=True, is_guest_profile=True, user__isnull=True

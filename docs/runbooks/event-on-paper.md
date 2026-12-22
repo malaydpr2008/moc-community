@@ -1,6 +1,6 @@
 # Runbook: run the event on paper
 
-For the Organizers, the cash counter, Scorers and judges. Specs 032 and 034. The whole event can run with pen and paper, then be
+For the Organizers, the entry desk, Scorers and judges. Specs 032 and 045. The whole event can run with pen and paper, then be
 typed into the site later. Even when phones are used, keep this set at the desk as the backup.
 
 All papers are on one page: Work → the event → **Print papers**. Choose the language (EN, HI or both), one game or all,
@@ -12,7 +12,7 @@ and how many blank copies. Papers print on A4. In the print window choose A4, po
 2. **After the last date:** late request forms.
 3. **After the lists and draws are final:** everything else. Print once more if a draw changes, and throw away the old
    copies. The time of printing is at the top of each sheet.
-4. **The evening before:** the cash sheet, so that the last sign-ups are on it.
+4. **The evening before:** the check-in list, so that the last entries are on it.
 
 Open the print page once more on a laptop that evening. It can print again without internet while it stays open.
 
@@ -20,12 +20,10 @@ Open the print page once more on a laptop that evening. It can print again witho
 
 | Paper | Copies | Who holds it |
 |---|---|---|
-| Blank sign-up form | 20 | Registration desk |
-| Late request form | 10 | Registration desk |
+| Blank sign-up form | 20 | Entry desk |
+| Late request form | 10 | Entry desk |
 | Public name list | 2 | Notice board |
-| Check-in list | 1 for each desk | Registration desk. Not for the board |
-| Cash sheet | 1 | Cash counter only |
-| Day total sheet | 1 for each counter and day | Cash counter only |
+| Check-in list | 1 for each desk | Entry desk. Not for the board |
 | Team sheet | 1 for each team, 5 blank | Scorer of that game |
 | Draws and fixtures | 2 for each game | Scorer, notice board |
 | Day schedule | 1 for each ground, 2 more | Ground, notice board, announcer |
@@ -36,30 +34,14 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Winners sheet | 2 | Announcer, prize table |
 
 "Print everything" prints one set of these, without the two lists that have their own page (public name list,
-check-in list). **The cash sheets are its last pages. Take them out before you hand out the rest.**
+check-in list).
 
 ## 3. Papers that must stay private
 
-Cash sheets, day totals, check-in lists and filled sign-up forms show payments or private details. Keep them at the desk, never put them on a wall or in a WhatsApp group, and give them to an Organizer in the
-evening. All other sheets show only names, villages, teams and games.
+Check-in lists and filled sign-up forms show private details. Keep them at the desk, never put them on a wall or in a
+WhatsApp group, and give them to an Organizer in the evening. All other sheets show only names, villages, teams and games.
 
-## 4. At the cash counter
-
-The site does not know who has paid. The cash sheet lists everyone with a fee, and what you write on it is the record.
-
-**"No fee" on the cash sheet:** this person is honored and pays nothing. Do not ask for money, and do not ask why. Organizers
-set this on the "People and limits" page.
-
-1. Find the person on the cash sheet by village and name, or by the person number.
-2. Take the amount under "To pay". Give the organizing body's own paper receipt.
-3. Write the amount taken and the receipt number, and sign.
-4. If the person already paid a coordinator, ask to see the receipt. Tick "Receipt shown", write its number, and take no
-   money.
-5. One person can pay for a whole team. Fill each player's line with the same receipt number.
-6. Someone who is not on the sheet goes on an empty line, with a sign-up form.
-7. In the evening add up each page, fill the day total sheet, count the cash, and both people sign.
-
-## 5. On the grounds and the stage
+## 4. On the grounds and the stage
 
 - **Team sheet:** the captain corrects and signs it before the first match. Tick who plays in each match.
 - **Set sheet:** cross out the next number for each point won. The side that wins the point serves next.
@@ -67,7 +49,7 @@ set this on the "People and limits" page.
 - The desk writes the winner on the draw, then sends the next teams out.
 - When a game is finished, write first, second and third on the winners sheet. The announcer reads from that sheet.
 
-## 6. Type it in later
+## 5. Type it in later
 
 Do it the same evening if you can, in this order. Tick each paper when it is typed.
 
@@ -78,7 +60,5 @@ Do it the same evening if you can, in this order. Tick each paper when it is typ
 4. **Winners of fun games:** pick first, second and third in the group, then publish.
 5. **Check:** open the Winners page of the event and compare it with the winners sheet.
 
-Money is not typed in. The cash sheets and day total sheets are the record of payments.
-
-Keep all papers until the accounts are closed. Then the organizing body decides how to store or destroy those with
+Keep all papers until the results are final. Then the organizing body decides how to store or destroy those with
 private details.

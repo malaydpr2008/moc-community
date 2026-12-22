@@ -8,7 +8,6 @@ import {
   type CategoryDetail,
   type CategoryFormatEnum,
   type EventCategory,
-  type FeeBillingBasisEnum,
   type FestivalDetail,
   type IntakePromptChoiceOption,
   type IntakePromptOption,
@@ -1101,7 +1100,7 @@ export function EventManager({ slug }: { slug: string }) {
           </div>
 
           <div className="border-t border-border pt-4">
-            <FestivalFeeSettingsSection
+            <OrganizerAndGamesSection
               festival={festival}
               slug={slug}
               locale={locale}
@@ -1812,16 +1811,8 @@ export function EventManager({ slug }: { slug: string }) {
   );
 }
 
-type ModuleFeeDraft = {
-  amount: string;
-  override: "" | FeeBillingBasisEnum;
-};
-
-/**
- * Spec 028 (US1 / T011): Festival fee billing basis, bilingual fee instructions, and per-activity
- * entry_fee_amount / fee_billing_basis_override controls.
- */
-function FestivalFeeSettingsSection({
+/** Whose event it is (spec 032), and the questions, rules and last date of each game (spec 028). */
+function OrganizerAndGamesSection({
   festival,
   slug,
   locale,
@@ -1832,146 +1823,38 @@ function FestivalFeeSettingsSection({
   locale: string;
   onSaved: () => Promise<void>;
 }) {
-  const tFees = useTranslations("eventManager.fees");
-
-  const [billingBasis, setBillingBasis] = useState<FeeBillingBasisEnum>(
-    festival.fee_billing_basis ?? "PER_ACTIVITY",
-  );
-  const [instructionsEn, setInstructionsEn] = useState(
-    festival.fee_instructions ?? "",
-  );
-  const [instructionsHi, setInstructionsHi] = useState(
-    festival.fee_instructions_hi ?? "",
-  );
-  const [organizerEn, setOrganizerEn] = useState(festival.organizer_name ?? "");
-  const [organizerHi, setOrganizerHi] = useState(festival.organizer_name_hi ?? "");
-  const [savingFestival, setSavingFestival] = useState(false);
-  const [festivalError, setFestivalError] = useState<string | null>(null);
-  const [festivalNotice, setFestivalNotice] = useState<string | null>(null);
-
-  const [moduleDrafts, setModuleDrafts] = useState<Record<string, ModuleFeeDraft>>(
-    () => {
-      const next: Record<string, ModuleFeeDraft> = {};
-      for (const mod of festival.modules ?? []) {
-        next[mod.id] = {
-          amount: String(mod.entry_fee_amount ?? 0),
-          override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
-        };
-      }
-      return next;
-    },
-  );
-  const [savingModuleId, setSavingModuleId] = useState<string | null>(null);
-  const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
-  const [moduleNotices, setModuleNotices] = useState<Record<string, string>>({});
+  const t = useTranslations("eventManager.organizer");
+  const [nameEn, setNameEn] = useState(festival.organizer_name ?? "");
+  const [nameHi, setNameHi] = useState(festival.organizer_name_hi ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setBillingBasis(festival.fee_billing_basis ?? "PER_ACTIVITY");
-    setInstructionsEn(festival.fee_instructions ?? "");
-    setInstructionsHi(festival.fee_instructions_hi ?? "");
-    setOrganizerEn(festival.organizer_name ?? "");
-    setOrganizerHi(festival.organizer_name_hi ?? "");
-  }, [
-    festival.id,
-    festival.fee_billing_basis,
-    festival.fee_instructions,
-    festival.fee_instructions_hi,
-    festival.organizer_name,
-    festival.organizer_name_hi,
-  ]);
+    setNameEn(festival.organizer_name ?? "");
+    setNameHi(festival.organizer_name_hi ?? "");
+  }, [festival.id, festival.organizer_name, festival.organizer_name_hi]);
 
-  useEffect(() => {
-    const next: Record<string, ModuleFeeDraft> = {};
-    for (const mod of festival.modules ?? []) {
-      next[mod.id] = {
-        amount: String(mod.entry_fee_amount ?? 0),
-        override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
-      };
-    }
-    setModuleDrafts(next);
-  }, [festival.modules]);
-
-  const handleSaveFestivalFees = async () => {
-    if (!slug || savingFestival) return;
-    setSavingFestival(true);
-    setFestivalError(null);
-    setFestivalNotice(null);
-
+  const save = async () => {
+    if (!slug || saving) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
     try {
-      const body: Record<string, unknown> = {
-        fee_billing_basis: billingBasis,
-        fee_instructions: instructionsEn,
-        fee_instructions_hi: instructionsHi,
-        organizer_name: organizerEn.trim(),
-        organizer_name_hi: organizerHi.trim(),
-      };
-      const res = await apiFetch<FestivalDetail>(
-        `/api/v1/festivals/${encodeURIComponent(slug)}/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify(body),
-        },
-      );
+      const res = await apiFetch<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ organizer_name: nameEn.trim(), organizer_name_hi: nameHi.trim() }),
+      });
       if (!res.ok) {
-        setFestivalError(tFees("festivalFeesSaveError"));
+        setError(t("saveError"));
         return;
       }
-      setFestivalNotice(tFees("feeSettingsSaved"));
+      setNotice(t("saved"));
       await onSaved();
     } catch {
-      setFestivalError(tFees("festivalFeesSaveError"));
+      setError(t("saveError"));
     } finally {
-      setSavingFestival(false);
-    }
-  };
-
-  const handleSaveModuleFee = async (mod: ActivityModule) => {
-    if (savingModuleId) return;
-    const draft = moduleDrafts[mod.id] ?? {
-      amount: String(mod.entry_fee_amount ?? 0),
-      override: (mod.fee_billing_basis_override ?? "") as "" | FeeBillingBasisEnum,
-    };
-    const rawAmount = draft.amount.trim();
-    if (!/^\d+$/.test(rawAmount)) {
-      setModuleErrors((prev) => ({ ...prev, [mod.id]: tFees("activityFeeInvalid") }));
-      setModuleNotices((prev) => ({ ...prev, [mod.id]: "" }));
-      return;
-    }
-
-    setSavingModuleId(mod.id);
-    setModuleErrors((prev) => ({ ...prev, [mod.id]: "" }));
-    setModuleNotices((prev) => ({ ...prev, [mod.id]: "" }));
-
-    try {
-      const res = await apiFetch<ActivityModule>(
-        `/api/v1/modules/${encodeURIComponent(mod.id)}/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            entry_fee_amount: Number(rawAmount),
-            fee_billing_basis_override: draft.override,
-          }),
-        },
-      );
-      if (!res.ok) {
-        setModuleErrors((prev) => ({
-          ...prev,
-          [mod.id]: tFees("activityFeeSaveError"),
-        }));
-        return;
-      }
-      setModuleNotices((prev) => ({
-        ...prev,
-        [mod.id]: tFees("activityFeeSaved"),
-      }));
-      await onSaved();
-    } catch {
-      setModuleErrors((prev) => ({
-        ...prev,
-        [mod.id]: tFees("activityFeeSaveError"),
-      }));
-    } finally {
-      setSavingModuleId(null);
+      setSaving(false);
     }
   };
 
@@ -1980,278 +1863,74 @@ function FestivalFeeSettingsSection({
   return (
     <section className="space-y-5 rounded-xl border border-border p-4 sm:p-5">
       <div className="space-y-1">
-        <h3 className="font-heading text-lg font-bold text-foreground">
-          {tFees("heading")}
-        </h3>
-        <p className="text-base text-muted-foreground">{tFees("description")}</p>
+        <h3 className="font-heading text-lg font-bold text-foreground">{t("heading")}</h3>
+        <p className="text-base text-muted-foreground">{t("hint")}</p>
       </div>
-
-      {/* Spec 032: whose event it is, for every paper */}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-1.5">
-          <span className="text-base font-semibold">{tFees("organizerHiLabel")}</span>
+          <span className="text-base font-semibold">{t("nameHi")}</span>
           <input
             type="text"
             lang="hi"
             maxLength={200}
-            value={organizerHi}
-            onChange={(e) => setOrganizerHi(e.target.value)}
+            value={nameHi}
+            onChange={(e) => setNameHi(e.target.value)}
             className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
           />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-base font-semibold">{tFees("organizerEnLabel")}</span>
+          <span className="text-base font-semibold">{t("nameEn")}</span>
           <input
             type="text"
             maxLength={200}
-            value={organizerEn}
-            onChange={(e) => setOrganizerEn(e.target.value)}
+            value={nameEn}
+            onChange={(e) => setNameEn(e.target.value)}
             className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
           />
         </label>
-        <p className="text-base text-muted-foreground sm:col-span-2">{tFees("organizerHint")}</p>
       </div>
-
-      {/* Festival billing basis */}
-      <fieldset className="space-y-2.5">
-        <legend className="text-base font-semibold text-foreground">
-          {tFees("billingBasisLabel")}
-        </legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(
-            [
-              {
-                value: "PER_ACTIVITY" as FeeBillingBasisEnum,
-                label: tFees("billingBasisPerActivity"),
-                hint: tFees("billingBasisPerActivityHint"),
-              },
-              {
-                value: "PER_ENTRY" as FeeBillingBasisEnum,
-                label: tFees("billingBasisPerEntry"),
-                hint: tFees("billingBasisPerEntryHint"),
-              },
-              {
-                value: "PER_TEAM" as FeeBillingBasisEnum,
-                label: tFees("billingBasisPerTeam"),
-                hint: tFees("billingBasisPerTeamHint"),
-              },
-            ] as const
-          ).map((option) => (
-            <label
-              key={option.value}
-              className={cn(
-                "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors",
-                billingBasis === option.value
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-background hover:border-primary/60",
-              )}
-            >
-              <input
-                type="radio"
-                name={`fee-basis-${festival.id}`}
-                value={option.value}
-                checked={billingBasis === option.value}
-                onChange={() => setBillingBasis(option.value)}
-                className="mt-1 h-5 w-5 shrink-0"
-              />
-              <span className="min-w-0 space-y-0.5">
-                <span className="block text-base font-semibold text-foreground">
-                  {option.label}
-                </span>
-                <span className="block text-base text-muted-foreground">
-                  {option.hint}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      {/* Bilingual fee instructions */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block space-y-1.5">
-          <span className="text-base font-semibold text-foreground">
-            {tFees("feeInstructionsEnLabel")}
-          </span>
-          <textarea
-            rows={3}
-            value={instructionsEn}
-            onChange={(e) => setInstructionsEn(e.target.value)}
-            placeholder={tFees("feeInstructionsEnPlaceholder")}
-            className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </label>
-        <label className="block space-y-1.5">
-          <span className="text-base font-semibold text-foreground">
-            {tFees("feeInstructionsHiLabel")}
-          </span>
-          <textarea
-            rows={3}
-            value={instructionsHi}
-            onChange={(e) => setInstructionsHi(e.target.value)}
-            placeholder={tFees("feeInstructionsHiPlaceholder")}
-            className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </label>
-      </div>
-
-      {festivalError ? (
+      {error ? (
         <p
           role="alert"
           className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-base font-medium text-destructive"
         >
-          {festivalError}
+          {error}
         </p>
       ) : null}
-
-      {festivalNotice ? (
+      {notice ? (
         <p
           role="status"
           className="rounded-lg bg-emerald-100 px-3 py-2 text-base font-medium text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
         >
-          {festivalNotice}
+          {notice}
         </p>
       ) : null}
-
       <button
         type="button"
-        disabled={savingFestival}
-        onClick={() => void handleSaveFestivalFees()}
+        disabled={saving}
+        onClick={() => void save()}
         className="min-h-12 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-60 sm:w-auto"
       >
-        {savingFestival ? tFees("savingFeeSettings") : tFees("saveFeeSettings")}
+        {t(saving ? "saving" : "save")}
       </button>
 
-      {/* Per-activity fee settings */}
       <div className="space-y-3 border-t border-border pt-4">
         <div className="space-y-0.5">
-          <h4 className="font-heading text-base font-bold text-foreground">
-            {tFees("activityFeesTitle")}
-          </h4>
-          <p className="text-base text-muted-foreground">
-            {tFees("activityFeesHint")}
-          </p>
+          <h4 className="font-heading text-base font-bold text-foreground">{t("gamesTitle")}</h4>
+          <p className="text-base text-muted-foreground">{t("gamesHint")}</p>
         </div>
-
         {modules.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border p-4 text-center text-base text-muted-foreground">
-            {tFees("noActivitiesYet")}
+            {t("noGames")}
           </p>
         ) : (
           <ul className="space-y-3">
-            {modules.map((mod) => {
-              const draft = moduleDrafts[mod.id] ?? {
-                amount: String(mod.entry_fee_amount ?? 0),
-                override: (mod.fee_billing_basis_override ?? "") as
-                  | ""
-                  | FeeBillingBasisEnum,
-              };
-              const isSaving = savingModuleId === mod.id;
-              const modErr = moduleErrors[mod.id];
-              const modNotice = moduleNotices[mod.id];
-              const savedFee = Number(mod.entry_fee_amount ?? 0);
-
-              return (
-                <li
-                  key={mod.id}
-                  className="space-y-3 rounded-xl border border-border bg-background p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-base font-semibold text-foreground">
-                      {pickField(locale, mod, "name")}
-                    </span>
-                    {savedFee === 0 ? (
-                      <span className="inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-base font-medium text-secondary-foreground">
-                        {tFees("freeLabel")}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-[160px_1fr_auto] sm:items-end">
-                    <label className="block space-y-1">
-                      <span className="text-base font-medium text-foreground">
-                        {tFees("activityFeeLabel")}
-                      </span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        step={1}
-                        value={draft.amount}
-                        onChange={(e) =>
-                          setModuleDrafts((prev) => ({
-                            ...prev,
-                            [mod.id]: { ...draft, amount: e.target.value },
-                          }))
-                        }
-                        className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      />
-                    </label>
-
-                    <label className="block space-y-1">
-                      <span className="text-base font-medium text-foreground">
-                        {tFees("billingBasisOverrideLabel")}
-                      </span>
-                      <select
-                        value={draft.override}
-                        onChange={(e) =>
-                          setModuleDrafts((prev) => ({
-                            ...prev,
-                            [mod.id]: {
-                              ...draft,
-                              override: e.target.value as "" | FeeBillingBasisEnum,
-                            },
-                          }))
-                        }
-                        className="min-h-12 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <option value="">{tFees("billingBasisOverrideInherit")}</option>
-                        <option value="PER_ACTIVITY">
-                          {tFees("billingBasisPerActivity")}
-                        </option>
-                        <option value="PER_ENTRY">
-                          {tFees("billingBasisPerEntry")}
-                        </option>
-                        <option value="PER_TEAM">
-                          {tFees("billingBasisPerTeam")}
-                        </option>
-                      </select>
-                    </label>
-
-                    <button
-                      type="button"
-                      disabled={isSaving || savingModuleId !== null}
-                      onClick={() => void handleSaveModuleFee(mod)}
-                      className="min-h-12 rounded-xl border border-border bg-secondary px-5 text-base font-semibold text-foreground hover:border-primary disabled:opacity-60"
-                    >
-                      {isSaving ? tFees("savingActivityFee") : tFees("saveActivityFee")}
-                    </button>
-                  </div>
-
-                  {modErr ? (
-                    <p
-                      role="alert"
-                      className="text-base font-medium text-destructive"
-                    >
-                      {modErr}
-                    </p>
-                  ) : null}
-                  {modNotice ? (
-                    <p
-                      role="status"
-                      className="text-base font-medium text-emerald-700 dark:text-emerald-300"
-                    >
-                      {modNotice}
-                    </p>
-                  ) : null}
-
-                  <ActivityPreEventSettingsEditor
-                    mod={mod}
-                    onSaved={onSaved}
-                  />
-                </li>
-              );
-            })}
+            {modules.map((mod) => (
+              <li key={mod.id} className="space-y-3 rounded-xl border border-border bg-background p-4">
+                <p className="text-base font-semibold text-foreground">{pickField(locale, mod, "name")}</p>
+                <ActivityPreEventSettingsEditor mod={mod} onSaved={onSaved} />
+              </li>
+            ))}
           </ul>
         )}
       </div>

@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
   addKeptEntry,
   askedDetails,
-  commonFee,
   draftHasAnswers,
   fittingGames,
   keepKnownChoices,
@@ -12,63 +11,8 @@ import {
   newChoice,
   parseDraft,
   parseKeptEntries,
-  signupFees,
   teamPlayerNames,
 } from "./signup.ts";
-
-const game = (id: string, fee: number, basis = "PER_ACTIVITY", groups = 1) => ({
-  id,
-  entry_fee_amount: fee,
-  effective_fee_billing_basis: basis,
-  categories: Array.from({ length: groups }, (_, i) => ({ id: `${id}${i}` })),
-});
-
-test("two games of 100 and a free one make 200", () => {
-  const fees = signupFees([game("a", 100), game("b", 100), game("c", 0)], {
-    a0: newChoice("SOLO"),
-    b0: newChoice("SOLO"),
-    c0: newChoice("SOLO"),
-  });
-  assert.equal(fees.total, 200);
-  assert.deepEqual(fees.lines.map((l) => l.amount), [100, 100, 0]);
-});
-
-test("singles and doubles of one game are one fee, unless the fee is for each group", () => {
-  const both = { a0: newChoice("SOLO"), a1: newChoice("DOUBLES") };
-  assert.equal(signupFees([game("a", 100, "PER_ACTIVITY", 2)], both).total, 100);
-  assert.equal(signupFees([game("a", 100, "PER_ENTRY", 2)], both).total, 200);
-});
-
-test("a team of 11 is 1,100 and the person signing up owes only their own 100", () => {
-  const names = Array.from({ length: 10 }, (_, i) => `${i + 1}. Player ${i + 2}`).join("\n");
-  const team = { ...newChoice("TEAM"), team_mode: "HAVE_TEAM" as const, team_players: names };
-  const fees = signupFees([game("a", 100)], { a0: team }, "Cap Tain");
-  assert.equal(fees.total, 100);
-  assert.deepEqual(fees.lines[0].team, { players: 11, total: 1100 });
-  assert.deepEqual(signupFees([game("a", 100, "PER_TEAM")], { a0: team }).lines[0].team, {
-    players: 11,
-    total: 100,
-  });
-});
-
-test("someone honored owes nothing, and their team still pays for the others", () => {
-  const names = "Two\nThree";
-  const team = { ...newChoice("TEAM"), team_mode: "HAVE_TEAM" as const, team_players: names };
-  const chosen = { a0: team, b0: newChoice("SOLO"), c0: newChoice("SOLO") };
-  const games = [game("a", 100), game("b", 100), game("c", 0)];
-  const fees = signupFees(games, chosen, "One", true);
-  assert.equal(fees.total, 0);
-  assert.deepEqual(fees.lines.map((l) => l.noFee), [true, true, false]);
-  assert.deepEqual(fees.lines[0].team, { players: 3, total: 200 });
-  const perTeam = signupFees([game("a", 100, "PER_TEAM")], { a0: team }, "One", true);
-  assert.equal(perTeam.lines[0].team?.total, 100);
-});
-
-test("a named partner makes a pair of 200; looking for one does not", () => {
-  const named = { ...newChoice("DOUBLES"), partner_mode: "NAMED" as const, partner_name: "Two" };
-  assert.equal(signupFees([game("a", 100)], { a0: named }).lines[0].team?.total, 200);
-  assert.equal(signupFees([game("a", 100)], { a0: newChoice("DOUBLES") }).lines[0].team, null);
-});
 
 test("player names come from lines, commas and numbered lists, once each, without the captain", () => {
   assert.deepEqual(teamPlayerNames("1. Asha Rao\n2) Two\n two , Three\n\n", "asha  rao"), [
@@ -149,12 +93,6 @@ test("only fitting groups are offered; the others come with their reason", () =>
     ["a all", "b kids"],
     ["a men ask", "a women ask", "c all closed"],
   ]);
-});
-
-test("one fee for all is said once", () => {
-  assert.equal(commonFee([{ entry_fee_amount: 100 }, { entry_fee_amount: 0 }, { entry_fee_amount: 100 }]), 100);
-  assert.equal(commonFee([{ entry_fee_amount: 100 }, { entry_fee_amount: 50 }]), null);
-  assert.equal(commonFee([{ entry_fee_amount: 0 }]), null);
 });
 
 test("a member is asked only for what the card lacks and a group needs", () => {

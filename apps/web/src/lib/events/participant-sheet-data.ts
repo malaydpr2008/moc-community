@@ -19,7 +19,7 @@ export function toPublicOfflineSnapshot(
   response: ParticipantSheetResponse,
 ): ParticipantSheetResponse {
   // Strictly strip all staff-only / private / per-user fields
-  // before persisting in IndexedDB (only public activity fee rules are kept).
+  // before persisting in IndexedDB.
   return {
     festival: {
       id: response.festival.id,
@@ -33,9 +33,6 @@ export function toPublicOfflineSnapshot(
       venue_hi: response.festival.venue_hi ?? "",
       entries_close_at: response.festival.entries_close_at ?? null,
       public_intake_open: response.festival.public_intake_open,
-      fee_billing_basis: response.festival.fee_billing_basis,
-      fee_instructions: response.festival.fee_instructions,
-      fee_instructions_hi: response.festival.fee_instructions_hi,
       nominations_open: Boolean(response.festival.nominations_open),
       nominations_close_at: response.festival.nominations_close_at ?? null,
     },
@@ -70,11 +67,6 @@ export function toPublicOfflineSnapshot(
       status: row.status,
       status_label: row.status_label,
       seed_number: row.seed_number,
-      entry_fee_amount: row.entry_fee_amount ?? 0,
-      effective_fee_billing_basis:
-        row.effective_fee_billing_basis ??
-        response.festival.fee_billing_basis ??
-        "PER_ACTIVITY",
       needs_partner: row.needs_partner,
       is_locked_for_draw: row.is_locked_for_draw,
       pending_edits_count: row.pending_edits_count,
@@ -185,8 +177,6 @@ export async function loadPublicOfflineSheet(
       status: reg.status as ParticipantSheetRow["status"],
       status_label: reg.status,
       seed_number: reg.seed_number ?? null,
-      entry_fee_amount: 0,
-      effective_fee_billing_basis: "PER_ACTIVITY",
       needs_partner: Boolean(reg.needs_partner),
       is_locked_for_draw: locked,
       pending_edits_count: 0,
@@ -270,9 +260,6 @@ export async function loadPublicOfflineSheet(
       venue_hi: festival.venue_hi ?? "",
       entries_close_at: festival.entries_close_at ?? null,
       public_intake_open: Boolean(festival.public_intake_open),
-      fee_billing_basis: "PER_ACTIVITY",
-      fee_instructions: "",
-      fee_instructions_hi: "",
       nominations_open: false,
       nominations_close_at: null,
     },

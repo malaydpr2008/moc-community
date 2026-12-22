@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  CashSheet,
   FestivalDetail,
   PaperworkDocTypeEnum,
   PaperworkPackResponse,
@@ -27,7 +26,6 @@ import {
   InningsGameSheets,
   type InningsSheetPart,
 } from "@/components/domain/events/paperwork/innings-game-sheets";
-import { CashSheets, DayTotalSheet } from "@/components/domain/events/paperwork/cash-sheets";
 import { ScheduleSheet } from "@/components/domain/events/paperwork/schedule-sheet";
 import { SetPointsSheet } from "@/components/domain/events/paperwork/set-points-sheet";
 import { SignupForm } from "@/components/domain/events/paperwork/signup-forms";
@@ -46,7 +44,6 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail, fetchFestivalPaperworkPack } from "@/lib/events/api";
-import { fetchCashSheet } from "@/lib/events/people-api";
 import { printableMatches } from "@/lib/events/innings-sheet";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -58,21 +55,19 @@ const MATCH_TEMPLATES = new Set([
   "GENERIC_SCORE",
 ]);
 
-/** Papers made here from other data; the API's paper list never holds fees or private details. */
-type OwnPaper = "signup_form" | "late_form" | "cash_sheet" | "day_total";
+/** Papers made here from other data; the API's paper list never holds private details. */
+type OwnPaper = "signup_form" | "late_form";
 type Paper = PaperworkDocTypeEnum | OwnPaper;
 
-const OWN_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["signup_form", "late_form", "cash_sheet", "day_total"]);
-const MONEY_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["cash_sheet", "day_total"]);
+const OWN_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["signup_form", "late_form"]);
 
 /** FR-030: the papers in the order they are used. `links` print from their own page. */
 const PAPER_GROUPS: Array<{
-  key: "signup" | "money" | "teams" | "matches" | "scoring" | "cultural" | "results";
+  key: "signup" | "teams" | "matches" | "scoring" | "cultural" | "results";
   papers: Paper[];
   links?: Array<"names" | "checkin" | "honors">;
 }> = [
   { key: "signup", papers: ["signup_form", "late_form"], links: ["names", "checkin"] },
-  { key: "money", papers: ["cash_sheet", "day_total"] },
   { key: "teams", papers: ["team_sheets"] },
   { key: "matches", papers: ["brackets", "schedule"] },
   { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
@@ -202,8 +197,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const reqSeqRef = React.useRef(0);
   const [event, setEvent] = React.useState<FestivalDetail | null>(null);
-  const [cash, setCash] = React.useState<CashSheet | null>(null);
-  const [moneyDenied, setMoneyDenied] = React.useState(false);
   const [ownFailed, setOwnFailed] = React.useState(false);
   const ownSeqRef = React.useRef(0);
   const [ownReady, setOwnReady] = React.useState(false);
@@ -306,23 +299,17 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     return () => window.clearTimeout(timer);
   }, [loadPack]);
 
-  // The sign-up form needs the games and fees, the cash sheet needs everyone with a fee.
+  // The entry form needs the games and groups of the event.
   const loadOwn = React.useCallback(async () => {
     if (!wholeEvent || !isOnline) return;
     const seq = ++ownSeqRef.current;
     setOwnReady(false);
-    const [detail, sheet] = await Promise.all([
-      orOffline(fetchFestivalDetail(slug)),
-      orOffline(fetchCashSheet(slug, selectedModuleIds)),
-    ]);
+    const detail = await orOffline(fetchFestivalDetail(slug));
     if (seq !== ownSeqRef.current) return;
-    const denied = sheet.status === 401 || sheet.status === 403;
     if (detail.ok) setEvent(detail.data);
-    setCash(sheet.ok ? sheet.data : null);
-    setMoneyDenied(denied);
-    setOwnFailed(!detail.ok || (!sheet.ok && !denied));
+    setOwnFailed(!detail.ok);
     setOwnReady(true);
-  }, [slug, wholeEvent, isOnline, selectedModuleIds]);
+  }, [slug, wholeEvent, isOnline]);
 
   React.useEffect(() => {
     void loadOwn();
@@ -405,19 +392,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
         }
       }
     }
-    const moneyPapers = () => {
-      if (!wholeEvent || moneyDenied) return;
-      if (cash && (wantAll || docType === "cash_sheet")) {
-        nodes.push(<CashSheets key="cash" {...common} sheet={cash} blankCount={effectiveBlankCount} />);
-      }
-      if (wantAll || docType === "day_total") {
-        for (const i of copies) nodes.push(<DayTotalSheet key={`day-${i}`} {...common} />);
-      }
-    };
-    if (OWN_PAPERS.has(docType)) {
-      moneyPapers();
-      return nodes;
-    }
+    if (OWN_PAPERS.has(docType)) return nodes;
     if (docType === "schedule" || (wantAll && data.schedule.length > 0)) {
       nodes.push(<ScheduleSheet key="schedule" {...common} rows={data.schedule} blankCount={effectiveBlankCount} />);
     }
@@ -591,18 +566,14 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
       const winners = new Map(data.modules.flatMap((m) => m.categories.map((cat) => [cat.id, cat.winners])));
       nodes.push(<WinnersSheet key="winners" {...common} modules={data.modules.map(toPaperworkModule)} winners={winners} />);
     }
-    if (wantAll) moneyPapers();
 
     return nodes;
-  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey, event, wholeEvent, cash, moneyDenied]);
+  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey, event, wholeEvent]);
 
-  const paperGroups = PAPER_GROUPS.filter(
-    (g) => wholeEvent || (g.key !== "signup" && g.key !== "money"),
-  ).filter((g) => g.key !== "money" || !moneyDenied);
-  // Printing before these arrive would leave out the forms and the cash sheet without a word.
+  const paperGroups = PAPER_GROUPS.filter((g) => wholeEvent || g.key !== "signup");
+  // Printing before this arrives would leave out the forms without a word.
   const ownPending =
     wholeEvent && isOnline && !ownReady && (docType === "all" || OWN_PAPERS.has(docType));
-  const showsMoney = wholeEvent && !moneyDenied && (docType === "all" || MONEY_PAPERS.has(docType));
   const paperButton = (paper: Paper) => (
     <button
       key={paper}
@@ -1032,13 +1003,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
             </p>
           )}
         </div>
-
-        {showsMoney && (
-          <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-medium text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            <Lock className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{t(docType === "all" ? "moneyInAll" : "moneyOnly")}</span>
-          </p>
-        )}
 
         {ownFailed && (docType === "all" || OWN_PAPERS.has(docType)) && (
           <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-base text-destructive">

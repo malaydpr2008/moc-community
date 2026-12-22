@@ -1,4 +1,4 @@
-"""Spec 028 (T061/T062): pairing two players loses no payment, answer or rules acceptance."""
+"""Spec 028 (T061/T062): pairing two players loses no answer or rules acceptance."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from accounts.models import RoleAssignment
 from accounts.services.guests import create_guest_profile, merge_guest_into_profile
 from events.models import (
     EventRegistration,
-    Festival,
     Team,
     TeamMember,
 )
@@ -41,14 +40,12 @@ PROMPTS = [
 ]
 
 
-def _env(basis: str) -> dict[str, Any]:
+def _env() -> dict[str, Any]:
     env = _setup_excel_festival(slug="pair-carry")
     fest, cat = env["festival"], env["cats"]["b_men_open_d"]
-    fest.fee_billing_basis = basis
     fest.is_published = True
     fest.save()
     module = cat.module
-    module.entry_fee_amount = 100
     module.intake_prompts = PROMPTS
     module.rules_declaration_required = True
     module.save()
@@ -121,7 +118,7 @@ def _sheet_entry(env: dict[str, Any], client: Any, pair: EventRegistration) -> d
 @pytest.mark.django_db
 @pytest.mark.parametrize("route", ROUTES)
 def test_answers_and_rules_are_kept_and_stay_private(route: str) -> None:
-    env = _env(Festival.FeeBillingBasis.PER_ACTIVITY)
+    env = _env()
     a = _single(env, "Pair One", "9876811001", size="s")
     b = _single(env, "Pair Two", "9876811002", size="l")
 
@@ -141,7 +138,7 @@ def test_answers_and_rules_are_kept_and_stay_private(route: str) -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize("route", ROUTES)
 def test_the_pair_accepted_the_rules_only_when_both_players_did(route: str) -> None:
-    env = _env(Festival.FeeBillingBasis.PER_ACTIVITY)
+    env = _env()
     a = _single(env, "Pair One", "9876811001", size="s")
     b = _single(env, "Pair Two", "9876811002", size="s", accepted=False)
     pair = _pair(env, route, a, b)
@@ -152,7 +149,7 @@ def test_the_pair_accepted_the_rules_only_when_both_players_did(route: str) -> N
 
 @pytest.mark.django_db
 def test_merging_a_guest_fills_the_kept_entrys_empty_answers() -> None:
-    env = _env(Festival.FeeBillingBasis.PER_ACTIVITY)
+    env = _env()
     guest_entry = _single(env, "Ravi Guest", "9876811003", size="l")
     _, member = _user_client("ravi@samaj.test", "Ravi Member", gender="MALE")
     kept = EventRegistration.objects.create(
@@ -166,7 +163,7 @@ def test_merging_a_guest_fills_the_kept_entrys_empty_answers() -> None:
 
 @pytest.mark.django_db
 def test_merging_a_guest_never_replaces_the_kept_entrys_own_answers() -> None:
-    env = _env(Festival.FeeBillingBasis.PER_ACTIVITY)
+    env = _env()
     guest_entry = _single(env, "Ravi Guest", "9876811003", size="l")
     _, member = _user_client("ravi@samaj.test", "Ravi Member", gender="MALE")
     earlier = timezone.now() - timedelta(days=2)

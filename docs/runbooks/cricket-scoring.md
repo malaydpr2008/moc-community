@@ -19,14 +19,12 @@ Pages used:
    preview warns about one person in two teams and about short teams; decide each warning before you import.
 2. **Players added later.** On the team entry, use "Add player" and type the name. A name always becomes a guest card,
    so the player can be picked in the XI and counted in the stats.
-3. **Fees.** The fee is charged for each player, so leave the game's fee on "per activity/game" (the default). Do not
-   choose "One fee per team" for this event. The fee is paid in cash at the venue.
-4. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).
-5. **Roles.** Give each Scorer the Scorer role for this game. Only Organizers can decide a tied or unfinished knockout.
-6. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over
+3. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).
+4. **Roles.** Give each Scorer the Scorer role for this game. Only Organizers can decide a tied or unfinished knockout.
+5. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over
    sheets. For one match only, choose it under "Which match?" on the innings sheets. This is the backup if a phone or
    the server fails.
-7. **Phones.** Each Scorer signs in on their phone, opens the event once while online (this saves it for offline use),
+6. **Phones.** Each Scorer signs in on their phone, opens the event once while online (this saves it for offline use),
    and checks the battery.
 
 ## 2. At the toss

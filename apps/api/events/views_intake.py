@@ -40,7 +40,6 @@ from events.serializers_intake import (
 )
 from events.services import eligibility
 from events.services import intake as svc
-from events.services.entry_book import signup_fee
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -170,7 +169,7 @@ class IntakeSubmitView(APIView):
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
         response = Response(
-            build_receipt_payload(req, fee=signup_fee(req)),
+            build_receipt_payload(req),
             status=status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED,
         )
         response["Cache-Control"] = "private, no-store"

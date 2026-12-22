@@ -3,7 +3,7 @@
  * Paperwork Pack: fixtures, team sheets, innings scoresheets (also the super over) and a blank
  * squad form. EN, HI or EN + HI, independent of the screen language.
  *
- * Privacy: names, village and team role only (no phone, dates, family names, notes or fees).
+ * Privacy: names, village and team role only (no phone, dates, family names or notes).
  */
 import {
   BALL_BOXES,

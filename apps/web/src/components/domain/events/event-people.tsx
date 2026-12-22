@@ -1,42 +1,19 @@
 "use client";
 
-import type {
-  EventPeople,
-  EventPerson,
-  FeeWaiverStaffReasonEnum,
-  MaybeSamePair,
-} from "@moc-community/api-client";
+import type { EventPeople, EventPerson, MaybeSamePair } from "@moc-community/api-client";
 import { ArrowLeft, Download, Phone, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { FeeWaiverBox } from "@/components/domain/events/fee-waiver-box";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import {
-  decidePair,
-  fetchPeople,
-  giveFeeWaiver,
-  makePeopleCards,
-  takeBackFeeWaiver,
-} from "@/lib/events/people-api";
-import { rupees } from "@/lib/events/document-lang";
+import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/people-api";
 import { downloadPeopleList } from "@/lib/events/ops-api";
 import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-const FILTERS: PeopleFilter[] = [
-  "all",
-  "same",
-  "over",
-  "several",
-  "sharing",
-  "nodob",
-  "nophone",
-  "fee",
-  "nofee",
-];
+const FILTERS: PeopleFilter[] = ["all", "same", "over", "several", "sharing", "nodob", "nophone"];
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60";
 const MAIN_BUTTON =
@@ -192,7 +169,6 @@ function Sharing({ data }: { data: EventPeople }) {
 /** Spec 033 (FR-015): everyone once, with all their games, and who may be on the list twice. */
 export function EventPeoplePage({ slug }: { slug: string }) {
   const t = useTranslations("eventPeople");
-  const locale = useLocale();
   const [data, setData] = useState<EventPeople | null>(null);
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -235,32 +211,6 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     } else refused(res.status, String(res.errorBody?.code ?? ""));
   };
 
-  const saveWaiver = async (
-    sending: ReturnType<typeof takeBackFeeWaiver>,
-    done: "waiver.given" | "waiver.takenBack",
-    person: EventPerson,
-  ) => {
-    setBusy(true);
-    setMessage(null);
-    const res = await orOffline(sending);
-    setBusy(false);
-    if (!res.ok || !res.data) {
-      refused(res.status, String(res.errorBody?.code ?? ""));
-      return false;
-    }
-    setData(res.data);
-    setMessage({ bad: false, text: t(done, { name: pickField(locale, person, "name") }) });
-    return true;
-  };
-  const free = (person: EventPerson, reason: FeeWaiverStaffReasonEnum, note: string) =>
-    saveWaiver(
-      giveFeeWaiver(slug, { member_id: person.member_id, reason, note }),
-      "waiver.given",
-      person,
-    );
-  const chargeAgain = (person: EventPerson) =>
-    saveWaiver(takeBackFeeWaiver(slug, person.member_id), "waiver.takenBack", person);
-
   const giveCards = async () => {
     setBusy(true);
     setMessage(null);
@@ -295,8 +245,6 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     sharing: data.sharing.length,
     nodob: data.counts.no_birth_date,
     nophone: data.counts.no_phone,
-    fee: data.counts.with_fee,
-    nofee: data.counts.no_fee,
   };
 
   return (
@@ -435,27 +383,13 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                         person.over_limit ? "border-rose-400" : "border-border",
                       )}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                        <Who person={person} />
-                        <p className="text-right text-base font-bold tabular-nums">
-                          {person.total > 0
-                            ? rupees(person.total)
-                            : t(person.waivers.length > 0 ? "noFee" : "free")}
-                        </p>
-                      </div>
+                      <Who person={person} />
                       {person.over_limit && (
                         <p className="text-base font-bold text-rose-700 dark:text-rose-300">
                           {t("overLimit")}
                         </p>
                       )}
                       <Games person={person} />
-                      <FeeWaiverBox
-                        person={person}
-                        canFree={data.can_free}
-                        busy={busy}
-                        onGive={(reason, note) => free(person, reason, note)}
-                        onTakeBack={() => chargeAgain(person)}
-                      />
                     </li>
                   ))}
                 </ul>

@@ -1,4 +1,4 @@
-/** Spec 032 (FR-011, FR-015): what changed on the "games, fees and dates" screen. */
+/** Spec 032 (FR-011, FR-015): what changed on the "games and dates" screen. */
 import { todayIso } from "./dates.ts";
 
 export interface GroupLike {
@@ -10,7 +10,6 @@ export interface GroupLike {
 export interface GameLike {
   id: string;
   kind?: string;
-  entry_fee_amount?: number;
   entries_close_at?: string | null;
   on_entry_form?: boolean;
   categories?: ReadonlyArray<GroupLike>;
@@ -23,7 +22,6 @@ export interface GroupDraft {
 
 export interface GameDraft {
   kind: string;
-  fee: string;
   lastDate: string;
   onForm: boolean;
   groups: Record<string, GroupDraft>;
@@ -47,7 +45,6 @@ export function endsPartDay(iso: string | null | undefined): boolean {
 export function toDraft(game: GameLike): GameDraft {
   return {
     kind: game.kind ?? "GAME",
-    fee: String(game.entry_fee_amount ?? 0),
     lastDate: lastDay(game.entries_close_at),
     onForm: game.on_entry_form !== false,
     groups: Object.fromEntries(
@@ -69,13 +66,11 @@ export interface GameChanges {
 
 const whole = (text: string) => /^\d{1,5}$/.test(text.trim());
 
-/** "fee" or "places" when a number is wrong, else only what differs from what is saved. */
-export function changesOf(saved: GameLike, draft: GameDraft): GameChanges | "fee" | "places" {
-  if (!whole(draft.fee)) return "fee";
+/** "places" when a number is wrong, else only what differs from what is saved. */
+export function changesOf(saved: GameLike, draft: GameDraft): GameChanges | "places" {
   const before = toDraft(saved);
   const game: Record<string, unknown> = {};
   if (draft.kind !== before.kind) game.kind = draft.kind;
-  if (Number(draft.fee) !== Number(before.fee)) game.entry_fee_amount = Number(draft.fee);
   if (draft.lastDate !== before.lastDate || endsPartDay(saved.entries_close_at)) game.entries_close_at = draft.lastDate || null;
   if (draft.onForm !== before.onForm) game.on_entry_form = draft.onForm;
   const groups: GameChanges["groups"] = {};

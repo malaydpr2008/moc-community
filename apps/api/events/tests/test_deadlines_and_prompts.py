@@ -1,4 +1,4 @@
-"""Spec 028 (US1 & US3) tests: fees, privacy, deadlines, caps & prompts."""
+"""Spec 028 (US1 & US3) tests: privacy, deadlines, caps & prompts."""
 
 from __future__ import annotations
 
@@ -22,11 +22,8 @@ from events.models import (
     EventRegistration,
     Festival,
     RegistrationRequest,
-    Team,
-    TeamMember,
 )
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
-from events.services.cash_sheet import cash_sheet
 from events.tests.intake_client import IntakeClient
 
 
@@ -82,14 +79,11 @@ def seed_env() -> dict[str, Any]:
     org_user, org = _make_member("s28-org@example.test", "Fest Organizer", phone="+919100000002")
 
     fest = Festival.objects.create(
-        title="Spec 028 Fee Fest",
-        title_hi="स्पेक 028 शुल्क उत्सव",
+        title="Spec 028 Fest",
+        title_hi="स्पेक 028 उत्सव",
         is_published=True,
         public_intake_open=True,
         status=Festival.Status.OPEN_FOR_REGISTRATION,
-        fee_billing_basis=Festival.FeeBillingBasis.PER_ACTIVITY,
-        fee_instructions="Pay at registration desk.",
-        fee_instructions_hi="पंजीकरण काउंटर पर भुगतान करें।",
     )
     assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
 
@@ -98,7 +92,6 @@ def seed_env() -> dict[str, Any]:
         name="Game One",
         name_hi="खेल एक",
         slug="game-one",
-        entry_fee_amount=100,
     )
     g1_singles = EventCategory.objects.create(
         module=mod_g1,
@@ -118,7 +111,6 @@ def seed_env() -> dict[str, Any]:
         name="Game Two",
         name_hi="खेल दो",
         slug="game-two",
-        entry_fee_amount=100,
     )
     g2_solo = EventCategory.objects.create(
         module=mod_g2,
@@ -127,15 +119,14 @@ def seed_env() -> dict[str, Any]:
         entry_type=EventCategory.EntryType.SOLO,
     )
 
-    mod_free = ActivityModule.objects.create(
+    mod_g3 = ActivityModule.objects.create(
         festival=fest,
-        name="Game Three Free",
-        name_hi="खेल तीन निशुल्क",
-        slug="game-three-free",
-        entry_fee_amount=0,
+        name="Game Three",
+        name_hi="खेल तीन",
+        slug="game-three",
     )
-    g3_free = EventCategory.objects.create(
-        module=mod_free,
+    g3_solo = EventCategory.objects.create(
+        module=mod_g3,
         name="Showcase",
         name_hi="प्रस्तुति",
         entry_type=EventCategory.EntryType.SOLO,
@@ -152,57 +143,13 @@ def seed_env() -> dict[str, Any]:
         "g1_doubles": g1_doubles,
         "mod_g2": mod_g2,
         "g2_solo": g2_solo,
-        "mod_free": mod_free,
-        "g3_free": g3_free,
+        "mod_g3": mod_g3,
+        "g3_solo": g3_solo,
     }
 
 
 @pytest.mark.django_db
-def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[str, Any]) -> None:
-    fest = seed_env["fest"]
-    mod_g1 = seed_env["mod_g1"]
-    seed_env["mod_g2"]
-
-    u1, p1 = _make_member("s28-p1@example.test", "Player Alpha", phone="+919800000011")
-    _, partner = _make_member("s28-p1b@example.test", "Player Partner", phone="+919800000012")
-
-    reg_s = EventRegistration.objects.create(category=seed_env["g1_singles"], member=p1)
-    team = Team.objects.create(category=seed_env["g1_doubles"], name="Alpha Duo")
-    TeamMember.objects.create(team=team, member=p1)
-    TeamMember.objects.create(team=team, member=partner)
-    reg_d = EventRegistration.objects.create(category=seed_env["g1_doubles"], team=team)
-    reg_g2 = EventRegistration.objects.create(category=seed_env["g2_solo"], member=p1)
-
-    p1_client = IntakeClient()
-    p1_client.force_authenticate(user=u1)
-    org_client = IntakeClient()
-    org_client.force_authenticate(user=seed_env["org_user"])
-
-    my_status_url = f"/api/v1/festivals/{fest.slug}/my-sheet-status/"
-
-    # Under PER_ACTIVITY default: Singles + Doubles in Game One count as 1 unit (₹100),
-    # plus Game Two (₹100) => total_payable = 200 (NOT 300).
-    assert p1_client.get(my_status_url).data["total_fee"] == 200
-
-    # The partner owes for Game One only, and may see nobody else's amount.
-    owed = {r["name"]: r["amount"] for r in cash_sheet(fest)["rows"]}
-    assert owed == {p1.full_name: 200, partner.full_name: 100}
-
-    # With one fee per entry in Game One, Singles and Doubles are two fees; Game Two stays one.
-    mod_patch = org_client.patch(
-        f"/api/v1/modules/{mod_g1.id}/", {"fee_billing_basis_override": "PER_ENTRY"}, format="json"
-    )
-    assert mod_patch.status_code == 200
-    after = p1_client.get(my_status_url).data
-    assert after["total_fee"] == 300
-    basis = {e["registration_id"]: e["effective_fee_billing_basis"] for e in after["my_entries"]}
-    assert basis[str(reg_s.id)] == basis[str(reg_d.id)] == "PER_ENTRY"
-    assert basis[str(reg_g2.id)] == "PER_ACTIVITY"
-    assert cash_sheet(fest)["total"] == 400
-
-
-@pytest.mark.django_db
-def test_the_public_sheet_shows_fee_rules_and_nobodys_total(seed_env: dict[str, Any]) -> None:
+def test_the_public_sheet_shows_no_staff_details(seed_env: dict[str, Any]) -> None:
     fest = seed_env["fest"]
     _, owner = _make_member("s28-own@example.test", "Owner Player", phone="+919800000091")
     other, _ = _make_member("s28-oth@example.test", "Unrelated Player", phone="+919800000092")
@@ -212,14 +159,12 @@ def test_the_public_sheet_shows_fee_rules_and_nobodys_total(seed_env: dict[str, 
     other_c.force_authenticate(user=other)
 
     pub = IntakeClient().get(sheet_url)
-    assert pub.data["festival"]["fee_instructions"] == "Pay at registration desk."
-    row = next(r for r in pub.data["rows"] if r["registration_id"] == str(reg.id))
-    assert row["entry_fee_amount"] == 100
+    assert str(reg.id) in [r["registration_id"] for r in pub.data["rows"]]
     for seen in (str(pub.data), str(other_c.get(sheet_url).data)):
-        for forbidden in ("total_fee", "staff_fields", "staff_members", "payment"):
+        for forbidden in ("staff_fields", "staff_members"):
             assert forbidden not in seen
     mine = other_c.get(f"/api/v1/festivals/{fest.slug}/my-sheet-status/").data
-    assert (mine["my_entries"], mine["total_fee"]) == ([], 0)
+    assert mine["my_entries"] == []
 
 
 def test_history_never_stores_nominators_details() -> None:

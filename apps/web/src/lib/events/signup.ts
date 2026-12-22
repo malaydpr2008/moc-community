@@ -1,5 +1,5 @@
 /**
- * Spec 032: the public sign-up form without its screen: fees before sending, required details,
+ * Spec 032: the public sign-up form without its screen: required details,
  * team player names, and the answers kept on the phone until they are sent.
  */
 
@@ -55,65 +55,6 @@ export function teamPlayerNames(text: string, ownName = ""): string[] {
     out.push(name);
   }
   return out;
-}
-
-export interface FeeModuleLike {
-  id: string;
-  entry_fee_amount?: number | null;
-  effective_fee_billing_basis?: string | null;
-  categories: ReadonlyArray<{ id: string }>;
-}
-
-export interface SignupFeeLine {
-  moduleId: string;
-  categoryIds: string[];
-  /** What the person signing up owes for this game. */
-  amount: number;
-  noFee: boolean;
-  /** The whole pair or team, when its players are named on the form. */
-  team: { players: number; total: number } | null;
-}
-
-export interface SignupFees {
-  lines: SignupFeeLine[];
-  total: number;
-}
-
-/** The fee is per player and per game: several groups of one game are one fee. */
-export function signupFees(
-  modules: ReadonlyArray<FeeModuleLike>,
-  selected: Readonly<Record<string, SignupChoice>>,
-  ownName = "",
-  /** Spec 035: the signed-in person owes no fee in this event; their teammates still do. */
-  noFee = false,
-): SignupFees {
-  const lines: SignupFeeLine[] = [];
-  for (const mod of modules) {
-    const chosen = mod.categories.filter((c) => c.id in selected);
-    if (chosen.length === 0) continue;
-    const fee = Math.max(0, Math.trunc(Number(mod.entry_fee_amount ?? 0)) || 0);
-    const basis = mod.effective_fee_billing_basis ?? "PER_ACTIVITY";
-    let others = 0;
-    for (const cat of chosen) {
-      const choice = selected[cat.id];
-      if (choice.team_mode === "HAVE_TEAM") {
-        others = Math.max(others, teamPlayerNames(choice.team_players, ownName).length);
-      } else if (choice.partner_mode === "NAMED" && choice.partner_name.trim()) {
-        others = Math.max(others, 1);
-      }
-    }
-    lines.push({
-      moduleId: mod.id,
-      categoryIds: chosen.map((c) => c.id),
-      amount: noFee ? 0 : basis === "PER_ENTRY" ? fee * chosen.length : fee,
-      noFee: noFee && fee > 0,
-      team:
-        others > 0 && fee > 0
-          ? { players: others + 1, total: basis === "PER_TEAM" ? fee : fee * (others + (noFee ? 0 : 1)) }
-          : null,
-    });
-  }
-  return { lines, total: lines.reduce((sum, line) => sum + line.amount, 0) };
 }
 
 export type RequiredDetail =
@@ -205,12 +146,6 @@ export function fittingGames<
     if (groups.length > 0) games.push({ mod, groups });
   }
   return { games, others };
-}
-
-/** The one fee of all games that cost something, or null when they differ: then each row says its own. */
-export function commonFee(modules: readonly { entry_fee_amount?: number | null }[]): number | null {
-  const fees = new Set(modules.map((m) => Number(m.entry_fee_amount ?? 0)).filter((f) => f > 0));
-  return fees.size === 1 ? ([...fees][0] ?? null) : null;
 }
 
 /** What the first step asks somebody the site knows: only what the card lacks. */

@@ -19,7 +19,6 @@ from events.models import (
 )
 from events.services import intake
 from events.tests.test_moves_and_rejoins import (
-    PER_ACTIVITY,
     _entry,
     _env,
     _guest,
@@ -33,8 +32,8 @@ def _cat(env: dict[str, Any], entry_type: str) -> str:
     return next(k for k, c in env["cats"].items() if c.entry_type == entry_type)
 
 
-def _open(basis: str = PER_ACTIVITY) -> dict[str, Any]:
-    env = _env(basis)
+def _open() -> dict[str, Any]:
+    env = _env()
     env["festival"].public_intake_open = True
     env["festival"].is_published = True
     env["festival"].save()

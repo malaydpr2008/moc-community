@@ -68,9 +68,9 @@ def event() -> Festival:
         max_total_per_person=3,
     )
 
-    def add(name: str, kind: str, style: str, fee: int, *groups: tuple[str, str, str]) -> None:
+    def add(name: str, kind: str, style: str, *groups: tuple[str, str, str]) -> None:
         module = ActivityModule.objects.create(
-            festival=fest, name=name, kind=kind, template_type=style, entry_fee_amount=fee
+            festival=fest, name=name, kind=kind, template_type=style
         )
         for label, entry_type, gender in groups:
             EventCategory.objects.create(
@@ -83,19 +83,18 @@ def event() -> Festival:
             )
 
     for name in ("Game A", "Game B", "Game C"):
-        add(name, "GAME", "WIN_DRAW_LOSS", 100, ("Women", "SOLO", "FEMALE"))
+        add(name, "GAME", "WIN_DRAW_LOSS", ("Women", "SOLO", "FEMALE"))
     add(
         "Song",
         "CULTURAL",
         "JUDGE_RUBRIC",
-        100,
         ("Open to all", "SOLO", ""),
         ("Duet", "DOUBLES", ""),
         ("Group", "TEAM", ""),
     )
     for name in ("Art 1", "Art 2", "Art 3"):
-        add(name, "CULTURAL", "JUDGE_RUBRIC", 100, ("Open to all", "SOLO", ""))
-    add("Fun", "FUN", "PARTICIPATION", 0, ("Women", "SOLO", "FEMALE"))
+        add(name, "CULTURAL", "JUDGE_RUBRIC", ("Open to all", "SOLO", ""))
+    add("Fun", "FUN", "PARTICIPATION", ("Women", "SOLO", "FEMALE"))
     return fest
 
 
@@ -223,7 +222,7 @@ def test_form_refuses_four_and_says_which_limit(event: Festival) -> None:
     assert RegistrationRequest.objects.count() == 0
 
 
-def test_named_partner_gets_a_card_a_fee_and_a_place_in_the_limit(
+def test_named_partner_gets_a_card_and_a_place_in_the_limit(
     event: Festival, admin: tuple[APIClient, MemberProfile]
 ) -> None:
     duet = _group(event, "Song", "Duet")
@@ -238,7 +237,7 @@ def test_named_partner_gets_a_card_a_fee_and_a_place_in_the_limit(
     partner = MemberProfile.objects.get(full_name="Bela Ben")
     assert partner.is_guest_profile and partner.phone == "+919800000002"
     listed = {p["name"]: p for p in people.people_of(event)["people"]}
-    assert listed["Bela Ben"]["total"] == listed["Asha Devi"]["total"] == 100
+    assert len(listed["Bela Ben"]["cultural"]) == len(listed["Asha Devi"]["cultural"]) == 1
     assert not TeamMember.objects.filter(member__isnull=True).exists()
 
 
@@ -263,7 +262,7 @@ def test_other_spelling_and_a_known_partner_wait_for_staff(event: Festival) -> N
     assert "Art 1" not in json.dumps(reply.data, default=str)
 
 
-def test_a_performing_group_signs_up_and_each_person_pays(
+def test_a_performing_group_signs_up_and_each_person_is_listed(
     event: Festival, admin: tuple[APIClient, MemberProfile]
 ) -> None:
     item = {
@@ -276,7 +275,7 @@ def test_a_performing_group_signs_up_and_each_person_pays(
     _approve(admin[1])
     entry = EventRegistration.objects.get()
     assert entry.team is not None and entry.team.members.count() == 3
-    assert [p["total"] for p in people.people_of(event)["people"]] == [100, 100, 100]
+    assert len(people.people_of(event)["people"]) == 3
 
 
 # --- Same person? ------------------------------------------------------------------------------
@@ -330,7 +329,7 @@ def test_pairs_are_listed_joined_and_flagged_when_together_over_the_limit(
     after = client.post(url, {"a": str(a.pk), "b": str(b.pk), "decision": "SAME"}, format="json")
     assert after.status_code == 200, after.data
     row = next(p for p in after.data["people"] if p["phone"] == "+919800000001" and p["games"])
-    assert (row["over_limit"], row["total"]) == (True, 400)
+    assert (row["over_limit"], people.games_of(row)) == (True, 4)
     # Both were in Game A: one entry stays.
     assert _group(event, "Game A").registrations.count() == 1
     assert MemberProfile.objects.filter(full_name__in=["Asha Devi", "आशा देवी"]).count() == 2
@@ -480,7 +479,7 @@ def test_partner_named_only_beside_a_player_is_entered_too(
     assert entry.team is not None and entry.performance_title == "Evening song"
     partner = MemberProfile.objects.get(full_name="Bela Ben")
     assert partner.phone == ""  # The phone in the row is the player's.
-    assert [p["total"] for p in people.people_of(event)["people"]] == [100, 100]
+    assert len(people.people_of(event)["people"]) == 2
     before = (MemberProfile.objects.count(), EventRegistration.objects.count())
     _import(event, admin[1], row)
     assert (MemberProfile.objects.count(), EventRegistration.objects.count()) == before

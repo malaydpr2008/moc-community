@@ -1,4 +1,4 @@
-"""Spec 032 Release B: team sheets, set sheets, day schedule, winners sheet and cash sheet.
+"""Spec 032 Release B: team sheets, set sheets, day schedule, and winners sheet.
 Made-up people only."""
 
 from __future__ import annotations
@@ -43,19 +43,6 @@ def _enter(cat: EventCategory, name: str) -> MemberProfile:
     return member
 
 
-def _team(cat: EventCategory, *people: MemberProfile | str) -> EventRegistration:
-    team = Team.objects.create(category=cat, name="Side")
-    for p in people:
-        if isinstance(p, str):
-            TeamMember.objects.create(team=team, guest_name=p)
-        else:
-            TeamMember.objects.create(team=team, member=p)
-            if team.captain_member is None:
-                team.captain_member = p
-                team.save()
-    return EventRegistration.objects.create(category=cat, team=team)
-
-
 def _url(fest: Festival, tail: str) -> str:
     return f"/api/v1/festivals/{fest.slug}/{tail}"
 
@@ -68,13 +55,6 @@ def _pack(client: APIClient, fest: Festival, doc_type: str, **params: Any) -> di
 
 def _groups(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {c["name"]: c for m in data["modules"] for c in m["categories"]}
-
-
-def _values(node: Any) -> list[Any]:
-    if isinstance(node, dict | list):
-        inner = node.values() if isinstance(node, dict) else node
-        return [v for child in inner for v in _values(child)]
-    return [node]
 
 
 def _side(cat: EventCategory, name: str) -> EventRegistration:
@@ -175,9 +155,9 @@ def test_hidden_groups_nobody_joined_are_not_printed(fest: Festival) -> None:
 
 
 @pytest.mark.parametrize("doc_type", VALID_DOC_TYPES)
-def test_no_ground_paper_shows_private_or_payment_details(fest: Festival, doc_type: str) -> None:
+def test_no_ground_paper_shows_private_details(fest: Festival, doc_type: str) -> None:
     staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
-    net = _game(fest, "Net", fee=731, types=(TEAM,), template=SETS)[TEAM]
+    net = _game(fest, "Net", types=(TEAM,), template=SETS)[TEAM]
     red, blue = _side(net, "Red"), _side(net, "Blue")
     Match.objects.create(
         category=net, side_a_registration=red, side_b_registration=blue, notes="staff words"
@@ -185,52 +165,10 @@ def test_no_ground_paper_shows_private_or_payment_details(fest: Festival, doc_ty
     CategoryPodium.objects.create(category=net, registration=red, rank=1)
     EventCategory.objects.filter(pk=net.pk).update(winners_published=True)
     data = _pack(staff, fest, doc_type)
-    assert not _keys(data) & (FORBIDDEN_PII_KEYS | {"amount", "fee", "entry_fee_amount"})
+    assert not _keys(data) & FORBIDDEN_PII_KEYS
     text = json.dumps(data, ensure_ascii=False)
     for secret in ("9876512345", "Hidden Parent", "1991-02-03", "staff words"):
         assert secret not in text
-    assert not {731, "731"} & set(_values(data))
-
-
-def test_the_cash_sheet_has_a_line_for_everyone_with_a_fee(fest: Festival) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
-    alpha = _game(fest, "Alpha", types=(SOLO, TEAM))
-    beta = _game(fest, "Beta", types=(SOLO,))
-    asha = _enter(alpha[SOLO], "Asha")
-    EventRegistration.objects.create(category=beta[SOLO], member=asha)
-    _team(alpha[TEAM], asha, "Only Name")
-    _enter(_game(fest, "Free", fee=0)[SOLO], "No Fee")
-
-    res = staff.get(_url(fest, "cash-sheet/"))
-    assert res["Cache-Control"] == "private, no-store"
-    sheet = res.json()
-    lines = {r["name"]: (r["amount"], [g["name"] for g in r["games"]]) for r in sheet["rows"]}
-    assert lines == {"Asha": (200, ["Alpha", "Beta"]), "Only Name": (100, ["Alpha"])}
-    assert {r["name"]: bool(r["person_number"]) for r in sheet["rows"]} == {
-        "Asha": True,
-        "Only Name": False,
-    }
-    assert sheet["total"] == 300
-    assert "9876512345" not in res.content.decode()
-    assert "Hidden" not in res.content.decode()
-
-    one = staff.get(_url(fest, f"cash-sheet/?module_id={beta[SOLO].module_id}")).json()
-    assert [(r["name"], r["amount"]) for r in one["rows"]] == [("Asha", 100)]
-    assert staff.get(_url(fest, "cash-sheet/?module_id=x")).status_code == 400
-
-
-def test_the_cash_sheet_is_for_money_staff_only(
-    fest: Festival, django_assert_max_num_queries: Any
-) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
-    scorer, _ = _client("Score Person", RoleAssignment.Role.SCORER)
-    cat = _game(fest, "Alpha")[SOLO]
-    for i in range(30):
-        _enter(cat, f"P{i}")
-    assert scorer.get(_url(fest, "cash-sheet/")).status_code == 403
-    assert APIClient().get(_url(fest, "cash-sheet/")).status_code in (401, 403)
-    with django_assert_max_num_queries(20):
-        assert staff.get(_url(fest, "cash-sheet/")).json()["total"] == 3000
 
 
 def test_the_first_visit_makes_one_casual_bucket() -> None:

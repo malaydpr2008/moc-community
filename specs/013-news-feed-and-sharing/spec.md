@@ -7,7 +7,8 @@
 **Status**: Draft, waits for the owner's yes. Changed on 2026-12-22: news has its own page, results write drafts (now P1), and
 helpers send photos and news (story 6). Pictures: row "Alerts and news" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8).
-Story 7 is in the row "News from ready lines", drawn on 2026-12-23
+Story 7 is in the row "News from ready lines", drawn on 2026-12-23, approved and built the same day ([plan](plan.md),
+[tasks](tasks.md)), not on the live site yet.
 
 **Before 2 January**: stories 1, 4, 5, 6 and 7 in their small form: photo, short words, post, share. Formatting, planned posts,
 pinning, albums and the preview picture come after the event.

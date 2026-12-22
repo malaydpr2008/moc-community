@@ -202,7 +202,7 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `ActivityModule.activity_type`, `EventCategory.division` | 011 | Links to the library; rules are copied into the event |
 | `BracketTemplate` | 012 | Bracket shapes as data (knockout, league, groups then knockout; places, 3rd place, round names) |
 | `Draw`, `DrawGroup`, `Match.draw` | 012 | A group's draw: placements, how filled (hand, seeding, lots), draft or locked |
-| `Post`, `PostImage` | 013 | News: title, text, photos, kind, visibility, state, pin, event link |
+| `NewsPost`, `PunchLine` | 013 | News of an event: ready line, own heading and text, one private photo, state; and the ready lines in two languages |
 | `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
 | `SiteSettings` | 015 | One record: name, short name, tagline, logo, cover, about, contact |
 | `Festival.is_current`, `cover`, `short_name` | 015 | The current event (one at a time) and its mini-site header |

@@ -2290,6 +2290,8 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.ORGANIZER,
                     RoleAssignment.Role.SCORER,
                     RoleAssignment.Role.JUDGE,
+                    # Only to find the event they send news of (spec 013): no matches come with it.
+                    RoleAssignment.Role.EDITOR,
                 ],
             )
             has_global_scorer = roles.filter(

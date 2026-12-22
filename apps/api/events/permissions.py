@@ -67,6 +67,32 @@ def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> b
     ).exists()
 
 
+def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
+    """Spec 013 story 7: who may send news that then waits for an organizer. An Editor, Scorer or
+    Judge of this event, or of one of its games. Being an approved volunteer is not enough."""
+    if member is None:
+        return False
+    if can_post_notice(member, festival_id):
+        return True
+    games = ActivityModule.objects.filter(festival_id=festival_id).values("id")
+    return (
+        RoleAssignment.objects.filter(
+            member=member,
+            role__in=[
+                RoleAssignment.Role.EDITOR,
+                RoleAssignment.Role.SCORER,
+                RoleAssignment.Role.JUDGE,
+            ],
+        )
+        .filter(
+            Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
+            | Q(scope_festival_id=festival_id)
+            | Q(scope_module_id__in=games)
+        )
+        .exists()
+    )
+
+
 def can_edit_event_info(member: MemberProfile | None, festival_id: UUID | None) -> bool:
     """Spec 019: the info desk is kept by the people who post notices (incl. Editors)."""
     return can_post_notice(member, festival_id)

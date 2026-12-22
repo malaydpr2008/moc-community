@@ -22,6 +22,7 @@ from events.models import (
     EventRegistration,
     Festival,
     Match,
+    NewsPost,
     PerformanceEntry,
     ScheduleBlock,
     TeamMember,
@@ -154,7 +155,7 @@ def sections_of(festival: Festival) -> dict[str, Any]:
         "results": has_results,
         "winners": has_winners,
         "photos": False,  # spec 014
-        "news": False,  # spec 013
+        "news": festival.news.filter(state=NewsPost.State.POSTED).exists(),
         "info": _has_info(festival),
         "people_count": people_count(festival),
     }

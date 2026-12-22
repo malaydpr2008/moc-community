@@ -352,6 +352,8 @@ class AdminMergeGuestView(APIView):
 
 
 EVENT_SCOPED_ROLES = {
+    # Spec 013: limited to one event, an Editor only sends news, which waits for an organizer.
+    RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.ORGANIZER,
     RoleAssignment.Role.SCORER,
     RoleAssignment.Role.JUDGE,
@@ -359,7 +361,7 @@ EVENT_SCOPED_ROLES = {
 
 
 def _scope_problem(role: str, festival_id: Any) -> str | None:
-    """Only Organizer, Scorer and Judge can be limited to one event, and the event must exist."""
+    """Which roles can be limited to one event; and that event must exist."""
     if role == RoleAssignment.Role.TEAM_MANAGER:
         return "Team managers are chosen on the team's page."
     if festival_id is None:

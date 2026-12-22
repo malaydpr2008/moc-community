@@ -57,7 +57,7 @@ def test_admin_limits_roles_to_one_event():
     res = assign("ORGANIZER", str(one.id))
     assert res.status_code == 201
     assert res.data["scope_festival_id"] == str(one.id)
-    assert assign("EDITOR", str(one.id)).status_code == 400  # site-wide role
+    assert assign("EDITOR", str(one.id)).status_code == 201  # sends news only (spec 013)
     assert assign("ADMIN", str(one.id)).status_code == 400
     assert assign("JUDGE", "00000000-0000-0000-0000-000000000000").status_code == 400
     assert assign("SCORER", str(one.id)).status_code == 201

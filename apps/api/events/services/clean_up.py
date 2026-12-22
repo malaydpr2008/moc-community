@@ -37,6 +37,7 @@ from events.models import (
     LastingTeam,
     LastingTeamPlayer,
     Match,
+    NewsPost,
     PerformanceEntry,
     PushSubscription,
     RegistrationEditSuggestion,
@@ -79,6 +80,7 @@ ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
     (RegistrationImport, "festival"),
     (PushSubscription, "festival"),
     (VolunteerRequest, "festival"),
+    (NewsPost, "festival"),
 )
 SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)
 
@@ -187,9 +189,14 @@ def _delete_teams(teams: QuerySet[LastingTeam]) -> None:
     teams.delete()
 
 
+def _delete_news_photos(posts: QuerySet[NewsPost]) -> None:
+    _delete_files(f for p in posts for f in (p.photo, p.photo_small))
+
+
 def _delete_events(festivals: QuerySet[Festival]) -> None:
     _delete_files(f.cover for f in festivals)
     _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival__in=festivals))
+    _delete_news_photos(NewsPost.objects.filter(festival__in=festivals))
     festivals.delete()
 
 
@@ -322,6 +329,7 @@ def fresh_start(
 
     _delete_events(Festival.objects.exclude(pk=keep.pk))
     _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=keep))
+    _delete_news_photos(NewsPost.objects.filter(festival=keep))
     for model, path in ADDED_TO_EVENT:
         model.objects.filter(**{path: keep}).delete()
     _delete_teams(LastingTeam.objects.all())

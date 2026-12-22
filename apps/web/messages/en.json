@@ -22,7 +22,8 @@
     "results": "Results",
     "info": "Rules, contacts and venue",
     "allEvents": "All events",
-    "back": "Back"
+    "back": "Back",
+    "news": "News"
   },
   "theme": {
     "toggleLabel": "Toggle light and dark theme",
@@ -1088,7 +1089,7 @@
       },
       "EDITOR": {
         "name": "Editor",
-        "what": "Posts notices and keeps the event's info desk. Sees no private details."
+        "what": "Posts notices and news, and keeps the event's info desk. Limited to one event: only sends news, which an organizer looks at first. Sees no private details."
       },
       "ORGANIZER": {
         "name": "Organizer",
@@ -4991,6 +4992,154 @@
       "live": "Get the results on WhatsApp as they come.",
       "results": "Get the next results on WhatsApp.",
       "me": "Get the news of the event on WhatsApp."
+    }
+  },
+  "news": {
+    "title": "News",
+    "newNews": "New news",
+    "write": "Write news",
+    "workspace": "Workspace",
+    "waitingShort": "{count} waiting",
+    "kind": {
+      "WINNER": "Winner",
+      "CLOSE": "Close match",
+      "STAGE": "On the stage",
+      "MOMENT": "A nice moment",
+      "NOTICE": "Notice"
+    },
+    "place": {
+      "winner": "winner",
+      "champion": "champion",
+      "name": "name",
+      "village": "village",
+      "game": "game",
+      "group": "group",
+      "score": "score"
+    },
+    "step1": "1. What happened?",
+    "whichMatch": "Which match?",
+    "whichPerformance": "Which performance?",
+    "noResult": "No result is there yet. You can still send a nice moment or a notice.",
+    "noPerformance": "Nobody has been on the stage yet. You can still send a nice moment or a notice.",
+    "changeIt": "Change",
+    "showAll": "Show all {count}",
+    "step2": "2. The photo",
+    "takePhoto": "Take photo",
+    "choosePhoto": "Choose",
+    "photoAdded": "Photo added. You can take another one.",
+    "noPhotoNeeded": "A notice can go without a photo.",
+    "removePhoto": "Send without a photo",
+    "everyone": "Everyone may see the photo",
+    "everyoneHint": "Off: only members see it. Ask the people in it first.",
+    "step3": "3. A punch line",
+    "step3Hint": "Tap one. Names and score come from the site.",
+    "step3Plain": "Tap one.",
+    "step3First": "First tap what the news is about, above.",
+    "noLine": "No line fits here. Please choose something else above.",
+    "step4": "4. Your own words",
+    "step4Hint": "Only if you want. You can leave both empty.",
+    "step4Notice": "Write here what people should know.",
+    "heading": "Heading",
+    "body": "What else should people know?",
+    "preview": "This is how people see it",
+    "yourPhoto": "Your photo",
+    "now": "Now",
+    "lack": {
+      "subject": "Choose what it is about",
+      "photo": "Add a photo to send it",
+      "line": "Choose a line",
+      "words": "Write a few words to send it"
+    },
+    "send": "Send",
+    "post": "Post now",
+    "sending": "Sending…",
+    "offlineHint": "No internet? It waits on this phone and goes out by itself.",
+    "sent": {
+      "posted": "Posted. People can read it now.",
+      "waits": "Sent. The organizer looks at it.",
+      "phone": "Saved on this phone. It goes out by itself when the internet is back."
+    },
+    "another": "Write another",
+    "seeIt": "See it on the site",
+    "onPhoneTitle": "On this phone",
+    "onPhone": "Waits for the internet",
+    "sendAgain": "Send again",
+    "delete": "Delete",
+    "confirmDelete": "Delete this news and its photo from this phone?",
+    "toLookAt": "To look at ({count})",
+    "nothingWaits": "Nothing is waiting.",
+    "yoursWait": "The organizer looks at it ({count})",
+    "earlier": "Earlier news",
+    "yours": "Your news",
+    "from": "From {name}",
+    "postIt": "Post it",
+    "changeWords": "Change words",
+    "doNotPost": "Do not post",
+    "confirmRefuse": "Do not post this? Its photo is deleted.",
+    "takeDown": "Take down",
+    "showAgain": "Show again",
+    "save": "Save",
+    "cancel": "Cancel",
+    "state": {
+      "WAITING": "Waits for the organizer",
+      "POSTED": "On the site",
+      "HIDDEN": "Taken down",
+      "REFUSED": "Not posted"
+    },
+    "notReady": "The result was changed or removed, so this line does not fit now.",
+    "trouble": {
+      "offline": "No internet. Please open this page again when it is back.",
+      "denied": "Your account may not send news of this event. The organizer can give you the role “Editor”.",
+      "failed": "This could not be loaded. Please try again."
+    },
+    "refused": {
+      "offline": "No internet. Nothing was changed.",
+      "failed": "This did not work. Please try again.",
+      "already_used": "This news was already sent.",
+      "line_missing": "This line is no longer there. Please choose another one.",
+      "photo_missing": "The photo is missing.",
+      "words_missing": "Please write a heading or a few words.",
+      "subject_missing": "This match or performance is no longer there.",
+      "result_missing": "The result was changed or removed. Please choose again.",
+      "invalid_image": "This photo cannot be used. Please take a JPG or PNG picture.",
+      "file_too_large": "This photo is too large. Please take another one.",
+      "changed": "Somebody else has just changed this news. Please look at it again.",
+      "both_languages": "Please write the line in English and in Hindi.",
+      "unknown_place": "The line has a name the site does not know. Please use the yellow buttons.",
+      "places_differ": "Both languages need the same yellow words.",
+      "forbidden": "Your account may not do this.",
+      "not_found": "This event or news is no longer there.",
+      "phone_full": "This phone could not save the news. Please make some space on it and try again."
+    },
+    "photoAlt": "Photo of this news",
+    "photoMembersShort": "The photo is for members",
+    "photoMembers": "The photo is for members of the community. Becoming one takes a minute.",
+    "becomeMember": "Become a member",
+    "photoGone": "The photo is not there now.",
+    "filter": {
+      "label": "Which news",
+      "all": "All",
+      "winners": "Winners",
+      "notices": "Notices"
+    },
+    "nothing": "No news yet.",
+    "showMore": "Show more",
+    "listFailed": "The news could not be loaded. Is there internet?",
+    "tryAgain": "Try again",
+    "gone": "This news is no longer here.",
+    "moreNews": "More news",
+    "seeMatch": "See the match",
+    "lines": {
+      "title": "Punch lines",
+      "lead": "You decide what people can tap.",
+      "text": "English",
+      "text_hi": "Hindi",
+      "tapName": "Tap a name to put it into the line:",
+      "hidden": "Hidden",
+      "hide": "Hide",
+      "show": "Show",
+      "add": "Add a line",
+      "hint": "Yellow words are filled in by the site. A line needs English and Hindi. News that was already sent does not change."
     }
   }
 }

@@ -3408,6 +3408,118 @@ paths:
               schema:
                 $ref: '#/components/schemas/MySheetStatusResponse'
           description: ''
+  /api/v1/festivals/{slug}/news/:
+    get:
+      operationId: listNews
+      summary: The news of an event, newest first
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - CLOSE
+          - MOMENT
+          - NOTICE
+          - STAGE
+          - WINNER
+        description: Only this kind.
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: From 1.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsPage'
+          description: ''
+    post:
+      operationId: sendNews
+      summary: 'Send news: a ready line, a photo, and own words if wanted'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewsSend'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsPost'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsPost'
+          description: ''
+  /api/v1/festivals/{slug}/news/desk/:
+    get:
+      operationId: getNewsDesk
+      summary: 'Organizers: all news of the event. Others: the news they sent'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDesk'
+          description: ''
+  /api/v1/festivals/{slug}/news/write/:
+    get:
+      operationId: getNewsWriting
+      summary: The ready lines, and what news can be about
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsWriting'
+          description: ''
   /api/v1/festivals/{slug}/notices/:
     get:
       operationId: listFestivalNotices
@@ -5600,6 +5712,202 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ModuleLiveStatusResponse'
+          description: ''
+  /api/v1/news-lines/:
+    get:
+      operationId: listPunchLines
+      summary: All ready lines, also the hidden ones (admins and editors of the site)
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PunchLine'
+          description: ''
+    post:
+      operationId: addPunchLine
+      summary: Add a ready line in both languages
+      tags:
+      - News
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PunchLineNew'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PunchLineNew'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PunchLineNew'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PunchLine'
+          description: ''
+  /api/v1/news-lines/{line_id}/:
+    patch:
+      operationId: changePunchLine
+      summary: Change, hide or show a ready line. News already sent stays as it is
+      parameters:
+      - in: path
+        name: line_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPunchLineChange'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPunchLineChange'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPunchLineChange'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PunchLine'
+          description: ''
+  /api/v1/news/{post_id}/:
+    get:
+      operationId: getNewsPost
+      summary: One piece of posted news
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsPost'
+          description: ''
+    patch:
+      operationId: changeNews
+      summary: Correct the own words, or choose who sees the photo (organizers)
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsChange'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsChange'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsChange'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDesk'
+          description: ''
+  /api/v1/news/{post_id}/decide/:
+    post:
+      operationId: decideNews
+      summary: Post, refuse, take down or show again (organizers)
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsDecide'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NewsDecide'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewsDecide'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDesk'
+          description: ''
+  /api/v1/news/{post_id}/photo/:
+    get:
+      operationId: getNewsPhoto
+      summary: The photo of a post, for those who may see it
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: size
+        schema:
+          type: string
+          enum:
+          - small
+        description: 640 px
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/v1/notices/{notice_id}/:
     patch:
@@ -14243,6 +14551,340 @@ components:
       required:
       - name
       - name_hi
+    NewsDecide:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/NewsDecideDecisionEnum'
+        version:
+          type: integer
+      required:
+      - decision
+      - version
+    NewsDecideDecisionEnum:
+      enum:
+      - POST
+      - REFUSE
+      - HIDE
+      - SHOW
+      type: string
+      description: |-
+        * `POST` - Post
+        * `REFUSE` - Refuse
+        * `HIDE` - Hide
+        * `SHOW` - Show
+    NewsDesk:
+      type: object
+      properties:
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        can_post:
+          type: boolean
+        can_change_lines:
+          type: boolean
+        waiting:
+          type: integer
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsDeskPost'
+      required:
+      - can_change_lines
+      - can_post
+      - event_title
+      - event_title_hi
+      - posts
+      - waiting
+    NewsDeskPost:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_slug:
+          type: string
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        game_slug:
+          type: string
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        line:
+          type: string
+        line_hi:
+          type: string
+        heading:
+          type: string
+        body:
+          type: string
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/PhotoEnum'
+          description: |-
+            Who may see the photo, if any.
+
+            * `NONE` - No photo
+            * `MEMBERS` - Members only
+            * `EVERYONE` - Everyone
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        state:
+          $ref: '#/components/schemas/NewsStateEnum'
+        version:
+          type: integer
+        ready:
+          type: boolean
+          description: 'False: the result it speaks of is gone.'
+        author:
+          type: string
+        author_hi:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - author
+      - author_hi
+      - body
+      - created_at
+      - event_slug
+      - event_title
+      - event_title_hi
+      - game
+      - game_hi
+      - game_slug
+      - heading
+      - id
+      - kind
+      - line
+      - line_hi
+      - match_id
+      - photo
+      - posted_at
+      - ready
+      - state
+      - version
+    NewsKindEnum:
+      enum:
+      - WINNER
+      - CLOSE
+      - STAGE
+      - MOMENT
+      - NOTICE
+      type: string
+      description: |-
+        * `WINNER` - Winner
+        * `CLOSE` - Close match
+        * `STAGE` - On the stage
+        * `MOMENT` - A nice moment
+        * `NOTICE` - Notice
+    NewsPage:
+      type: object
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPost'
+        more:
+          type: boolean
+      required:
+      - more
+      - posts
+    NewsPost:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_slug:
+          type: string
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        game_slug:
+          type: string
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        line:
+          type: string
+        line_hi:
+          type: string
+        heading:
+          type: string
+        body:
+          type: string
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/PhotoEnum'
+          description: |-
+            Who may see the photo, if any.
+
+            * `NONE` - No photo
+            * `MEMBERS` - Members only
+            * `EVERYONE` - Everyone
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - body
+      - event_slug
+      - event_title
+      - event_title_hi
+      - game
+      - game_hi
+      - game_slug
+      - heading
+      - id
+      - kind
+      - line
+      - line_hi
+      - match_id
+      - photo
+      - posted_at
+    NewsSend:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Made by the phone; sending it again changes nothing.
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        line:
+          type: string
+          format: uuid
+        subject_type:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/SubjectTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        subject_id:
+          type: string
+          format: uuid
+          nullable: true
+        heading:
+          type: string
+          default: ''
+          maxLength: 120
+        body:
+          type: string
+          default: ''
+          maxLength: 1500
+        photo_public:
+          type: boolean
+          default: false
+        photo:
+          type: string
+          format: uri
+      required:
+      - id
+      - kind
+      - line
+    NewsStateEnum:
+      enum:
+      - WAITING
+      - POSTED
+      - HIDDEN
+      - REFUSED
+      type: string
+      description: |-
+        * `WAITING` - Waiting for the organizer
+        * `POSTED` - Posted
+        * `HIDDEN` - Taken down
+        * `REFUSED` - Not posted
+    NewsSubject:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        title_hi:
+          type: string
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        walkover:
+          type: boolean
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsValue'
+          description: What can be filled into a line.
+      required:
+      - id
+      - round_label
+      - round_label_hi
+      - title
+      - title_hi
+      - type
+      - values
+      - walkover
+    NewsValue:
+      type: object
+      properties:
+        place:
+          $ref: '#/components/schemas/PlaceEnum'
+        text:
+          type: string
+        text_hi:
+          type: string
+      required:
+      - place
+      - text
+      - text_hi
+    NewsWriting:
+      type: object
+      properties:
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        can_post:
+          type: boolean
+          description: 'False: the news waits for an organizer.'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PunchLine'
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsSubject'
+      required:
+      - can_post
+      - event_title
+      - event_title_hi
+      - lines
+      - subjects
     NominationCategoryOption:
       type: object
       properties:
@@ -16335,6 +16977,19 @@ components:
         override_not_live:
           type: boolean
           default: false
+    PatchedNewsChange:
+      type: object
+      properties:
+        version:
+          type: integer
+        heading:
+          type: string
+          maxLength: 120
+        body:
+          type: string
+          maxLength: 1500
+        photo_public:
+          type: boolean
     PatchedPerformanceEntryWrite:
       type: object
       properties:
@@ -16362,6 +17017,17 @@ components:
         override_not_live:
           type: boolean
           default: false
+    PatchedPunchLineChange:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 160
+        text_hi:
+          type: string
+          maxLength: 160
+        in_use:
+          type: boolean
     PatchedScheduleBlockWrite:
       type: object
       properties:
@@ -16880,6 +17546,34 @@ components:
       - group_hi
       - name
       - name_hi
+    PhotoEnum:
+      enum:
+      - NONE
+      - MEMBERS
+      - EVERYONE
+      type: string
+      description: |-
+        * `NONE` - No photo
+        * `MEMBERS` - Members only
+        * `EVERYONE` - Everyone
+    PlaceEnum:
+      enum:
+      - winner
+      - champion
+      - name
+      - village
+      - game
+      - group
+      - score
+      type: string
+      description: |-
+        * `winner` - winner
+        * `champion` - champion
+        * `name` - name
+        * `village` - village
+        * `game` - game
+        * `group` - group
+        * `score` - score
     PodiumPlace:
       type: object
       properties:
@@ -17127,6 +17821,47 @@ components:
             $ref: '#/components/schemas/PublishWinnerRankItem'
       required:
       - rankings
+    PunchLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/NewsKindEnum'
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+        text_hi:
+          type: string
+          readOnly: true
+        in_use:
+          type: boolean
+          readOnly: true
+      required:
+      - id
+      - in_use
+      - kind
+      - text
+      - text_hi
+    PunchLineNew:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        text:
+          type: string
+          maxLength: 160
+        text_hi:
+          type: string
+          maxLength: 160
+      required:
+      - kind
+      - text
+      - text_hi
     PushKey:
       type: object
       properties:
@@ -19026,6 +19761,16 @@ components:
       - title
       - title_hi
       - year
+    SubjectTypeEnum:
+      enum:
+      - match
+      - category
+      - performance
+      type: string
+      description: |-
+        * `match` - A match
+        * `category` - A result
+        * `performance` - A performance
     SyncConflict:
       type: object
       properties:
@@ -19866,6 +20611,16 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
+    TypeEnum:
+      enum:
+      - match
+      - category
+      - performance
+      type: string
+      description: |-
+        * `match` - A match
+        * `category` - A result
+        * `performance` - A performance
     TypedOnly:
       type: object
       properties:

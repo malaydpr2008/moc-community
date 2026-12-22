@@ -25,8 +25,6 @@ from events.serializers_intake import (
     ApplyCorrectionSerializer,
     ApproveRequestSerializer,
     FestivalRequestsResponseSerializer,
-    IntakeDuplicateCheckResponseSerializer,
-    IntakeDuplicateCheckSerializer,
     IntakeOptionsSerializer,
     IntakeReceiptSerializer,
     IntakeSubmitSerializer,
@@ -106,34 +104,6 @@ class IntakeOptionsView(APIView):
             slug=slug,
         )
         return Response(svc.build_intake_options(festival))
-
-
-class IntakeDuplicateCheckView(APIView):
-    """Privacy-safe duplicate pre-check returning only {possible_match: bool}."""
-
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "intake_duplicate_check"
-
-    @extend_schema(
-        operation_id="checkIntakeDuplicate",
-        summary="Privacy-safe duplicate pre-check (returns boolean only)",
-        tags=["Pre-Registration"],
-        request=IntakeDuplicateCheckSerializer,
-        responses={200: IntakeDuplicateCheckResponseSerializer},
-    )
-    def post(self, request: Request, slug: str) -> Response:
-        get_object_or_404(Festival, slug=slug, is_published=True, is_casual_bucket=False)
-        serializer = IntakeDuplicateCheckSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        d = serializer.validated_data
-        matched = svc.check_duplicate_boolean(
-            full_name=d["full_name"],
-            father_or_spouse_name=d.get("father_or_spouse_name", ""),
-            village_unit=d.get("village_unit", ""),
-            phone=d.get("phone", ""),
-        )
-        return Response({"possible_match": matched})
 
 
 class IntakeSubmitView(APIView):

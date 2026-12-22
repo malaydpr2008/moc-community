@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   ArrowLeft,
@@ -109,6 +110,7 @@ function stripOfflineSheet(
         team_member_id: m.team_member_id ?? null,
         display_name: m.display_name,
         display_name_hi: m.display_name_hi ?? "",
+        person_number: m.person_number ?? "",
         village_unit: m.village_unit ?? "",
         village_unit_hi: m.village_unit_hi ?? "",
         is_unclaimed_guest: Boolean(m.is_unclaimed_guest),
@@ -646,6 +648,11 @@ export function ParticipantPrintView({
                                     </td>
                                     <td className="border border-border px-2 py-2 font-semibold print:border-foreground print:py-1.5">
                                       {playerLabel}
+                                      {row.person_numbers && (
+                                        <span className="block font-mono text-xs font-normal">
+                                          {row.person_numbers}
+                                        </span>
+                                      )}
                                     </td>
                                     <td className="border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                       {partnerLabel || "—"}
@@ -684,6 +691,7 @@ export function ParticipantPrintView({
           })}
         </div>
       )}
+      <DocumentFooter lang={langMode} className="mt-4 hidden print:block" />
     </div>
   );
 }

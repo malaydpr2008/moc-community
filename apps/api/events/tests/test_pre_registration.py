@@ -268,7 +268,7 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
     assert {"code": "robot_check"} in kept.warnings
     assert not EventRegistration.objects.filter(category=cat_open).exists()
 
-    # Existing member triggers privacy-safe duplicate boolean ONLY
+    # Nobody can ask whether a person is known (spec 037 FR-011).
     MemberProfile.objects.create(
         full_name="Dev Joshi",
         village_unit="West Unit",
@@ -280,8 +280,7 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
         {"full_name": "Dev Joshi", "village_unit": "West Unit"},
         format="json",
     )
-    assert dup_check.status_code == 200
-    assert dup_check.json() == {"possible_match": True}
+    assert dup_check.status_code == 404
 
     # Submission missing DOB on age-restricted list OR age mismatch OR duplicate lands in WAITING
     wait_res = anon.post(
@@ -317,26 +316,15 @@ def test_waiting_routing_validation_honeypot_closed_and_duplicate_boolean():
     assert MemberProfile.objects.get(full_name="Dev Joshi").phone == "+919555512345"
 
 
-def test_throttle_blocks_burst_submissions():
-    fest, _, cat_open, _, _, _ = _setup_event()
+def test_throttle_blocks_burst_submissions(monkeypatch):
+    from rest_framework.throttling import ScopedRateThrottle
+
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "intake_submit", "5/min")
+    fest, _, _, _, _, _ = _setup_event()
     anon = IntakeClient()
-    statuses = []
-    for i in range(59):
-        r = anon.post(
-            f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
-            {"full_name": f"Person {i}"},
-            format="json",
-        )
-        statuses.append(r.status_code)
-    assert all(s == 200 for s in statuses)
-    for _ in range(5):
-        r = anon.post(
-            f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
-            {"full_name": "Burst Person"},
-            format="json",
-        )
-        statuses.append(r.status_code)
-    assert 429 in statuses
+    url = f"/api/v1/festivals/{fest.slug}/intake/"
+    statuses = [anon.post(url, {}, format="json").status_code for _ in range(7)]
+    assert statuses == [400] * 5 + [429] * 2
 
 
 def test_staff_review_merge_undo_rbac_conflict_and_offline_sync():
@@ -630,23 +618,6 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
     own_reg = EventRegistration.objects.create(category=cat_open, member=existing)
 
     anon = IntakeClient()
-    # T054: Dummy name + real phone MUST NOT reveal phone registration.
-    probe = anon.post(
-        f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
-        {"full_name": "xxx", "phone": "9888877777"},
-        format="json",
-    )
-    assert probe.status_code == 200
-    assert probe.json() == {"possible_match": False}
-
-    # Matching name + phone still warns.
-    legit = anon.post(
-        f"/api/v1/festivals/{fest.slug}/intake/check-duplicate/",
-        {"full_name": "real person", "phone": "9888877777"},
-        format="json",
-    )
-    assert legit.json() == {"possible_match": True}
-
     # T066, changed by spec 032 FR-022: a group for women asks for the gender.
     cat_f = EventCategory.objects.create(
         module=cat_open.module,

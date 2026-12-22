@@ -1,3 +1,4 @@
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -735,6 +736,7 @@ export function MatchScorecardSheet({
               )}
 
               <SignatureRow lang={lang} />
+              <DocumentFooter lang={lang} className="mt-2" />
             </article>
           ))}
         </section>

@@ -24,7 +24,7 @@ export function SetPointsSheet({
   };
   const round = match && paperworkText(lang, match.round_label, match.round_label_hi);
   return (
-    <PaperPage>
+    <PaperPage lang={lang}>
       <PaperHeader
         {...c}
         module={module}

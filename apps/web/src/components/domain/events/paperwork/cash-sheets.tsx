@@ -8,7 +8,7 @@ import type { CashSheet } from "@moc-community/api-client";
 import { rupees } from "@/lib/events/invoice-labels";
 import { pages } from "@/lib/events/paper-kit";
 
-import { PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
+import { PersonNumber, PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
 import { paperworkText, pl, type PaperworkLang } from "./paperwork-types";
 
 const NOTES = [500, 200, 100, 50, 20, 10];
@@ -33,7 +33,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
   return (
     <>
       {all.map((rows, page) => (
-        <PaperPage key={page}>
+        <PaperPage lang={lang} key={page}>
           <PaperHeader
             {...c}
             title={pl(lang, "Cash sheet", "कैश शीट")}
@@ -63,6 +63,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                     {r && (
                       <>
                         <span className="font-bold">{paperworkText(lang, r.name, r.name_hi)}</span>
+                        <PersonNumber of={r} />
                         <span className="block text-[10px]">
                           {[paperworkText(lang, r.village_unit, r.village_unit_hi), r.team_name !== r.name ? r.team_name : ""].filter(Boolean).join(" · ")}
                         </span>
@@ -70,7 +71,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                     )}
                   </td>
                   <td className={`${TD} text-[10px]`}>{r?.games.map((g) => paperworkText(lang, g.name, g.name_hi)).join(", ") ?? ""}</td>
-                  <td className={`${TD} font-bold tabular-nums`}>{r ? (r.waived ? pl(lang, "No fee", "शुल्क नहीं") : rupees(r.amount)) : ""}</td>
+                  <td className={`${TD} font-bold tabular-nums`}>{r ? (r.waived ? "₹ ____" : rupees(r.amount)) : ""}</td>
                   <td className={TD} />
                   <td className={TD} />
                   <td className={TD} />
@@ -103,7 +104,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
 export function DayTotalSheet(c: PaperCommon) {
   const { lang } = c;
   return (
-    <PaperPage>
+    <PaperPage lang={lang}>
       <PaperHeader {...c} title={pl(lang, "Day total sheet", "दिन का कुल हिसाब")} />
       <StaffOnly lang={lang} />
       <div className="grid grid-cols-2 gap-x-6">

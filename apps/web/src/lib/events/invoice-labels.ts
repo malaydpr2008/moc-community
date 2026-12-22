@@ -10,6 +10,7 @@ export const INVOICE_WORDS = {
   entrySlip: ["Entry slip", "प्रवेश पर्ची"],
   teamInvoice: ["Team invoice", "टीम का बिल"],
   number: ["Number", "नंबर"],
+  personNumber: ["Person No.", "व्यक्ति नंबर"],
   date: ["Date", "तारीख"],
   name: ["Name", "नाम"],
   village: ["Village", "गाँव"],
@@ -18,7 +19,6 @@ export const INVOICE_WORDS = {
   group: ["Group", "समूह"],
   fee: ["Fee", "शुल्क"],
   free: ["Free", "निःशुल्क"],
-  noFee: ["No fee", "शुल्क नहीं"],
   total: ["Total", "कुल"],
   toPay: ["To pay", "देना है"],
   player: ["Player", "खिलाड़ी"],
@@ -29,6 +29,7 @@ export const INVOICE_WORDS = {
   lookingTeam: ["Looking for a team", "टीम की तलाश"],
   stateWAITING: ["Waiting for approval", "मंज़ूरी बाकी"],
   stateFREE: ["Free", "निःशुल्क"],
+  stateOPEN: ["The organizer writes the amount", "राशि आयोजक लिखेंगे"],
   stateCANCELLED: ["Cancelled", "रद्द"],
   notReceipt: ["This is not a receipt.", "यह रसीद नहीं है।"],
   alreadyPaid: [
@@ -38,6 +39,10 @@ export const INVOICE_WORDS = {
   keepsPlace: [
     "Your entry is safe even before you pay.",
     "भुगतान से पहले भी आपका नाम सूची में सुरक्षित है।",
+  ],
+  openNote: [
+    "The event organizer decides this amount and writes it here.",
+    "यह राशि कार्यक्रम के आयोजक तय करेंगे और यहाँ लिखेंगे।",
   ],
   waitingNote: [
     "The organizers will check this entry. Pay only after it is approved.",
@@ -73,6 +78,20 @@ export function word(lang: DocumentLang, key: InvoiceWord): string {
   return inLang(lang, en, hi);
 }
 
+/** Spec 036 (FR-013): the event decides about money; this website only makes the paper. */
+export function whoDecidesNote(
+  lang: DocumentLang,
+  organizer: { en: string; hi: string },
+): string {
+  const en = organizer.en.trim() || organizer.hi.trim() || "the event organizer";
+  const hi = organizer.hi.trim() || organizer.en.trim() || "कार्यक्रम के आयोजक";
+  return inLang(
+    lang,
+    `Fees are set and taken by ${en}. This website only makes this paper.`,
+    `शुल्क ${hi} तय करते और लेते हैं। यह वेबसाइट केवल यह कागज़ बनाती है।`,
+  );
+}
+
 /** Where to pay, and who gives the receipt, with the organizer's own name from the event. */
 export function payNote(
   lang: DocumentLang,
@@ -89,6 +108,17 @@ export function payNote(
       ? `कार्यक्रम स्थल पर संयोजक को भुगतान करें। ${hi} आपको कागज़ी रसीद देगा।`
       : "कार्यक्रम स्थल पर संयोजक को भुगतान करें और कागज़ी रसीद लें।",
   );
+}
+
+/** An empty space to write in: the event organizer decides (ADR 0007). */
+export const BLANK_AMOUNT = "₹ ________";
+
+export function amountText(
+  lang: DocumentLang,
+  { amount, isOpen }: { amount: number; isOpen: boolean },
+): string {
+  if (isOpen) return BLANK_AMOUNT;
+  return amount > 0 ? rupees(amount) : word(lang, "free");
 }
 
 export function rupees(amount: number): string {

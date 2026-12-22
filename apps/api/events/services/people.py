@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from itertools import combinations
 from typing import Any
 from uuid import UUID
 
@@ -11,7 +12,8 @@ from django.db.models import Q
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.guests import merge_guest_into_profile
-from accounts.services.name_match import Lookalikes, card_of
+from accounts.services.name_match import Lookalikes, card_of, surely_same
+from accounts.services.person_numbers import person_number
 from core.history import record
 from events.models import (
     ActivityModule,
@@ -101,6 +103,7 @@ def _person(
         )
     return {
         "member_id": member.id,
+        "person_number": person_number(member),
         "invoice_number": number,
         "name": member.full_name,
         "name_hi": member.full_name_hi or "",
@@ -108,12 +111,41 @@ def _person(
         "village_unit": member.village_unit,
         "village_unit_hi": member.village_unit_hi or "",
         "phone": member.phone,
+        "has_birth_date": member.date_of_birth is not None,
         "has_account": member.user_id is not None,
         **games,
         "over_limit": bool(limit_problems(festival, _modules_of(book, member.id))),
         "total": _total(_member_lines(book, member.id)),
         "waivers": waivers,
     }
+
+
+def games_of(person: dict[str, Any]) -> int:
+    """How many different games someone is in: singles and doubles of one game are one."""
+    return len(
+        {(g["name"], g["name_hi"]) for kind in ("games", "cultural", "fun") for g in person[kind]}
+    )
+
+
+def games_sharing_players(book: _Book) -> list[dict[str, Any]]:
+    """Spec 037 FR-012: which two games need the same people, so that they do not overlap."""
+    modules: dict[UUID, ActivityModule] = {}
+    shared: dict[tuple[UUID, UUID], list[UUID]] = {}
+    for member_id in book.of_member:
+        mine = sorted(_modules_of(book, member_id), key=lambda m: (m.display_order, m.name))
+        modules.update({m.id: m for m in mine})
+        for one, two in combinations(mine, 2):
+            shared.setdefault((one.id, two.id), []).append(member_id)
+    rows = [
+        {
+            "one": {"name": modules[a].name, "name_hi": modules[a].name_hi},
+            "two": {"name": modules[b].name, "name_hi": modules[b].name_hi},
+            "member_ids": ids,
+        }
+        for (a, b), ids in shared.items()
+    ]
+    rows.sort(key=lambda r: (-len(r["member_ids"]), r["one"]["name"], r["two"]["name"]))
+    return rows
 
 
 def people_of(festival: Festival) -> dict[str, Any]:
@@ -150,18 +182,27 @@ def people_of(festival: Festival) -> dict[str, Any]:
                     "one": rows[one.pk],
                     "two": rows[two.pk],
                     "why": why,
+                    "sure": surely_same(card, other),
                     "together_over_limit": bool(limit_problems(festival, together)),
                 }
             )
         known.add(card)
-    order = {"phone": 0, "father": 1, "village": 2, "name": 3}
-    pairs.sort(key=lambda p: (not p["together_over_limit"], order[p["why"]], p["one"]["name"]))
+    order = {"phone": 0, "father": 1, "village": 2, "twins": 3, "name": 4}
+    pairs.sort(
+        key=lambda p: (
+            not p["sure"],
+            not p["together_over_limit"],
+            order[p["why"]],
+            p["one"]["name"],
+        )
+    )
     people = sorted(
         rows.values(), key=lambda r: (r["name"].casefold(), r["village_unit"].casefold())
     )
     return {
         "people": people,
         "pairs": pairs,
+        "sharing": games_sharing_players(book),
         "typed_only": [
             {
                 "name": place.guest_name,
@@ -180,6 +221,9 @@ def people_of(festival: Festival) -> dict[str, Any]:
             "maybe_same": len(pairs),
             "with_fee": sum(1 for r in people if r["total"] > 0),
             "no_fee": sum(1 for r in people if r["waivers"]),
+            "several": sum(1 for r in people if games_of(r) > 1),
+            "no_birth_date": sum(1 for r in people if not r["has_birth_date"]),
+            "no_phone": sum(1 for r in people if not r["phone"]),
         },
     }
 

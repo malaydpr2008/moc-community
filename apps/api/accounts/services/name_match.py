@@ -1,7 +1,8 @@
 """Spec 033: does this look like the same person, written differently?
 
-Never decides that two people are one: it only finds pairs for staff to look at. Exact matching
-stays in ``member_import``.
+Finds pairs for staff to look at. Only ``surely_same`` is strong enough to act on without staff,
+and only through ``auto_approval`` or an import (ADR 0008). Exact matching stays in
+``member_import``.
 """
 
 from __future__ import annotations
@@ -97,6 +98,7 @@ class Card:
     phone: str = ""
     gender: str = ""
     born: date | None = None
+    email: str = ""
 
 
 def card_of(member: Any) -> Card:
@@ -110,6 +112,7 @@ def card_of(member: Any) -> Card:
         phone=member.phone or "",
         gender=member.gender or "",
         born=member.date_of_birth,
+        email=(member.email or "").strip().casefold(),
     )
 
 
@@ -118,10 +121,24 @@ def _any_similar(ones: Iterable[str], twos: Iterable[str]) -> bool:
     return any(similar(a, b) for a in ones if a for b in others)
 
 
+def _maybe_twins(a: Card, b: Card) -> bool:
+    """Another first name, but one birth date and one phone or father: staff know which it is."""
+    if a.born is None or a.born != b.born:
+        return False
+    if a.gender and b.gender and a.gender != b.gender:
+        return False
+    if a.father and b.father:
+        return similar(a.father, b.father)
+    return bool(a.phone) and a.phone == b.phone
+
+
 def why_alike(a: Card, b: Card) -> str:
-    """``phone``, ``father``, ``village`` or ``name``: why staff should look; ``""`` when not."""
+    """Why staff should look: ``phone``, ``father``, ``village``, ``name`` or ``twins``.
+
+    ``""`` when there is nothing to look at.
+    """
     if not _any_similar((a.name, a.name_hi), (b.name, b.name_hi)):
-        return ""
+        return "twins" if _maybe_twins(a, b) else ""
     if a.gender and b.gender and a.gender != b.gender:
         return ""
     if a.born and b.born and a.born != b.born:
@@ -136,6 +153,48 @@ def why_alike(a: Card, b: Card) -> str:
     if any(villages_a) and any(villages_b):
         return "village" if _any_similar(villages_a, villages_b) else ""
     return "name"
+
+
+def _plain(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", name or "").casefold().split())
+
+
+def _surely_same_name(a: Card, b: Card) -> bool:
+    """Stricter than ``similar``: twins are often Manish and Manisha, or Kamal and Kamla.
+
+    A different spelling counts only when both genders are known, and so are the same.
+    """
+    ones = [n for n in (a.name, a.name_hi) if n]
+    twos = [n for n in (b.name, b.name_hi) if n]
+    if any(_plain(x) == _plain(y) for x in ones for y in twos):
+        return True
+    return bool(a.gender and b.gender) and any(
+        fold(x)[:1] == fold(y)[:1] and similar(x, y) for x in ones for y in twos
+    )
+
+
+def surely_same(a: Card, b: Card, *, by_contact: bool = False) -> bool:
+    """ADR 0008: the birth date and the name agree, and so do enough other details.
+
+    Enough is the phone, the email, or both the father's name and the village. Whatever is filled
+    in on both cards must not disagree. ``by_contact`` leaves out father and village, which every
+    neighbor knows.
+    """
+    if a.born is None or a.born != b.born or not _surely_same_name(a, b):
+        return False
+
+    def agree(one: bool, two: bool, same: bool) -> bool | None:
+        return same if one and two else None
+
+    phone = agree(bool(a.phone), bool(b.phone), a.phone == b.phone)
+    email = agree(bool(a.email), bool(b.email), a.email == b.email)
+    father = agree(bool(a.father), bool(b.father), similar(a.father, b.father))
+    places_a, places_b = (a.village, a.village_hi), (b.village, b.village_hi)
+    village = agree(any(places_a), any(places_b), _any_similar(places_a, places_b))
+    gender = agree(bool(a.gender), bool(b.gender), a.gender == b.gender)
+    if False in (phone, email, father, village, gender):
+        return False
+    return bool(phone or email or (not by_contact and father and village))
 
 
 def _blocks(card: Card) -> set[tuple[str, str]]:

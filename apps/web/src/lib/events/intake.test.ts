@@ -112,10 +112,12 @@ test("WhatsApp share text builders stay concise, bilingual, and non-private", ()
     approvedEntries: 12,
     listUrl: "https://example.test/events/w",
     registerUrl: "https://example.test/events/w/register",
+    platformLine: "Platform line",
     locale: "en",
     activities: [{ name: "Table", count: 8 }],
   });
   assert.ok(v.includes("Total entries: 12"));
+  assert.ok(v.includes("Platform line\nView lists"));
   assert.ok(v.includes("/register"));
 });
 

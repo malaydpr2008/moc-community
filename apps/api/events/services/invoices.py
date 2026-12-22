@@ -2,11 +2,12 @@
 
 An invoice stores no amounts. What it shows is worked out each time from the entries and the
 fees, so it always agrees with the cash sheet. The site does not know who has paid (ADR 0002): an
-invoice is not a receipt, and the organizing body gives its own. Only the person, a parent linked
-to them, and staff can open one (ADR 0003).
+invoice is not a receipt, and the organizing body gives its own. Everyone can open the invoice of
+anyone on the public list (ADR 0007).
 
-Never add phone, age, birth date, father's name or district to a payload here (FR-005), nor why
-someone owes no fee: ``waived`` only says that they do not (spec 035).
+Never add phone, age, birth date, father's name or district to a payload here (FR-005), nor that
+someone was freed from the fee: ``amount_open`` leaves an empty space, and the event organizer
+fills it in (spec 036).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from django.db.models import Q
 
 from accounts.models import GuardianLink, MemberProfile, community_today
 from accounts.services.guests import CLAIM_ALPHABET
+from accounts.services.person_numbers import find_person, person_number
 from events.models import (
     ActivityModule,
     EntryInvoice,
@@ -38,12 +40,14 @@ from events.services.fees import (
     freed_people,
     is_team_fee,
     place_fee,
+    team_payer,
 )
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 WAITING = "WAITING"
 TO_PAY = "TO_PAY"
 FREE = "FREE"
+OPEN = "OPEN"  # The event organizer writes the amount.
 CANCELLED = "CANCELLED"
 
 
@@ -212,9 +216,24 @@ def _line(module: ActivityModule, amount: int) -> dict[str, Any]:
         "looking_for": "",
         "amount": amount,
         "state": TO_PAY if amount else FREE,
-        "waived": False,
+        "amount_open": False,
         "fee_changed": False,
     }
+
+
+def _is_open(book: _Book, member_id: UUID | None, reg: EventRegistration) -> bool:
+    """Freed from this fee, and no teammate carries it instead (one fee for the whole team)."""
+    if member_id not in book.freed or not _has_fee(reg.category.module):
+        return False
+    basis = effective_fee_billing_basis(book.festival, reg.category.module)
+    return not is_team_fee(basis, reg) or team_payer(reg, book.freed) is None
+
+
+def _leave_open(row: dict[str, Any], is_open: bool) -> None:
+    """An honored person: the amount is an empty space, without saying why (ADR 0007)."""
+    row["amount_open"] = is_open
+    if is_open:
+        row.update(amount=0, state=OPEN)
 
 
 def _member_lines(
@@ -230,7 +249,7 @@ def _member_lines(
         line = lines.get(key)
         if line is None:
             line = _line(reg.category.module, book.owed(member_id, reg))
-            line["waived"] = member_id in book.freed and _has_fee(reg.category.module)
+            _leave_open(line, _is_open(book, member_id, reg))
             line["fee_changed"] = (
                 invoice is not None
                 and line["amount"] > 0
@@ -259,16 +278,16 @@ def _team_block(book: _Book, reg: EventRegistration) -> dict[str, Any]:
     )
     for place in places:
         amount = place_fee(book.festival, place, reg, book.freed)
-        players.append(
-            {
-                "name": place.display_name,
-                "name_hi": (place.member.full_name_hi or "") if place.member else "",
-                "captain": bool(place.member_id) and place.member_id == team.captain_member_id,
-                "amount": amount,
-                "state": TO_PAY if amount else FREE,
-                "waived": place.member_id in book.freed and _has_fee(module),
-            }
-        )
+        player = {
+            "name": place.display_name,
+            "name_hi": (place.member.full_name_hi or "") if place.member else "",
+            "person_number": person_number(place.member),
+            "captain": bool(place.member_id) and place.member_id == team.captain_member_id,
+            "amount": amount,
+            "state": TO_PAY if amount else FREE,
+        }
+        _leave_open(player, _is_open(book, place.member_id, reg))
+        players.append(player)
     total = _total(players)
     if not players and is_team_fee(effective_fee_billing_basis(book.festival, module), reg):
         # Nobody is named yet, but the team has its one fee, as on the cash sheet.
@@ -283,6 +302,7 @@ def _team_block(book: _Book, reg: EventRegistration) -> dict[str, Any]:
         "players": players,
         "number": "",
         "total": total,
+        "amount_open": any(p["amount_open"] for p in players),
     }
 
 
@@ -296,6 +316,8 @@ def _state(rows: list[dict[str, Any]]) -> str:
         return CANCELLED
     if all(r["state"] == WAITING for r in rows):
         return WAITING
+    if any(r["amount_open"] for r in rows):
+        return OPEN  # Then the total is an empty space too.
     return TO_PAY if _total(rows) else FREE
 
 
@@ -324,6 +346,8 @@ def _base(invoice: EntryInvoice, kind: str) -> dict[str, Any]:
         "name_hi": "",
         "village_unit": "",
         "village_unit_hi": "",
+        "person_number": "",
+        "registration_id": invoice.registration_id,
         "captain_name": "",
         "lines": [],
         "players": [],
@@ -346,6 +370,7 @@ def _member_payload(
     out.update(
         name=member.full_name,
         name_hi=member.full_name_hi or "",
+        person_number=person_number(member),
         village_unit=member.village_unit,
         village_unit_hi=member.village_unit_hi or "",
         lines=lines,
@@ -356,7 +381,7 @@ def _member_payload(
         for reg in book.of_member.get(member.id, []):
             if reg.team is not None and reg.team.captain_member_id == member.id:
                 block = _team_block(book, reg)
-                if block["total"]:
+                if block["total"] or block["amount_open"]:
                     block["number"] = invoice_for_team(reg).number
                     out["teams"].append(block)
     return out
@@ -371,7 +396,7 @@ def _team_payload(book: _Book, invoice: EntryInvoice, reg: EventRegistration) ->
     line = _line(reg.category.module, block["total"])
     line["groups"] = [_group(reg.category)]
     line["team_name"] = block["name"]
-    line["waived"] = not block["total"] and any(p["waived"] for p in block["players"])
+    _leave_open(line, block["amount_open"])
     line["fee_changed"] = block["total"] > 0 and _fee_changed(invoice, reg.category.module)
     captain = reg.team.captain_member
     out.update(
@@ -390,7 +415,7 @@ def _team_payload(book: _Book, invoice: EntryInvoice, reg: EventRegistration) ->
 
 def _request_lines(req: RegistrationRequest, freed: Collection[UUID]) -> list[dict[str, Any]]:
     """What a sign-up will owe once staff approve it."""
-    waived = req.matched_member_id in freed
+    is_freed = req.matched_member_id in freed
     items = {str(i.get("category_id")): i for i in req.items or [] if isinstance(i, dict)}
     lines: dict[UUID, dict[str, Any]] = {}
     categories = (
@@ -403,8 +428,8 @@ def _request_lines(req: RegistrationRequest, freed: Collection[UUID]) -> list[di
         module = category.module
         basis = effective_fee_billing_basis(req.festival, module)
         key = category.id if basis in ENTRY_UNIT_BASES else module.id
-        line = lines.setdefault(key, _line(module, 0 if waived else module.entry_fee_amount or 0))
-        line["waived"] = waived and _has_fee(module)
+        line = lines.setdefault(key, _line(module, module.entry_fee_amount or 0))
+        _leave_open(line, is_freed and _has_fee(module))
         line["groups"].append(_group(category))
         if item.get("team_mode") == "HAVE_TEAM":
             line["team_name"] = line["team_name"] or str(item.get("team_name") or "")
@@ -417,16 +442,67 @@ def _request_lines(req: RegistrationRequest, freed: Collection[UUID]) -> list[di
     return list(lines.values())
 
 
-def total_for_signup(invoice: EntryInvoice) -> int:
-    """The amount on the last screen of a sign-up. It names nobody."""
+def _signup_lines(invoice: EntryInvoice, req: RegistrationRequest) -> list[dict[str, Any]]:
+    from events.services.intake import joined_someone_known
+
+    if joined_someone_known(req):
+        # Only what was just sent: the rest of this person's entries is not the sender's news.
+        return _request_lines(req, ())
     if invoice.merged_into is not None:
         invoice = invoice.merged_into
     if invoice.request is not None:
-        return _total(_request_lines(invoice.request, freed_people(invoice.festival)))
+        return _request_lines(invoice.request, freed_people(invoice.festival))
     if invoice.member is None:
-        return 0
+        return []
     book = _Book(invoice.festival, member_ids=[invoice.member.id])
-    return _total(_member_lines(book, invoice.member.id))
+    return _member_lines(book, invoice.member.id)
+
+
+def amount_for_signup(invoice: EntryInvoice, req: RegistrationRequest) -> dict[str, Any]:
+    """The amount on the last screen of a sign-up. It names nobody."""
+    lines = _signup_lines(invoice, req)
+    is_open = any(line["amount_open"] for line in lines)
+    return {"total": 0 if is_open else _total(lines), "amount_open": is_open}
+
+
+# --- Everyone's invoice (ADR 0007) ------------------------------------------------------------
+
+
+def _entry_with_team(festival: Festival, registration_id: UUID) -> EventRegistration | None:
+    reg = (
+        EventRegistration.objects.select_related("category__module", "member", "team")
+        .prefetch_related("team__members__member")
+        .filter(pk=registration_id, category__module__festival=festival)
+        .first()
+    )
+    return reg if reg is not None and reg.team is not None else None
+
+
+def public_invoice(
+    festival: Festival, *, person: str = "", registration_id: UUID | None = None
+) -> dict[str, Any] | None:
+    """The invoice of anyone on the public list, by person number or team entry.
+
+    Sign-ups that staff have not approved are not on that list, so they are left out. A withdrawn
+    team has no active entry; a person without one has no invoice here.
+    """
+    if registration_id is not None:
+        reg = _entry_with_team(festival, registration_id)
+        if reg is None:
+            return None
+        if reg.status not in ACTIVE and not EntryInvoice.objects.filter(registration=reg).exists():
+            return None
+        payload = _team_payload(_Book(festival, member_ids=[]), invoice_for_team(reg), reg)
+        return {**payload, "event": event_payload(festival)}
+    member = find_person(person)
+    if member is None:
+        return None
+    book = _Book(festival, member_ids=[member.id])
+    if member.id not in book.of_member:
+        return None
+    invoice = invoice_for_member(festival, member)
+    payload = _member_payload(book, invoice, member, with_teams=True)
+    return {**payload, "event": event_payload(festival)}
 
 
 # --- The person's own invoices ----------------------------------------------------------------
@@ -484,12 +560,7 @@ def my_invoice(
     """
     people = {member.id: member for member, _ in people_of_account(account)}
     if registration_id is not None:
-        reg = (
-            EventRegistration.objects.select_related("category__module", "member", "team")
-            .prefetch_related("team__members__member")
-            .filter(pk=registration_id, category__module__festival=festival)
-            .first()
-        )
+        reg = _entry_with_team(festival, registration_id)
         if reg is None or reg.team is None or reg.team.captain_member_id not in people:
             return None
         payload = _team_payload(_Book(festival, member_ids=[]), invoice_for_team(reg), reg)
@@ -609,8 +680,10 @@ def _make_missing_teams(
 
 
 def _found_by(festival: Festival, words: str) -> set[UUID]:
-    """People whose name, village, phone or invoice number matches what staff typed."""
+    """People whose name, village, phone, person or invoice number matches what staff typed."""
     text = words.strip()
+    if text[:1] in "Pp" and (exact := find_person(text)) is not None:
+        return {exact.id}
     where = (
         Q(full_name__icontains=text)
         | Q(full_name_hi__icontains=text)

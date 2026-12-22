@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   apiFetch,
@@ -193,6 +194,7 @@ export default function PrintHonorsCallingSheetPage() {
           ))}
         </div>
       )}
+      <DocumentFooter lang={locale === "hi" ? "hi" : "en"} className="mt-4 hidden print:block" />
     </div>
   );
 }

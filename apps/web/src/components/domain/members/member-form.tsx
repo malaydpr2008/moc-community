@@ -5,6 +5,7 @@ import { AlertTriangle, Check, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { apiFetch } from "@moc-community/api-client";
 
+import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useSync } from "@/components/domain/sync-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,11 +27,6 @@ type Match = {
   date_of_birth?: string | null;
   address?: string;
 };
-
-function localTodayIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 export type SavedCard = { id: string; full_name: string };
 
@@ -69,8 +65,8 @@ export function MemberForm({
 
   React.useEffect(() => setDraft(initial), [initial]);
 
-  const set = (key: MemberField) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setDraft((d) => ({ ...d, [key]: e.target.value }));
+  const change = (key: MemberField, value: string) => {
+    setDraft((d) => ({ ...d, [key]: value }));
     if (
       key === "phone" ||
       key === "full_name" ||
@@ -82,6 +78,10 @@ export function MemberForm({
       setMatches(null);
     }
   };
+  const set =
+    (key: MemberField) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      change(key, e.target.value);
 
   function normalizeMatchText(value: string | null | undefined): string {
     return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -272,14 +272,15 @@ export function MemberForm({
             <option value="OTHER">{t("gender.OTHER")}</option>
           </select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="m-dob">{t("form.dateOfBirth")}</Label>
-          <Input id="m-dob" className={field} type="date" value={draft.date_of_birth} onChange={set("date_of_birth")} max={localTodayIso()} />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="m-approx-age">{t("form.approxAge")}</Label>
-          <Input id="m-approx-age" className={field} type="number" min={1} max={120} value={draft.approx_age} onChange={set("approx_age")} />
-        </div>
+        <BirthDateField
+          id="m-dob"
+          label={t("form.dateOfBirth")}
+          value={draft.date_of_birth}
+          onChange={(iso) => change("date_of_birth", iso)}
+          ageId="m-approx-age"
+          age={draft.approx_age}
+          onAgeChange={(years) => change("approx_age", years)}
+        />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="m-address">{t("form.address")}</Label>

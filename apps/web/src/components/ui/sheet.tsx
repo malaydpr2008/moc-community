@@ -34,7 +34,7 @@ type SheetContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.C
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   SheetContentProps
->(({ className, children, closeLabel, ...props }, ref) => {
+>(({ className, children, closeLabel, onEscapeKeyDown, ...props }, ref) => {
   const tUi = useTranslations("ui");
   const resolvedCloseLabel = closeLabel || tUi("close");
   return (
@@ -46,6 +46,11 @@ const SheetContent = React.forwardRef<
           "fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-md flex-col gap-4 border-l border-border bg-card p-6 text-card-foreground shadow-xl transition-transform",
           className,
         )}
+        onEscapeKeyDown={(event) => {
+          // Something open inside the sheet, such as the birth date calendar, closes first.
+          if ((event.target as Element | null)?.closest?.("[data-own-escape]")) event.preventDefault();
+          else onEscapeKeyDown?.(event);
+        }}
         {...props}
       >
         {children}

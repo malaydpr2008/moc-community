@@ -1,7 +1,7 @@
 /** Spec 032 (FR-030): players, captain and signature for every team game; blank without a team. */
 import { teamLines } from "@/lib/events/paper-kit";
 
-import { PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
+import { PersonNumber, PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
 import { paperworkText, pl, type PaperworkCategory, type PaperworkModule, type PaperworkParticipant } from "./paperwork-types";
 
 const MATCHES = [1, 2, 3, 4, 5];
@@ -16,7 +16,7 @@ export function TeamSheet({
   const players = [...(team?.team_players ?? [])].sort((a, b) => Number(b.is_captain) - Number(a.is_captain));
   const lines = teamLines(players.length, category?.squad_max, category?.playing);
   return (
-    <PaperPage>
+    <PaperPage lang={lang}>
       <PaperHeader {...c} module={module} category={category} title={pl(lang, "Team sheet", "टीम शीट")} />
       {team ? (
         <p className="text-sm">
@@ -52,7 +52,10 @@ export function TeamSheet({
             return (
               <tr key={i} className="break-inside-avoid">
                 <td className={`${TD} h-8`}>{i + 1}</td>
-                <td className={TD}>{p ? paperworkText(lang, p.name, p.name_hi) : ""}</td>
+                <td className={TD}>
+                  {p ? paperworkText(lang, p.name, p.name_hi) : ""}
+                  {p && <PersonNumber of={p} />}
+                </td>
                 <td className={TD}>{p ? paperworkText(lang, p.village, p.village_hi) : ""}</td>
                 <td className={TD} />
                 <td className={`${TD} text-center font-bold`}>{p?.is_captain || (!team && i === 0) ? "C" : ""}</td>

@@ -4,7 +4,6 @@ import { CheckCircle2, ClipboardCheck, FileText, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 
-import { SignInButton } from "@/components/domain/events/sign-in-button";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
 import { invoicePath } from "@/lib/events/invoice-api";
@@ -61,7 +60,11 @@ export function SignupDone({
           <p className="text-base">
             {t("yourTotal")}:{" "}
             <strong className="text-2xl tabular-nums" data-testid="signup-total">
-              {receipt.invoice.total > 0 ? rupees(receipt.invoice.total) : t("free")}
+              {receipt.invoice.amount_open
+                ? t("amountOpen")
+                : receipt.invoice.total > 0
+                  ? rupees(receipt.invoice.total)
+                  : t("free")}
             </strong>
           </p>
         )}
@@ -81,14 +84,12 @@ export function SignupDone({
             </Link>
           ) : (
             <>
-              <p className="text-base">{t(signedIn ? "invoiceInProfile" : "invoiceSignIn")}</p>
-              {signedIn ? (
-                <Link href="/me#my-invoices" className={link}>
+              <p className="text-base">{t(isIn ? "invoiceInList" : "invoiceAfterApproval")}</p>
+              {isIn && (
+                <Link href={`/events/${slug}/participants`} className={link}>
                   <FileText className="h-5 w-5" aria-hidden="true" />
-                  {t("openProfile")}
+                  {t("openList")}
                 </Link>
-              ) : (
-                <SignInButton next="/me">{t("signIn")}</SignInButton>
               )}
             </>
           )}

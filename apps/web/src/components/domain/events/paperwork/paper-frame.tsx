@@ -1,4 +1,5 @@
 /** The page, heading, table cells and signature line shared by the printed A4 sheets. */
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 
 import {
@@ -61,10 +62,11 @@ export function PaperHeader({
   );
 }
 
-export function PaperPage({ children }: { children: React.ReactNode }) {
+export function PaperPage({ lang, children }: { lang: PaperworkLang; children: React.ReactNode }) {
   return (
     <section style={PAPERWORK_PRINT_EXACT_STYLE} className={PAGE}>
       {children}
+      <DocumentFooter lang={lang} />
     </section>
   );
 }
@@ -98,4 +100,10 @@ export function Tick({ children }: { children: React.ReactNode }) {
       <span>{children}</span>
     </span>
   );
+}
+
+/** Spec 037 (FR-006): the number tells apart two people with the same name. */
+export function PersonNumber({ of }: { of: { person_number?: string } }) {
+  if (!of.person_number) return null;
+  return <span className="whitespace-nowrap font-mono text-[10px] font-normal"> {of.person_number}</span>;
 }

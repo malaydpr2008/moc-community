@@ -12,6 +12,21 @@ CACHE_KEY = "moc_community:site_settings"
 OLD_DEFAULT_NAME_EN = "Our samaj"
 OLD_DEFAULT_NAME_HI = "हमारा समाज"
 
+# Spec 036 (ADR 0006): the first texts; an Admin can change them on the site.
+PLATFORM_LINE_EN = "Digital Event Simulation & Management Platform"
+PLATFORM_LINE_HI = "डिजिटल इवेंट सिमुलेशन एवं प्रबंधन मंच"
+PURPOSE_EN = (
+    "This is a digital simulation and management platform for our community events. We keep the "
+    "entries, draws, schedules, scores and results in one place, so that every event runs "
+    "smoothly. The platform does not collect any fees and does not decide anything about an "
+    "event. That is up to the event organizer."
+)
+PURPOSE_HI = (
+    "यह हमारे सामुदायिक आयोजनों का डिजिटल सिमुलेशन एवं प्रबंधन मंच है। हम प्रविष्टियाँ, ड्रॉ, समय-सारणी, "
+    "स्कोर और परिणाम एक ही जगह रखते हैं, ताकि हर आयोजन सुचारु रूप से चले। यह मंच कोई शुल्क नहीं लेता और "
+    "आयोजन से जुड़ा कोई निर्णय नहीं करता। वे निर्णय आयोजक करते हैं।"
+)
+
 
 class SiteSettings(models.Model):
     """One record (pk=1) holding the samaj's name, logo, cover, about text and contact."""
@@ -25,6 +40,11 @@ class SiteSettings(models.Model):
     cover = models.ImageField(upload_to="site/", null=True, blank=True)
     about_en = models.TextField(blank=True, default="")
     about_hi = models.TextField(blank=True, default="")
+    # Spec 036: what this platform is, apart from the community and from any event organizer.
+    platform_line_en = models.CharField(max_length=120, blank=True, default=PLATFORM_LINE_EN)
+    platform_line_hi = models.CharField(max_length=120, blank=True, default=PLATFORM_LINE_HI)
+    purpose_en = models.TextField(blank=True, default=PURPOSE_EN)
+    purpose_hi = models.TextField(blank=True, default=PURPOSE_HI)
     contact_phone = models.CharField(max_length=20, blank=True, default="")
     whatsapp = models.CharField(max_length=20, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)

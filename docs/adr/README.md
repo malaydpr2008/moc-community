@@ -7,13 +7,17 @@ site works across several features, or is hard to undo. One decision per file, o
 |---|---|---|
 | [0001](0001-record-decisions.md) | Keep decision records | Accepted 2026-12-22 |
 | [0002](0002-invoices-only-no-payment-tracking.md) | The site gives invoices and does not track payments | Accepted 2026-12-22 |
-| [0003](0003-invoices-are-for-members.md) | Invoices are a benefit for members | Accepted 2026-12-22 |
+| [0003](0003-invoices-are-for-members.md) | Invoices are a benefit for members | Replaced by 0007 |
 | [0004](0004-honored-people-pay-no-fee.md) | People honored for studies or achievements pay no fee | Accepted 2026-12-22 |
 | [0005](0005-automatic-approval-needs-phone-and-email.md) | Automatic approval needs both the phone number and the email to match | Accepted 2026-12-22 |
+| [0006](0006-we-manage-the-event.md) | The site manages the event; it does not compete for sign-ups | Accepted 2026-12-22 |
+| [0007](0007-invoices-for-everyone.md) | Everyone can open and print any player's invoice | Accepted 2026-12-22 |
+| [0008](0008-one-person-one-number.md) | One permanent number for each person, and when two cards are one person | Accepted 2026-12-22 |
+| [0009](0009-calculations-apart-from-data.md) | Calculations live apart from the data they use | Accepted 2026-12-22 |
 
 ## Rules
 
-- Next free number, short name: `docs/adr/0006-short-name.md`. Copy the headings of an existing one.
+- Next free number, short name: `docs/adr/0010-short-name.md`. Copy the headings of an existing one.
 - The owner decides. Write "Proposed" until the owner has said yes, then "Accepted" with the date.
 - Never rewrite an accepted decision. Write a new one, and set the old one to "Replaced by 00NN".
 - A spec says what to build; an ADR says why this way. Link them to each other.

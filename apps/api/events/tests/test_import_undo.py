@@ -250,11 +250,11 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     assert reply["Cache-Control"] == "private, no-store"
     rows = list(load_workbook(io.BytesIO(reply.content)).active.iter_rows(values_only=True))
     assert len(rows) == 3
-    by_name = {str(r[1]).lstrip("'"): r for r in rows[1:]}
-    assert not str(by_name["=Asha"][1]).startswith("=")
-    assert by_name["=Asha"][9] == 200
-    assert not by_name["=Asha"][11]
-    assert by_name["Bela Ben"][11]
+    by_name = {str(r[2]).lstrip("'"): r for r in rows[1:]}
+    assert not str(by_name["=Asha"][2]).startswith("=")
+    assert (by_name["=Asha"][8], by_name["=Asha"][12]) == (3, 200)
+    assert not by_name["=Asha"][14]
+    assert by_name["Bela Ben"][14]
 
 
 def test_someone_freed_from_fees_keeps_their_card(event: Festival, admin: Admin) -> None:  # noqa: F811

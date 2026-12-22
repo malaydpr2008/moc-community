@@ -31,6 +31,7 @@ from events.services.excel_io import (
     CANONICAL_PUBLIC_REGISTRATION_HEADERS,
     CANONICAL_REGISTRATION_HEADERS,
     CANONICAL_STAFF_EXTRA_HEADERS,
+    PUBLIC_LINK_HEADERS,
     TRANSLATION_HEADERS,
 )
 from events.services.library import sync_starter_category_modules
@@ -1287,7 +1288,7 @@ def test_public_export_exact_9_columns_zero_pii_and_module_filter():
     res = org_client.get(f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=public")
     assert res.status_code == 200
     rows = list(load_workbook(io.BytesIO(res.content)).active.iter_rows(values_only=True))
-    assert list(rows[0]) == CANONICAL_PUBLIC_REGISTRATION_HEADERS
+    assert list(rows[0]) == [*CANONICAL_PUBLIC_REGISTRATION_HEADERS, *PUBLIC_LINK_HEADERS]
     assert len(rows) == 3
     flat = "\n".join(str(cell or "") for row in rows for cell in row)
     assert "Private Player" in flat
@@ -3722,7 +3723,10 @@ def test_spec027_bilingual_public_staff_exports_and_translation_workbook():
     pub_def_rows = list(
         load_workbook(io.BytesIO(pub_default.content)).active.iter_rows(values_only=True)
     )
-    assert list(pub_def_rows[0]) == CANONICAL_PUBLIC_REGISTRATION_HEADERS
+    assert list(pub_def_rows[0]) == [
+        *CANONICAL_PUBLIC_REGISTRATION_HEADERS,
+        *PUBLIC_LINK_HEADERS,
+    ]
 
     staff_default = org_client.get(
         f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=staff"
@@ -3739,7 +3743,7 @@ def test_spec027_bilingual_public_staff_exports_and_translation_workbook():
     )
     assert pub_bi.status_code == 200
     pub_bi_rows = list(load_workbook(io.BytesIO(pub_bi.content)).active.iter_rows(values_only=True))
-    assert list(pub_bi_rows[0]) == BILINGUAL_PUBLIC_REGISTRATION_HEADERS
+    assert list(pub_bi_rows[0]) == [*BILINGUAL_PUBLIC_REGISTRATION_HEADERS, *PUBLIC_LINK_HEADERS]
     flat_pub = "\n".join(str(c or "") for r in pub_bi_rows for c in r)
     assert "कविता पटेल" in flat_pub
     assert "उत्तरी इकाई" in flat_pub

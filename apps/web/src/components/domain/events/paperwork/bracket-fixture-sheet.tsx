@@ -1,4 +1,6 @@
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
+import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   categoryFormatLabel,
@@ -474,6 +476,7 @@ export function BracketFixtureSheet({
                     <span className="font-bold tabular-nums">{p.serial_no}.</span>
                     <span className="min-w-0 flex-1 break-words font-semibold">
                       {paperworkText(lang, p.display_name, p.display_name_hi)}
+                      <PersonNumber of={p} />
                     </span>
                     {p.village_unit || p.village_unit_hi ? (
                       <span className="shrink-0 text-[11px] text-stone-600">
@@ -572,6 +575,7 @@ export function BracketFixtureSheet({
           </div>
         </div>
       </footer>
+      <DocumentFooter lang={lang} className="mt-2" />
     </section>
   );
 }

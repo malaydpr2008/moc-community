@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useAuth } from "@/components/domain/auth-provider";
 import { FeeSummary } from "@/components/domain/events/signup/fee-summary";
 import { GameCard } from "@/components/domain/events/signup/game-card";
@@ -19,7 +20,6 @@ import {
   validateDobInput,
 } from "@/lib/events/intake";
 import {
-  checkIntakeDuplicate,
   fetchIntakeOptions,
   submitIntake,
   type IntakeCategoryOption,
@@ -151,8 +151,6 @@ export function SignupForm({ slug }: { slug: string }) {
   const [askClear, setAskClear] = useState(false);
   const [kept, setKept] = useState<KeptInvoice[]>([]);
 
-  const [dupWarning, setDupWarning] = useState(false);
-  const [dupAck, setDupAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [badFields, setBadFields] = useState<RequiredDetail[]>([]);
@@ -242,13 +240,12 @@ export function SignupForm({ slug }: { slug: string }) {
 
   const fillFromProfile = useCallback(() => {
     if (!profile) return;
-    const [y, m, d] = (profile.date_of_birth ?? "").split("-");
     setForm((prev) => ({
       ...prev,
       fullName: profile.full_name ?? "",
       fatherName: profile.father_or_spouse_name ?? "",
       gender: profile.gender ?? "",
-      dob: y && m && d ? `${d}-${m}-${y}` : "",
+      dob: profile.date_of_birth ?? "",
       approxAge: profile.approx_age ? String(profile.approx_age) : "",
       villageUnit: profile.village_unit ?? "",
       district: profile.district ?? "",
@@ -292,8 +289,6 @@ export function SignupForm({ slug }: { slug: string }) {
     setReceipt(null);
     setRestored(false);
     setAskClear(false);
-    setDupAck(false);
-    setDupWarning(false);
     setError(null);
     setBadFields([]);
     window.scrollTo({ top: 0 });
@@ -478,7 +473,7 @@ export function SignupForm({ slug }: { slug: string }) {
     return fail(t.has(`error.${code}`) ? t(`error.${code}`) : t("error.failed"));
   };
 
-  const send = async (skipDuplicateCheck: boolean) => {
+  const send = async () => {
     if (sending.current) return;
     setError(null);
     setBadFields([]);
@@ -489,18 +484,6 @@ export function SignupForm({ slug }: { slug: string }) {
     sending.current = true;
     setBusy(true);
     try {
-      if (!skipDuplicateCheck && requestType === "NEW" && !dupAck && !forSelf) {
-        const res = await checkIntakeDuplicate(slug, {
-          full_name: form.fullName.trim(),
-          father_or_spouse_name: form.fatherName.trim(),
-          village_unit: form.villageUnit.trim(),
-          phone: form.phone.trim(),
-        }).catch(() => null);
-        if (res?.ok && res.data?.possible_match) {
-          setDupWarning(true);
-          return;
-        }
-      }
       const res = await submitIntake(slug, {
         idempotency_key: attemptKey,
         website,
@@ -756,7 +739,6 @@ export function SignupForm({ slug }: { slug: string }) {
             aria-pressed={requestType === mode}
             onClick={() => {
               setRequestType(mode);
-              setDupWarning(false);
               setError(null);
             }}
             className={cn(
@@ -775,7 +757,7 @@ export function SignupForm({ slug }: { slug: string }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void send(false);
+          void send();
         }}
         className="space-y-6"
       >
@@ -834,8 +816,6 @@ export function SignupForm({ slug }: { slug: string }) {
               readOnly={forSelf}
               onChange={(e) => {
                 set({ fullName: e.target.value });
-                setDupAck(false);
-                setDupWarning(false);
               }}
               className={cn(INPUT, "read-only:bg-muted")}
             />
@@ -927,33 +907,20 @@ export function SignupForm({ slug }: { slug: string }) {
                 <option value="PREFER_NOT_TO_SAY">{t("genderPreferNotToSay")}</option>
               </select>
             </Field>
-            <Field label={t("dob")} required={needs.includes("age") && !isCorrection}>
-              <input
+            <div className="sm:col-span-2">
+              <BirthDateField
                 id="intake-dob"
-                name="date_of_birth"
-                type="text"
-                inputMode="numeric"
-                placeholder="DD-MM-YYYY"
-                aria-invalid={bad("age") || !dobCheck.valid}
-                value={form.dob}
-                onChange={(e) => set({ dob: e.target.value })}
-                className={INPUT}
+                label={t("dob")}
+                hint={ts("dobPrivate")}
+                required={needs.includes("age") && !isCorrection}
+                invalid={bad("age") || !dobCheck.valid}
+                value={dobCheck.iso ?? ""}
+                onChange={(iso) => set({ dob: iso })}
+                ageId="intake-approx-age"
+                age={form.approxAge}
+                onAgeChange={(years) => set({ approxAge: years })}
               />
-            </Field>
-            <Field label={ts("orAge")}>
-              <input
-                id="intake-approx-age"
-                name="approx_age"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={120}
-                value={form.approxAge}
-                disabled={Boolean(dobCheck.iso)}
-                onChange={(e) => set({ approxAge: e.target.value })}
-                className={INPUT}
-              />
-            </Field>
+            </div>
           </div>
 
           {!forSelf && (
@@ -1104,38 +1071,6 @@ export function SignupForm({ slug }: { slug: string }) {
         )}
 
         {!isCorrection && <FeeSummary options={options} fees={fees} />}
-
-        {dupWarning && (
-          <div className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
-            <p className="flex items-start gap-2 text-base font-semibold">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-              {t("duplicateWarning")}
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setRequestType("ADD_EVENTS");
-                  setDupWarning(false);
-                }}
-                className="min-h-12 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
-              >
-                {t("switchToAddEvents")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDupAck(true);
-                  setDupWarning(false);
-                  void send(true);
-                }}
-                className="min-h-12 rounded-lg border border-border bg-card px-4 text-base font-semibold text-foreground"
-              >
-                {t("submitAnyway")}
-              </button>
-            </div>
-          </div>
-        )}
 
         {error && (
           <p

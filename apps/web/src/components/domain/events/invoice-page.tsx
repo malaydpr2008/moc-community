@@ -7,29 +7,26 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { DocumentLangPicker } from "@/components/domain/events/document-lang-picker";
+import { invoiceShareText } from "@/components/domain/events/invoice-share";
 import { InvoiceCard } from "@/components/domain/events/invoice-card";
 import { SignInButton } from "@/components/domain/events/sign-in-button";
+import { useSite } from "@/components/domain/site-provider";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { fetchMyInvoice, invoicePath } from "@/lib/events/invoice-api";
-import { inLang, rupees, type DocumentLang } from "@/lib/events/invoice-labels";
+import { fetchMyInvoice, fetchPublicInvoice, invoicePath } from "@/lib/events/invoice-api";
+import type { DocumentLang } from "@/lib/events/invoice-labels";
 
-/** Save or print, and share as a message. The page itself opens only for its owner. */
+/** Save or print, and share as a message with the link. */
 function InvoiceActions({ invoice }: { invoice: Invoice }) {
   const t = useTranslations("invoice");
   const locale = useLocale();
+  const { site } = useSite();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
 
   const share = async () => {
-    const lang = locale === "hi" ? "hi" : "en";
-    const text = t("shareText", {
-      event: inLang(lang, invoice.event?.title, invoice.event?.title_hi),
-      name: inLang(lang, invoice.name, invoice.name_hi),
-      number: invoice.number,
-      amount: rupees(invoice.total),
-      games: invoice.lines.map((l) => inLang(lang, l.module_name, l.module_name_hi)).join(", "),
-    });
+    if (!invoice.event) return;
+    const text = invoiceShareText({ t, locale, site, invoice, event: invoice.event });
     setCopyFailed(false);
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
@@ -76,13 +73,20 @@ function InvoiceActions({ invoice }: { invoice: Invoice }) {
   );
 }
 
-/** ADR 0003: opens for the person, a parent linked to them, and the captain of the team. */
+type Problem = "signIn" | "none" | "notOnList" | "busy" | "offline";
+
+/**
+ * ADR 0007: by person number or team it opens for everyone, like the public list. Without them it
+ * is my own invoice or my child's, which also has what still waits for approval.
+ */
 export function InvoicePage({
   slug,
+  personNumber,
   memberId,
   teamEntryId,
 }: {
   slug: string;
+  personNumber?: string;
   memberId?: string;
   teamEntryId?: string;
 }) {
@@ -90,50 +94,64 @@ export function InvoicePage({
   const locale = useLocale();
   const { session, isLoading } = useAuth();
   const signedIn = session.authenticated;
+  const isPublic = Boolean(personNumber || teamEntryId);
   const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [problem, setProblem] = useState<"signIn" | "none" | "offline" | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [lang, setLang] = useState<DocumentLang>(locale === "hi" ? "hi" : "en");
 
   const load = useCallback(async () => {
     setProblem(null);
     setInvoice(null);
-    const res = await orOffline(fetchMyInvoice(slug, { memberId, teamEntryId }));
+    const res = await orOffline(
+      isPublic
+        ? fetchPublicInvoice(slug, { personNumber, teamEntryId })
+        : fetchMyInvoice(slug, { memberId }),
+    );
     if (res.ok && res.data) setInvoice(res.data);
-    else if (res.status === 401 || res.status === 403) setProblem("signIn");
-    else setProblem(res.status === 404 ? "none" : "offline");
-  }, [slug, memberId, teamEntryId]);
+    else if (res.status === 404 || (isPublic && res.status === 400)) {
+      setProblem(isPublic ? "notOnList" : "none");
+    } else if (res.status === 429) setProblem("busy");
+    else setProblem(res.status === 401 || res.status === 403 ? "signIn" : "offline");
+  }, [slug, isPublic, personNumber, memberId, teamEntryId]);
 
   useEffect(() => {
     if (isLoading) return;
-    if (signedIn) void load();
+    if (signedIn || isPublic) void load();
     else setProblem("signIn");
-  }, [isLoading, signedIn, load]);
+  }, [isLoading, signedIn, isPublic, load]);
+
+  const listHref = `/events/${slug}/participants`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-10 print:max-w-none print:space-y-0 print:pb-0">
       <Link
-        href={signedIn ? "/me" : `/events/${slug}`}
+        href={isPublic ? listHref : signedIn ? "/me" : `/events/${slug}`}
         className="inline-flex min-h-12 items-center gap-2 text-base font-medium text-muted-foreground hover:text-foreground print:hidden"
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        {t(signedIn ? "backToProfile" : "backToEvent")}
+        {t(isPublic ? "backToList" : signedIn ? "backToProfile" : "backToEvent")}
       </Link>
 
       {problem && (
         <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-5 text-base">
           <p>{t(`problem.${problem}`)}</p>
           {problem === "signIn" && (
-            <SignInButton next={invoicePath(slug, { memberId, teamEntryId })}>{t("signIn")}</SignInButton>
+            <SignInButton next={invoicePath(slug, { memberId })}>{t("signIn")}</SignInButton>
           )}
-          {problem === "none" && (
-            <Link
-              href="/me"
-              className="inline-flex min-h-12 items-center rounded-lg bg-primary px-5 font-semibold text-primary-foreground"
-            >
-              {t("openProfile")}
+          {problem === "signIn" && (
+            <Link href={listHref} className="inline-flex min-h-12 items-center font-semibold text-primary underline">
+              {t("findInList")}
             </Link>
           )}
-          {problem === "offline" && (
+          {(problem === "none" || problem === "notOnList") && (
+            <Link
+              href={problem === "none" ? "/me" : listHref}
+              className="inline-flex min-h-12 items-center rounded-lg bg-primary px-5 font-semibold text-primary-foreground"
+            >
+              {t(problem === "none" ? "openProfile" : "findInList")}
+            </Link>
+          )}
+          {(problem === "offline" || problem === "busy") && (
             <button
               type="button"
               onClick={() => void load()}
@@ -152,7 +170,7 @@ export function InvoicePage({
       {invoice?.event && (
         <>
           <div className="space-y-3 print:hidden">
-            <p className="text-base">{t("keepNote")}</p>
+            <p className="text-base">{t(isPublic ? "keepNotePublic" : "keepNote")}</p>
             <InvoiceActions invoice={invoice} />
             <DocumentLangPicker value={lang} onChange={setLang} />
           </div>

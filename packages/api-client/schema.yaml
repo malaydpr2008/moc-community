@@ -3064,42 +3064,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/IntakeReceipt'
           description: ''
-  /api/v1/festivals/{slug}/intake/check-duplicate/:
-    post:
-      operationId: checkIntakeDuplicate
-      description: 'Privacy-safe duplicate pre-check returning only {possible_match:
-        bool}.'
-      summary: Privacy-safe duplicate pre-check (returns boolean only)
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Pre-Registration
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IntakeDuplicateCheck'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/IntakeDuplicateCheck'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/IntakeDuplicateCheck'
-        required: true
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IntakeDuplicateCheckResponse'
-          description: ''
   /api/v1/festivals/{slug}/intake/options/:
     get:
       operationId: getIntakeOptions
@@ -3152,6 +3116,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IntakeReceipt'
+          description: ''
+  /api/v1/festivals/{slug}/invoice/:
+    get:
+      operationId: getPublicInvoice
+      description: 'ADR 0007: anyone may open and print it. It holds what the public
+        list shows, and amounts.'
+      summary: The invoice of a person or team on the public list of an event
+      parameters:
+      - in: query
+        name: person
+        schema:
+          type: string
+        description: Person number, such as P-0427
+      - in: query
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        description: A team's entry
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Invoices
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
           description: ''
   /api/v1/festivals/{slug}/invoices/:
     get:
@@ -7408,6 +7407,9 @@ components:
           type: string
           nullable: true
           readOnly: true
+        person_number:
+          type: string
+          readOnly: true
         date_of_birth:
           type: string
           format: date
@@ -7499,6 +7501,7 @@ components:
       - gender
       - id
       - is_guest_profile
+      - person_number
       - phone
       - preferred_language
       - roles
@@ -8041,6 +8044,8 @@ components:
       properties:
         number:
           type: string
+        person_number:
+          type: string
         name:
           type: string
         name_hi:
@@ -8066,6 +8071,7 @@ components:
       - name
       - name_hi
       - number
+      - person_number
       - team_name
       - village_unit
       - village_unit_hi
@@ -10058,6 +10064,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EventPerson'
+        sharing:
+          type: array
+          items:
+            $ref: '#/components/schemas/SharedPlayers'
         pairs:
           type: array
           items:
@@ -10076,6 +10086,7 @@ components:
       - counts
       - pairs
       - people
+      - sharing
       - typed_only
     EventPerson:
       type: object
@@ -10085,6 +10096,8 @@ components:
         member_id:
           type: string
           format: uuid
+        person_number:
+          type: string
         invoice_number:
           type: string
         name:
@@ -10099,6 +10112,8 @@ components:
           type: string
         phone:
           type: string
+        has_birth_date:
+          type: boolean
         has_account:
           type: boolean
         games:
@@ -10127,11 +10142,13 @@ components:
       - fun
       - games
       - has_account
+      - has_birth_date
       - invoice_number
       - member_id
       - name
       - name_hi
       - over_limit
+      - person_number
       - phone
       - total
       - village_unit
@@ -12101,34 +12118,6 @@ components:
       - name
       - name_hi
       - registration_open
-    IntakeDuplicateCheck:
-      type: object
-      properties:
-        full_name:
-          type: string
-          maxLength: 150
-          minLength: 3
-        father_or_spouse_name:
-          type: string
-          default: ''
-          maxLength: 150
-        village_unit:
-          type: string
-          default: ''
-          maxLength: 120
-        phone:
-          type: string
-          default: ''
-          maxLength: 40
-      required:
-      - full_name
-    IntakeDuplicateCheckResponse:
-      type: object
-      properties:
-        possible_match:
-          type: boolean
-      required:
-      - possible_match
     IntakeFestivalOption:
       type: object
       properties:
@@ -12212,7 +12201,11 @@ components:
           type: string
         total:
           type: integer
+        amount_open:
+          type: boolean
+          description: The event organizer writes the amount.
       required:
+      - amount_open
       - number
       - total
     IntakeModuleOption:
@@ -12589,6 +12582,14 @@ components:
           type: string
         village_unit_hi:
           type: string
+        person_number:
+          type: string
+          description: Empty for a team.
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The entry of a team; it opens the team's invoice.
         captain_name:
           type: string
         lines:
@@ -12615,7 +12616,9 @@ components:
       - name
       - name_hi
       - number
+      - person_number
       - players
+      - registration_id
       - state
       - teams
       - total
@@ -12701,13 +12704,14 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
-        waived:
+        amount_open:
           type: boolean
-          description: Shown as No fee; the reason is for staff only.
+          description: 'Print an empty space: the event organizer writes the amount.'
         fee_changed:
           type: boolean
       required:
       - amount
+      - amount_open
       - fee_changed
       - groups
       - looking_for
@@ -12715,7 +12719,6 @@ components:
       - module_name_hi
       - state
       - team_name
-      - waived
     InvoicePlayer:
       type: object
       properties:
@@ -12723,33 +12726,38 @@ components:
           type: string
         name_hi:
           type: string
+        person_number:
+          type: string
         captain:
           type: boolean
         amount:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
-        waived:
+        amount_open:
           type: boolean
-          description: Shown as No fee; the reason is for staff only.
+          description: 'Print an empty space: the event organizer writes the amount.'
       required:
       - amount
+      - amount_open
       - captain
       - name
       - name_hi
+      - person_number
       - state
-      - waived
     InvoiceStateEnum:
       enum:
       - WAITING
       - TO_PAY
       - FREE
+      - OPEN
       - CANCELLED
       type: string
       description: |-
         * `WAITING` - Waiting for approval
         * `TO_PAY` - To pay
         * `FREE` - Free
+        * `OPEN` - The event organizer writes the amount
         * `CANCELLED` - Cancelled
     InvoiceTeam:
       type: object
@@ -12770,6 +12778,9 @@ components:
             $ref: '#/components/schemas/InvoicePlayer'
         total:
           type: integer
+        amount_open:
+          type: boolean
+          description: 'Print an empty space: the event organizer writes the amount.'
         number:
           type: string
         registration_id:
@@ -12777,6 +12788,7 @@ components:
           format: uuid
           description: Opens the team's own invoice.
       required:
+      - amount_open
       - group
       - module_name
       - module_name_hi
@@ -13760,10 +13772,14 @@ components:
           $ref: '#/components/schemas/EventPerson'
         why:
           $ref: '#/components/schemas/WhyEnum'
+        sure:
+          type: boolean
+          description: Birth date and enough other details agree.
         together_over_limit:
           type: boolean
       required:
       - one
+      - sure
       - together_over_limit
       - two
       - why
@@ -14830,6 +14846,9 @@ components:
         registration_id:
           type: string
           format: uuid
+        person_number:
+          type: string
+          description: Empty for a team.
         display_name:
           type: string
         display_name_hi:
@@ -14855,6 +14874,7 @@ components:
       - display_name
       - display_name_hi
       - performance_title
+      - person_number
       - registration_id
       - seed_number
       - serial_no
@@ -15022,6 +15042,8 @@ components:
       description: 'Spec 031: one squad player on a team sheet: names, village and
         team role only.'
       properties:
+        person_number:
+          type: string
         name:
           type: string
         name_hi:
@@ -15038,6 +15060,7 @@ components:
       - is_captain
       - name
       - name_hi
+      - person_number
       - role_label
       - village
       - village_hi
@@ -15206,6 +15229,8 @@ components:
           type: string
           format: uuid
           nullable: true
+        person_number:
+          type: string
         team_member_id:
           type: string
           format: uuid
@@ -15231,6 +15256,7 @@ components:
       - is_current_user
       - is_unclaimed_guest
       - member_id
+      - person_number
       - team_member_id
       - village_unit
       - village_unit_hi
@@ -16519,6 +16545,9 @@ components:
           type: string
           nullable: true
           readOnly: true
+        person_number:
+          type: string
+          readOnly: true
         date_of_birth:
           type: string
           format: date
@@ -16621,6 +16650,16 @@ components:
           type: string
         about_hi:
           type: string
+        platform_line_en:
+          type: string
+          maxLength: 120
+        platform_line_hi:
+          type: string
+          maxLength: 120
+        purpose_en:
+          type: string
+        purpose_hi:
+          type: string
         contact_phone:
           type: string
           maxLength: 20
@@ -16700,11 +16739,20 @@ components:
           type: integer
         no_fee:
           type: integer
+        several:
+          type: integer
+        no_birth_date:
+          type: integer
+        no_phone:
+          type: integer
       required:
       - maybe_same
+      - no_birth_date
       - no_fee
+      - no_phone
       - over_limit
       - people
+      - several
       - with_fee
     PerformanceEntry:
       type: object
@@ -18650,6 +18698,9 @@ components:
           type: string
           nullable: true
           readOnly: true
+        person_number:
+          type: string
+          readOnly: true
         date_of_birth:
           type: string
           format: date
@@ -18717,6 +18768,7 @@ components:
       - full_name
       - id
       - is_guest_profile
+      - person_number
       - roles
       - updated_at
       - version
@@ -18759,6 +18811,22 @@ components:
       - added
       - kept
       - removed
+    SharedPlayers:
+      type: object
+      properties:
+        one:
+          $ref: '#/components/schemas/InvoiceGroup'
+        two:
+          $ref: '#/components/schemas/InvoiceGroup'
+        member_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - member_ids
+      - one
+      - two
     SiteSettings:
       type: object
       description: Public site settings (spec 015); Admins send the same fields to
@@ -18800,6 +18868,16 @@ components:
         about_en:
           type: string
         about_hi:
+          type: string
+        platform_line_en:
+          type: string
+          maxLength: 120
+        platform_line_hi:
+          type: string
+          maxLength: 120
+        purpose_en:
+          type: string
+        purpose_hi:
           type: string
         contact_phone:
           type: string
@@ -18915,6 +18993,14 @@ components:
           type: string
         village_unit_hi:
           type: string
+        person_number:
+          type: string
+          description: Empty for a team.
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The entry of a team; it opens the team's invoice.
         captain_name:
           type: string
         lines:
@@ -18945,7 +19031,9 @@ components:
       - name
       - name_hi
       - number
+      - person_number
       - players
+      - registration_id
       - state
       - teams
       - total
@@ -20087,12 +20175,14 @@ components:
       - father
       - village
       - name
+      - twins
       type: string
       description: |-
         * `phone` - Same phone
         * `father` - Same father or husband
         * `village` - Same village
         * `name` - Same name only
+        * `twins` - Same birth date and phone or father, another name
     WinnersFilterOption:
       type: object
       properties:

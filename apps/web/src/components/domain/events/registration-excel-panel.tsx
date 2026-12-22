@@ -15,6 +15,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { dateInWords } from "@/lib/birth-date";
 import { PastImports } from "@/components/domain/events/past-imports";
 import { Link } from "@/i18n/routing";
 import {
@@ -591,6 +592,21 @@ export function RegistrationExcelPanel({
       return t("warning.maybe_same_person", {
         name: `${String(meta.existing_name ?? "")}${place ? ` (${place})` : ""}`,
       });
+    }
+    if (warning.code === "same_person") {
+      return t("warning.same_person", {
+        name: String(meta.existing_name ?? ""),
+        number: String(meta.person_number ?? ""),
+      });
+    }
+    if (warning.code === "day_or_month") {
+      return t("warning.day_or_month", {
+        value: String(meta.value ?? ""),
+        date: dateInWords(String(meta.date ?? ""), locale),
+      });
+    }
+    if (warning.code === "person_number_unknown") {
+      return t("warning.person_number_unknown", { number: String(meta.number ?? "") });
     }
     const key = `warning.${warning.code}`;
     if (t.has(key)) return t(key);
@@ -1239,7 +1255,7 @@ export function RegistrationExcelPanel({
                               )}
                               {row.parsed_dob && (
                                 <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground">
-                                  {t("dobLabel", { dob: row.parsed_dob })}
+                                  {t("dobLabel", { dob: dateInWords(row.parsed_dob, locale) })}
                                 </span>
                               )}
                             </div>
@@ -1381,7 +1397,7 @@ export function RegistrationExcelPanel({
                         )}
                         {row.parsed_dob && (
                           <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-sm text-muted-foreground">
-                            {t("dobLabel", { dob: row.parsed_dob })}
+                            {t("dobLabel", { dob: dateInWords(row.parsed_dob, locale) })}
                           </span>
                         )}
                         {skipped && (

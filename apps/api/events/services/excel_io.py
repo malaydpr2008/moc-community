@@ -8,6 +8,7 @@ import re
 from datetime import UTC, date, datetime
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
@@ -20,6 +21,7 @@ from accounts.services.member_import import (
 from accounts.services.member_import import (
     _key as normalize_text_key,
 )
+from accounts.services.person_numbers import person_number
 from core.history import record
 from events.models import (
     BracketTemplate,
@@ -56,8 +58,14 @@ STAFF_EXTRA_HEADERS = [
     "Email",
     "Notes",
     "Invoice No.",
+    "Person No.",
 ]
-STAFF_EXTRA_WIDTHS = [12, 10, 14, 26, 18, 20, 28, 30, 16]
+STAFF_EXTRA_WIDTHS = [12, 10, 14, 26, 18, 20, 28, 30, 16, 14]
+
+# Spec 036 FR-002: in the public sheet, each row leads to its invoice. A sheet that comes back in
+# knows "Person No." and ignores the link.
+PUBLIC_LINK_HEADERS = ["Person No.", "Invoice"]
+PUBLIC_LINK_WIDTHS = [14, 14]
 
 CANONICAL_PUBLIC_REGISTRATION_HEADERS = list(PUBLIC_REGISTRATION_HEADERS)
 CANONICAL_PUBLIC_COLUMN_WIDTHS = list(PUBLIC_COLUMN_WIDTHS)
@@ -1283,7 +1291,7 @@ def _staff_extra_values(
     member: MemberProfile | None, notes: str, numbers: dict[Any, str]
 ) -> list[Any]:
     if member is None:
-        return ["", "", "", "", "", "", "", notes, ""]
+        return ["", "", "", "", "", "", "", notes, "", ""]
     return [
         member.get_gender_display() if member.gender else "",
         member.approx_age if member.approx_age is not None else "",
@@ -1294,7 +1302,19 @@ def _staff_extra_values(
         member.email,
         notes,
         numbers.get(member.id, ""),
+        person_number(member),
     ]
+
+
+def _add_invoice_link(sheet: Any, festival: Festival, reg: EventRegistration) -> None:
+    """Ends the row just added with the person's number and a link everyone may open."""
+    of = f"team={reg.id}" if reg.team_id else f"person={person_number(reg.member)}"
+    row = sheet.max_row
+    last = sheet.max_column
+    sheet.cell(row, last - 1, person_number(reg.member))
+    cell = sheet.cell(row, last, "Invoice")
+    cell.hyperlink = f"{settings.SITE_URL}/events/{festival.slug}/invoice?{of}"
+    cell.style = "Hyperlink"
 
 
 def export_registrations_xlsx(
@@ -1307,10 +1327,11 @@ def export_registrations_xlsx(
 ) -> bytes:
     """Export festival (or single-module/category) registrations to an ``.xlsx`` workbook.
 
-    ``mode="public"`` strictly exports the 9 canonical public columns with ZERO PII and NO
+    ``mode="public"`` strictly exports the 9 canonical public columns, the person number and a link
+    to the invoice, with ZERO PII and NO
     ``notes`` (omits gender, age, DOB, father's/husband's name, phone, district, email,
     claim_code, requested_partner_name, and notes).
-    ``mode="staff"`` appends the 9 canonical staff columns (18 total) in a round-trip format.
+    ``mode="staff"`` appends the 10 canonical staff columns (19 total) in a round-trip format.
     When ``bilingual=True`` on ``public`` or ``staff``, inserts ``Player Name (HI)`` and
     ``Village / Unit (HI)`` alongside their English columns while keeping default headers
     100% unchanged when omitted.
@@ -1398,6 +1419,9 @@ def export_registrations_xlsx(
     if mode == "staff":
         headers.extend(CANONICAL_STAFF_EXTRA_HEADERS)
         widths.extend(CANONICAL_STAFF_EXTRA_WIDTHS)
+    else:
+        headers.extend(PUBLIC_LINK_HEADERS)
+        widths.extend(PUBLIC_LINK_WIDTHS)
     sheet.append(headers)
     _style_header(sheet, widths)
 
@@ -1476,6 +1500,8 @@ def export_registrations_xlsx(
                     ]
                 )
             _append_safe_row(sheet, row)
+            if mode == "public":
+                _add_invoice_link(sheet, festival, reg)
             continue
 
         team = reg.team
@@ -1512,6 +1538,8 @@ def export_registrations_xlsx(
                 ]
             )
             _append_safe_row(sheet, pub_team_row)
+            if team is not None:
+                _add_invoice_link(sheet, festival, reg)
             continue
 
         if not team_members:

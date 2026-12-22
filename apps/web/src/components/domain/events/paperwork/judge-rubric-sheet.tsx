@@ -1,3 +1,4 @@
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -274,6 +275,7 @@ export function JudgeRubricSheet({
                 </div>
               </div>
             </footer>
+            <DocumentFooter lang={lang} className="mt-2" />
           </section>
         );
       })}

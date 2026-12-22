@@ -43,21 +43,6 @@ export function fetchIntakeOptions(slug: string) {
   return apiFetch<IntakeOptions>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/options/`);
 }
 
-export function checkIntakeDuplicate(
-  slug: string,
-  body: {
-    full_name: string;
-    father_or_spouse_name?: string;
-    village_unit?: string;
-    phone?: string;
-  },
-) {
-  return apiFetch<{ possible_match: boolean }>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/intake/check-duplicate/`,
-    { method: "POST", body: JSON.stringify(body) },
-  );
-}
-
 export function submitIntake(
   slug: string,
   body: {

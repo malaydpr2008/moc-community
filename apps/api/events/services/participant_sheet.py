@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment, community_today, derive_age_group
 from accounts.services.guests import CLAIM_ALPHABET
+from accounts.services.person_numbers import person_number
 from accounts.services.phones import normalize_phone
 from core.history import diff, record
 from events.models import (
@@ -533,6 +534,7 @@ def build_festival_participant_sheet(
             members_public = [
                 {
                     "member_id": str(member.id),
+                    "person_number": person_number(member),
                     "team_member_id": None,
                     "display_name": member.full_name,
                     "display_name_hi": member.full_name_hi or member.full_name,
@@ -577,6 +579,7 @@ def build_festival_participant_sheet(
             members_public = [
                 {
                     "member_id": str(tm.member_id) if tm.member_id is not None else None,
+                    "person_number": person_number(tm.member),
                     "team_member_id": str(tm.id),
                     "display_name": tm.display_name,
                     "display_name_hi": (
@@ -636,6 +639,7 @@ def build_festival_participant_sheet(
                 cat.name_hi,
                 *(m["display_name"] for m in members_public),
                 *(m["display_name_hi"] for m in members_public),
+                *(m["person_number"] for m in members_public),
                 *(m["village_unit"] for m in members_public),
                 *(m["village_unit_hi"] for m in members_public),
             ]

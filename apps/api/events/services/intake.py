@@ -13,6 +13,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from accounts.models import MemberProfile, community_today, derive_age_group
+from accounts.services import auto_approval
 from accounts.services.guests import (
     CLAIM_ALPHABET,
     create_guest_profile,
@@ -85,6 +86,14 @@ class IntakeError(Exception):
         self.code = code
         self.http_status = http_status
         self.params = params
+
+
+# A sign-up that went to a person who was already here, without staff (ADR 0008).
+SAME_PERSON = "same_person"
+
+
+def joined_someone_known(req: RegistrationRequest) -> bool:
+    return any(w.get("code") == SAME_PERSON for w in req.warnings or [] if isinstance(w, dict))
 
 
 def _now_iso() -> str:
@@ -730,26 +739,6 @@ def _team_of_item(
     return {"team_mode": "HAVE_TEAM", "team_name": name, "team_players": players}
 
 
-def check_duplicate_boolean(
-    *,
-    full_name: str,
-    father_or_spouse_name: str = "",
-    village_unit: str = "",
-    phone: str = "",
-) -> bool:
-    """Privacy-safe pre-check requiring normalized full_name match (prevents phone probing)."""
-    return bool(
-        find_member_matches(
-            full_name=full_name,
-            father_or_spouse_name=father_or_spouse_name,
-            village_unit=village_unit,
-            phone=phone,
-            require_name_match=True,
-            limit=1,
-        )
-    )
-
-
 def _category_age_eligibility(
     *,
     dob: date | None,
@@ -787,6 +776,7 @@ def evaluate_intake(
     submitted_by_phone_raw_input: str = "",
     items_input: list[dict[str, Any]] | None = None,
     member: MemberProfile | None = None,
+    email: str = "",
 ) -> dict[str, Any]:
     """Validate and classify a public intake submission into AUTO_ADDED vs WAITING."""
     phone_norm, phone_raw, phone_ok = _norm_phone_pair(phone_raw_input)
@@ -811,7 +801,25 @@ def evaluate_intake(
     if member is not None:
         # Signed in: we know who it is. Only a card that is surely the same person matters.
         matches = [m for m in matches if len(m["reasons"]) > 1 or "name_father" in m["reasons"]]
-    if matches:
+    # ADR 0008: the birth date and enough other details agree, so no staff are needed to say who
+    # it is. Limits and entries are still checked, now with what this person already has.
+    known = None
+    if member is None and request_type == RegistrationRequest.RequestType.NEW:
+        known = auto_approval.person_already_here(
+            Card(
+                ref=None,
+                name=full_name,
+                father=father_or_spouse_name,
+                village=village_unit,
+                phone=phone_norm or sub_phone_norm,
+                gender=gender,
+                born=date_of_birth,
+                email=email,
+            )
+        )
+    if known is not None:
+        matches = [{"member": known, "reasons": ["birth_date"]}]
+    if matches and known is None:
         warnings.append({"code": "possible_duplicate", "count": len(matches)})
     elif request_type == RegistrationRequest.RequestType.NEW and _same_person_is_waiting(
         festival,
@@ -913,6 +921,8 @@ def evaluate_intake(
             gender=gender,
             category=category,
         )
+        if known is not None and eligibility.my_entry(known, category) is not None:
+            elig_warnings.append("already_entered")
         for code in elig_warnings:
             item_warnings.append(code)
             warnings.append({"code": code, "category_id": cat_id})
@@ -1038,6 +1048,8 @@ def evaluate_intake(
         and len(normalized_items) > 0
         and len(warnings) == 0
     )
+    if known is not None and not can_auto_add:
+        warnings.append({"code": "possible_duplicate", "count": 1})
 
     return {
         "phone": phone_norm,
@@ -1048,6 +1060,7 @@ def evaluate_intake(
         "resolved_categories": resolved_categories,
         "warnings": warnings,
         "can_auto_add": can_auto_add,
+        "known": known if can_auto_add else None,
         "is_late": is_late,
     }
 
@@ -1288,6 +1301,7 @@ def _save_intake(
         ),
         items_input=list(data.get("items") or []),
         member=member,
+        email=str(data.get("email") or "").strip().casefold(),
         **person,
     )
     if member is not None and not any(
@@ -1300,13 +1314,18 @@ def _save_intake(
         # Nobody is told a false "done": it is kept for staff to look at.
         evaluated["warnings"].append({"code": "robot_check"})
         evaluated["can_auto_add"] = False
+        evaluated["known"] = None
 
     now = _now_iso()
+    known: MemberProfile | None = evaluated["known"]
     # Only for the card this sign-up makes itself, never for one it is matched with (ADR 0005).
-    email = str(data.get("email") or "").strip().lower() if member is None else ""
+    email = str(data.get("email") or "").strip().lower() if member is None and not known else ""
     created_reg_ids: list[str] = []
     status_val = RegistrationRequest.Status.WAITING
-    entrant = member
+    entrant = member or known
+    if known is not None:
+        # For staff: nobody looked at this. The person's own card is left as it was.
+        evaluated["warnings"].append({"code": SAME_PERSON})
     if evaluated["can_auto_add"]:
         if entrant is None:
             entrant = MemberProfile.objects.create(
@@ -1374,6 +1393,7 @@ def _save_intake(
             {
                 "reference_code": req.reference_code,
                 "registrations_count": len(created_reg_ids),
+                **({"known_person": True} if known is not None else {}),
             },
         )
     invoice_for_request(req)
@@ -2071,7 +2091,12 @@ def undo_auto_added(
         removed += 1
 
     auto_guest = req.matched_member
-    if auto_guest is not None and auto_guest.is_guest_profile and auto_guest.user_id is None:
+    if (
+        auto_guest is not None
+        and auto_guest.is_guest_profile
+        and auto_guest.user_id is None
+        and not joined_someone_known(req)  # That card was here before the sign-up.
+    ):
         has_other = (
             EventRegistration.objects.filter(member=auto_guest).exists()
             or TeamMember.objects.filter(member=auto_guest).exists()

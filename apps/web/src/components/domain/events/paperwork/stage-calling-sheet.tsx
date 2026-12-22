@@ -1,4 +1,6 @@
+import { DocumentFooter } from "@/components/domain/events/document-footer";
 import { DocumentHeader } from "@/components/domain/events/document-header";
+import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   formatPaperworkDateRange,
@@ -27,6 +29,7 @@ interface CallingRow {
   slot: number;
   displayName: string;
   displayNameHi?: string | null;
+  person_number?: string;
   village?: string | null;
   villageHi?: string | null;
   teamMembers: string[];
@@ -79,6 +82,8 @@ export function StageCallingSheet({
             slot: perf.order_number,
             displayName: perf.display_name,
             displayNameHi: perf.display_name_hi,
+            person_number: category.participants.find((p) => p.registration_id === perf.registration_id)
+              ?.person_number,
             village: perf.village_unit,
             villageHi: perf.village_unit_hi,
             teamMembers: perf.team_member_names ?? [],
@@ -92,6 +97,7 @@ export function StageCallingSheet({
             slot: p.serial_no,
             displayName: p.display_name,
             displayNameHi: p.display_name_hi,
+            person_number: p.person_number,
             village: p.village_unit,
             villageHi: p.village_unit_hi,
             teamMembers: p.team_member_names ?? [],
@@ -226,6 +232,7 @@ export function StageCallingSheet({
                 <td className="border border-stone-600 px-2 py-2 align-top">
                   <div className="break-words font-bold text-stone-950">
                     {paperworkText(lang, row.displayName, row.displayNameHi)}
+                    <PersonNumber of={row} />
                   </div>
                   {row.teamMembers.length > 0 ? (
                     <div className="mt-0.5 break-words text-[10px] text-stone-600">
@@ -313,6 +320,7 @@ export function StageCallingSheet({
           </div>
         </div>
       </footer>
+      <DocumentFooter lang={lang} className="mt-2" />
     </section>
   );
 }

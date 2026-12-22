@@ -10,14 +10,21 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import GuardianLink, MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, Festival, RegistrationImport
-from events.permissions import can_enter_people, can_manage_festival, is_global_admin
+from events.permissions import (
+    can_enter_people,
+    can_manage_festival,
+    can_view_festival,
+    is_global_admin,
+)
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_invoice import (
     BuildTeamSerializer,
@@ -132,6 +139,41 @@ class MyInvoicesView(APIView):
         assert profile is not None
         payload = {"people": svc.my_invoices(profile), "cards": claim_svc.cards_that_fit(profile)}
         return _private(MyInvoicesSerializer(payload).data)
+
+
+class PublicInvoiceView(APIView):
+    """ADR 0007: anyone may open and print it. It holds what the public list shows, and amounts."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_invoice"
+
+    @extend_schema(
+        operation_id="getPublicInvoice",
+        summary="The invoice of a person or team on the public list of an event",
+        tags=["Invoices"],
+        parameters=[
+            OpenApiParameter("person", str, description="Person number, such as P-0427"),
+            OpenApiParameter("registration_id", OpenApiTypes.UUID, description="A team's entry"),
+        ],
+        responses={200: InvoiceSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = Festival.objects.filter(slug=slug, is_casual_bucket=False).first()
+        payload = None
+        if festival is not None and can_view_festival(_request_profile(request), festival):
+            raw = request.query_params.get("registration_id")
+            try:
+                payload = svc.public_invoice(
+                    festival,
+                    person=str(request.query_params.get("person") or "")[:20],
+                    registration_id=UUID(raw) if raw else None,
+                )
+            except ValueError:
+                payload = None
+        if payload is None:
+            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        return _private(InvoiceSerializer(payload).data)
 
 
 class MyInvoiceView(APIView):

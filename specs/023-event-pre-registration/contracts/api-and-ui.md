@@ -18,6 +18,8 @@ Returns the public registration form options for a published event (zero private
 - **Errors**: `404` if festival unpublished/not found.
 
 ### 1.2 `POST /api/v1/festivals/{slug}/intake/check-duplicate/`
+**Removed by spec 037 (FR-011)**: nobody may ask whether a person is known. The server joins sure matches itself.
+
 Privacy-safe duplicate pre-check before submitting (Q2: A — never reveals names, IDs, or which field matched).
 - **Auth**: `AllowAny` | **Throttle**: `intake_duplicate_check` (`20/minute` per IP)
 - **Request**: `{ full_name: string (min 3 chars, required), father_or_spouse_name?: string, village_unit?: string, phone?: string }`

@@ -49,7 +49,7 @@ Built on: Django REST API, Next.js app, Dexie, PostgreSQL 17, browser printing. 
    because SQLite does not test locks.
 9. **Robot trap**: a filled hidden box no longer returns a false success. The request is saved as waiting with a warning,
    and staff decide.
-10. **Request limits**: per address raised to 60 a minute, with a second limit per phone number of 10 an hour. The values
+10. **Request limits**: per address raised to 60 a minute, with a second limit per phone number of 30 an hour, so one helper can enter many relatives. The values
     are settings, tested against SC-003.
 11. **Team sign-up**: request items gain `team_mode` (`HAVE_TEAM`, `FIND_TEAM`), `team_name` and `team_players`. "Find me a
     team" creates a waiting player, not a `Team`. Staff build teams from that list with the existing team entry services.
@@ -63,7 +63,7 @@ Built on: Django REST API, Next.js app, Dexie, PostgreSQL 17, browser printing. 
 
 | Migration | Release | Change |
 |---|---|---|
-| `0034` | A | `Festival.organizer_name`, `organizer_name_hi`, `payment_mode`; `Kind.FUN`; `EntryInvoice`; `RegistrationRequest.is_late` |
+| `0034` | A | `Festival.organizer_name`, `organizer_name_hi`, `payment_mode`; `Kind.FUN`; `EntryInvoice`; `RegistrationRequest.is_late`; `ActivityModule.on_entry_form`; no cultural limit by default for new events |
 | `0035` | B | `EntryPaymentStatus.paid_by`, `paper_receipt_number` |
 
 Both only add. Invoices for the 169 existing entries are made when first opened or printed, not in the migration.

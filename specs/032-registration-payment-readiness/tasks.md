@@ -19,54 +19,54 @@ Every task with a screen or an address also needs: Hindi and English texts (FR-0
 
 ### Phase 1: Foundation
 
-- [ ] T004 Migration `0034`: `organizer_name`, `organizer_name_hi`, `payment_mode`, `Kind.FUN`, `EntryInvoice`, `is_late`;
+- [x] T004 Migration `0034`: `organizer_name`, `organizer_name_hi`, `payment_mode`, `Kind.FUN`, `EntryInvoice`, `is_late`;
   names in `ENUM_NAME_OVERRIDES` and `PRIVATE_FIELDS`
-- [ ] T005 Event settings: organizer name and payment setting, in the API and `event-manager.tsx`; FR-008, FR-016
-- [ ] T006 `DocumentHeader` component, used by every print screen and sheet, in Hindi, English and both; FR-016, FR-017
-- [ ] T007 Cash mode: refuse new payment photos in the API, hide the upload in `my-sheet-status-strip.tsx` and
+- [x] T005 Event settings: organizer name and payment setting, in the API and `event-manager.tsx`; FR-008, FR-016
+- [x] T006 `DocumentHeader` component, used by every print screen and sheet, in Hindi, English and both; FR-016, FR-017
+- [x] T007 Cash mode: refuse new payment photos in the API, hide the upload in `my-sheet-status-strip.tsx` and
   `participant-sheet.tsx`, keep staff access to old photos; FR-008. Closes 027 photo upload and 029 cash rule
 
 ### Phase 2: Games and rules (Story 2)
 
-- [ ] T008 [P] Starter library: the ten kinds of game in FR-010, with kind, style and entry type
-- [ ] T009 Fun game kind in `caps.py`, `library.py`, `setup.py`, the event pages and the form; FR-011, FR-012.
+- [x] T008 [P] Starter library: the ten kinds of game in FR-010, with kind, style and entry type
+- [x] T009 Fun game kind in `caps.py`, `library.py`, `setup.py`, the event pages and the form; FR-011, FR-012.
   Closes 028 FR-009
-- [ ] T010 One screen for kind, fee, last date, groups and places of every game; hide empty groups in one step; FR-011, FR-015
-- [ ] T011 Tests: two main games plus every fun game accepted, third main game refused, in the public form, member
+- [x] T010 One screen for kind, fee, last date, groups and places of every game; hide empty groups in one step; FR-011, FR-015
+- [x] T011 Tests: two main games plus every fun game accepted, third main game refused, in the public form, member
   joining, staff entry, import and sync; a fun game is never cultural; no limit on cultural events; FR-012, FR-013
 
 ### Phase 3: Invoice (Story 1)
 
-- [ ] T012 `services/invoices.py`: one invoice per person, one per team entry, lines and state from entries and fees,
+- [x] T012 `services/invoices.py`: one invoice per person, one per team entry, lines and state from entries and fees,
   waiting requests, move on approve or join; FR-002 to FR-004
-- [ ] T013 Invoice address by token (`private, no-store`, own request limit) and staff list for printing; FR-005, FR-006
-- [ ] T014 Sign-up shows fees and total, then the invoice with save, print and share; free entries show an entry slip;
+- [x] T013 Invoice address by token (`private, no-store`, own request limit) and staff list for printing; FR-005, FR-006
+- [x] T014 Sign-up shows fees and total, then the invoice with save, print and share; free entries show an entry slip;
   FR-001, FR-007
-- [ ] T015 Invoice page and print layout with the counter part; link in My Entries; FR-002, FR-003
-- [ ] T016 Tests: 200 rupees for two games; team of 11 is 1,100; pair is 200; singles plus doubles is 100; games added
+- [x] T015 Invoice page and print layout with the counter part; link in My Entries; FR-002, FR-003
+- [x] T016 Tests: 200 rupees for two games; team of 11 is 1,100; pair is 200; singles plus doubles is 100; games added
   later keep the number; no double charge between team and own invoice; no private field leaks; guessed links refused
-- [ ] T017 Staff find a person and give the invoice again, with history; print invoices for existing entries; FR-025, FR-027
+- [x] T017 Staff find a person and give the invoice again, with history; print invoices for existing entries; FR-025, FR-027
 
 ### Phase 4: Nobody lost or doubled (Story 4)
 
-- [ ] T018 Lock and repeat handling in `submit_intake`; places and limits hold for people sending together; FR-018, FR-019
-- [ ] T019 Robot trap saves a waiting request, never a false success; FR-021
-- [ ] T020 New request limits, tested with 40 people on one address; FR-020
-- [ ] T021 Required details with reasons, in the API and the form; FR-022
-- [ ] T022 Signed-in member linked to their own profile; FR-023
-- [ ] T023 Keep answers on the phone, clear them after success, and say when internet is needed; FR-026
-- [ ] T024 Waiting list: oldest first, reason in plain words, likely match beside it, one-step actions; FR-024
-- [ ] T025 Team sign-up: "I have a team" and "Find me a team", and staff building teams from the list; FR-014
+- [x] T018 Lock and repeat handling in `submit_intake`; places and limits hold for people sending together; FR-018, FR-019
+- [x] T019 Robot trap saves a waiting request, never a false success; FR-021
+- [x] T020 New request limits, tested with 40 people on one address; FR-020
+- [x] T021 Required details with reasons, in the API and the form; FR-022
+- [x] T022 Signed-in member linked to their own profile; FR-023
+- [x] T023 Keep answers on the phone, clear them after success, and say when internet is needed; FR-026
+- [x] T024 Waiting list: oldest first, reason in plain words, likely match beside it, one-step actions; FR-024
+- [x] T025 Team sign-up: "I have a team" and "Find me a team", and staff building teams from the list; FR-014
 
 ### Phase 5: Open and close (Story 5)
 
-- [ ] T026 Ready-to-open check with links; missing groups block opening; FR-028
-- [ ] T027 Opening time, whole last day and late requests; warning when the draw is made; FR-029
+- [x] T026 Ready-to-open check with links; missing groups block opening; FR-028
+- [x] T027 Opening time, whole last day and late requests; warning when the draw is made; FR-029
 
 ### Phase 6: Checks for Release A
 
-- [ ] T028 Load test on PostgreSQL: 300 sign-ups in 10 minutes with repeats and dropped connections; compare the lists; SC-002
-- [ ] T029 Whole sign-up in a real browser at 360 px, Hindi and English, slow network; SC-001
+- [x] T028 Load test on PostgreSQL: 300 sign-ups in 10 minutes with repeats and dropped connections; compare the lists; SC-002
+- [x] T029 Whole sign-up in a real browser at 360 px, Hindi and English, slow network; SC-001
 - [ ] T030 `just ci`, pull request, owner's yes, deploy, then one test sign-up on the live site, removed afterwards
 
 ## Release B: paper kit and paid marks (Story 6)

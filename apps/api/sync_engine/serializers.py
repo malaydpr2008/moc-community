@@ -43,6 +43,8 @@ class SyncPushResponseSerializer(serializers.Serializer):
 
 class SyncPullResponseSerializer(serializers.Serializer):
     next_cursor = serializers.CharField()
+    # True: drop the saved copies first; this answer holds everything.
+    reset = serializers.BooleanField(default=False)
     open_conflicts_count = serializers.IntegerField()
     self_profile = serializers.DictField()
     directory_members = serializers.ListField(child=serializers.DictField())

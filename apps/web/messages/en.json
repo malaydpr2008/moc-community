@@ -230,7 +230,11 @@
     "copied": "Link copied!",
     "copyLink": "Copy link",
     "shareAriaLabel": "Share this page",
-    "whatsappAriaLabel": "Share on WhatsApp"
+    "whatsappAriaLabel": "Share on WhatsApp",
+    "whatsappLong": "Share on WhatsApp",
+    "inviteTitle": "Tell your family and friends",
+    "inviteHint": "Send them this link. It opens on any phone.",
+    "inviteText": "See the games and digitize your entry"
   },
   "events": {
     "entryFeeLine": "Entry fee: ₹{amount}",
@@ -3270,10 +3274,6 @@
     "partnerLookingLabel": "Looking for a partner",
     "partnerLookingHint": "Turn this on if you need help finding a partner in this group.",
     "partnerCustomHint": "Type a partner's name even if their entry is not digitized yet. Organizers will confirm it during review.",
-    "withdrawLabel": "Withdraw this entry (no longer taking part)",
-    "withdrawLoginRequired": "Please sign in to request a withdrawal so organizers know who asked.",
-    "withdrawSignInButton": "Sign in to withdraw",
-    "withdrawLoginError": "Please sign in to request a withdrawal.",
     "privateToggle": "Update private details (phone, age/DOB, father's name, district)",
     "privateHint": "For privacy, current private values are always hidden. Leave any box blank to keep what is already on file.",
     "blankPlaceholder": "Leave blank to keep current",
@@ -3833,7 +3833,6 @@
     "rate_limited": "Too many requests were sent from here recently. Please wait a little while and try again.",
     "forbidden": "You are not allowed to do this.",
     "login_required": "Please sign in first.",
-    "login_required_for_withdraw": "Please sign in to request a withdrawal.",
     "registration_not_found": "This entry could not be found. It may have been removed. Please refresh the list.",
     "registration_not_active": "This entry is no longer active.",
     "target_not_found": "This player could not be found, or is already linked to an account. Please refresh the list.",
@@ -3870,7 +3869,6 @@
     "reason_note_too_long": "The note is too long. Please keep it under 500 characters.",
     "empty_suggestion": "Please change at least one detail or add a short note.",
     "invalid_proposed_changes": "Some of the changes could not be understood. Please check them and try again.",
-    "invalid_withdraw": "This withdrawal request could not be understood. Please try again.",
     "image_required": "Please choose a photo.",
     "invalid_image": "This image could not be read. Please choose a JPEG, PNG or WebP photo.",
     "unsupported_image_type": "Please choose a JPEG, PNG or WebP photo.",
@@ -3917,7 +3915,8 @@
     "paperwork_module_forbidden": "You can print sheets only for the games or activities given to you.",
     "activity_not_live": "This game or activity is not live yet. Ask the organizer to mark it Live.",
     "activity_not_live_confirm_override": "This game or activity is not live yet. Mark it Live first, then try again.",
-    "already_linked": "This child is already in your profile."
+    "already_linked": "This child is already in your profile.",
+    "withdraw_not_available": "An entry cannot be withdrawn here. Please ask the organizer."
   },
   "paperworkPack": {
     "title": "Print papers",
@@ -4563,7 +4562,6 @@
       "last_date_past": "{game} The last date has passed: {value}.",
       "last_date_part_day": "{game} Entries close in the middle of the day on {value}. Save the last date again to include the whole day.",
       "no_organizer_name": "The organizer's name is empty. It is printed on every paper.",
-      "no_last_date": "No last date is set.",
       "no_event_date": "The event has no date.",
       "event_date_past": "The event's date has passed.",
       "no_venue": "The venue is empty.",
@@ -4920,5 +4918,52 @@
     "body": "The address may be old or typed wrongly.",
     "home": "Go to the first page",
     "events": "All events"
+  },
+  "cleanUp": {
+    "adminsOnly": "Only Admins can delete events and people.",
+    "back": "Workspace",
+    "toEvents": "Events",
+    "notFound": "This event does not exist any more.",
+    "noEvent": "There is no event to keep yet. Create the main event first.",
+    "freshTitle": "Start fresh",
+    "freshText": "Deletes all entries, matches, results, teams, people and every other event. One event stays, ready for new entries.",
+    "freshButton": "Delete all this and start fresh",
+    "keepEvent": "The event that stays",
+    "whatStays": "Its name, dates, place, rules, contacts, fees and limits stay. Organizers and other helpers keep their access.",
+    "also": {
+      "games": "Also delete the games of this event",
+      "gamesHint": "Otherwise the games, their groups and fees stay, without any players.",
+      "accounts": "Also delete the accounts of people without a role",
+      "accountsHint": "They can sign in again later and start with an empty profile."
+    },
+    "eventTitle": "Delete “{name}”",
+    "eventText": "Everything under this event goes with it. People who are also in another event, have an account or were here before stay.",
+    "isPublic": "This event is public. Visitors can see it now.",
+    "eventButton": "Delete this event",
+    "deleteLink": "Delete",
+    "whatGoes": "What will be deleted",
+    "count": {
+      "events": "{count, plural, one {# event} other {# events}}",
+      "games": "{count, plural, one {# game} other {# games}}",
+      "entries": "{count, plural, one {# entry} other {# entries}}",
+      "matches": "{count, plural, one {# match with its score} other {# matches with their scores}}",
+      "requests": "{count, plural, one {# request sent through the form} other {# requests sent through the form}}",
+      "people": "{count, plural, one {# person without an account} other {# people without an account}}",
+      "accounts": "{count, plural, one {# account} other {# accounts}}",
+      "teams": "{count, plural, one {# team} other {# teams}}"
+    },
+    "andTheRest": "Also draws, schedules, winners, invoices, notices, nominations and photos that belong to these.",
+    "typeName": "To confirm, type the name of the event: {name}",
+    "cannotUndo": "This cannot be undone.",
+    "offline": "This needs the internet.",
+    "deleting": "Deleting…",
+    "done": "Deleted",
+    "doneHint": "Phones and computers of helpers drop their saved copies the next time they connect.",
+    "error": {
+      "wrong_name": "The name does not match. Nothing was deleted.",
+      "changed": "Something was added meanwhile. Nothing was deleted. Please check the new list and confirm again.",
+      "failed": "Could not delete. Please try again.",
+      "loadFailed": "Could not load the list. Please try again."
+    }
   }
 }

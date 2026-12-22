@@ -117,7 +117,6 @@ export interface EditSuggestionProposedChanges {
   partner_name?: string;
   partner_registration_id?: string | null;
   needs_partner?: boolean;
-  withdraw?: boolean;
   phone?: string;
   date_of_birth?: string | null;
   approx_age?: number | null;

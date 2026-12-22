@@ -58,7 +58,6 @@ ALLOWED_PUBLIC_CHANGE_KEYS = frozenset(
         "partner_name",
         "partner_registration_id",
         "needs_partner",
-        "withdraw",
     }
 )
 ALLOWED_MEMBER_CHANGE_KEYS = frozenset(
@@ -920,6 +919,10 @@ def _live_values_for_staff(
 def _validate_and_normalize_changes(raw_changes: Any) -> dict[str, Any]:
     if not isinstance(raw_changes, dict):
         raise ParticipantSheetError("invalid_proposed_changes", http_status=400)
+    # Nobody may ask to take another person's name off the list. A member withdraws their own entry
+    # from their profile, and staff do it in the sheet.
+    if "withdraw" in raw_changes:
+        raise ParticipantSheetError("withdraw_not_available", http_status=400)
     unknown = sorted(set(raw_changes.keys()) - ALLOWED_PROPOSED_CHANGE_KEYS)
     if unknown:
         raise ParticipantSheetError(
@@ -932,13 +935,6 @@ def _validate_and_normalize_changes(raw_changes: Any) -> dict[str, Any]:
     for key, value in raw_changes.items():
         if value is None:
             continue
-        if key == "withdraw":
-            if not isinstance(value, bool):
-                raise ParticipantSheetError("invalid_withdraw", http_status=400)
-            if value:
-                cleaned["withdraw"] = True
-            continue
-
         if key == "needs_partner":
             if not isinstance(value, bool):
                 raise ParticipantSheetError("invalid_proposed_changes", http_status=400)
@@ -1219,8 +1215,6 @@ def submit_edit_suggestion(
         )
 
     cleaned_changes = _validate_and_normalize_changes(proposed_changes or {})
-    if cleaned_changes.get("withdraw") and actor is None:
-        raise ParticipantSheetError("login_required_for_withdraw", http_status=401)
     reason = str(reason_note or "").strip()
     if len(reason) > 500:
         raise ParticipantSheetError("reason_note_too_long", http_status=400)

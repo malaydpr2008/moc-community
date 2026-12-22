@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
 import { ParticipantSheet } from "@/components/domain/events/participant-sheet";
+import { EventPageShare } from "@/components/domain/site/invite";
 import { PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -299,6 +300,7 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
           {t("print")}
         </TextLink>
       </nav>
+      <EventPageShare page="participants" title={t("title")} />
     </div>
   );
 }

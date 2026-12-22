@@ -325,6 +325,14 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         except ValueError:
             since_dt = None
 
+    # ADR 0011: after an event was deleted, a phone gets everything again instead of the changes.
+    from events.services.clean_up import last_clearing
+
+    cleared = last_clearing() if since_dt is not None else None
+    reset = cleared is not None and cleared >= since_dt
+    if reset:
+        since_dt = None
+
     next_cursor = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
     from events.permissions import is_global_admin_or_organizer
@@ -636,6 +644,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     return {
         "next_cursor": next_cursor,
+        "reset": reset,
         "open_conflicts_count": open_conflicts_count,
         "self_profile": self_profile,
         "directory_members": directory_records,

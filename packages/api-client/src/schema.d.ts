@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/admin/fresh-start/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a fresh start deletes, keeping one event (Admin) */
+        get: operations["previewFreshStart"];
+        put?: never;
+        /** Delete all entries, results, teams, people and other events (Admin) */
+        post: operations["freshStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/guests/{guest_id}/merge/": {
         parameters: {
             query?: never;
@@ -1217,6 +1235,24 @@ export interface paths {
         get: operations["getEventDashboard"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/delete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting this event takes along (Admin) */
+        get: operations["previewEventDelete"];
+        put?: never;
+        /** Delete an event with its games, entries, results and its own people (Admin) */
+        post: operations["deleteEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4087,6 +4123,18 @@ export interface components {
          * @enum {string}
          */
         ClaimRelationEnum: "SELF" | "CHILD";
+        /** @description What goes. ``seen`` is sent back with the confirmation. */
+        CleanUpPreview: {
+            events: string[];
+            games: number;
+            entries: number;
+            matches: number;
+            requests: number;
+            teams: string[];
+            people: number;
+            accounts: number;
+            seen: string;
+        };
         /**
          * @description * `player_of_tournament` - player_of_tournament
          *     * `best_batter` - best_batter
@@ -4170,6 +4218,10 @@ export interface components {
          * @enum {string}
          */
         DecisionEnum: "SAME" | "DIFFERENT";
+        DeleteEvent: {
+            confirm: string;
+            seen: string;
+        };
         /**
          * @description * `ok` - ok
          *     * `error` - error
@@ -5109,6 +5161,15 @@ export interface components {
             followed: string[];
             own: string[];
             items: components["schemas"]["LiveItem"][];
+        };
+        FreshStart: {
+            keep: string;
+            /** @default false */
+            games: boolean;
+            /** @default false */
+            accounts: boolean;
+            confirm: string;
+            seen: string;
         };
         GameRanking: {
             module_slug: string;
@@ -8402,6 +8463,8 @@ export interface components {
         SyncMutationResultStatusEnum: "APPLIED" | "ALREADY_APPLIED" | "MERGED_WITH_CONFLICT" | "REJECTED_FORBIDDEN" | "REJECTED_INVALID";
         SyncPullResponse: {
             next_cursor: string;
+            /** @default false */
+            reset: boolean;
             open_conflicts_count: number;
             self_profile: {
                 [key: string]: unknown;
@@ -8815,6 +8878,54 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    previewFreshStart: {
+        parameters: {
+            query: {
+                accounts?: boolean;
+                games?: boolean;
+                keep: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanUpPreview"];
+                };
+            };
+        };
+    };
+    freshStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreshStart"];
+                "application/x-www-form-urlencoded": components["schemas"]["FreshStart"];
+                "multipart/form-data": components["schemas"]["FreshStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanUpPreview"];
+                };
+            };
+        };
+    };
     mergeGuestProfile: {
         parameters: {
             query?: never;
@@ -11094,6 +11205,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventDashboard"];
+                };
+            };
+        };
+    };
+    previewEventDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanUpPreview"];
+                };
+            };
+        };
+    };
+    deleteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteEvent"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeleteEvent"];
+                "multipart/form-data": components["schemas"]["DeleteEvent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanUpPreview"];
                 };
             };
         };

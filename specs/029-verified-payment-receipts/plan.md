@@ -6,7 +6,9 @@
 
 ## Summary
 
-Spec 029 completes the online-only payment lifecycle (no on-site cash collection) on top of Spec 028's per-entry payment model (`Q1: A`, `Q2: A`, `Q3: A`):
+> Changed on 2026-12-22: the fee is paid in cash at the venue. See [spec 032](../032-registration-payment-readiness/spec.md).
+
+Spec 029 completes the online-only payment lifecycle (no on-site cash collection, the rule on 2026-12-21) on top of Spec 028's per-entry payment model (`Q1: A`, `Q2: A`, `Q3: A`):
 1. **Official Printable / Saveable Payment Receipts (US1, Q1: A, Q2: A)** — Auto-prefilled editable numeric `verified_amount` on receipt approval, frozen itemized participant/game/fee snapshots on `PaymentReceiptTarget`, strict auth-gated `GET /api/v1/payment-receipts/<id>/official/` endpoint (zero anonymous lookup), print-ready bilingual receipt view (`/events/[slug]/receipts/[receiptId]/print`) linked from **My Entries & Status**, and staff batch receipt print view (`/work/events/[slug]/print-receipts`).
 2. **Payment Reconciliation, Auditable Revocation & Accounting Export (US2, Q3: A)** — Strictly Organizer/Admin-gated (`can_manage_festival`) reconciliation dashboard (totals by activity & verifier), immutable `VERIFIED → VOIDED` revocation workflow (mandatory reason, explicit confirmation, `VOID / REVOKED` receipt stamp, automatic `EntryPaymentStatus` recalculation, `HistoryEntry` log), and formula-safe private `payment-reconciliation.xlsx` export.
 3. **Offline-Ready Printable Fee Verification Register (US3, Q3: A)** — Staff-only (`_can_review_intake` — Organizers, Site Admins & Member Managers) printable A4 register (`/work/events/[slug]/print-fee-register`) grouped by Player A–Z, Village/Unit, or Activity in `EN`/`HI`/`EN+HI` showing per-game verified receipt codes (`PAY-XXXXXX`) and blank entry check boxes so venue desks operate cleanly during home-server power outages.

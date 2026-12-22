@@ -19,8 +19,8 @@ Pages used:
    preview warns about one person in two teams and about short teams; decide each warning before you import.
 2. **Players added later.** On the team entry, use "Add player" and type the name. A name always becomes a guest card,
    so the player can be picked in the XI and counted in the stats.
-3. **Fees.** If the team pays one fee, set the game's fee to "One fee per team entry". The captain owes it (or, with no
-   captain, the first player by name). One receipt from any player of the team pays for the whole team.
+3. **Fees.** The fee is charged for each player, so leave the game's fee on "per activity/game" (the default). Do not
+   choose "One fee per team" for this event. The fee is paid in cash at the venue.
 4. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).
 5. **Roles.** Give each Scorer the Scorer role for this game. Only Organizers can decide a tied or unfinished knockout.
 6. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over

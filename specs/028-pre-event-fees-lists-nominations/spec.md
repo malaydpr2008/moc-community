@@ -6,6 +6,13 @@
 
 **Status**: Ready for Planning
 
+> **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)** (owner decision):
+> - The fee is per player per game, in team games too: each player in a team or pair owes it.
+> - The organizing samaj collects the fee in cash at the venue. The site gives an invoice, not an online payment.
+> - A **fun game** is outside the participation limit. Its fee is set separately and is normally zero.
+> - Cultural activities have no limit per person unless an organizer sets one.
+
+
 **Input**: Derived from real-world pre-event community circulars (`notice.txt`) and organizer policy confirmations: per-game participation fee (₹100 covers one game only, not all games), mandatory festival participation caps (e.g., 2 sports + 1 cultural), pre-event hard-copy participant verification lists for community groups, per-activity deadlines and custom intake declarations (e.g., literary showcase closing later with genre + original-work declaration), talent felicitation nominations, official numbered circulars, and activity-specific coordinators.
 
 ## Clarifications

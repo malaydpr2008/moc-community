@@ -6,6 +6,10 @@
 
 **Status**: Ready for Planning
 
+> **Changed on 2026-12-22 by [spec 032](../032-registration-payment-readiness/spec.md)**: when an event takes cash at the venue, people are not asked to upload a payment
+> photo. The upload in this spec stays only for events set to take payment photos. Photos already sent can still be checked.
+
+
 **Input**: User description: "those who want partner. do we have correct wrokflow for them ? should we suggest them others who need partners as well and also allow to enter name ? withdrawing person name should not be allowed without a login person. we need to know who is requesting withdrawal. I would like to put english and hindi both version of sheets so a person can serach with both. if one field is missing then we show whatever we have in case of people enter them from outside. we should also allow 'its me' option for a person who signup to our website and want to link player identity with themselves. we can approve if it feels correct. suggest button is not highlighting , should give some saperation with color change. we also should allow payment reciept screenshot upload allowed for players. we'll approve if thats correct. allow admin (me) to edit anything i want without approval. prepare spec for these. you may also suggest improvements if you find any"
 
 ## User Scenarios & Testing *(mandatory)*

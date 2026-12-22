@@ -47,7 +47,7 @@ from events.services.cultural import (
     recompute_performance_score,
 )
 from events.services.entry_moves import reclaim_withdrawn_payments
-from events.services.innings import lineups_of
+from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.schedule import (
     mark_linked_blocks_completed,
@@ -147,6 +147,16 @@ class MatchSyncHandler:
 
         if not can_edit_match(actor, instance):
             raise ForbiddenSyncError("You do not have permission to score or edit this match.")
+        if (
+            "score_payload" in payload
+            and decision_changed(instance.score_payload, payload["score_payload"])
+            and not can_manage_festival(actor, instance.category.module.festival_id)
+        ):
+            raise ForbiddenSyncError("organizer_decision_only")  # Spec 031.
+        if "score_payload" in payload and balls_held_by_other(
+            instance, actor, payload["score_payload"]
+        ):
+            raise ForbiddenSyncError("scoring_taken_over")  # Spec 031: one phone scores.
         try:
             assert_activity_editable(
                 actor,

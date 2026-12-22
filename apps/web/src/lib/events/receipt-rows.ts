@@ -54,7 +54,8 @@ function coveredPeople(
 
 /**
  * Mirrors the server's compute_expected_receipt_fee: each payable unit counts once, that is
- * (member, activity) for PER_ACTIVITY or (member, activity, entry) for PER_ENTRY. The signed-in
+ * (member, activity) for PER_ACTIVITY, (member, activity, entry) for PER_ENTRY, and one unit per
+ * team entry for PER_TEAM (spec 031: the team pays once, whoever is ticked). The signed-in
  * member's own share is left out where it is already paid, and so is everybody in `leftOut`.
  */
 export function computeExpectedFeeForRows(
@@ -72,8 +73,16 @@ export function computeExpectedFeeForRows(
 
     const basis: FeeBillingBasisEnum =
       row.effective_fee_billing_basis ?? festivalBillingBasis ?? "PER_ACTIVITY";
-    const subjectKeys =
-      row.members && row.members.length > 0
+    const teamFee = basis === "PER_TEAM" && (row.members?.length ?? 0) > 1;
+    const subjectKeys = teamFee
+      ? ownStatuses[row.registration_id] !== "VERIFIED" &&
+        row.members!.some((m) => {
+          const id = personId(m);
+          return id === null || !(leftOut[row.registration_id] ?? []).includes(id);
+        })
+        ? [`team:${row.registration_id}`]
+        : []
+      : row.members && row.members.length > 0
         ? coveredPeople(row, ownStatuses, leftOut).map(
             (m) => personId(m) ?? `anon:${row.registration_id}:${m.display_name}`,
           )
@@ -81,7 +90,7 @@ export function computeExpectedFeeForRows(
 
     for (const subjectKey of subjectKeys) {
       const unitKey =
-        basis === "PER_ENTRY"
+        basis === "PER_ENTRY" || basis === "PER_TEAM"
           ? `${subjectKey}|${row.module_id}|${row.registration_id}`
           : `${subjectKey}|${row.module_id}|*`;
       if (seenUnits.has(unitKey)) continue;

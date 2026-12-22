@@ -43,6 +43,7 @@ export type PopulateLineupResponse = components["schemas"]["PopulateLineupRespon
 export type ScoringHold = components["schemas"]["ScoringHold"];
 export type ScoringTake = components["schemas"]["ScoringTake"];
 export type MatchScorecard = components["schemas"]["MatchScorecard"];
+export type MatchLive = components["schemas"]["MatchLive"];
 export type InningsFigures = components["schemas"]["InningsFigures"];
 export type InningsLeaders = components["schemas"]["InningsLeaders"];
 export type Leader = components["schemas"]["Leader"];

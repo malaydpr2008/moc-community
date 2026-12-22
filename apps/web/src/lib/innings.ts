@@ -171,10 +171,64 @@ export type ResultLine =
   | { kind: "no_result" }
   | { kind: "tie" }
   | { kind: "wickets"; winner: Side; by: number }
-  | { kind: "runs"; winner: Side; by: number };
+  | { kind: "runs"; winner: Side; by: number }
+  | { kind: "super_over"; winner: Side }
+  | { kind: "decided"; winner: Side; by: Decision["by"] };
+
+/** Spec 031: how an Organizer decided a tied or unfinished knockout match. */
+export interface Decision {
+  by: "BOWL_OUT" | "TOSS" | "ORGANIZER";
+  winner: Side;
+  reason?: string;
+}
+
+/** The Organizer's decision saved on a match payload, if any. */
+export function decisionFrom(payload: Record<string, unknown> | null | undefined): Decision | null {
+  const by = String(payload?.decided_by ?? "").toUpperCase();
+  const winner = String(payload?.decided_winner ?? "").toUpperCase();
+  if ((by !== "BOWL_OUT" && by !== "TOSS" && by !== "ORGANIZER") || (winner !== "A" && winner !== "B")) return null;
+  return { by, winner, reason: String(payload?.decided_reason ?? "") };
+}
+
+/** Winner of a super over (two one-over innings); null while it goes on, "tie" if level. */
+export function superOverWinner(
+  so: { side: Side; runs: number; wickets: number; overs: string }[],
+  completed: boolean,
+): Side | "tie" | null {
+  if (so.length < 2) return null;
+  const [first, second] = so;
+  if (second.runs > first.runs) return second.side;
+  const [o, b] = second.overs.split(".").map(Number);
+  const done = completed || second.wickets >= 2 || o * 6 + (b || 0) >= 6;
+  if (!done) return null;
+  return second.runs === first.runs ? "tie" : first.side;
+}
 
 /** Who won, from the two innings (the server works out the same line). */
 export function deriveResult(
+  innings: { side: Side; runs: number; wickets: number }[],
+  opts: {
+    allOut: Record<Side, number>;
+    target?: number | null;
+    noResult?: boolean;
+    completed: boolean;
+    superOver?: { side: Side; runs: number; wickets: number; overs: string }[];
+    decision?: Decision | null;
+  },
+): ResultLine {
+  const main = mainResult(innings, opts);
+  if (main.kind === "wickets" || main.kind === "runs") return main;
+  if (main.kind === "tie" && opts.superOver?.length) {
+    const so = superOverWinner(opts.superOver, opts.completed);
+    if (so === "A" || so === "B") return { kind: "super_over", winner: so };
+  }
+  if (opts.decision && (main.kind !== "none" || opts.completed)) {
+    return { kind: "decided", winner: opts.decision.winner, by: opts.decision.by };
+  }
+  return main;
+}
+
+function mainResult(
   innings: { side: Side; runs: number; wickets: number }[],
   opts: { allOut: Record<Side, number>; target?: number | null; noResult?: boolean; completed: boolean },
 ): ResultLine {

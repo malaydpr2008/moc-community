@@ -320,6 +320,20 @@ def change_entry_squad(
 # --- Spec 031: imported teams get team pages, and players are added to an entry later ---------
 
 
+def card_for_team_name(
+    category: EventCategory, member: MemberProfile | None, name: str
+) -> tuple[MemberProfile | None, str]:
+    """Spec 031 FR-005: in a team (or group) entry a name staff type becomes a guest card
+    (spec 010), so the player can be picked for the XI, pay and claim it later. Pairs keep the
+    name: their payment path makes the card when it is needed."""
+    name = (name or "").strip()
+    if member is not None or not name:
+        return member, "" if member is not None else name
+    if category.entry_type not in (EventCategory.EntryType.TEAM, EventCategory.EntryType.GROUP):
+        return None, name
+    return create_guest_profile(full_name=name[:120]), ""
+
+
 def _one_role(game: TeamGame) -> str | None:
     """The game's first one-per-team role (the captain), as `_captain` reads it."""
     return next((r.get("code") for r in game.roles or [] if r.get("one")), None)

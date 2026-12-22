@@ -3426,6 +3426,7 @@ paths:
           - all
           - brackets
           - heats
+          - innings
           - rubrics
           - scorecards
           - stage_queue
@@ -4702,6 +4703,35 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/matches/{match_id}/live/:
+    get:
+      operationId: getMatchLive
+      description: 'Spec 031 Part D: the live score of a match scored ball by ball,
+        for polling.'
+      summary: A live match's score; just 'unchanged' when ?v= is the current version
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: v
+        schema:
+          type: string
+      tags:
+      - Events
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchLive'
+          description: ''
   /api/v1/matches/{match_id}/scorecard/:
     get:
       operationId: getMatchScorecard
@@ -10188,10 +10218,12 @@ components:
       enum:
       - PER_ACTIVITY
       - PER_ENTRY
+      - PER_TEAM
       type: string
       description: |-
         * `PER_ACTIVITY` - Per activity/game
         * `PER_ENTRY` - Per category entry
+        * `PER_TEAM` - One fee per team entry
     FeeRegisterGame:
       type: object
       properties:
@@ -12586,10 +12618,110 @@ components:
       required:
       - side_a_registration_id
       - side_b_registration_id
+    MatchLive:
+      type: object
+      description: |-
+        Spec 031 Part D: a live match's score for the match page (names only). With
+        ``unchanged`` true only ``version`` is sent.
+      properties:
+        version:
+          type: string
+        unchanged:
+          type: boolean
+        status:
+          type: string
+        has_balls:
+          type: boolean
+        innings:
+          type: integer
+        super_over:
+          type: boolean
+        batting_side:
+          type: string
+        runs:
+          type: integer
+        wickets:
+          type: integer
+        overs:
+          type: string
+        run_rate:
+          type: number
+          format: double
+          nullable: true
+        target:
+          type: integer
+          nullable: true
+        need_runs:
+          type: integer
+          nullable: true
+        balls_left:
+          type: integer
+          nullable: true
+        striker:
+          allOf:
+          - $ref: '#/components/schemas/MatchLiveBatter'
+          nullable: true
+        non_striker:
+          allOf:
+          - $ref: '#/components/schemas/MatchLiveBatter'
+          nullable: true
+        bowler:
+          allOf:
+          - $ref: '#/components/schemas/MatchLiveBowler'
+          nullable: true
+        this_over:
+          type: array
+          items:
+            type: string
+        recent_balls:
+          type: array
+          items:
+            type: string
+        match_over:
+          type: boolean
+        result_text:
+          type: string
+        summary:
+          type: string
+      required:
+      - unchanged
+      - version
+    MatchLiveBatter:
+      type: object
+      properties:
+        name:
+          type: string
+        runs:
+          type: integer
+        balls:
+          type: integer
+      required:
+      - balls
+      - name
+      - runs
+    MatchLiveBowler:
+      type: object
+      properties:
+        name:
+          type: string
+        overs:
+          type: string
+        runs:
+          type: integer
+        wickets:
+          type: integer
+      required:
+      - name
+      - overs
+      - runs
+      - wickets
     MatchPublic:
       type: object
-      description: Privacy-safe Match serializer for public brackets, standings, casual
-        board & touch scorer.
+      description: |-
+        Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.
+
+        In a list (``many=True``) the ball-by-ball list is left out of ``score_payload`` (spec 031),
+        unless the context asks for ``full_score`` (the offline sync pull does).
       properties:
         id:
           type: string
@@ -13669,6 +13801,7 @@ components:
       - rubrics
       - heats
       - stage_queue
+      - innings
       type: string
       description: |-
         * `all` - All
@@ -13677,6 +13810,7 @@ components:
         * `rubrics` - Judge Rubrics
         * `heats` - Mass-Start Heats
         * `stage_queue` - Stage Calling Queue
+        * `innings` - Innings game sheets
     PaperworkPackCategory:
       type: object
       properties:
@@ -13706,6 +13840,12 @@ components:
           type: string
         calling_stage_label_hi:
           type: string
+        playing:
+          type: integer
+          nullable: true
+        squad_max:
+          type: integer
+          nullable: true
         participants:
           type: array
           items:
@@ -13742,7 +13882,9 @@ components:
       - name_hi
       - participants
       - performances
+      - playing
       - podium
+      - squad_max
     PaperworkPackFestival:
       type: object
       properties:
@@ -13861,23 +14003,37 @@ components:
           type: boolean
         status:
           $ref: '#/components/schemas/MatchStatusEnum'
+        side_a_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        side_b_registration_id:
+          type: string
+          format: uuid
+          nullable: true
+        overs:
+          type: integer
+          nullable: true
       required:
       - bracket_position
       - court_or_table
       - group_label
       - is_bye
       - match_number
+      - overs
       - round_label
       - round_label_hi
       - round_number
       - scheduled_at
       - side_a_name
       - side_a_name_hi
+      - side_a_registration_id
       - side_a_seed
       - side_a_village
       - side_a_village_hi
       - side_b_name
       - side_b_name_hi
+      - side_b_registration_id
       - side_b_seed
       - side_b_village
       - side_b_village_hi
@@ -13938,6 +14094,10 @@ components:
           type: array
           items:
             type: string
+        team_players:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperworkPackTeamPlayer'
         performance_title:
           type: string
       required:
@@ -13948,6 +14108,7 @@ components:
       - seed_number
       - serial_no
       - team_member_names
+      - team_players
       - village_unit
       - village_unit_hi
     PaperworkPackPerformance:
@@ -14037,6 +14198,30 @@ components:
       - judge_copies
       - modules
       - scope
+    PaperworkPackTeamPlayer:
+      type: object
+      description: 'Spec 031: one squad player on a team sheet: names, village and
+        team role only.'
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        role_label:
+          type: string
+        is_captain:
+          type: boolean
+      required:
+      - is_captain
+      - name
+      - name_hi
+      - role_label
+      - village
+      - village_hi
     PaperworkScopeEnum:
       enum:
       - FULL_FESTIVAL

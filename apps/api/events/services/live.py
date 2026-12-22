@@ -25,6 +25,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.current import phase_of, today
+from events.services.innings import slim_score
 
 DELAYED_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(minutes=20)
@@ -93,7 +94,7 @@ def match_item(match: Match, now: Any) -> dict[str, Any]:
         "side_a_avatar_url": _avatar(match.side_a_registration),
         "side_b_avatar_url": _avatar(match.side_b_registration),
         "score_summary": str(payload.get("summary") or ""),
-        "score_payload": payload,
+        "score_payload": slim_score(payload),
         "winner_side": match.winner_side,
         "is_draw": match.is_draw,
         "performer_name": "",

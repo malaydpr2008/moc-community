@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ballLabel, nextBatters, replay, type Ball, type BallSetup, type Card, type Side } from "./balls.ts";
+import { ballLabel, ballsLeftOut, nextBatters, replay, withLocalBalls, type Ball, type BallSetup, type Card, type Side } from "./balls.ts";
 
 interface Script {
   name: string;
@@ -10,7 +10,7 @@ interface Script {
   over_limit: number;
   all_out: Record<Side, number>;
   balls: Ball[];
-  expect: { innings: unknown[]; live: unknown };
+  expect: { innings: unknown[]; super_over?: unknown[]; live: unknown };
 }
 
 // The same scripted matches the server replays (spec 031 SC-002).
@@ -32,6 +32,7 @@ for (const script of scripts) {
   test(`scripted match equals the hand count: ${script.name}`, () => {
     const out = replay(script.balls, script.setup, { overLimit: script.over_limit, allOut: script.all_out });
     assert.deepEqual(out.innings.map(compact), script.expect.innings);
+    assert.deepEqual(out.super_over.map(compact), script.expect.super_over ?? []);
     assert.deepEqual(out.live, script.expect.live);
   });
 }
@@ -65,4 +66,17 @@ test("next batters skip those out and at the crease, but a retired-hurt batter m
     allOut: { A: 5, B: 10 },
   }).innings[0];
   assert.deepEqual(nextBatters(["a1", "a2", "a3", "a4"], card, ["a1"]), ["a2", "a4"]);
+});
+
+test("spec 031: a slim match copy never replaces the phone's balls", () => {
+  type Copy = { version: number; score_payload: Record<string, unknown> };
+  const balls = [{ id: "x1" }];
+  const local: Copy = { version: 3, score_payload: { mode: "FULL", balls } };
+  const slim: Copy = { version: 3, score_payload: { mode: "FULL", balls_omitted: 1 } };
+  assert.deepEqual(withLocalBalls(slim, local).score_payload, { mode: "FULL", balls });
+  assert.equal(withLocalBalls({ ...slim, version: 4 }, local).version, 4);
+  assert.equal(ballsLeftOut(withLocalBalls({ ...slim, version: 4 }, local).score_payload as Record<string, unknown>), true);
+  assert.equal(withLocalBalls({ ...slim, version: 2 }, local), local);
+  const full: Copy = { version: 4, score_payload: { balls } };
+  assert.equal(withLocalBalls(full, local), full);
 });

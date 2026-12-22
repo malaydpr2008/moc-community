@@ -14,6 +14,7 @@ import {
   nrrText,
   runRateParts,
   strikeRate,
+  superOverWinner,
   economy,
   dismissal,
   oversText,
@@ -128,4 +129,37 @@ test("strike rate, economy and how out read like a scorecard", () => {
     values: { bowler: "Asha", fielder: "Ravi" },
   });
   assert.equal(dismissal({ how_out: "caught", bowler_id: "b1", fielder_id: "b1" }, names).key, "caught_and_bowled");
+});
+
+test("spec 031: a tie goes to the super over, then to an Organizer's decision", () => {
+  const tie = [
+    { side: "A" as const, runs: 50, wickets: 3 },
+    { side: "B" as const, runs: 50, wickets: 5 },
+  ];
+  const allOut = { A: 10, B: 10 };
+  assert.deepEqual(deriveResult(tie, { allOut, completed: true }), { kind: "tie" });
+  const so = [
+    { side: "B" as const, runs: 6, wickets: 1, overs: "1.0" },
+    { side: "A" as const, runs: 7, wickets: 0, overs: "0.2" },
+  ];
+  assert.deepEqual(deriveResult(tie, { allOut, completed: true, superOver: so }), {
+    kind: "super_over",
+    winner: "A",
+  });
+  const level = [so[0], { ...so[1], runs: 6, overs: "1.0" }];
+  assert.equal(superOverWinner(level, false), "tie");
+  assert.deepEqual(
+    deriveResult(tie, {
+      allOut,
+      completed: true,
+      superOver: level,
+      decision: { by: "BOWL_OUT", winner: "B" },
+    }),
+    { kind: "decided", winner: "B", by: "BOWL_OUT" },
+  );
+  // An unfinished match an Organizer sends through.
+  assert.deepEqual(
+    deriveResult([tie[0]], { allOut, completed: true, decision: { by: "ORGANIZER", winner: "A" } }),
+    { kind: "decided", winner: "A", by: "ORGANIZER" },
+  );
 });

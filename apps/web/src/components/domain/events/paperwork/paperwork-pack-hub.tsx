@@ -20,6 +20,10 @@ import { BracketFixtureSheet } from "@/components/domain/events/paperwork/bracke
 import { JudgeRubricSheet } from "@/components/domain/events/paperwork/judge-rubric-sheet";
 import { MassStartHeatSheet } from "@/components/domain/events/paperwork/mass-start-heat-sheet";
 import { MatchScorecardSheet } from "@/components/domain/events/paperwork/match-scorecard-sheet";
+import {
+  InningsGameSheets,
+  type InningsSheetPart,
+} from "@/components/domain/events/paperwork/innings-game-sheets";
 import { StageCallingSheet } from "@/components/domain/events/paperwork/stage-calling-sheet";
 import type {
   PaperworkCategory,
@@ -79,6 +83,8 @@ function toPaperworkCategory(
     calling_slot_duration_minutes: raw.calling_slot_duration_minutes,
     calling_stage_label: raw.calling_stage_label,
     calling_stage_label_hi: raw.calling_stage_label_hi,
+    playing: raw.playing,
+    squad_max: raw.squad_max,
     participants: raw.participants,
     matches: raw.matches,
     heats: raw.heats,
@@ -133,6 +139,10 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const { isOnline } = useSync();
 
   const [docType, setDocType] = React.useState<PaperworkDocTypeEnum>("all");
+  // Spec 031: which innings game sheets to print (the super over only when asked).
+  const [inningsParts, setInningsParts] = React.useState<ReadonlySet<InningsSheetPart>>(
+    () => new Set<InningsSheetPart>(["fixtures", "team_sheet", "innings", "squad_form"]),
+  );
   const [langMode, setLangMode] = React.useState<PaperworkLang>(
     locale === "hi" ? "hi" : "both",
   );
@@ -295,7 +305,22 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
 
     for (const rawMod of data.modules) {
       const mod = toPaperworkModule(rawMod);
-      const isMatchTemplate = MATCH_TEMPLATES.has(mod.template_type);
+      const isInningsGame = mod.template_type === "CRICKET_INNINGS";
+      // Spec 031: innings games print their own sheets in place of the summary scorecard.
+      if (isInningsGame && (wantAll || docType === "innings" || docType === "scorecards")) {
+        nodes.push(
+          <InningsGameSheets
+            key={`innings-${mod.id}`}
+            festival={data.festival}
+            module={mod}
+            lang={langMode}
+            generatedAt={data.generated_at}
+            parts={docType === "scorecards" ? new Set<InningsSheetPart>(["innings"]) : inningsParts}
+            blankCount={effectiveBlankCount}
+          />,
+        );
+      }
+      const isMatchTemplate = MATCH_TEMPLATES.has(mod.template_type) && !isInningsGame;
 
       // Module-level blank scorecard pack (per selected game module).
       const hasBlankScorecards =
@@ -412,7 +437,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     }
 
     return nodes;
-  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies]);
+  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts]);
 
   const docTypeOptions: Array<{ key: PaperworkDocTypeEnum; label: string }> = [
     { key: "all", label: t("docTypeAll") },
@@ -421,6 +446,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     { key: "rubrics", label: t("docTypeRubrics") },
     { key: "heats", label: t("docTypeHeats") },
     { key: "stage_queue", label: t("docTypeStageQueue") },
+    { key: "innings", label: t("docTypeInnings") },
   ];
 
   const langOptions: Array<{ key: PaperworkLang; label: string }> = [
@@ -565,6 +591,39 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
               ))}
             </div>
           </div>
+
+          {(docType === "innings" || docType === "all") && (
+            <fieldset className="space-y-2">
+              <legend className="text-base font-semibold text-foreground">{t("inningsPartsLabel")}</legend>
+              <div className="flex flex-wrap gap-2">
+                {(["fixtures", "team_sheet", "innings", "super_over", "squad_form"] as InningsSheetPart[]).map((part) => {
+                  const on = inningsParts.has(part);
+                  return (
+                    <button
+                      key={part}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setInningsParts((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(part)) next.delete(part);
+                          else next.add(part);
+                          return next;
+                        })
+                      }
+                      className={cn(
+                        "min-h-12 rounded-xl border px-4 text-base font-semibold",
+                        on ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-foreground",
+                      )}
+                    >
+                      {t(`inningsPart.${part}`)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-sm text-muted-foreground">{t("inningsPartsHint")}</p>
+            </fieldset>
+          )}
 
           {/* Language + numeric controls */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-start">

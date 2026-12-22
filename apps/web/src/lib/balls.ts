@@ -22,7 +22,8 @@ export type BallHow =
 
 export interface Ball {
   id: string;
-  inn: 1 | 2;
+  /** 1 and 2: the match; 3 and 4: the super over (spec 031). */
+  inn: 1 | 2 | 3 | 4;
   kind: "ball" | "retire";
   striker: string;
   non_striker: string;
@@ -41,6 +42,8 @@ export interface BallSetup {
   first: Side;
   /** Innings the Scorer ended early (say a side with no one left to bat). */
   closed: number[];
+  /** The Scorer started a super over after a tie. */
+  super_over?: boolean;
 }
 
 export const BOWLER_WICKETS: readonly string[] = ["bowled", "caught", "lbw", "stumped", "hit_wicket"];
@@ -78,7 +81,7 @@ export interface Card {
   fall_of_wickets: { score: number; over: string; batter_id: string }[];
 }
 export interface Live {
-  innings: 1 | 2;
+  innings: 1 | 2 | 3 | 4;
   batting_side: Side;
   striker: string;
   non_striker: string;
@@ -255,7 +258,7 @@ export function replay(
   rows: Ball[],
   setup: BallSetup,
   opts: { overLimit: number; allOut: Record<Side, number>; target?: number | null },
-): { innings: Card[]; live: Live } {
+): { innings: Card[]; super_over: Card[]; live: Live } {
   const first = setup.first;
   const second: Side = first === "A" ? "B" : "A";
   const closed = new Set(setup.closed ?? []);
@@ -266,7 +269,7 @@ export function replay(
   );
   one.live.complete = one.live.complete || closed.has(1);
   const cards = [one.card];
-  let current: 1 | 2 = 1;
+  let current: 1 | 2 | 3 | 4 = 1;
   let live = one.live;
   const need = opts.target || one.card.runs + 1;
   const twoRows = rows.filter((b) => b.inn === 2);
@@ -277,17 +280,41 @@ export function replay(
     current = 2;
     live = two.live;
   }
-  const block: Live = { innings: current, batting_side: current === 1 ? first : second, ...live, match_over: false };
-  if (current === 2) {
-    const runs = cards.length > 1 ? cards[1].runs : 0;
-    block.target = need;
-    block.need_runs = Math.max(0, need - runs);
-    block.balls_left = Math.max(0, opts.overLimit * 6 - live.legal_balls);
+  let batting: Side = current === 1 ? first : second;
+  const superOver: Card[] = [];
+  let soNeed = 0;
+  if (setup.super_over || rows.some((b) => b.inn >= 3)) {
+    // The side that batted second bats first in the super over; two wickets end it.
+    const threeRows = rows.filter((b) => b.inn === 3);
+    const three = innings(threeRows, second, { overLimit: 1, allOut: Math.min(2, opts.allOut[second]), target: null });
+    three.live.complete = three.live.complete || closed.has(3);
+    superOver.push(three.card);
+    current = 3;
+    live = three.live;
+    batting = second;
+    const fourRows = rows.filter((b) => b.inn === 4);
+    if (fourRows.length > 0 || three.live.complete) {
+      soNeed = three.card.runs + 1;
+      const four = innings(fourRows, first, { overLimit: 1, allOut: Math.min(2, opts.allOut[first]), target: soNeed });
+      four.live.complete = four.live.complete || closed.has(4);
+      if (fourRows.length > 0) superOver.push(four.card);
+      current = 4;
+      live = four.live;
+      batting = first;
+    }
   }
-  block.match_over = current === 2 && live.complete;
+  const block: Live = { innings: current, batting_side: batting, ...live, match_over: false };
+  if (current === 2 || current === 4) {
+    const chaseNeed = current === 2 ? need : soNeed;
+    const chased = current === 2 ? cards[1] : superOver[1];
+    block.target = chaseNeed;
+    block.need_runs = Math.max(0, chaseNeed - (chased ? chased.runs : 0));
+    block.balls_left = Math.max(0, (current === 2 ? opts.overLimit : 1) * 6 - live.legal_balls);
+  }
+  block.match_over = (current === 2 || current === 4) && live.complete;
   // Same key order as the server's block, so the two compare equal.
   const { match_over, ...rest } = block;
-  return { innings: cards, live: { ...rest, match_over } };
+  return { innings: cards, super_over: superOver, live: { ...rest, match_over } };
 }
 
 /** Batters of a side who may come in now: in the XI, not out, not at the crease. */
@@ -307,6 +334,37 @@ export function ballsFrom(payload: Record<string, unknown> | null | undefined): 
   const p = payload ?? {};
   const list = Array.isArray(p.balls) ? (p.balls as Ball[]) : [];
   const raw = (p.ball_setup ?? null) as Partial<BallSetup> | null;
-  const setup = raw ? { first: raw.first === "B" ? "B" : "A", closed: Array.isArray(raw.closed) ? raw.closed : [] } as BallSetup : null;
+  const setup = raw
+    ? ({
+        first: raw.first === "B" ? "B" : "A",
+        closed: Array.isArray(raw.closed) ? raw.closed : [],
+        ...(raw.super_over ? { super_over: true } : {}),
+      } as BallSetup)
+    : null;
   return { balls: list, setup };
+}
+
+/**
+ * Spec 031 T040: match lists leave the ball list out (`balls_omitted` says how many). When such a
+ * copy arrives, the phone keeps its own balls for the same version, so a slim copy never
+ * replaces the full score the Scorer is working from.
+ */
+export function withLocalBalls<T extends { version?: number | null; score_payload?: unknown }>(
+  incoming: T,
+  local: T | undefined,
+): T {
+  const p = (incoming.score_payload ?? null) as Record<string, unknown> | null;
+  if (!p || !p.balls_omitted) return incoming;
+  const lp = (local?.score_payload ?? null) as Record<string, unknown> | null;
+  if (!local || !lp || !Array.isArray(lp.balls)) return incoming;
+  if ((local.version ?? 0) < (incoming.version ?? 0)) return incoming;
+  if ((local.version ?? 0) > (incoming.version ?? 0)) return local;
+  const rest: Record<string, unknown> = { ...p, balls: lp.balls };
+  delete rest.balls_omitted;
+  return { ...incoming, score_payload: rest };
+}
+
+/** True when this copy of a match has its balls left out and must be fetched before scoring. */
+export function ballsLeftOut(payload: Record<string, unknown> | null | undefined): boolean {
+  return Boolean(payload?.balls_omitted) && !(Array.isArray(payload?.balls) && payload.balls.length > 0);
 }

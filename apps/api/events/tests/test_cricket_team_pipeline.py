@@ -200,3 +200,52 @@ def test_import_uses_the_games_only_team_group_and_warns_about_the_sheet():
         group.display_name,
         None,
     }
+
+
+@pytest.mark.django_db
+def test_the_xi_may_start_short_and_grow_to_the_players_per_side():
+    """Spec 031 T003: no group or team game limit, so the game's 11 players per side is it."""
+    from sync_engine.handlers import InvalidSyncPayloadError
+
+    _, _, group = _event()
+    names = [f"Player {n:02d}" for n in range(12)]
+    reg_a = _imported_team(group, "River Side", names)
+    reg_b = _imported_team(group, "Hill Top", ["Other One"])
+    for tm in reg_a.team.members.filter(member__isnull=True):
+        tm.member = MemberProfile.objects.create(full_name=tm.guest_name)
+        tm.guest_name = ""
+        tm.save()
+    match = Match.objects.create(
+        category=group, side_a_registration=reg_a, side_b_registration=reg_b
+    )
+    ids = [str(m.member_id) for m in reg_a.team.members.all()]
+    assert lineups.size_limit(match, "A") == 11
+    lineups.check(match, "A", {"players": ids[:7], "captain": "", "keeper": ""})
+    lineups.check(match, "A", {"players": ids[:11], "captain": "", "keeper": ""})
+    with pytest.raises(InvalidSyncPayloadError):
+        lineups.check(match, "A", {"players": ids[:12], "captain": "", "keeper": ""})
+
+
+@pytest.mark.django_db
+def test_a_typed_team_name_becomes_a_guest_card_but_a_pair_keeps_the_name():
+    """Spec 031 T002 (FR-005)."""
+    from events.services.team_entries import card_for_team_name
+
+    _, game, group = _event()
+    card, name = card_for_team_name(group, None, "  New Player  ")
+    assert card is not None and card.is_guest_profile and card.claim_code and name == ""
+    assert card.full_name == "New Player"
+    pairs = EventCategory.objects.create(module=game, name="Pairs", entry_type="DOUBLES")
+    assert card_for_team_name(pairs, None, "Partner Name") == (None, "Partner Name")
+    known = MemberProfile.objects.create(full_name="Known")
+    assert card_for_team_name(group, known, "ignored") == (known, "")
+
+
+@pytest.mark.django_db
+def test_a_team_row_with_no_player_name_says_so_plainly():
+    fest, _, _ = _event()
+    preview = preview_festival_registration_import(
+        fest, _sheet([("River P1", "River Side"), ("", "Phone Only Team")])
+    )
+    codes = [p["code"] for row in preview["rows"] for p in row.get("problems") or []]
+    assert codes == ["missing_name_team"]

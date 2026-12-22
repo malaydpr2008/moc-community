@@ -198,7 +198,14 @@ change, and every change is in the history.
 - **Cricket scorecards (018)**: `CRICKET_INNINGS` gains full cards per innings: batting (runs, balls, 4s, 6s, how out,
   bowler, fielder), bowling (overs, maidens, runs, wickets, wides, no-balls), extras and fall of wickets, checked
   against the innings total; the result is derived; league tables add net run rate. The totals-only entry above stays
-  as "Quick result" (counts for results, not for player figures). Ball-by-ball stays out of scope.
+  as "Quick result" (counts for results, not for player figures).
+- **Ball by ball (031)**: a Scorer can score `CRICKET_INNINGS` ball by ball on a phone, offline first. The balls are a
+  list in `score_payload` (`balls`, `ball_setup`) and are replayed into the 018 cards and a `live` block (target,
+  need, balls left, batters, bowler, this over); a tied knockout goes to a super over (innings 3 and 4), and only an
+  Organizer can decide what is still undecided (`decided_by`: bowl-out, toss or Organizer). Match lists leave the
+  balls out (`balls_omitted`); the public `GET /matches/<id>/live/?v=` gives the live score every 12 s. Team entries
+  can pay one fee per team (`PER_TEAM`, owed by the captain). Innings game sheets are in the 030 paperwork pack.
+  Match-day steps: `docs/runbooks/cricket-scoring.md`.
 - **Player records and rankings (016)**: every player's record per game (played, won, drawn, lost, medals, ranking,
   and the result style's own numbers; cricket figures from 018), rankings with points rules per activity, friendly
   games confirmed by both players, and "Fill by ranking" in draws.

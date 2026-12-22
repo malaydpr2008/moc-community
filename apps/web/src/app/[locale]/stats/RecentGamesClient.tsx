@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { fetchCasualMatches, fetchLibrary } from "@/lib/events/api";
 import { type ActivityType, casualGames, readCasualList, saveCasualList } from "@/lib/library";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
+import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 
 /** Recent friendly games, filtered by game (formerly the Casual page). */
@@ -46,7 +47,7 @@ export function RecentGamesClient() {
       if (active && res.ok && res.data) {
         const list = res.data as unknown as LocalMatchRecord[];
         setMatches(list);
-        if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
+        if (list.length) await putListedMatches(list).catch(() => {});
       }
       if (active) setLoading(false);
     }

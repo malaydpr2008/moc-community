@@ -51,6 +51,7 @@ import {
   type LocalPerformanceRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
+import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 
 type ModuleTabKey = ActivityTabKey | "lineup";
@@ -257,7 +258,7 @@ function ModuleDetailInner() {
           );
         }
         if (regs.length) await localDb.registrations.bulkPut(regs).catch(() => {});
-        if (ms.length) await localDb.matches.bulkPut(ms).catch(() => {});
+        if (ms.length) await putListedMatches(ms).catch(() => {});
         if (perfs.length) await localDb.performances.bulkPut(perfs).catch(() => {});
       } else if (opts?.applyDefaultTab && !userPickedTabRef.current) {
         setActiveTab(

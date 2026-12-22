@@ -32,6 +32,7 @@ import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
 import { sideName } from "@/lib/draw";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
+import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { isMemberStaff, manageScope } from "@/lib/roles";
 
@@ -119,7 +120,7 @@ export default function WorkspacePage() {
         }
       }
       setAssignedFestivals(Array.from(festMap.values()));
-      if (list.length) await localDb.matches.bulkPut(list).catch(() => {});
+      if (list.length) await putListedMatches(list).catch(() => {});
     }
   }, []);
 

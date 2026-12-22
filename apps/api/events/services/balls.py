@@ -50,8 +50,8 @@ def clean_balls(raw: Any) -> list[dict[str, Any]]:
             raise ValidationError("Each ball must be an object.")
         kind = str(row.get("kind") or "ball")
         inn = row.get("inn")
-        if inn not in (1, 2):
-            raise ValidationError("A ball's innings must be 1 or 2.")
+        if inn not in (1, 2, 3, 4):
+            raise ValidationError("A ball's innings must be 1 to 4 (3 and 4: super over).")
         how = str(row.get("how") or "")
         out_id = _id(row.get("out"))
         ball = {
@@ -98,8 +98,12 @@ def clean_balls(raw: Any) -> list[dict[str, Any]]:
 def clean_setup(raw: Any) -> dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     first = str(raw.get("first") or "A").upper()
-    closed = [i for i in (raw.get("closed") or []) if i in (1, 2)]
-    return {"first": first if first in ("A", "B") else "A", "closed": sorted(set(closed))}
+    closed = [i for i in (raw.get("closed") or []) if i in (1, 2, 3, 4)]
+    out: dict[str, Any] = {"first": first if first in ("A", "B") else "A"}
+    out["closed"] = sorted(set(closed))
+    if raw.get("super_over"):
+        out["super_over"] = True  # Spec 031: the Scorer started a super over after a tie.
+    return out
 
 
 def _label(b: dict[str, Any]) -> str:
@@ -306,11 +310,35 @@ def replay(
             innings.append(two["card"])
         current, live = 2, two["live"]
     batting = first if current == 1 else second
+    super_over: list[dict[str, Any]] = []
+    so_need = None
+    if setup.get("super_over") or any(b["inn"] >= 3 for b in balls):
+        # The side that batted second bats first in the super over; two wickets end it.
+        three_balls = [b for b in balls if b["inn"] == 3]
+        three = _innings(
+            three_balls, second, over_limit=1, all_out=min(2, all_out[second]), target=None
+        )
+        three["live"]["complete"] = three["live"]["complete"] or 3 in closed
+        super_over.append(three["card"])
+        current, live, batting = 3, three["live"], second
+        four_balls = [b for b in balls if b["inn"] == 4]
+        if four_balls or three["live"]["complete"]:
+            so_need = three["card"]["runs"] + 1
+            four = _innings(
+                four_balls, first, over_limit=1, all_out=min(2, all_out[first]), target=so_need
+            )
+            four["live"]["complete"] = four["live"]["complete"] or 4 in closed
+            if four_balls:
+                super_over.append(four["card"])
+            current, live, batting = 4, four["live"], first
     block: dict[str, Any] = {"innings": current, "batting_side": batting, **live}
-    if current == 2:
-        runs = innings[1]["runs"] if len(innings) > 1 else 0
-        block["target"] = need
-        block["need_runs"] = max(0, need - runs)
-        block["balls_left"] = max(0, over_limit * 6 - live["legal_balls"])
-    block["match_over"] = current == 2 and live["complete"]
-    return {"innings": innings, "live": block}
+    if current in (2, 4):
+        chase_need = need if current == 2 else so_need or 0
+        chased = (innings[1] if current == 2 and len(innings) > 1 else None) or (
+            super_over[1] if current == 4 and len(super_over) > 1 else None
+        )
+        block["target"] = chase_need
+        block["need_runs"] = max(0, chase_need - (chased["runs"] if chased else 0))
+        block["balls_left"] = max(0, (over_limit if current == 2 else 1) * 6 - live["legal_balls"])
+    block["match_over"] = current in (2, 4) and live["complete"]
+    return {"innings": innings, "super_over": super_over, "live": block}

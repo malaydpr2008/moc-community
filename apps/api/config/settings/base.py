@@ -268,6 +268,7 @@ SPECTACULAR_SETTINGS = {
             ("rubrics", "Judge Rubrics"),
             ("heats", "Mass-Start Heats"),
             ("stage_queue", "Stage Calling Queue"),
+            ("innings", "Innings game sheets"),
         ],
         "PaperworkScopeEnum": [
             ("FULL_FESTIVAL", "Full Festival"),

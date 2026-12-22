@@ -45,6 +45,7 @@ from events.views import (
     HomeView,
     InningsStatsView,
     MatchDetailUpdateView,
+    MatchLiveView,
     MatchScorecardView,
     MatchScoringView,
     MemberInningsFiguresView,
@@ -264,6 +265,7 @@ urlpatterns = [
     path("festivals/<slug:slug>/awards/", FestivalAwardsView.as_view(), name="festival-awards"),
     path("awards/<uuid:award_id>/", EventAwardDetailView.as_view(), name="award-detail"),
     path("matches/<uuid:match_id>/scoring/", MatchScoringView.as_view(), name="match-scoring"),
+    path("matches/<uuid:match_id>/live/", MatchLiveView.as_view(), name="match-live"),
     path(
         "matches/<uuid:match_id>/scorecard/",
         MatchScorecardView.as_view(),

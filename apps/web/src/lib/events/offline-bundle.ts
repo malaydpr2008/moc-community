@@ -14,6 +14,7 @@ import {
 import {
   getMeta,
   hydratePodiumCacheSafely,
+  putListedMatches,
   setMeta,
 } from "@/lib/offline/sync-client";
 
@@ -74,7 +75,7 @@ export async function downloadFestivalOffline(slug: string): Promise<OfflineFest
       if (modules.length) await localDb.modules.bulkPut(modules);
       if (categories.length) await localDb.categories.bulkPut(categories);
       if (registrations.length) await localDb.registrations.bulkPut(registrations);
-      if (matches.length) await localDb.matches.bulkPut(matches);
+      if (matches.length) await putListedMatches(matches);
       if (performances.length) await localDb.performances.bulkPut(performances);
       if (judgeScores.length) await localDb.judge_scores.bulkPut(judgeScores);
     },

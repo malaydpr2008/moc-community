@@ -2214,6 +2214,26 @@ export interface paths {
         patch: operations["updateMatchScore"];
         trace?: never;
     };
+    "/api/v1/matches/{match_id}/live/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A live match's score; just 'unchanged' when ?v= is the current version
+         * @description Spec 031 Part D: the live score of a match scored ball by ball, for polling.
+         */
+        get: operations["getMatchLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/{match_id}/scorecard/": {
         parameters: {
             query?: never;
@@ -4605,9 +4625,10 @@ export interface components {
         /**
          * @description * `PER_ACTIVITY` - Per activity/game
          *     * `PER_ENTRY` - Per category entry
+         *     * `PER_TEAM` - One fee per team entry
          * @enum {string}
          */
-        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY";
+        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY" | "PER_TEAM";
         FeeRegisterGame: {
             /** Format: uuid */
             module_id: string;
@@ -5577,7 +5598,52 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
-        /** @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer. */
+        /**
+         * @description Spec 031 Part D: a live match's score for the match page (names only). With
+         *     ``unchanged`` true only ``version`` is sent.
+         */
+        MatchLive: {
+            version: string;
+            unchanged: boolean;
+            status?: string;
+            has_balls?: boolean;
+            innings?: number;
+            super_over?: boolean;
+            batting_side?: string;
+            runs?: number;
+            wickets?: number;
+            overs?: string;
+            /** Format: double */
+            run_rate?: number | null;
+            target?: number | null;
+            need_runs?: number | null;
+            balls_left?: number | null;
+            striker?: components["schemas"]["MatchLiveBatter"] | null;
+            non_striker?: components["schemas"]["MatchLiveBatter"] | null;
+            bowler?: components["schemas"]["MatchLiveBowler"] | null;
+            this_over?: string[];
+            recent_balls?: string[];
+            match_over?: boolean;
+            result_text?: string;
+            summary?: string;
+        };
+        MatchLiveBatter: {
+            name: string;
+            runs: number;
+            balls: number;
+        };
+        MatchLiveBowler: {
+            name: string;
+            overs: string;
+            runs: number;
+            wickets: number;
+        };
+        /**
+         * @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.
+         *
+         *     In a list (``many=True``) the ball-by-ball list is left out of ``score_payload`` (spec 031),
+         *     unless the context asks for ``full_score`` (the offline sync pull does).
+         */
         MatchPublic: {
             /** Format: uuid */
             readonly id: string;
@@ -5996,9 +6062,10 @@ export interface components {
          *     * `rubrics` - Judge Rubrics
          *     * `heats` - Mass-Start Heats
          *     * `stage_queue` - Stage Calling Queue
+         *     * `innings` - Innings game sheets
          * @enum {string}
          */
-        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue";
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings";
         PaperworkPackCategory: {
             /** Format: uuid */
             id: string;
@@ -6013,6 +6080,8 @@ export interface components {
             calling_slot_duration_minutes: number | null;
             calling_stage_label: string;
             calling_stage_label_hi: string;
+            playing: number | null;
+            squad_max: number | null;
             participants: components["schemas"]["PaperworkPackParticipant"][];
             matches: components["schemas"]["PaperworkPackMatch"][];
             heats: components["schemas"]["PaperworkPackHeat"][];
@@ -6066,6 +6135,11 @@ export interface components {
             side_b_seed: number | null;
             is_bye: boolean;
             status: components["schemas"]["MatchStatusEnum"];
+            /** Format: uuid */
+            side_a_registration_id: string | null;
+            /** Format: uuid */
+            side_b_registration_id: string | null;
+            overs: number | null;
         };
         PaperworkPackModule: {
             /** Format: uuid */
@@ -6090,6 +6164,7 @@ export interface components {
             village_unit_hi: string;
             seed_number: number | null;
             team_member_names: string[];
+            team_players: components["schemas"]["PaperworkPackTeamPlayer"][];
             performance_title: string;
         };
         PaperworkPackPerformance: {
@@ -6124,6 +6199,15 @@ export interface components {
             blank_count: number;
             judge_copies: number;
             modules: components["schemas"]["PaperworkPackModule"][];
+        };
+        /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
+        PaperworkPackTeamPlayer: {
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            role_label: string;
+            is_captain: boolean;
         };
         /**
          * @description * `FULL_FESTIVAL` - Full Festival
@@ -11140,7 +11224,7 @@ export interface operations {
                 /** @description Optional repeatable category UUID filter. */
                 category_id?: string[];
                 /** @description Document section filter (default: 'all'). */
-                doc_type?: "all" | "brackets" | "heats" | "rubrics" | "scorecards" | "stage_queue";
+                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "scorecards" | "stage_queue";
                 /** @description Number of judge rubric sheet copies (1..10). */
                 judge_copies?: number;
                 /** @description Optional repeatable activity module UUID filter. */
@@ -12181,6 +12265,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchPublic"];
+                };
+            };
+        };
+    };
+    getMatchLive: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchLive"];
                 };
             };
         };

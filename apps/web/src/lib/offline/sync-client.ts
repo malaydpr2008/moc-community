@@ -24,6 +24,7 @@ import {
   type LocalScheduleBreakRecord,
   type LocalScheduleTrackRecord,
 } from "./db";
+import { withLocalBalls } from "../balls";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
 
@@ -1948,4 +1949,14 @@ export async function clearOfflineCacheOnLogout(): Promise<void> {
   } catch {
     // Never block logout on IndexedDB errors in restricted contexts
   }
+}
+
+/**
+ * Store matches that came from a list reply. Lists leave a match's balls out (spec 031): this
+ * keeps the phone's own balls, so a list never shrinks the score the Scorer is working from.
+ */
+export async function putListedMatches(list: LocalMatchRecord[]): Promise<void> {
+  if (!list.length) return;
+  const locals = await localDb.matches.bulkGet(list.map((m) => m.id));
+  await localDb.matches.bulkPut(list.map((m, i) => withLocalBalls(m, locals[i] ?? undefined)));
 }

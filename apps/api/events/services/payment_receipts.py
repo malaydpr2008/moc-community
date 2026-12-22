@@ -205,6 +205,51 @@ def effective_fee_billing_basis(festival: Festival, module: ActivityModule) -> s
     return Festival.FeeBillingBasis.PER_ACTIVITY
 
 
+_UNSET: Any = object()
+
+# Bases whose payable unit is one entry (the status row names the registration).
+ENTRY_UNIT_BASES = (Festival.FeeBillingBasis.PER_ENTRY, Festival.FeeBillingBasis.PER_TEAM)
+
+
+def is_team_fee(basis: str, reg: EventRegistration | None) -> bool:
+    """Spec 031: one fee for the whole team entry, owed by its payer only."""
+    return (
+        basis == Festival.FeeBillingBasis.PER_TEAM and reg is not None and reg.team_id is not None
+    )
+
+
+def team_payer_id(reg: EventRegistration) -> uuid.UUID | None:
+    """The team entry's payer: its captain when on the squad, else its first player with a card.
+
+    Uses ``reg.team.members`` (prefetch it on lists). A single-player entry pays for itself.
+    """
+    if reg.team_id is None:
+        return reg.member_id
+    places = [tm for tm in reg.team.members.all() if tm.member_id is not None]
+    if not places:
+        return None
+    captain = reg.team.captain_member_id
+    if captain is not None and any(tm.member_id == captain for tm in places):
+        return captain
+    places.sort(key=lambda tm: ((tm.member.full_name or "").casefold(), str(tm.member_id)))
+    return places[0].member_id
+
+
+def team_payers(regs: list[EventRegistration]) -> dict[uuid.UUID, uuid.UUID | None]:
+    """``{registration id: payer id}`` for team entries; prefetch ``team__members__member``."""
+    return {r.id: team_payer_id(r) for r in regs if r.team_id is not None}
+
+
+def payer_for_entry(registration_id: uuid.UUID) -> uuid.UUID | None:
+    reg = (
+        EventRegistration.objects.filter(pk=registration_id)
+        .select_related("team")
+        .prefetch_related("team__members__member")
+        .first()
+    )
+    return team_payer_id(reg) if reg is not None else None
+
+
 def festival_has_configured_fees(festival: Festival) -> bool:
     """True when at least one activity module in the festival configures a positive fee."""
     return ActivityModule.objects.filter(festival=festival, entry_fee_amount__gt=0).exists()
@@ -366,7 +411,7 @@ def _payable_unit_key(
     registration_id: uuid.UUID,
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID | None]:
     basis = effective_fee_billing_basis(festival, module)
-    if basis == Festival.FeeBillingBasis.PER_ENTRY:
+    if basis in ENTRY_UNIT_BASES:
         return (member_id, module.id, registration_id)
     return (member_id, module.id, None)
 
@@ -398,15 +443,30 @@ def resolve_entry_payment_display(
     by_member_reg: dict[tuple[uuid.UUID, uuid.UUID], EntryPaymentStatus],
     legacy_fallback: bool = False,
     legacy_by_member_id: dict[uuid.UUID, ParticipantPaymentStatus] | None = None,
+    team_payer: Any = _UNSET,
 ) -> tuple[str, int, str]:
-    """Return (display_status, fee_due, payment_note) for one member's entry."""
+    """Return (display_status, fee_due, payment_note) for one member's entry.
+
+    Under ``PER_TEAM`` every player shows the team's payment (the payer's row) and only the
+    payer owes the fee. Pass ``team_payer`` (from :func:`team_payers`) on lists to save a query.
+    """
     fee = int(module.entry_fee_amount or 0)
     basis = effective_fee_billing_basis(festival, module)
     eps = None
+    if basis == Festival.FeeBillingBasis.PER_TEAM and not legacy_fallback:
+        payer = payer_for_entry(registration_id) if team_payer is _UNSET else team_payer
+        eps = by_member_reg.get((payer, registration_id)) if payer is not None else None
+        if fee == 0:
+            return DISPLAY_STATUS_FREE, 0, (eps.note or "") if eps is not None else ""
+        owes = member_id == payer
+        if eps is None:
+            return EntryPaymentStatus.Status.UNVERIFIED, fee if owes else 0, ""
+        due = fee if owes and eps.status != EntryPaymentStatus.Status.VERIFIED else 0
+        return eps.status, due, eps.note or ""
     if member_id is not None:
         eps = (
             by_member_reg.get((member_id, registration_id))
-            if basis == Festival.FeeBillingBasis.PER_ENTRY
+            if basis in ENTRY_UNIT_BASES
             else by_member_module.get((member_id, module.id))
         )
     if legacy_fallback:
@@ -452,10 +512,12 @@ def compute_expected_receipt_fee(
         basis = effective_fee_billing_basis(festival, mod)
         reg_id = reg.id if reg is not None else None
         subject_key: Any = t.member_id if t.member_id is not None else ("anon", reg_id or t.id)
+        if is_team_fee(basis, reg):
+            subject_key = ("team", reg_id)  # One fee for the whole team entry.
         unit_key = (
             subject_key,
             mod.id,
-            reg_id if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+            reg_id if basis in ENTRY_UNIT_BASES else None,
         )
         if unit_key in seen_units:
             continue
@@ -479,7 +541,8 @@ def compute_member_fee_summary(
                 status__in=ACTIVE_STATUSES,
             )
             .filter(Q(member=member) | Q(team__members__member=member))
-            .select_related("category__module")
+            .select_related("category__module", "team")
+            .prefetch_related("team__members__member")
             .distinct()
         )
     if entry_statuses is None:
@@ -492,6 +555,10 @@ def compute_member_fee_summary(
         fee = int(mod.entry_fee_amount or 0)
         if fee <= 0:
             continue
+        if is_team_fee(effective_fee_billing_basis(festival, mod), reg) and (
+            team_payer_id(reg) != member.id
+        ):
+            continue  # Paid with the team: only the team's payer owes this fee.
         unit_key = _payable_unit_key(festival, mod, member.id, reg.id)
         if unit_key in units:
             continue
@@ -630,6 +697,7 @@ class _Share:
     registration: EventRegistration
     member: MemberProfile | None
     team_member: TeamMember | None = None
+    team_fee: bool = False  # Spec 031: this one share pays for the whole team.
 
     @property
     def names(self) -> tuple[str, str]:
@@ -647,10 +715,19 @@ class _Share:
         )
 
 
-def _shares_of_entry(reg: EventRegistration) -> list[_Share]:
+def _shares_of_entry(reg: EventRegistration, festival: Festival | None = None) -> list[_Share]:
     if reg.member is not None:
         return [_Share(reg, reg.member)]
     places = list(reg.team.members.all()) if reg.team is not None else []
+    if (
+        festival is not None
+        and places
+        and is_team_fee(effective_fee_billing_basis(festival, reg.category.module), reg)
+    ):
+        # Spec 031: one receipt line for the team, in the payer's name.
+        payer = team_payer_id(reg)
+        place = next((p for p in places if payer is not None and p.member_id == payer), places[0])
+        return [_Share(reg, place.member, place, team_fee=True)]
     if places:
         return [_Share(reg, place.member, place) for place in places]
     return [_Share(reg, None)] if reg.team is not None else []
@@ -718,8 +795,12 @@ def submit_payment_receipt(
     chosen_people = _parse_entry_people(entry_people, parsed_reg_ids)
     shares: list[_Share] = []
     for reg in ordered_regs:
-        entry_shares = _shares_of_entry(reg)
+        entry_shares = _shares_of_entry(reg, festival)
         wanted = chosen_people.get(reg.id)
+        if wanted is not None and is_team_fee(
+            effective_fee_billing_basis(festival, reg.category.module), reg
+        ):
+            wanted = None  # A team fee covers the whole team, whoever is ticked.
         if wanted is not None:
             entry_shares = [s for s in entry_shares if any(s.is_for(p) for p in wanted)]
             if len(entry_shares) != len(wanted):
@@ -728,10 +809,17 @@ def submit_payment_receipt(
 
     if member_ids:
         requested = {_try_parse_uuid(raw) for raw in member_ids}
-        known = {s.member.id for s in shares if s.member is not None}
+
+        def _covered(s: _Share) -> set[Any]:
+            people = {s.member.id} if s.member is not None else set()
+            if s.team_fee and s.registration.team is not None:
+                people |= {tm.member_id for tm in s.registration.team.members.all()}
+            return people - {None}
+
+        known = set().union(*(_covered(s) for s in shares)) if shares else set()
         if not requested <= known:
             raise PaymentReceiptError("invalid_members", http_status=400)
-        shares = [s for s in shares if s.member is not None and s.member.id in requested]
+        shares = [s for s in shares if _covered(s) & requested]
 
     # The same person listed twice on one entry is still one share.
     seen: set[tuple[uuid.UUID, uuid.UUID]] = set()
@@ -823,7 +911,7 @@ def submit_payment_receipt(
                 if int(mod.entry_fee_amount or 0) <= 0:
                     continue
                 basis = effective_fee_billing_basis(festival, mod)
-                unit_reg_id = reg.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+                unit_reg_id = reg.id if basis in ENTRY_UNIT_BASES else None
                 unit_key = (mem.id, mod.id, unit_reg_id)
                 if unit_key in seen_entry_units:
                     continue
@@ -1117,9 +1205,9 @@ def _collect_payable_units_from_targets(
         if mod is None or int(mod.entry_fee_amount or 0) <= 0:
             continue
         basis = effective_fee_billing_basis(festival, mod)
-        if basis == Festival.FeeBillingBasis.PER_ENTRY and (reg is None or _entry_changed_game(t)):
+        if basis in ENTRY_UNIT_BASES and (reg is None or _entry_changed_game(t)):
             continue  # Removed or moved to another game; never create an entry-less status.
-        unit_reg_id = reg.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+        unit_reg_id = reg.id if basis in ENTRY_UNIT_BASES else None
         key = (t.member_id, mod.id, unit_reg_id)
         units.setdefault(key, mod)
     return [
@@ -1661,10 +1749,12 @@ def _receipt_module_snapshot_weights(
         basis = effective_fee_billing_basis(festival, mod)
         reg_id = reg.id if reg is not None else None
         subject_key: Any = t.member_id if t.member_id is not None else ("anon", reg_id or t.id)
+        if is_team_fee(basis, reg):
+            subject_key = ("team", reg_id)  # One fee for the whole team entry.
         unit_key = (
             subject_key,
             mod.id,
-            reg_id if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+            reg_id if basis in ENTRY_UNIT_BASES else None,
         )
         if unit_key in seen_units:
             continue
@@ -1942,7 +2032,7 @@ def build_payment_reconciliation(
             status__in=ACTIVE_STATUSES,
         )
         .select_related("category__module", "member", "team")
-        .prefetch_related("team__members")
+        .prefetch_related("team__members__member")
     )
     entry_statuses = list(EntryPaymentStatus.objects.filter(festival=festival))
     by_member_module, by_member_reg = index_entry_payment_statuses(entry_statuses)
@@ -1955,10 +2045,14 @@ def build_payment_reconciliation(
     for reg in active_regs:
         mod = reg.category.module
         basis = effective_fee_billing_basis(festival, mod)
-        unit_reg_id = reg.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+        unit_reg_id = reg.id if basis in ENTRY_UNIT_BASES else None
         subjects: list[tuple[str, uuid.UUID]] = []
         if reg.member_id is not None:
             subjects.append(("member", reg.member_id))
+        elif reg.team_id is not None and is_team_fee(basis, reg):
+            # Spec 031: one unit per team, owed by its payer.
+            payer = team_payer_id(reg)
+            subjects.append(("member", payer) if payer is not None else ("team", reg.team_id))
         elif reg.team_id is not None:
             places = list(reg.team.members.all())
             if places:
@@ -2176,6 +2270,7 @@ def build_fee_verification_register(
     if parsed_module_id is not None:
         regs_qs = regs_qs.filter(category__module_id=parsed_module_id)
     active_regs = list(regs_qs)
+    reg_payers = {r.id: team_payer_id(r) for r in active_regs}
 
     entry_status_rows = list(
         EntryPaymentStatus.objects.filter(festival=festival).select_related("verified_receipt")
@@ -2208,8 +2303,8 @@ def build_fee_verification_register(
         if mod is None:
             continue
         basis = effective_fee_billing_basis(festival, mod)
-        unit_reg_id = t.registration_id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
-        if basis == Festival.FeeBillingBasis.PER_ENTRY and unit_reg_id is None:
+        unit_reg_id = t.registration_id if basis in ENTRY_UNIT_BASES else None
+        if basis in ENTRY_UNIT_BASES and unit_reg_id is None:
             continue
         verified_code_by_unit[(t.member_id, mod.id, unit_reg_id)] = t.receipt.reference_code
 
@@ -2228,9 +2323,13 @@ def build_fee_verification_register(
         if reg.member is not None:
             participants.append(reg.member)
         elif reg.team is not None:
+            team_fee = int(mod.entry_fee_amount or 0) > 0 and is_team_fee(
+                effective_fee_billing_basis(festival, mod), reg
+            )
+            payer = team_payer_id(reg) if team_fee else None
             for tm in reg.team.members.all():
-                if tm.member is not None:
-                    participants.append(tm.member)
+                if tm.member is not None and (not team_fee or tm.member_id == payer):
+                    participants.append(tm.member)  # A team fee: one line, the payer's.
         for mem in participants:
             pair = (mem.id, reg.id)
             if pair in seen_member_reg:
@@ -2284,7 +2383,7 @@ def build_fee_verification_register(
 
             has_paid_game = True
             basis = effective_fee_billing_basis(festival, mod)
-            if basis == Festival.FeeBillingBasis.PER_ENTRY:
+            if basis in ENTRY_UNIT_BASES:
                 unit_statuses: list[str] = []
                 unit_codes: list[str] = []
                 game_due = 0
@@ -2299,6 +2398,7 @@ def build_fee_verification_register(
                         by_member_reg=by_member_reg,
                         legacy_fallback=legacy_fallback,
                         legacy_by_member_id=legacy_by_member_id,
+                        team_payer=reg_payers.get(r.id),
                     )
                     unit_statuses.append(p_status)
                     if p_status == EntryPaymentStatus.Status.VERIFIED:
@@ -2458,9 +2558,14 @@ def set_entry_payment_status_direct(
         raise PaymentReceiptError("invalid_payment_status", http_status=400)
 
     basis = effective_fee_billing_basis(festival, module)
-    unit_reg = registration if basis == Festival.FeeBillingBasis.PER_ENTRY else None
-    if basis == Festival.FeeBillingBasis.PER_ENTRY and unit_reg is None:
+    unit_reg = registration if basis in ENTRY_UNIT_BASES else None
+    if basis in ENTRY_UNIT_BASES and unit_reg is None:
         raise PaymentReceiptError("registration_required_for_per_entry", http_status=400)
+    if is_team_fee(basis, unit_reg):
+        # Spec 031: the team's payment lives on its payer's row, whoever's line staff edit.
+        payer_id = payer_for_entry(unit_reg.id)
+        if payer_id is not None and payer_id != member.id:
+            member = MemberProfile.objects.get(pk=payer_id)
 
     fee_snapshot = int(module.entry_fee_amount or 0)
     now_iso = _now_iso()

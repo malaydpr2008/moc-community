@@ -636,7 +636,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             context={"member": actor, "scorable_module_ids": scorable_mod_ids},
         ).data,
         "registrations": serialized_registrations,
-        "matches": MatchPublicSerializer(match_qs, many=True).data,
+        "matches": MatchPublicSerializer(match_qs, many=True, context={"full_score": True}).data,
         "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
         "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
         "lineups": MatchLineupSerializer(lineup_qs, many=True).data,

@@ -39,6 +39,7 @@ import {
   type LastingTeam,
   type JudgeSheetResponse,
   type LiveFeed,
+  type MatchLive,
   type MatchPublic,
   type ScoringHold,
   type EventAward,
@@ -789,6 +790,12 @@ export async function updateSiteSettings(payload: FormData) {
 }
 
 // ---- Spec 019: live hub ----
+
+/** Spec 031 Part D: one live match's score; `{version, unchanged: true}` when `version` is current. */
+export async function fetchMatchLive(matchId: string, version?: string) {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
+  return apiFetch<MatchLive>(`/api/v1/matches/${encodeURIComponent(matchId)}/live/${query}`);
+}
 
 export async function fetchLiveFeed(slug: string, version?: string) {
   const query = version ? `?v=${encodeURIComponent(version)}` : "";

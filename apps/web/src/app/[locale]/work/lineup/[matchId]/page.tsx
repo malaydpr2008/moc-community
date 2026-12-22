@@ -11,7 +11,8 @@ import { useSync } from "@/components/domain/sync-provider";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
-import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
+import { orOffline } from "@/lib/connection";
+import { addEntryPlayer, fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { changedFields, movePlayer, setMark, startFromSquad, togglePlayer, type Lineup } from "@/lib/lineup";
 import {
   localDb,
@@ -187,6 +188,7 @@ export default function LineupPage() {
                 editable={canEdit(side)}
                 nonLiveMessage={nonLiveMessage}
                 onSaved={(rec) => setLineups((l) => ({ ...l, [side]: rec }))}
+                onSquadChanged={() => void load()}
               />
             ) : null,
           )}
@@ -204,6 +206,7 @@ function SideEditor({
   editable,
   nonLiveMessage,
   onSaved,
+  onSquadChanged,
 }: {
   match: LocalMatchRecord;
   side: Side;
@@ -212,6 +215,7 @@ function SideEditor({
   editable: boolean;
   nonLiveMessage: string;
   onSaved: (rec: LocalLineupRecord | undefined) => void;
+  onSquadChanged: () => void;
 }) {
   const t = useTranslations("teams.lineup");
   const tLive = useTranslations("live");
@@ -244,6 +248,32 @@ function SideEditor({
   const roles = reg.team_roles ?? [];
   const bench = squad.filter((m) => !lineup.players.includes(String(m.member_id)));
   const dirty = !saved || changedFields(saved, lineup).length > 0;
+
+  // Spec 031: a player who turns up at the ground is added by name (a guest card is made).
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addNote, setAddNote] = useState<string | null>(null);
+  const addPlayer = async () => {
+    const name = newName.trim();
+    if (!name) return;
+    if (!isOnline) {
+      setAddNote(t("addNeedsInternet"));
+      return;
+    }
+    setAdding(true);
+    setAddNote(null);
+    const res = await orOffline(addEntryPlayer(reg.id, { name }));
+    if (res.ok) {
+      await pullDeltaFromServer().catch(() => null);
+      setNewName("");
+      setAddNote(t("added", { name }));
+      onSquadChanged();
+    } else {
+      const code = (res.error ?? "").trim();
+      setAddNote(t.has(`addProblem.${code}`) ? t(`addProblem.${code}`) : t("addProblem.other"));
+    }
+    setAdding(false);
+  };
 
   const save = async (
     overrideNotLive = false,
@@ -451,6 +481,35 @@ function SideEditor({
           </li>
         ))}
       </ol>
+
+      {limit && lineup.players.length < limit ? (
+        <p className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          {t("shortSide", { count: lineup.players.length, limit })}
+        </p>
+      ) : null}
+
+      {editable && (
+        <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+          <label className="block text-base font-semibold" htmlFor={`add-${side}`}>
+            {t("addLabel")}
+          </label>
+          <div className="flex gap-2">
+            <input
+              id={`add-${side}`}
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-border bg-card px-3 text-base"
+              value={newName}
+              maxLength={120}
+              placeholder={t("addPlaceholder")}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <button type="button" className={btn} disabled={adding || !newName.trim()} onClick={() => void addPlayer()}>
+              {t("add")}
+            </button>
+          </div>
+          {!isOnline && <p className="text-sm text-muted-foreground">{t("addNeedsInternet")}</p>}
+          {addNote && <p className="text-base font-semibold" role="status">{addNote}</p>}
+        </div>
+      )}
 
       {bench.length > 0 && (
         <>

@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { MatchScorecard } from "@moc-community/api-client";
 
 import { ShareButton } from "@/components/domain/ShareButton";
+import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import {
@@ -16,6 +17,7 @@ import {
   type Side,
 } from "@/lib/innings";
 import { pickField } from "@/lib/pick";
+import { keepPolling } from "@/lib/events/live-score";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
 
@@ -121,6 +123,10 @@ export default async function MatchScorecardPage({ params }: { params: Params })
         {potm && <p className="text-base">{tp("potm", { name: potm })}</p>}
         <ShareButton title={title} text={[line, data.festival_title].filter(Boolean).join(" · ")} path={`/events/${slug}/matches/${m.id}`} />
       </header>
+
+      {keepPolling(m.status, false) && (
+        <MatchLivePanel matchId={m.id} status={m.status ?? ""} sideLabel={{ A: sideLabel("A"), B: sideLabel("B") }} />
+      )}
 
       {innings.length === 0 && (
         <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-base text-muted-foreground">

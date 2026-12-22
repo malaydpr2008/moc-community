@@ -1495,7 +1495,23 @@
       "summary": "Playing players: {team} ({count})",
       "open": "Playing XI",
       "matchesTitle": "Matches",
-      "vs": "vs {name}"
+      "vs": "vs {name}",
+      "shortSide": "{count} of {limit} picked. A side may start short and add players later.",
+      "addLabel": "Player at the ground who is not on the list",
+      "addPlaceholder": "Full name",
+      "add": "Add player",
+      "added": "{name} added to the squad. Pick them below.",
+      "addNeedsInternet": "Adding a new player needs internet. Picking from the list works offline.",
+      "addProblem": {
+        "forbidden": "Only an Organizer or this team's manager can add a player.",
+        "entries_closed": "Entries are closed. Ask an Organizer to add the player.",
+        "in_other_team": "This person already plays for another team in this group.",
+        "already_in": "This person is already in the squad.",
+        "squad_too_big": "The squad is full.",
+        "name_needed": "Type the player's name.",
+        "not_team_entry": "This team has no team page yet. An Organizer can make one on the team entry page.",
+        "other": "Could not add the player. Try again."
+      }
     },
     "page": {
       "manager": "Team manager: {name}",
@@ -1931,7 +1947,30 @@
     "saved": "Scorecard saved.",
     "savedOffline": "Saved on this phone. It will be sent when you are online.",
     "open": "Enter the full scorecard",
-    "viewPublic": "See the public scorecard"
+    "viewPublic": "See the public scorecard",
+    "decision": {
+      "title": "Tied or not finished",
+      "superOverHint": "Super over: one over each, {side} bat first, two wickets end it. Type the totals here if it was scored on paper.",
+      "runs": "Runs",
+      "wickets": "Wickets",
+      "saveSuperOver": "Save super over",
+      "organizerHint": "If the super over is level too, or the match could not finish, record who goes through.",
+      "how": "Decided by",
+      "by": {
+        "BOWL_OUT": "Bowl-out",
+        "TOSS": "Toss",
+        "ORGANIZER": "Organizer's decision"
+      },
+      "winner": "Who goes through?",
+      "reason": "Why (shown with the result)",
+      "reasonPlaceholder": "For example: rain, no light",
+      "save": "Save decision",
+      "clear": "Remove decision",
+      "confirm": "{side} go through and the match is finished. Save?",
+      "yes": "Yes, save",
+      "no": "No, go back",
+      "askOrganizer": "Only an Organizer can decide who goes through. Ask one to open this match."
+    }
   },
   "scorecardPublic": {
     "notFound": "We could not find this match.",
@@ -1958,6 +1997,19 @@
       "retired_hurt": "retired hurt",
       "retired_out": "retired out",
       "did_not_bat": "did not bat"
+    },
+    "livePanel": {
+      "title": "Live score",
+      "live": "LIVE",
+      "superOver": "LIVE · Super over",
+      "runRate": "Run rate {rate}",
+      "overs": "{overs} overs",
+      "need": "Need {runs} off {balls} balls (target {target})",
+      "player": "Player",
+      "bowler": "Bowling: {name}",
+      "thisOver": "This over",
+      "cannotReach": "Can't reach the server. Showing the last score we got.",
+      "lastUpdated": "Can't reach the server. Last updated {minutes, plural, one {# minute} other {# minutes}} ago."
     }
   },
   "inningsStats": {
@@ -2213,7 +2265,8 @@
   "liveScoreboard": {
     "title": "Live scoreboard",
     "liveBadge": "LIVE SCOREBOARD",
-    "openScorecard": "Scorecard"
+    "openScorecard": "Scorecard",
+    "need": "Need {runs} off {balls} balls"
   },
   "workSimple": {
     "subtitle": "Everything you need to run events, manage people, and keep the site tidy.",
@@ -2334,7 +2387,9 @@
       "billingBasisConfirmBody": "Some players already have verified payments under the current billing rule. Changing this rule may affect balances shown to players and staff. Do you want to switch anyway?",
       "billingBasisConfirmAction": "Confirm & switch rule",
       "billingBasisConfirmCancel": "Keep current rule",
-      "freeLabel": "Free"
+      "freeLabel": "Free",
+      "billingBasisPerTeam": "One fee per team",
+      "billingBasisPerTeamHint": "A team entry pays one fee, on one receipt from the team. Its captain owes it; the other players owe nothing for this game."
     },
     "activitySettings": {
       "heading": "Deadlines, cap & custom questions",
@@ -2651,7 +2706,10 @@
       "invalid_payload": "Some submitted details were invalid. Please check and try again.",
       "not_found": "This record could not be found. It may have been removed.",
       "forbidden": "You do not have permission to complete this change.",
-      "generic": "This change could not be saved. Please review and try again."
+      "generic": "This change could not be saved. Please review and try again.",
+      "organizer_decision_only": "Only an Organizer can decide a tied or unfinished match.",
+      "balls_left_out": "This phone had only a short copy of the match, so nothing was saved. Open the match again with internet.",
+      "scoring_taken_over": "Another Scorer took over this match, so these balls were not saved. Check with them before scoring again."
     },
     "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
     "bucketSports": "sports",
@@ -3014,7 +3072,8 @@
       "invalid_email": "Email address does not look valid.",
       "invalid_status": "Status is not recognized (use Registered, Checked In, or Withdrawn).",
       "activity_live_locked": "This activity is already live or finished, so new entries or categories cannot be added.",
-      "generic": "Please fix or skip this row before importing."
+      "generic": "Please fix or skip this row before importing.",
+      "missing_name_team": "This row names a team but no player. Add a player's name (the captain is fine), or delete the row."
     },
     "fileError": {
       "bad_file": "Could not read this file. Save it again as .xlsx or .csv and try again.",
@@ -3141,7 +3200,8 @@
     "offlineBanner": "You are offline. Showing the last saved public list on this device — edit suggestions will turn back on when you reconnect.",
     "offlineEmpty": "You are offline and this participant list has not been saved on this device yet. Connect to the internet to load it.",
     "loadError": "Could not load the participant list right now.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "billingBasisPerTeam": "One fee for each team, paid by the team."
   },
   "suggestEdit": {
     "title": "Suggest an Edit",
@@ -3482,7 +3542,8 @@
     "offlineNotice": "You appear to be offline. Reconnect to upload a payment receipt.",
     "rateLimitError": "Too many receipts were uploaded recently. Please wait a little while and try again.",
     "invalidPhoneError": "Please enter a valid mobile number.",
-    "submitError": "Could not upload your receipt right now. Please try again."
+    "submitError": "Could not upload your receipt right now. Please try again.",
+    "billingBasisPerTeamNote": "A team counts once: one fee covers all its players."
   },
   "adminDirectEdit": {
     "restoreConflictError": "This entry cannot be restored because this player (or a teammate) already has another active entry in this group.",
@@ -4175,7 +4236,17 @@
     "summaryGeneratedAt": "Prepared on {time}",
     "emptyTitle": "No printable sheets found",
     "emptyBody": "There are no matching activities or groups for the options you chose. Try switching to All documents or clearing your filters.",
-    "emptyGroupHint": "Add entries, draws, or lineups — or set blank sheets above 0 to print ready-to-fill templates."
+    "emptyGroupHint": "Add entries, draws, or lineups — or set blank sheets above 0 to print ready-to-fill templates.",
+    "docTypeInnings": "Innings games",
+    "inningsPartsLabel": "Sheets for innings games",
+    "inningsPart": {
+      "fixtures": "Fixtures",
+      "team_sheet": "Team sheets",
+      "innings": "Innings scoresheets",
+      "super_over": "Super over",
+      "squad_form": "Squad form"
+    },
+    "inningsPartsHint": "Each match gets two team sheets and two innings sheets, sized to its overs. Blank copies add empty scoresheets and squad forms."
   },
   "directPodium": {
     "title": "Direct Podium & Heats",
@@ -4403,8 +4474,31 @@
     "result": {
       "tie": "Match tied",
       "byWickets": "{side} won by {count, plural, one {# wicket} other {# wickets}}",
-      "byRuns": "{side} won by {count, plural, one {# run} other {# runs}}"
+      "byRuns": "{side} won by {count, plural, one {# run} other {# runs}}",
+      "superOver": "Match tied; {side} won the super over",
+      "superOverTied": "Super over tied too. An Organizer decides the winner.",
+      "decided": {
+        "BOWL_OUT": "{side} won the bowl-out",
+        "TOSS": "{side} won the toss",
+        "ORGANIZER": "{side} go through (Organizer's decision)"
+      }
     },
-    "onCard": "This match is scored ball by ball. The card below is made from the balls; change balls on the ball-by-ball screen."
+    "onCard": "This match is scored ball by ball. The card below is made from the balls; change balls on the ball-by-ball screen.",
+    "superOver": "Super over",
+    "startSuperOver": "Start super over",
+    "confirmSuperOver": "The match is tied. Start a super over? One over each; the side that batted second bats first; two wickets end it.",
+    "superOverStart": "Super over: {side} bat first. Pick the batters and the bowler.",
+    "playersLeft": "{count, plural, =0 {No one left to bat} one {1 player left to bat} other {# players left to bat}}",
+    "ballsNotOnPhone": "This phone has only a short copy of this match. Connect to the internet once and open it again before scoring.",
+    "allBalls": "All balls of this innings ({count})",
+    "changeHint": "Tap a ball to change its runs or extra. To change a wicket, use Undo.",
+    "ballNumber": "Ball {n}: {label}",
+    "noExtra": "No extra",
+    "saveChange": "Save change",
+    "cancelChange": "Cancel",
+    "paper": "Finish on paper",
+    "paperConfirm": "Stop ball by ball for this match? The card so far stays and can then be filled in by hand. The ball list is kept in the match history only.",
+    "paperYes": "Yes, finish on paper",
+    "paperNo": "No, keep ball by ball"
   }
 }

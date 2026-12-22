@@ -53,9 +53,11 @@ from events.services.member_payments import profile_for_team_member
 from events.services.pairing import carry_into_pair
 from events.services.payment_receipts import (
     DISPLAY_STATUS_FREE,
+    ENTRY_UNIT_BASES,
     effective_fee_billing_basis,
     festival_has_configured_fees,
     index_entry_payment_statuses,
+    payer_for_entry,
     resolve_entry_payment_display,
     set_entry_payment_status_direct,
     set_member_payment_status_direct,
@@ -351,6 +353,10 @@ def _team_staff_summary(
     linked = [tm.member for tm in team_members if tm.member is not None]
     # People known only by name owe their share too, so the pair is not "Verified" without them.
     owing: list[MemberProfile | None] = [tm.member for tm in team_members]
+    pay_kw: dict[str, Any] = {}
+    if team_members and effective_fee_billing_basis(festival, module) == "PER_TEAM":
+        # Spec 031: one team fee; look its payer up once for the whole row.
+        pay_kw["team_payer"] = payer_for_entry(registration_id)
     if not team_members:
         st, due, note = resolve_entry_payment_display(
             festival,
@@ -381,6 +387,7 @@ def _team_staff_summary(
             by_member_reg=by_member_reg,
             legacy_fallback=legacy_fallback,
             legacy_by_member_id=legacy_by_member_id,
+            **pay_kw,
         )
         return _member_staff_dict(
             linked[0],
@@ -401,6 +408,7 @@ def _team_staff_summary(
             by_member_reg=by_member_reg,
             legacy_fallback=legacy_fallback,
             legacy_by_member_id=legacy_by_member_id,
+            **pay_kw,
         )
         for m in owing
     ]
@@ -2279,11 +2287,15 @@ def _payment_shown_for(
     ):
         module = reg.category.module
         basis = effective_fee_billing_basis(festival, module)
+        if basis == "PER_TEAM" and reg.team_id is not None:
+            member_id = payer_for_entry(reg.id) or member.id  # The team's payment is the payer's.
+        else:
+            member_id = member.id
         shown = EntryPaymentStatus.objects.filter(
             festival=festival,
-            member=member,
+            member_id=member_id,
             module=module,
-            registration=reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None,
+            registration=reg if basis in ENTRY_UNIT_BASES else None,
         ).first()
     else:
         shown = ParticipantPaymentStatus.objects.filter(festival=festival, member=member).first()
@@ -2819,10 +2831,14 @@ def direct_edit_participant_sheet_row(
         )
         if use_entry_tracking:
             basis = effective_fee_billing_basis(festival, effective_mod)
-            unit_reg = reg if basis == Festival.FeeBillingBasis.PER_ENTRY else None
+            unit_reg = reg if basis in ENTRY_UNIT_BASES else None
             eps_obj = EntryPaymentStatus.objects.filter(
                 festival=festival,
-                member=member_to_update,
+                member_id=(
+                    (payer_for_entry(reg.id) or member_to_update.id)
+                    if basis == "PER_TEAM" and reg.team_id is not None
+                    else member_to_update.id
+                ),
                 module=effective_mod,
                 registration=unit_reg,
             ).first()

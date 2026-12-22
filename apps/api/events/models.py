@@ -27,6 +27,8 @@ class Festival(models.Model):
     class FeeBillingBasis(models.TextChoices):
         PER_ACTIVITY = "PER_ACTIVITY", "Per activity/game"
         PER_ENTRY = "PER_ENTRY", "Per category entry"
+        # Spec 031: one fee for a whole team entry, paid by its captain (or first carded player).
+        PER_TEAM = "PER_TEAM", "One fee per team entry"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is

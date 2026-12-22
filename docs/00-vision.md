@@ -20,7 +20,9 @@ Communities run regular sports tournaments, casual games, and cultural programs 
 
 ## Out of Scope for v1
 
-- Live ball-by-ball Cricket streaming or real-time video broadcasting (Cricket uses structured innings summaries + top performers; cultural performances may link to external YouTube/photo URLs later).
+- Real-time video broadcasting (cultural performances may link to external YouTube/photo URLs later). Ball-by-ball
+  Cricket scoring with a live score on the match page was added later by spec 031; see
+  `docs/runbooks/cricket-scoring.md`.
 - Online payment gateway integration or paid ticketing (community events are free or tracked offline).
 - Automated PDF certificate generation (can be added as a post-v1 slice).
 - Native iOS/Android App Store binaries (PWA covers mobile installation; TWA/Capacitor remains a future option if ever needed).

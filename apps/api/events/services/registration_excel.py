@@ -1621,8 +1621,14 @@ def _analyze_registration_sheet(
             raw_cat_matched = False
 
             if not raw_name:
+                # Spec 031: a row with only a team name (say a captain's phone) says so plainly.
+                named_team = normalize_text_key(raw_partner) not in NEGATIVE_TICK_KEYS and (
+                    raw_partner or raw_partner_hi
+                )
                 entry_problems.append(
-                    {"code": "missing_name", "detail": "Player name is required."}
+                    {"code": "missing_name_team", "detail": "This team row has no player name."}
+                    if named_team
+                    else {"code": "missing_name", "detail": "Player name is required."}
                 )
 
             if activity_mod is not None:

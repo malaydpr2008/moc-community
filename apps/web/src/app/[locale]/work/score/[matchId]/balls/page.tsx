@@ -10,6 +10,8 @@ import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import {
   ballId,
+  ballLabel,
+  ballsLeftOut,
   ballsFrom,
   nextBatters,
   oversText,
@@ -23,7 +25,7 @@ import {
 } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
-import { deriveResult, num } from "@/lib/innings";
+import { decisionFrom, deriveResult, num } from "@/lib/innings";
 import {
   localDb,
   type LocalLineupRecord,
@@ -69,11 +71,12 @@ export default function BallByBallPage() {
   const [extra, setExtra] = useState<Extra>("");
   const [wicket, setWicket] = useState<WicketDraft | null>(null);
   const [retiring, setRetiring] = useState(false);
-  const [confirm, setConfirm] = useState<"end" | "finish" | "override" | null>(null);
+  const [confirm, setConfirm] = useState<"end" | "finish" | "superOver" | "override" | null>(null);
   const [overridePayload, setOverridePayload] = useState<{ balls: Ball[]; setup: BallSetup; finish: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; runs: number; extra: Extra } | null>(null);
 
   const load = useCallback(async () => {
     let m = await localDb.matches.get(matchId);
@@ -154,7 +157,10 @@ export default function BallByBallPage() {
   const live = out.live;
   const batting = live.batting_side;
   const fielding = other(batting);
-  const card: Card | undefined = out.innings.find((c) => c.side === batting);
+  const inSuperOver = live.innings >= 3;
+  const cards = inSuperOver ? out.super_over : out.innings;
+  const card: Card | undefined = cards.find((c) => c.side === batting);
+  const decision = decisionFrom(payload);
   const started = balls.some((b) => b.inn === live.innings && b.kind === "ball");
   const sideLabel = (s: Side) => sideName(s === "A" ? match.side_a_name : match.side_b_name, locale);
   const noLineup = xi.A.length === 0 || xi.B.length === 0;
@@ -172,16 +178,27 @@ export default function BallByBallPage() {
   })();
 
   const batLine = (id: string) => card?.batting.find((b) => b.member_id === id);
-  const bowlLine = (id: string) => card && out.innings.length ? card.bowling.find((b) => b.member_id === id) : undefined;
+  const bowlLine = (id: string) => (card && cards.length ? card.bowling.find((b) => b.member_id === id) : undefined);
 
   const result = deriveResult(
     out.innings.map((c) => ({ side: c.side, runs: c.runs, wickets: c.wickets, overs: c.overs })),
-    { allOut, target: typedTarget, noResult: false, completed: live.match_over },
+    {
+      allOut,
+      target: typedTarget,
+      noResult: false,
+      completed: live.match_over || finished,
+      superOver: out.super_over,
+      decision,
+    },
   );
   const resultText = () => {
     switch (result.kind) {
       case "tie":
-        return t("result.tie");
+        return out.super_over.length === 2 && live.match_over ? t("result.superOverTied") : t("result.tie");
+      case "super_over":
+        return t("result.superOver", { side: sideLabel(result.winner) });
+      case "decided":
+        return t(`result.decided.${result.by}`, { side: sideLabel(result.winner) });
       case "wickets":
         return t("result.byWickets", { side: sideLabel(result.winner), count: result.by });
       case "runs":
@@ -200,21 +217,30 @@ export default function BallByBallPage() {
       const after = replay(nextBalls, nextSetup, { overLimit, allOut, target: typedTarget });
       const res = deriveResult(
         after.innings.map((c) => ({ side: c.side, runs: c.runs, wickets: c.wickets, overs: c.overs })),
-        { allOut, target: typedTarget, noResult: false, completed: finish || after.live.match_over },
+        {
+          allOut,
+          target: typedTarget,
+          noResult: false,
+          completed: finish || after.live.match_over,
+          superOver: after.super_over,
+          decision,
+        },
       );
+      // Keeps an Organizer's decision (decided_by ...) as it is: only an Organizer changes it.
       const score_payload = {
         ...payload,
         mode: "FULL",
         balls: nextBalls,
         ball_setup: nextSetup,
         innings: after.innings,
+        super_over: after.super_over,
         live: after.live,
         result_text: "",
       };
       const change: Record<string, unknown> = {
         score_payload,
         status: finish ? "COMPLETED" : "IN_PROGRESS",
-        winner_side: res.kind === "wickets" || res.kind === "runs" ? res.winner : "",
+        winner_side: "winner" in res ? res.winner : "",
         is_draw: res.kind === "tie",
         ...(overrideNotLive ? { override_not_live: true } : {}),
       };
@@ -271,7 +297,8 @@ export default function BallByBallPage() {
   };
 
   const ready = Boolean(striker && nonStriker && bowler) && striker !== nonStriker;
-  const blocked = saving || finished || live.complete || !ready || hold.state === "other";
+  const leftOut = ballsLeftOut(payload);
+  const blocked = saving || finished || live.complete || !ready || hold.state === "other" || leftOut;
 
   const record = (runs: number, w?: WicketDraft) => {
     if (blocked) return;
@@ -313,6 +340,24 @@ export default function BallByBallPage() {
     void persist([...balls, ball], setup, false);
   };
 
+  /** Spec 031: change the runs or extra of a ball already saved; who was at the crease stays. */
+  const saveChange = () => {
+    if (!editing) return;
+    const byeLike = editing.extra === "wide" || editing.extra === "bye" || editing.extra === "leg_bye";
+    const next = balls.map((b) =>
+      b.id === editing.id
+        ? {
+            ...b,
+            extra: editing.extra,
+            runs: byeLike ? 0 : editing.runs,
+            extra_runs: byeLike ? editing.runs : 0,
+          }
+        : b,
+    );
+    setEditing(null);
+    void persist(next, setup, finished);
+  };
+
   const undo = () => {
     if (balls.length === 0 || saving || finished) return;
     void persist(balls.slice(0, -1), setup, false);
@@ -326,6 +371,12 @@ export default function BallByBallPage() {
   const finishMatch = () => {
     setConfirm(null);
     void persist(balls, setup, true);
+  };
+
+  const startSuperOver = () => {
+    setConfirm(null);
+    setCrease({});
+    void persist(balls, { ...setup, super_over: true }, false);
   };
 
   const confirmOverride = () => {
@@ -421,6 +472,11 @@ export default function BallByBallPage() {
         </h1>
       </div>
 
+      {ballsLeftOut(payload) && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          {t("ballsNotOnPhone")}
+        </p>
+      )}
       {hold.state === "other" && (
         <div role="alert" className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base dark:bg-amber-950/40">
           <p className="flex items-center gap-2 font-semibold">
@@ -456,7 +512,21 @@ export default function BallByBallPage() {
       {/* The score */}
       {(balls.length > 0 || first !== null || savedSetup) && (
         <section className="rounded-xl border border-border bg-card p-4" aria-live="polite">
-          {out.innings.length > 1 || live.innings === 2 ? (
+          {inSuperOver ? (
+            <>
+              {out.innings.map((c) => (
+                <p key={c.side} className="text-sm text-muted-foreground">
+                  {sideLabel(c.side)} {c.runs}/{c.wickets} ({c.overs})
+                </p>
+              ))}
+              <p className="mt-1 text-base font-bold uppercase text-primary">{t("superOver")}</p>
+              {live.innings === 4 && out.super_over[0] ? (
+                <p className="text-sm text-muted-foreground">
+                  {sideLabel(out.super_over[0].side)} {out.super_over[0].runs}/{out.super_over[0].wickets}
+                </p>
+              ) : null}
+            </>
+          ) : out.innings.length > 1 || live.innings === 2 ? (
             <p className="text-sm text-muted-foreground">
               {sideLabel(out.innings[0].side)} {out.innings[0].runs}/{out.innings[0].wickets} ({out.innings[0].overs})
             </p>
@@ -465,9 +535,14 @@ export default function BallByBallPage() {
             {sideLabel(batting)} {card?.runs ?? 0}/{card?.wickets ?? 0}
           </p>
           <p className="text-base tabular-nums text-muted-foreground">
-            {t("oversOf", { overs: oversText(live.legal_balls), limit: overLimit })}
+            {t("oversOf", { overs: oversText(live.legal_balls), limit: inSuperOver ? 1 : overLimit })}
           </p>
-          {live.innings === 2 && live.target != null && !live.match_over && (
+          {xi[batting].length > 0 && xi[batting].length < players && !live.complete && (
+            <p className="text-base font-semibold text-amber-800 dark:text-amber-300">
+              {t("playersLeft", { count: canBatNext.length })}
+            </p>
+          )}
+          {(live.innings === 2 || live.innings === 4) && live.target != null && !live.match_over && (
             <p className="mt-1 text-lg font-semibold">
               {t("need", { runs: live.need_runs ?? 0, balls: live.balls_left ?? 0, target: live.target })}
             </p>
@@ -583,6 +658,86 @@ export default function BallByBallPage() {
               {t("endInnings")}
             </button>
           </div>
+          {(() => {
+            const listInn = started ? live.innings : Math.max(1, live.innings - 1);
+            const innBalls = balls.filter((b) => b.inn === listInn && b.kind === "ball");
+            if (innBalls.length === 0) return null;
+            return (
+              <details className="rounded-xl border border-border bg-card p-3">
+                <summary className="min-h-12 cursor-pointer content-center text-base font-semibold">
+                  {t("allBalls", { count: innBalls.length })}
+                </summary>
+                <p className="py-2 text-sm text-muted-foreground">{t("changeHint")}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {innBalls.map((b, i) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={saving || hold.state === "other" || leftOut}
+                      aria-pressed={editing?.id === b.id}
+                      aria-label={t("ballNumber", { n: i + 1, label: ballLabel(b) })}
+                      className={cn(
+                        "inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border px-2 text-sm font-bold tabular-nums",
+                        editing?.id === b.id && "border-primary bg-primary/10 text-primary",
+                      )}
+                      onClick={() =>
+                        setEditing({
+                          id: b.id,
+                          extra: b.extra,
+                          runs: b.extra === "wide" || b.extra === "bye" || b.extra === "leg_bye" ? b.extra_runs : b.runs,
+                        })
+                      }
+                    >
+                      {ballLabel(b)}
+                    </button>
+                  ))}
+                </div>
+                {editing && (
+                  <div className="mt-3 space-y-2 border-t border-border pt-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["", "wide", "no_ball", "bye", "leg_bye"] as Extra[]).map((x) => (
+                        <button
+                          key={x || "none"}
+                          type="button"
+                          aria-pressed={editing.extra === x}
+                          className={cn(small, editing.extra === x && "border-primary bg-primary/10 text-primary")}
+                          onClick={() => setEditing({ ...editing, extra: x })}
+                        >
+                          {x ? t(`extra.${x}`) : t("noExtra")}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RUNS.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          aria-pressed={editing.runs === r}
+                          className={cn(small, editing.runs === r && "border-primary bg-primary/10 text-primary")}
+                          onClick={() => setEditing({ ...editing, runs: r })}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
+                        disabled={saving}
+                        onClick={saveChange}
+                      >
+                        {t("saveChange")}
+                      </button>
+                      <button type="button" className={small} onClick={() => setEditing(null)}>
+                        {t("cancelChange")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </details>
+            );
+          })()}
         </section>
       )}
 
@@ -692,11 +847,26 @@ export default function BallByBallPage() {
       )}
 
       {/* Innings break and the end */}
-      {live.innings === 2 && !started && balls.length > 0 && !finished && (
+      {(live.innings === 2 || live.innings === 4) && !started && balls.length > 0 && !finished && (
         <p className="rounded-xl border-2 border-primary/40 bg-primary/5 p-4 text-lg font-semibold">{t("inningsOver")}</p>
+      )}
+      {live.innings === 3 && !started && !finished && (
+        <p className="rounded-xl border-2 border-primary/40 bg-primary/5 p-4 text-lg font-semibold">
+          {t("superOverStart", { side: sideLabel(batting) })}
+        </p>
       )}
       {!finished && (live.match_over || started || balls.length > 0) && (
         <div className="flex flex-wrap gap-2">
+          {live.match_over && result.kind === "tie" && !setup.super_over && (
+            <button
+              type="button"
+              className="inline-flex min-h-12 items-center rounded-lg border-2 border-primary px-4 text-base font-bold text-primary"
+              disabled={saving}
+              onClick={() => setConfirm("superOver")}
+            >
+              {t("startSuperOver")}
+            </button>
+          )}
           {live.match_over && (
             <button
               type="button"
@@ -732,7 +902,13 @@ export default function BallByBallPage() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
           <div className="w-full max-w-md space-y-4 rounded-xl bg-background p-5 shadow-xl">
             <p className="text-base font-semibold">
-              {confirm === "end" ? t("confirmEnd") : confirm === "finish" ? t("confirmFinish") : tLive("overrideConfirmBody")}
+              {confirm === "end"
+                ? t("confirmEnd")
+                : confirm === "finish"
+                  ? t("confirmFinish")
+                  : confirm === "superOver"
+                    ? t("confirmSuperOver")
+                    : tLive("overrideConfirmBody")}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -748,7 +924,15 @@ export default function BallByBallPage() {
               <button
                 type="button"
                 className={cn(small, "border-primary bg-primary text-primary-foreground")}
-                onClick={() => (confirm === "end" ? endInnings() : confirm === "finish" ? finishMatch() : confirmOverride())}
+                onClick={() =>
+                  confirm === "end"
+                    ? endInnings()
+                    : confirm === "finish"
+                      ? finishMatch()
+                      : confirm === "superOver"
+                        ? startSuperOver()
+                        : confirmOverride()
+                }
               >
                 {t("yes")}
               </button>

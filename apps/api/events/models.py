@@ -87,6 +87,8 @@ class Festival(models.Model):
     nominations_open = models.BooleanField(default=False)
     # Spec 051: tasks the organizers need nobody for (VolunteerRequest.Task); all of them: closed.
     volunteer_tasks_off = models.JSONField(default=list, blank=True)
+    # Spec 053: private. Only organizers and approved adult volunteers may ever get it.
+    volunteer_group_link = models.CharField(max_length=200, blank=True, default="")
     nominations_close_at = models.DateTimeField(null=True, blank=True)
     nomination_instructions = models.TextField(blank=True, default="")
     nomination_instructions_hi = models.TextField(blank=True, default="")

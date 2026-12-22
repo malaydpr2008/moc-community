@@ -552,7 +552,8 @@
     "about": "About this website",
     "events": "All events",
     "stats": "Stats & rankings",
-    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event."
+    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event.",
+    "channel": "WhatsApp channel"
   },
   "site": {
     "state": {
@@ -689,7 +690,8 @@
       "platform_line_en": "What this website is, in one line (English)",
       "platform_line_hi": "What this website is, in one line (Hindi)",
       "purpose_en": "Purpose of this website (English)",
-      "purpose_hi": "Purpose of this website (Hindi)"
+      "purpose_hi": "Purpose of this website (Hindi)",
+      "whatsapp_channel": "WhatsApp channel (for everyone)"
     },
     "hints": {
       "name_en": "Fill English, Hindi or both. The English pages show this, else the Hindi name.",
@@ -706,9 +708,15 @@
       "platform_line_en": "In every shared message and link, at the bottom of printed papers and on About.",
       "platform_line_hi": "The same line for the Hindi pages.",
       "purpose_en": "Shown on the About page, below the text about the samaj.",
-      "purpose_hi": "The same text for the Hindi pages."
+      "purpose_hi": "The same text for the Hindi pages.",
+      "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… It is shown on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel. The volunteers' group belongs on the Volunteers page of the event."
     },
-    "needOneName": "Fill the samaj's name in English, Hindi or both."
+    "needOneName": "Fill the samaj's name in English, Hindi or both.",
+    "tryChannel": "Try the channel link",
+    "channelProblem": {
+      "other": "This is the link of a group. Everyone would see it, so it cannot be saved here. Put it on the Volunteers page of the event.",
+      "wrong": "This is not the link of a WhatsApp channel. It starts with https://whatsapp.com/channel/"
+    }
   },
   "siteControls": {
     "currentRemoved": "This event is no longer the current event.",
@@ -4895,6 +4903,19 @@
       "task_closed": "No more people are needed for this. Please choose something else.",
       "already_answered": "The organizer has already answered you.",
       "tooMany": "Too many changes in a short time. Please try again later."
+    },
+    "group": {
+      "title": "The team’s WhatsApp group",
+      "text": "Here the organizer tells you where and when, and you can ask questions.",
+      "join": "Join the group",
+      "sureTitle": "Your number will be seen",
+      "sureText": "Everyone in the group can see your phone number, and you can see theirs. Please do not pass numbers on.",
+      "yes": "Yes, open WhatsApp",
+      "notNow": "Not now",
+      "opened": "WhatsApp was opened. The organizer lets you in.",
+      "again": "Open again",
+      "onlyTeam": "Only approved volunteers see this. Please do not share the link.",
+      "parents": "The organizer will speak with you and your parents."
     }
   },
   "volunteers": {
@@ -4911,7 +4932,7 @@
     "declinedOne": "{name}: not needed.",
     "nobodyWaits": "Nobody is waiting.",
     "nobodyYet": "Nobody has offered to help yet. Share the link below.",
-    "hint": "“Approve all” leaves out people under 18. An approved person can see nothing new and change nothing until you give them a place.",
+    "hint": "“Approve all” leaves out people under 18. An approved person can change nothing until you give them a place.",
     "free": "Can come: {times}",
     "anyTime": "Can come any time",
     "plays": "Plays: {games}",
@@ -4934,6 +4955,42 @@
       "offline": "No internet right now. Nothing was changed.",
       "denied": "Only organizers can see this list.",
       "failed": "That did not work. Please try again."
+    },
+    "group": {
+      "title": "WhatsApp group of the team",
+      "text": "Only approved volunteers aged 18 or more get this link.",
+      "label": "Link of the group",
+      "save": "Save the link",
+      "cancel": "Cancel",
+      "seen": "{count, plural, =0 {Saved. Nobody is approved yet.} one {Saved. # approved person can see it now.} other {Saved. # approved people can see it now.}}",
+      "tryIt": "Try it",
+      "change": "Change",
+      "remove": "Remove",
+      "confirmRemove": "Remove the link? Volunteers will not see the group here any more. The group itself stays in WhatsApp.",
+      "takeOut": "Please take them out of the WhatsApp group too.",
+      "tipsTitle": "What to set in WhatsApp",
+      "tip1": "Turn on “Approve new members”. Then a stranger with the link cannot get in.",
+      "tip2": "Let only admins add people and change the group.",
+      "tip3": "To get the link: open the group, tap its name, then “Invite via link” and “Copy link”.",
+      "problem": {
+        "other": "This is the link of a channel. Please paste the link of the group.",
+        "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/"
+      }
+    }
+  },
+  "channel": {
+    "title": "Follow us on WhatsApp",
+    "text": "Times, results and photos of the event, straight to your phone.",
+    "private": "Other followers cannot see your number.",
+    "follow": "Follow the channel",
+    "short": "Follow channel",
+    "opened": "You opened the channel. Tap “Follow” there.",
+    "again": "Open again",
+    "missNothing": "So that you miss nothing",
+    "line": {
+      "live": "Get the results on WhatsApp as they come.",
+      "results": "Get the next results on WhatsApp.",
+      "me": "Get the news of the event on WhatsApp."
     }
   }
 }

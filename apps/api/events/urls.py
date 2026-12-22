@@ -173,6 +173,7 @@ from events.views_teams import (
 from events.views_volunteers import (
     DecideVolunteersView,
     MyVolunteeringView,
+    VolunteerGroupView,
     VolunteerListView,
     VolunteerTasksView,
 )
@@ -808,5 +809,10 @@ urlpatterns = [
         "festivals/<slug:slug>/volunteers/tasks/",
         VolunteerTasksView.as_view(),
         name="festival-volunteer-tasks",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteers/group/",
+        VolunteerGroupView.as_view(),
+        name="festival-volunteer-group",
     ),
 ]

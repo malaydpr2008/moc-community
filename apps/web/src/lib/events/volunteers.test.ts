@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { forApproveAll, halfDays, keepTask, keptTask, taskState, toggled } from "./volunteers.ts";
+import { canSeeGroup, forApproveAll, halfDays, keepTask, keptTask, taskState, toggled } from "./volunteers.ts";
 
 test("half days follow the days of the event", () => {
   const list = halfDays("2027-01-02", 2, "en");
@@ -39,4 +39,13 @@ test("a task tapped before signing in is kept for an hour", () => {
   assert.equal(keptTask(kept, 1_000 + 60 * 60 * 1000), null);
   assert.equal(keptTask("COOK|1000", 2_000), null);
   assert.equal(keptTask(null, 2_000), null);
+});
+
+test("the group is for approved adults, also while a new task waits", () => {
+  const person = { status: "APPROVED", approved_tasks: ["HELP"], under_18: false };
+  assert.equal(canSeeGroup(person), true);
+  assert.equal(canSeeGroup({ ...person, status: "WAITING" }), true);
+  assert.equal(canSeeGroup({ ...person, status: "WAITING", approved_tasks: [] }), false);
+  assert.equal(canSeeGroup({ ...person, status: "DECLINED" }), false);
+  assert.equal(canSeeGroup({ ...person, under_18: true }), false);
 });

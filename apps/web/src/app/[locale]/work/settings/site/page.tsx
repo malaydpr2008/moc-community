@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
 import { mediaPath } from "@/lib/site/shared";
+import { checkLink } from "@/lib/whatsapp";
 
 type TextField =
   | "name_en"
@@ -24,6 +25,7 @@ type TextField =
   | "about_hi"
   | "contact_phone"
   | "whatsapp"
+  | "whatsapp_channel"
   | "platform_line_en"
   | "platform_line_hi"
   | "purpose_en"
@@ -40,6 +42,7 @@ const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boo
   { key: "about_hi", long: true, max: 5000 },
   { key: "contact_phone", max: 20 },
   { key: "whatsapp", max: 20 },
+  { key: "whatsapp_channel", max: 300 },
   // Spec 036: what this website is, on About, shared messages and printed papers.
   { key: "platform_line_en", max: 120 },
   { key: "platform_line_hi", max: 120 },
@@ -103,16 +106,23 @@ export default function SiteSettingsPage() {
       setMessage({ ok: false, text: t("needOneName") });
       return;
     }
+    const channel = checkLink("channel", values.whatsapp_channel);
+    if (channel.problem) {
+      setMessage({ ok: false, text: t(`channelProblem.${channel.problem}`) });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     const form = new FormData();
     for (const { key } of TEXT_FIELDS) form.append(key, values[key].trim());
+    form.set("whatsapp_channel", channel.link);
     if (logo) form.append("logo", logo);
     if (cover) form.append("cover", cover);
     const res = await updateSiteSettings(form);
     setSaving(false);
     if (res.ok && res.data) {
       setCurrent(res.data);
+      setValues({ ...values, whatsapp_channel: channel.link });
       setLogo(null);
       setCover(null);
       setMessage({ ok: true, text: t("saved") });
@@ -164,6 +174,16 @@ export default function SiteSettingsPage() {
               />
             )}
             <p className="text-xs text-muted-foreground">{t(`hints.${key}`)}</p>
+            {key === "whatsapp_channel" && current?.whatsapp_channel && (
+              <a
+                href={current.whatsapp_channel}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-12 items-center text-base font-semibold text-primary underline underline-offset-4"
+              >
+                {t("tryChannel")}
+              </a>
+            )}
           </div>
         ))}
 

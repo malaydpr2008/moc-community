@@ -6,6 +6,7 @@ import { EventHome } from "@/components/domain/event-site/event-home";
 import { InstallPwaBanner } from "@/components/domain/install-pwa-banner";
 import { EventMeta, EventRow, EventStateBadge, SectionTitle, WinnersGrid } from "@/components/domain/site/event-bits";
 import { AdminStartHint, MemberQuickButtons } from "@/components/domain/site/home-client-bits";
+import { ChannelBox } from "@/components/domain/site/channel";
 import { SiteInvite } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
@@ -106,6 +107,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         </section>
       )}
 
+      <ChannelBox />
       <SiteInvite />
       <InstallPwaBanner />
     </div>

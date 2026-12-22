@@ -17,8 +17,21 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 4 | Templates and punch lines are data in both languages, changed on the site | No fixed names or texts in code | Our choice | 013 FR-013 |
 | 5 | Quick control for the organizer (046) and the new Workspace layout (039) wait. First comes the structure of the public site | New ideas will come up while the site takes shape | Decided | [Roadmap](12-roadmap-from-december-2026.md) |
 | 6 | We remind the owner of quick control on 26 December at the latest | Helpers use the same start and finish buttons, and the site freezes on 30 December | Our choice | Roadmap |
-| 7 | A link on the site into a WhatsApp group, a WhatsApp channel, or a chat with one number | One number is possible today in the site settings. A group shows every member's phone number to the others, so a channel is safer for everyone | Open | |
+| 7 | A link on the site into a WhatsApp group, a WhatsApp channel, or a chat with one number | One number is possible today in the site settings. A group shows every member's phone number to the others, so a channel is safer for everyone | Replaced by 9 and 10 | |
 | 8 | This log is kept with every piece of work | These decisions are the core of the project | Decided | `AGENTS.md` |
+| 9 | WhatsApp: a channel for everyone, a group only for approved volunteers | A channel hides the followers' numbers from each other. A group shows them | Decided | [0015](adr/0015-whatsapp-channel-and-group.md), [053](../specs/053-whatsapp/spec.md) |
+| 10 | The channel is on the front page and in other places. The way into the group on the front page is the Volunteer button, not the link itself | Anyone could copy a public group link and see the volunteers' numbers | Our choice | 053 |
+| 11 | People under 18 do not get the group link by themselves | Strangers would see a child's number | Our choice | 053 FR-003 |
+| 12 | In the first block "Follow channel" replaces the button "WhatsApp" that shared the page. Words: follow the channel, join the group, send to friends | Two WhatsApp signs with different jobs confuse | Our choice | 053 FR-008 |
+| 13 | A large WhatsApp box at most once on a page, and only a line after it was used | It must help, not disturb | Our choice | 053 FR-005 |
+| 14 | The site writes the channel's posts and a person pastes them | No known way to post by itself | Our choice | 053 story 4 |
+| 15 | No contact number for questions is planned. The field in the site settings stays | The owner chose channel and group | Decided | 053 FR-010 |
+| 16 | The pictures of spec 053 are right, and stories 1 to 3 are built | The owner said yes on 2026-12-23 | Decided | Design canvas |
+| 17 | The channel link is in the site settings, the group link on the Volunteers page of the event | The channel belongs to the community, the group to one event and its organizers | Our choice | [053 plan](../specs/053-whatsapp/plan.md) |
+| 18 | The group link is sent in two private answers only, never with the event itself | What is not in the event's data cannot slip into lists, offline copies or history | Our choice | 053 plan |
+| 19 | During the event the front page has one line about the channel instead of the large box | People look for their match then | Our choice | 053 FR-005 |
+| 20 | The phone notes only that a link was opened. We never say that somebody follows or joined | The site cannot know it | Our choice | 053 FR-006 |
+| 21 | Both links from WhatsApp | The owner creates the channel and the group | Open | 053 T009 |
 
 ## 2026-12-22, made while building volunteers
 

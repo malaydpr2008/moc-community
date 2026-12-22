@@ -10,6 +10,7 @@ import { GoogleMark } from "@/components/domain/google-mark";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/domain/site/plain-list";
+import { TeamGroup } from "@/components/domain/volunteers/team-group";
 import { orOffline } from "@/lib/connection";
 import { halfDays, keepTask, keptTask, TASKS, taskState, toggled, type Task } from "@/lib/events/volunteers";
 import { fetchMyVolunteering, offerHelp } from "@/lib/events/volunteer-api";
@@ -250,6 +251,8 @@ export function VolunteerPage({ slug }: { slug: string }) {
               <p role="status" className="text-[17px] font-bold text-emerald-800 dark:text-emerald-300">
                 {t(waiting ? "sent" : "inTeam")}
               </p>
+              {mine.group_link && <TeamGroup slug={slug} link={mine.group_link} />}
+              {mine.ask_parents && <p className="rounded-xl bg-secondary p-3.5">{t("group.parents")}</p>}
               {times.length > 0 && (
                 <>
                   <h2 className={SECTION_TITLE}>{t("when")}</h2>

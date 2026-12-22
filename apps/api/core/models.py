@@ -47,6 +47,8 @@ class SiteSettings(models.Model):
     purpose_hi = models.TextField(blank=True, default=PURPOSE_HI)
     contact_phone = models.CharField(max_length=20, blank=True, default="")
     whatsapp = models.CharField(max_length=20, blank=True, default="")
+    # Spec 053: public. The volunteers' group is on Festival and never public.
+    whatsapp_channel = models.CharField(max_length=200, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

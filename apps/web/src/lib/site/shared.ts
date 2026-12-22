@@ -15,6 +15,8 @@ export interface SiteInfo {
   aboutHi: string;
   contactPhone: string;
   whatsapp: string;
+  /** Spec 053: the link of the public WhatsApp channel; empty: nothing about it is shown. */
+  whatsappChannel: string;
   /** Spec 036: what this website is, apart from the community and from every event. */
   platformLineEn: string;
   platformLineHi: string;
@@ -36,6 +38,7 @@ export const DEFAULT_SITE: SiteInfo = {
   aboutHi: "",
   contactPhone: "",
   whatsapp: "",
+  whatsappChannel: "",
   platformLineEn: "",
   platformLineHi: "",
   purposeEn: "",
@@ -71,6 +74,7 @@ export function toSiteInfo(data: SiteSettings): SiteInfo {
     aboutHi: data.about_hi ?? "",
     contactPhone: data.contact_phone ?? "",
     whatsapp: data.whatsapp ?? "",
+    whatsappChannel: data.whatsapp_channel ?? "",
     platformLineEn: data.platform_line_en ?? "",
     platformLineHi: data.platform_line_hi ?? "",
     purposeEn: data.purpose_en ?? "",

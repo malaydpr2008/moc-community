@@ -18,7 +18,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
-from core.history import record
+from core.history import diff, record
+from core.whatsapp import LinkError, group_link
 from events.models import (
     EventRegistration,
     Festival,
@@ -60,6 +61,9 @@ TEXTS = {
         "yes": "Thank you, you are in the team",
         "yes_body": "You were approved for: {tasks}. The organizer tells you where and when.",
         "gone": "{name} cannot help any more",
+        "gone_group": "Please take them out of the WhatsApp group too.",
+        "group": "The volunteers’ WhatsApp group is open",
+        "group_body": "Tap to join. The organizer lets you in.",
     },
     "hi": {
         "one": "{name} सेवा देना चाहते हैं",
@@ -68,6 +72,9 @@ TEXTS = {
         "yes": "धन्यवाद, आप टीम में हैं",
         "yes_body": "आपको यह काम मिला है: {tasks}। कहाँ और कब, यह आयोजक बताएँगे।",
         "gone": "{name} अब सेवा नहीं दे पाएँगे",
+        "gone_group": "कृपया उन्हें WhatsApp ग्रुप से भी हटा दें।",
+        "group": "सेवा टीम का WhatsApp ग्रुप खुल गया है",
+        "group_body": "जुड़ने के लिए दबाएँ। आयोजक आपको ग्रुप में लेंगे।",
     },
 }
 
@@ -134,10 +141,33 @@ def _games_of(festival: Festival, member_ids: Iterable[UUID]) -> dict[UUID, list
     return out
 
 
+def _in_team(row: VolunteerRequest | None) -> bool:
+    """Approved for something. A new task that waits does not take the earlier yes away."""
+    return row is not None and row.status != Status.DECLINED and bool(row.approved_tasks)
+
+
+def _young(festival: Festival, member: MemberProfile) -> tuple[bool, bool]:
+    """(under 18 on the first day, whether the age is known at all)."""
+    age = effective_age(member, festival.start_date or today())
+    if age is not None:
+        return age < 18, True
+    bands = MemberProfile.AgeGroup
+    young = member.age_group in (bands.UNDER_12, bands.UNDER_16)
+    return young, young
+
+
 def mine(festival: Festival, member: MemberProfile | None) -> dict[str, Any]:
-    """What the Volunteer page shows to this person. Nothing private is in it."""
-    row = member and VolunteerRequest.objects.filter(festival=festival, member=member).first()
+    """What the Volunteer page shows to this person. The group link is only for the team."""
+    row = (
+        VolunteerRequest.objects.filter(festival=festival, member=member).first()
+        if member
+        else None
+    )
+    in_team = member is not None and _in_team(row)
+    young = in_team and _young(festival, member)[0]
     return {
+        "group_link": festival.volunteer_group_link if in_team and not young else "",
+        "ask_parents": young,
         **_event(festival),
         "offered": offered(festival),
         "status": row.status if row else "",
@@ -195,21 +225,21 @@ def listed(festival: Festival) -> dict[str, Any]:
         ).select_related("member")
     )
     games = _games_of(festival, [r.member_id for r in rows])
-    day = festival.start_date or today()
-    people = [_person(r, games[r.member_id], day) for r in rows]
+    people = [_person(festival, r, games[r.member_id]) for r in rows]
     return {
         **_event(festival),
         "people": people,
         "waiting": sum(1 for r in rows if r.status == Status.WAITING),
         "tasks_off": [t for t in Task.values if t in (festival.volunteer_tasks_off or [])],
+        "group_link": festival.volunteer_group_link,
     }
 
 
-def _person(row: VolunteerRequest, plays: list[dict[str, str]], day: Any) -> dict[str, Any]:
+def _person(
+    festival: Festival, row: VolunteerRequest, plays: list[dict[str, str]]
+) -> dict[str, Any]:
     member = row.member
-    age = effective_age(member, day)
-    bands = MemberProfile.AgeGroup
-    young = age < 18 if age is not None else member.age_group in (bands.UNDER_12, bands.UNDER_16)
+    young, age_known = _young(festival, member)
     return {
         "id": row.pk,
         "name": member.full_name,
@@ -222,7 +252,7 @@ def _person(row: VolunteerRequest, plays: list[dict[str, str]], day: Any) -> dic
         "status": row.status,
         "plays": plays,
         "under_18": young,
-        "age_known": age is not None or young,
+        "age_known": age_known,
     }
 
 
@@ -280,6 +310,29 @@ def set_tasks_off(festival: Festival, off: Iterable[str], actor: MemberProfile) 
         festival.title or festival.title_hi,
         {"tasks_off": [before, festival.volunteer_tasks_off]},
     )
+
+
+def set_group_link(festival: Festival, raw: str, actor: MemberProfile) -> None:
+    """Save or remove the link of the volunteers' group. The first link tells the team once."""
+    try:
+        link = group_link(raw)
+    except LinkError as exc:
+        raise VolunteerError(exc.code) from exc
+    before = festival.volunteer_group_link
+    if link == before:
+        return
+    festival.volunteer_group_link = link
+    festival.save(update_fields=["volunteer_group_link", "updated_at"])
+    record(
+        actor,
+        "volunteer.group",
+        "festival",
+        festival.pk,
+        festival.title or festival.title_hi,
+        diff({"volunteer_group_link": before}, {"volunteer_group_link": link}),
+    )
+    if link and not before:
+        _tell_group(festival)
 
 
 # ---- Alerts --------------------------------------------------------------------------------
@@ -354,11 +407,13 @@ def _tell_gone(festival: Festival, member: MemberProfile) -> None:
     if not push.enabled():
         return
     name, name_hi = member.full_name, member.full_name_hi
+    # Someone under 18 never got the link, so there is nothing to take them out of.
+    in_group = bool(festival.volunteer_group_link) and not _young(festival, member)[0]
 
     def build(language: str) -> dict[str, Any]:
         return {
             "title": TEXTS[language]["gone"].format(name=push._pick(language, name, name_hi)),
-            "body": "",
+            "body": TEXTS[language]["gone_group"] if in_group else "",
             "url": _page(festival, language, True),
             "tag": f"volunteer:{member.pk}",
         }
@@ -366,6 +421,32 @@ def _tell_gone(festival: Festival, member: MemberProfile) -> None:
     push._run_later(
         lambda: push.deliver(
             _organizer_phones(festival), f"volunteer-gone:{member.pk}:{time.time_ns()}", build
+        )
+    )
+
+
+def _tell_group(festival: Festival) -> None:
+    """One alert for everyone who can see the link. The fixed key: never twice for one event."""
+    if not push.enabled():
+        return
+    rows = VolunteerRequest.objects.filter(
+        festival=festival, member__deleted_at__isnull=True
+    ).select_related("member")
+    team = [r.member_id for r in rows if _in_team(r) and not _young(festival, r.member)[0]]
+
+    def build(language: str) -> dict[str, Any]:
+        return {
+            "title": TEXTS[language]["group"],
+            "body": TEXTS[language]["group_body"],
+            "url": _page(festival, language, False),
+            "tag": f"volunteers-group:{festival.pk}",
+        }
+
+    push._run_later(
+        lambda: push.deliver(
+            PushSubscription.objects.filter(festival=festival, member_id__in=team),
+            f"volunteers-group:{festival.pk}",
+            build,
         )
     )
 

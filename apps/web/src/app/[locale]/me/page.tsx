@@ -20,6 +20,7 @@ import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
+import { ChannelLine } from "@/components/domain/site/channel";
 import { useSite } from "@/components/domain/site-provider";
 import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Input } from "@/components/ui/input";
@@ -234,6 +235,8 @@ export default function ProfilePage() {
       <MyEntriesCard key={`entries-${linked}`} />
 
       {current?.festival?.slug && current.festival.volunteers_open && <VolunteerBox slug={current.festival.slug} />}
+
+      <ChannelLine text="me" />
 
       <FamilyCard key={saves} hasPhone={phone.trim() !== ""} onLinked={() => setLinked((n) => n + 1)} />
 

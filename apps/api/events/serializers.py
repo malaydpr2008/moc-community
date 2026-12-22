@@ -479,6 +479,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "entries_close_at",
             "max_sports_per_person",
             "max_cultural_per_person",
+            "max_total_per_person",
             "fee_billing_basis",
             "fee_instructions",
             "fee_instructions_hi",

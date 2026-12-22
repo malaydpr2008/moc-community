@@ -1838,14 +1838,14 @@ def test_public_sheet_has_dates_and_venue_for_the_printout(seed_env: dict[str, A
 
 
 @pytest.mark.django_db
-def test_guests_on_one_network_can_send_sixty_receipts_an_hour() -> None:
+def test_guests_on_one_network_can_send_three_hundred_receipts_an_hour() -> None:
     from django.core.cache import cache
 
     cache.clear()
     fest = Festival.objects.create(title="Limit Meet", slug="limit-meet", is_published=True)
     url = f"/api/v1/festivals/{fest.slug}/payment-receipts/"
     guest = IntakeClient()
-    codes = [guest.post(url, {}, format="multipart").status_code for _ in range(61)]
+    codes = [guest.post(url, {}, format="multipart").status_code for _ in range(301)]
     cache.clear()
-    assert 429 not in codes[:60]
-    assert codes[60] == 429
+    assert 429 not in codes[:300]
+    assert codes[300] == 429

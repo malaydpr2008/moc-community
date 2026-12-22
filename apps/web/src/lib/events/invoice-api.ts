@@ -1,13 +1,17 @@
 import {
   apiFetch,
   type BuildTeam,
+  type CardsMade,
   type CashSheet,
+  type EventPeople,
   type HideEmptyGroups,
   type Invoice,
   type InvoiceLink,
+  type InvoicePhotoSent,
   type MarkedPaid,
   type MarkInvoicesPaid,
   type MoneyTotals,
+  type PairDecision,
   type Readiness,
   type StaffInvoiceList,
 } from "@moc-community/api-client";
@@ -26,6 +30,33 @@ export function invoiceUrl(locale: string, slug: string, token: string): string 
 
 export function fetchInvoice(token: string) {
   return apiFetch<Invoice>(`/api/v1/invoices/${encodeURIComponent(token)}/`, { cache: "no-store" });
+}
+
+/** Spec 033: "I have already paid": the screenshot goes with everything still due. */
+export function sendInvoicePhoto(token: string, image: File, note: string) {
+  const form = new FormData();
+  form.append("image", image);
+  if (note) form.append("transaction_note", note);
+  return apiFetch<InvoicePhotoSent>(`/api/v1/invoices/${encodeURIComponent(token)}/photo/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+/** Staff only: it holds phones and fathers' names, so it is never kept on the phone. */
+export function fetchPeople(slug: string) {
+  return apiFetch<EventPeople>(`${event(slug)}/people/`, { cache: "no-store" });
+}
+
+export function decidePair(slug: string, body: PairDecision) {
+  return apiFetch<EventPeople>(`${event(slug)}/people/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function makePeopleCards(slug: string) {
+  return apiFetch<CardsMade>(`${event(slug)}/people/cards/`, { method: "POST" });
 }
 
 export function fetchMyInvoice(slug: string) {

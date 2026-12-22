@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -18,26 +19,31 @@ from rest_framework.views import APIView
 from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, Festival
-from events.permissions import can_enter_people, can_manage_festival
+from events.permissions import can_enter_people, can_manage_festival, is_global_admin
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_invoice import (
     BuildTeamSerializer,
+    CardsMadeSerializer,
     CashSheetSerializer,
+    EventPeopleSerializer,
     GiveInvoiceSerializer,
     HideEmptyGroupsSerializer,
     InvoiceLinkSerializer,
+    InvoicePhotoSentSerializer,
     InvoiceSerializer,
     MarkedPaidSerializer,
     MarkInvoicesPaidSerializer,
     MoneyTotalsSerializer,
+    PairDecisionSerializer,
     ReadinessSerializer,
     StaffInvoiceListSerializer,
     UndonePaidSerializer,
     UndoPaidSerializer,
 )
-from events.services import cash_desk, readiness
+from events.services import cash_desk, payment_receipts, readiness
 from events.services import intake as intake_svc
 from events.services import invoices as svc
+from events.services import people as people_svc
 from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
 
 FORBIDDEN = {"code": "forbidden", "detail": "forbidden"}
@@ -74,6 +80,67 @@ class InvoiceByTokenView(APIView):
         if invoice is None:
             return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
         return _private(InvoiceSerializer(svc.build_invoice(invoice)).data)
+
+
+class InvoicePhotoView(APIView):
+    """Spec 033: "I have already paid": the photo goes with everything still due on the invoice."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "payment_receipt_upload"
+    parser_classes = [MultiPartParser]
+
+    @extend_schema(
+        operation_id="sendInvoicePhoto",
+        summary="Send a payment photo for everything still due on an invoice",
+        tags=["Invoices"],
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "image": {"type": "string", "format": "binary"},
+                    "transaction_note": {"type": "string"},
+                },
+                "required": ["image"],
+            }
+        },
+        responses={201: InvoicePhotoSentSerializer},
+    )
+    def post(self, request: Request, token: str) -> Response:
+        invoice = svc.find_by_token(token)
+        if invoice is None:
+            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        image = request.FILES.get("image")
+        if image is None:
+            return _private(
+                {"code": "image_required", "detail": "image_required"},
+                status.HTTP_400_BAD_REQUEST,
+            )
+        festival = invoice.festival
+        try:
+            if festival.payment_mode == Festival.PaymentMode.CASH_AT_VENUE:
+                raise cash_desk.CashDeskError("cash_at_venue", 409)
+            shown = svc.build_invoice(invoice)
+            if shown["photo_state"] == "WAITING":
+                raise cash_desk.CashDeskError("photo_waiting", 409)
+            due = cash_desk.due_entries(festival, invoice)
+            if not due:
+                raise cash_desk.CashDeskError("already_paid", 409)
+            receipt, _ = payment_receipts.submit_payment_receipt(
+                festival,
+                actor=None,
+                image_file=image,
+                registration_ids=list(due),
+                entry_people=due,
+                amount_text=str(shown["balance_due"]),
+                transaction_note=str(request.data.get("transaction_note") or ""),
+                submitter_name=str(shown["name"]),
+            )
+        except cash_desk.CashDeskError as exc:
+            return _cash_error(exc)
+        except payment_receipts.PaymentReceiptError as exc:
+            return _private({"code": exc.code, "detail": exc.code}, exc.http_status)
+        return _private({"reference_code": receipt.reference_code}, status.HTTP_201_CREATED)
 
 
 class FestivalInvoicesView(APIView):
@@ -303,3 +370,69 @@ class CategoryBuildTeamView(APIView):
             return _intake_error_response(exc)
         data = EventRegistrationWithWarningsSerializer(entry, context={"request": request}).data
         return Response({**data, "warnings": []}, status=status.HTTP_201_CREATED)
+
+
+class FestivalPeopleView(APIView):
+    """Spec 033: everyone entered, once each, and the people who may be one person."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listFestivalPeople",
+        summary="Every person in an event with their games, limit and fee (staff only)",
+        tags=["Event people"],
+        responses={200: EventPeopleSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return _private(EventPeopleSerializer(people_svc.people_of(festival)).data)
+
+    @extend_schema(
+        operation_id="decideFestivalPair",
+        summary="Say that two cards are one person (joins them) or two people",
+        tags=["Event people"],
+        request=PairDecisionSerializer,
+        responses={200: EventPeopleSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = PairDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        try:
+            if d["decision"] == "SAME":
+                people_svc.join_people(
+                    festival,
+                    actor=profile,
+                    a=d["a"],
+                    b=d["b"],
+                    actor_is_admin=is_global_admin(profile),
+                )
+            else:
+                people_svc.say_different(festival, actor=profile, a=d["a"], b=d["b"])
+        except people_svc.PeopleError as exc:
+            return _private({"code": exc.code, "detail": exc.code, **exc.params}, exc.http_status)
+        return _private(EventPeopleSerializer(people_svc.people_of(festival)).data)
+
+
+class FestivalPeopleCardsView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="makeFestivalPeopleCards",
+        summary="Give a card to every partner or player known only by a typed name",
+        tags=["Event people"],
+        request=None,
+        responses={200: CardsMadeSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return _private({"made": people_svc.give_cards(festival, actor=profile)})

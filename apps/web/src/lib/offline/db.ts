@@ -34,6 +34,7 @@ export interface LocalFestivalRecord {
   public_intake_open?: boolean;
   max_sports_per_person?: number | null;
   max_cultural_per_person?: number | null;
+  max_total_per_person?: number | null;
   entries_open_at?: string | null;
   entries_close_at?: string | null;
   title_hi?: string;

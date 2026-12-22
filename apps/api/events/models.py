@@ -35,6 +35,8 @@ class Festival(models.Model):
         # Spec 032 FR-008: the site gives an invoice; the organizing body takes the cash.
         CASH_AT_VENUE = "CASH_AT_VENUE", "Cash at the venue"
         PAYMENT_PHOTO = "PAYMENT_PHOTO", "Payment photos"
+        # Spec 033 FR-002: people choose; a photo is only a record of money paid elsewhere.
+        CASH_OR_PHOTO = "CASH_OR_PHOTO", "Cash at the venue or a payment photo"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is
@@ -79,6 +81,13 @@ class Festival(models.Model):
         null=True,
         blank=True,
         # Spec 032 FR-013: no limit on cultural events unless an organizer sets one.
+        default=None,
+        validators=[MinValueValidator(1), MaxValueValidator(50)],
+    )
+    # Spec 033 FR-007: main games and cultural events together (null = unlimited).
+    max_total_per_person = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
         default=None,
         validators=[MinValueValidator(1), MaxValueValidator(50)],
     )
@@ -2315,3 +2324,26 @@ class TalentNomination(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference_code} — {self.display_nominee_name} ({self.status})"
+
+
+class DifferentPeople(models.Model):
+    """Spec 033 FR-015: staff said these two cards are two people, so nobody is asked again.
+
+    ``seen`` is a fingerprint of the details compared; when a card changes, the pair may come back.
+    It holds no readable personal details.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # The smaller id is always ``one``, so a pair is stored once.
+    one = models.ForeignKey("accounts.MemberProfile", on_delete=models.CASCADE, related_name="+")
+    two = models.ForeignKey("accounts.MemberProfile", on_delete=models.CASCADE, related_name="+")
+    seen = models.CharField(max_length=64)
+    decided_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["one", "two"], name="unique_different_people_pair")
+        ]

@@ -186,6 +186,10 @@ test("computeCapCounts counts distinct modules per bucket (Q1: A) and handles nu
     culturalFull: true,
     sportsExceeded: false,
     culturalExceeded: false,
+    totalCount: 3,
+    totalLimit: null,
+    totalFull: false,
+    totalExceeded: false,
   });
 
   // Adding a 3rd distinct sport and 2nd distinct cultural event marks both exceeded.
@@ -201,6 +205,20 @@ test("computeCapCounts counts distinct modules per bucket (Q1: A) and handles nu
   assert.equal(exceeded.culturalExceeded, true);
 
   // Null caps (or omitted limits) mean unlimited.
+  const together = computeCapCounts(modules, ["s1-a", "s2-a", "c1-a"], {
+    max_sports_per_person: 2,
+    max_cultural_per_person: 3,
+    max_total_per_person: 3,
+  });
+  assert.equal(together.totalCount, 3);
+  assert.equal(together.totalFull, true);
+  assert.equal(together.totalExceeded, false);
+  assert.equal(together.culturalFull, false);
+  const tooMany = computeCapCounts(modules, ["s1-a", "s2-a", "c1-a", "c2-a"], {
+    max_total_per_person: 3,
+  });
+  assert.equal(tooMany.totalExceeded, true);
+
   const unlimited = computeCapCounts(modules, ["s1-a", "s2-a", "s3-a", "c1-a", "c2-a"], {
     max_sports_per_person: null,
     max_cultural_per_person: null,

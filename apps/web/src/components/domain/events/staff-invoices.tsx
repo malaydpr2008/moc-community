@@ -259,6 +259,11 @@ export function StaffInvoices({ slug }: { slug: string }) {
                 <span className="font-mono">{invoice.number}</span> ·{" "}
                 {invoice.lines.map((l) => pickField(locale, l, "module_name")).join(", ")}
               </p>
+              {invoice.photo_state === "WAITING" && (
+                <p className="rounded-lg bg-sky-100 px-3 py-2 text-base font-semibold text-sky-950 dark:bg-sky-950/60 dark:text-sky-100">
+                  {t("photoWaiting")}
+                </p>
+              )}
               {invoice.balance_due > 0 && (
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base font-medium">
                   <input

@@ -224,6 +224,7 @@ FESTIVAL_RULE_FIELDS = (
     "fee_billing_basis",
     "max_sports_per_person",
     "max_cultural_per_person",
+    "max_total_per_person",
     "entries_open_at",
     "entries_close_at",
     "public_intake_open",

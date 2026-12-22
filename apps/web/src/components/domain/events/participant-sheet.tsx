@@ -726,7 +726,7 @@ export function ParticipantSheet({
   const isStaffView = Boolean(data?.is_staff_view && !isOfflineData);
   const canDirectEdit = Boolean(data?.can_direct_edit && !isOfflineData);
   // Spec 032 FR-008: cash at the venue needs no photo.
-  const asksForPhotos = data?.festival.payment_mode === "PAYMENT_PHOTO";
+  const asksForPhotos = Boolean(data) && data?.festival.payment_mode !== "CASH_AT_VENUE";
   const hasAnyPaidFee = Boolean(
     data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0),
   );

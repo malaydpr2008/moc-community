@@ -278,7 +278,9 @@ function ImportMembersContent() {
                           const bucketLabel =
                             rawBucket === "cultural"
                               ? tReq("bucketCultural")
-                              : tReq("bucketSports");
+                              : rawBucket === "total"
+                                ? tReq("bucketTotal")
+                                : tReq("bucketSports");
                           const combined = Number(wRec.combined ?? 0);
                           const limit = Number(wRec.limit ?? 0);
                           return (

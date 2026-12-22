@@ -87,6 +87,12 @@ class InvoiceSerializer(serializers.Serializer):
     total = serializers.IntegerField()
     paid_amount = serializers.IntegerField()
     balance_due = serializers.IntegerField()
+    photo_state = serializers.ChoiceField(
+        choices=[("WAITING", "Waiting for staff"), ("REFUSED", "Refused")],
+        allow_blank=True,
+        help_text="The payment photo sent for this invoice, if any.",
+    )
+    photo_note = serializers.CharField(help_text="Why staff refused the photo.")
     event = InvoiceEventSerializer(required=False)
 
 
@@ -187,7 +193,12 @@ class ReadinessItemSerializer(serializers.Serializer):
     code = serializers.CharField()
     level = serializers.ChoiceField(choices=[("BLOCK", "Blocks opening"), ("WARN", "Warning")])
     target = serializers.ChoiceField(
-        choices=[("games", "Games"), ("settings", "Settings"), ("contacts", "Contacts")]
+        choices=[
+            ("games", "Games"),
+            ("settings", "Settings"),
+            ("contacts", "Contacts"),
+            ("people", "People"),
+        ]
     )
     module_id = serializers.UUIDField(allow_null=True)
     module_slug = serializers.CharField()
@@ -213,3 +224,82 @@ class BuildTeamSerializer(serializers.Serializer):
     team_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
     captain_member_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     team_registration_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class InvoicePhotoSentSerializer(serializers.Serializer):
+    reference_code = serializers.CharField()
+
+
+class PersonGameSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    group = serializers.CharField()
+    group_hi = serializers.CharField()
+
+
+class EventPersonSerializer(serializers.Serializer):
+    """Staff only: it holds the phone and father's name."""
+
+    member_id = serializers.UUIDField()
+    invoice_number = serializers.CharField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    father_or_spouse_name = serializers.CharField()
+    village_unit = serializers.CharField()
+    village_unit_hi = serializers.CharField()
+    phone = serializers.CharField()
+    has_account = serializers.BooleanField()
+    games = PersonGameSerializer(many=True)
+    cultural = PersonGameSerializer(many=True)
+    fun = PersonGameSerializer(many=True)
+    over_limit = serializers.BooleanField()
+    total = serializers.IntegerField()
+    paid_amount = serializers.IntegerField()
+    balance_due = serializers.IntegerField()
+
+
+class MaybeSamePairSerializer(serializers.Serializer):
+    one = EventPersonSerializer()
+    two = EventPersonSerializer()
+    why = serializers.ChoiceField(
+        choices=[
+            ("phone", "Same phone"),
+            ("father", "Same father or husband"),
+            ("village", "Same village"),
+            ("name", "Same name only"),
+        ]
+    )
+    together_over_limit = serializers.BooleanField()
+
+
+class TypedOnlySerializer(serializers.Serializer):
+    name = serializers.CharField()
+    team_name = serializers.CharField()
+    game = serializers.CharField()
+    game_hi = serializers.CharField()
+
+
+class PeopleCountsSerializer(serializers.Serializer):
+    people = serializers.IntegerField()
+    over_limit = serializers.IntegerField()
+    maybe_same = serializers.IntegerField()
+    fee_due = serializers.IntegerField()
+
+
+class EventPeopleSerializer(serializers.Serializer):
+    people = EventPersonSerializer(many=True)
+    pairs = MaybeSamePairSerializer(many=True)
+    typed_only = TypedOnlySerializer(many=True)
+    counts = PeopleCountsSerializer()
+
+
+class PairDecisionSerializer(serializers.Serializer):
+    a = serializers.UUIDField()
+    b = serializers.UUIDField()
+    decision = serializers.ChoiceField(
+        choices=[("SAME", "Same person"), ("DIFFERENT", "Two people")]
+    )
+
+
+class CardsMadeSerializer(serializers.Serializer):
+    made = serializers.IntegerField()

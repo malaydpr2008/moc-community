@@ -119,6 +119,13 @@ export type MoneyTotals = components["schemas"]["MoneyTotals"];
 export type InvoiceStateEnum = components["schemas"]["InvoiceStateEnum"];
 export type StaffInvoice = components["schemas"]["StaffInvoice"];
 export type StaffInvoiceList = components["schemas"]["StaffInvoiceList"];
+// Spec 033: one line per person, and people who may be on the list twice
+export type EventPeople = components["schemas"]["EventPeople"];
+export type EventPerson = components["schemas"]["EventPerson"];
+export type MaybeSamePair = components["schemas"]["MaybeSamePair"];
+export type PairDecision = components["schemas"]["PairDecision"];
+export type CardsMade = components["schemas"]["CardsMade"];
+export type InvoicePhotoSent = components["schemas"]["InvoicePhotoSent"];
 export type Readiness = components["schemas"]["Readiness"];
 export type ReadinessItem = components["schemas"]["ReadinessItem"];
 export type HideEmptyGroups = components["schemas"]["HideEmptyGroups"];

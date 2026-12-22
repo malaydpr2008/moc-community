@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { InvoiceCard } from "@/components/domain/events/invoice-card";
 import { InvoiceActions } from "@/components/domain/events/invoice-page";
+import { InvoicePhoto } from "@/components/domain/events/invoice-photo";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
 import { fetchInvoice, invoicePath } from "@/lib/events/invoice-api";
@@ -81,6 +82,9 @@ export function SignupDone({
 
       {invoice?.event && (
         <InvoiceCard invoice={invoice} event={invoice.event} lang={locale === "hi" ? "hi" : "en"} />
+      )}
+      {token && invoice && (
+        <InvoicePhoto token={token} invoice={invoice} onSent={() => void load()} />
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 print:hidden">

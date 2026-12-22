@@ -48,6 +48,7 @@ from events.models import (
     TalentNomination,
     Team,
     TeamMember,
+    VolunteerRequest,
 )
 from sync_engine.models import SyncConflict
 
@@ -77,6 +78,7 @@ ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
     (EventNotice, "festival"),
     (RegistrationImport, "festival"),
     (PushSubscription, "festival"),
+    (VolunteerRequest, "festival"),
 )
 SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)
 

@@ -58,6 +58,7 @@ import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { RallySettings } from "@/components/domain/events/rally-settings";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
+import { VolunteersLink } from "@/components/domain/volunteers/volunteers-link";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
 import {
   fetchFestivalEditSuggestions,
@@ -342,6 +343,7 @@ export function EventManager({ slug }: { slug: string }) {
           is_published: localFest.is_published,
           is_casual_bucket: Boolean(localFest.is_casual_bucket),
           is_current: Boolean(localFest.is_current),
+          volunteers_open: Boolean(localFest.volunteers_open),
           phase: localFest.status,
           status: localFest.status as FestivalDetail["status"],
           event_type: localFest.event_type ?? null,
@@ -919,6 +921,7 @@ export function EventManager({ slug }: { slug: string }) {
               {t("peopleLink")}
             </Link>
           )}
+          {canOverrideCap && <VolunteersLink slug={slug} />}
           <button
             type="button"
             onClick={() => setVerifyOpen((v) => !v)}

@@ -111,6 +111,13 @@ export type IntakePerson = components["schemas"]["IntakePerson"];
 export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
 // Spec 033: one line per person, and people who may be on the list twice
 export type EventPeople = components["schemas"]["EventPeople"];
+/** Spec 051: offers to help at an event. */
+export type MyVolunteering = components["schemas"]["MyVolunteering"];
+export type OfferHelp = components["schemas"]["OfferHelp"];
+export type VolunteerList = components["schemas"]["VolunteerList"];
+export type VolunteerPerson = components["schemas"]["VolunteerPerson"];
+export type VolunteerTask = components["schemas"]["VolunteerTaskEnum"];
+export type VolunteerDecision = components["schemas"]["DecideVolunteersDecisionEnum"];
 export type ImportUndone = components["schemas"]["ImportUndone"];
 export type PastImport = components["schemas"]["PastImport"];
 export type EventPerson = components["schemas"]["EventPerson"];

@@ -8,8 +8,11 @@
 helpers send photos and news (story 6). Pictures: row "Alerts and news" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
-**Before 2 January**: stories 1, 4, 5 and 6 in their small form: photo, short words, post, share. Formatting, planned posts,
+**Before 2 January**: stories 1, 4, 5, 6 and 7 in their small form: photo, short words, post, share. Formatting, planned posts,
 pinning, albums and the preview picture come after the event.
+
+**Addition by the owner, 2026-12-23**: "we can provide our journalist a readymade templates and allow them to choose a punch
+line followed by their own heading and description if they want. they'll take and upload pic within that news." (story 7)
 
 **Input**: owner, 2026-12-19: "we want to make our home page a news feed for community and allow sharing."
 
@@ -83,6 +86,8 @@ news** loads the next ones. Filters: All, Announcements, Results, Events.
 **Independent Test**: 25 posts: the home shows the latest 10; More news shows the next 10; the Results filter shows
 only winners' posts.
 
+---
+
 ### User Story 6 - Photos and news from helpers (Priority: P1)
 
 A person whom the organizer allowed ([spec 047](../047-helpers/spec.md)) takes a photo at a court and taps **Send**. The place and
@@ -105,6 +110,32 @@ refuses one; a visitor sees only what was posted.
    the rest can be dropped with one tap.
 5. **Given** a helper who may post without asking, **When** they send, **Then** the post appears at once and is marked with their
    name for the organizer.
+
+---
+
+### User Story 7 - News from a template (Priority: P1)
+
+A person who may send news taps **New news** and sees one page, from top to bottom:
+
+1. **What happened?** A template: winner, close match, on the stage, a moment of the event, announcement.
+2. **The photo**: take one or choose from the phone, without leaving the page.
+3. **A punch line**: three to six ready ones to tap. The names, the game and the score are filled in from the match.
+4. **Your own words**, if wanted: a heading and a description. Both may stay empty.
+
+Below it they see the news as readers will see it, and tap **Send**. It then waits for the organizer's OK like in story 6.
+
+**Why this priority**: people who can take a good photo are often not writers. Two taps and a photo must be enough.
+
+**Independent Test**: three people who never wrote news each send one with a photo in under a minute, one of them in Hindi.
+
+**Acceptance Scenarios**:
+
+1. **Given** a chosen template, photo and punch line, **When** Send is tapped without own words, **Then** the news is complete.
+2. **Given** an own heading, **When** the news is shown, **Then** the punch line stands above it as a short line.
+3. **Given** a punch line with a winner, **When** the match has no result yet, **Then** this punch line is not offered.
+4. **Given** a punch line was chosen, **When** the news is read in the other language, **Then** the punch line is in that language. Own words
+   stay as written.
+5. **Given** no internet, **When** Send is tapped, **Then** the news waits on the phone with its photo and goes out later.
 
 ### Edge Cases
 
@@ -139,7 +170,15 @@ refuses one; a visitor sees only what was posted.
 - **FR-012**: Drafts MUST be written for winners of a game and for finals. An organizer MUST be able to add semi-finals or all
   matches.
 
+- **FR-013**: Templates and punch lines MUST be data in English and Hindi. Editors and admins MUST be able to add, change and
+  hide them on the site. Changing one MUST NOT change news that was sent.
+- **FR-014**: Punch lines MUST praise and never mock the losing side. They MUST use only names, village, game, place and score.
+- **FR-015**: The punch line, the heading and the description MUST be stored apart. Only the photo and a punch line are needed.
+
 ### Key Entities
+
+- **NewsTemplate** (new): kind, name, order, in use. **PunchLine** (new): template, text in both languages with places for
+  names and score, in use.
 
 - **Post** (new): slug, title, body, kind, visibility, state, pinned_until, published_at, author, event (optional),
   album (optional).

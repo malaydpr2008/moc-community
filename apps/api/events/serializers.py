@@ -28,7 +28,7 @@ from events.models import (
 )
 from events.permissions import can_manage_festival, can_score_module
 from events.serializers_intake import PublicCoordinatorOptionSerializer
-from events.services import eligibility
+from events.services import eligibility, volunteers
 from events.services.templates import normalize_template_config
 
 ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
@@ -476,6 +476,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
+    volunteers_open = serializers.SerializerMethodField()
     entries_close_at = LastDateField(required=False, allow_null=True)
 
     class Meta:
@@ -512,6 +513,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "organizer_name",
             "organizer_name_hi",
             "nominations_open",
+            "volunteers_open",
             "nominations_close_at",
             "nomination_instructions",
             "nomination_instructions_hi",
@@ -558,6 +560,9 @@ class FestivalListSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(obj.cover.url) if request is not None else obj.cover.url
+
+    def get_volunteers_open(self, obj: Festival) -> bool:
+        return bool(volunteers.offered(obj))
 
     def get_phase(self, obj: Festival) -> str:
         from events.services.current import phase_of

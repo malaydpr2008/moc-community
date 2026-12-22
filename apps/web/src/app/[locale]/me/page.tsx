@@ -20,6 +20,8 @@ import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
+import { useSite } from "@/components/domain/site-provider";
+import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -37,6 +39,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { current } = useSite();
 
   const [myPerformances, setMyPerformances] = React.useState<LocalPerformanceRecord[]>([]);
   const [fullName, setFullName] = React.useState("");
@@ -229,6 +232,8 @@ export default function ProfilePage() {
 
       {/* Spec 011: what I joined, with withdraw before the draw. */}
       <MyEntriesCard key={`entries-${linked}`} />
+
+      {current?.festival?.slug && current.festival.volunteers_open && <VolunteerBox slug={current.festival.slug} />}
 
       <FamilyCard key={saves} hasPhone={phone.trim() !== ""} onLinked={() => setLinked((n) => n + 1)} />
 

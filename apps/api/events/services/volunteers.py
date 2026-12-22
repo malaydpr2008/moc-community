@@ -1,0 +1,402 @@
+"""Spec 051, stories 1 and 2: members offer to help, organizers say yes or no.
+
+An approved request gives no rights. Rights begin with a place and a time (ADR 0014, spec 047).
+"""
+
+from __future__ import annotations
+
+import time
+from collections import defaultdict
+from collections.abc import Iterable
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from accounts.models import MemberProfile, RoleAssignment
+from core.history import record
+from events.models import (
+    EventRegistration,
+    Festival,
+    PushSubscription,
+    TeamMember,
+    VolunteerRequest,
+)
+from events.services import push
+from events.services.caps import ACTIVE_STATUSES
+from events.services.current import phase_of, today
+from events.services.eligibility import effective_age
+
+Task = VolunteerRequest.Task
+Status = VolunteerRequest.Status
+TELL_EVERY = 15 * 60
+UNDO_SECONDS = 10
+
+TASK_WORDS = {
+    "en": {
+        Task.SCORER: "scorer",
+        Task.MEDIA: "photos and news",
+        Task.PLACE: "keep matches up to date",
+        Task.STAGE: "keep the stage list up to date",
+        Task.HELP: "help people with the website",
+    },
+    "hi": {
+        Task.SCORER: "स्कोरर",
+        Task.MEDIA: "फ़ोटो और समाचार",
+        Task.PLACE: "मैच की ताज़ा जानकारी",
+        Task.STAGE: "मंच की सूची",
+        Task.HELP: "वेबसाइट में लोगों की मदद",
+    },
+}
+TEXTS = {
+    "en": {
+        "one": "{name} wants to help",
+        "many": "{count} people want to help",
+        "many_body": "Tap to approve them.",
+        "yes": "Thank you, you are in the team",
+        "yes_body": "You were approved for: {tasks}. The organizer tells you where and when.",
+        "gone": "{name} cannot help any more",
+    },
+    "hi": {
+        "one": "{name} सेवा देना चाहते हैं",
+        "many": "{count} लोग सेवा देना चाहते हैं",
+        "many_body": "मंज़ूरी देने के लिए दबाएँ।",
+        "yes": "धन्यवाद, आप टीम में हैं",
+        "yes_body": "आपको यह काम मिला है: {tasks}। कहाँ और कब, यह आयोजक बताएँगे।",
+        "gone": "{name} अब सेवा नहीं दे पाएँगे",
+    },
+}
+
+
+class VolunteerError(Exception):
+    def __init__(self, code: str, http_status: int = 400) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = http_status
+
+
+def offered(festival: Festival) -> list[str]:
+    """The tasks people can choose. Empty when the event is over or needs nobody."""
+    if phase_of(festival) == "after" or festival.status in (
+        Festival.Status.COMPLETED,
+        Festival.Status.ARCHIVED,
+    ):
+        return []
+    off = set(festival.volunteer_tasks_off or [])
+    return [t for t in Task.values if t not in off]
+
+
+def day_count(festival: Festival) -> int:
+    if festival.start_date is None or festival.end_date is None:
+        return 1
+    return min(max((festival.end_date - festival.start_date).days + 1, 1), 9)
+
+
+def _event(festival: Festival) -> dict[str, Any]:
+    return {
+        "title": festival.title,
+        "title_hi": festival.title_hi,
+        "start_date": festival.start_date,
+        "days": day_count(festival),
+    }
+
+
+def _half_days(festival: Festival, wanted: Iterable[str]) -> list[str]:
+    known = [f"{d}{part}" for d in range(1, day_count(festival) + 1) for part in "MA"]
+    if set(wanted) - set(known):
+        raise VolunteerError("bad_half_day")
+    return [h for h in known if h in set(wanted)]
+
+
+def _games_of(festival: Festival, member_ids: Iterable[UUID]) -> dict[UUID, list[dict[str, str]]]:
+    """The games each person plays in, so that nobody is asked to help during their match."""
+    ids = list(member_ids)
+    active = Q(status__in=ACTIVE_STATUSES, category__module__festival=festival)
+    names = ("category__module__name", "category__module__name_hi")
+    rows = list(
+        EventRegistration.objects.filter(active, member_id__in=ids).values_list("member_id", *names)
+    )
+    teams = TeamMember.objects.filter(
+        member_id__in=ids,
+        team__registrations__status__in=ACTIVE_STATUSES,
+        team__category__module__festival=festival,
+    )
+    rows += teams.values_list(
+        "member_id", "team__category__module__name", "team__category__module__name_hi"
+    )
+    out: dict[UUID, list[dict[str, str]]] = defaultdict(list)
+    for member_id, name, name_hi in sorted(set(rows), key=lambda r: (str(r[0]), r[1])):
+        out[member_id].append({"name": name, "name_hi": name_hi})
+    return out
+
+
+def mine(festival: Festival, member: MemberProfile | None) -> dict[str, Any]:
+    """What the Volunteer page shows to this person. Nothing private is in it."""
+    row = member and VolunteerRequest.objects.filter(festival=festival, member=member).first()
+    return {
+        **_event(festival),
+        "offered": offered(festival),
+        "status": row.status if row else "",
+        "tasks": row.tasks if row else [],
+        "approved_tasks": row.approved_tasks if row else [],
+        "half_days": row.half_days if row else [],
+        "plays": _games_of(festival, [member.pk])[member.pk] if member else [],
+    }
+
+
+@transaction.atomic
+def offer(
+    festival: Festival, member: MemberProfile, tasks: Iterable[str], half_days: Iterable[str]
+) -> None:
+    """Set the tasks a person offers. No tasks: the offer is taken back."""
+    # One person, two taps: the second waits for the first.
+    MemberProfile.objects.select_for_update().get(pk=member.pk)
+    row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
+    if row is not None and row.status == Status.DECLINED:
+        raise VolunteerError("already_answered", 409)
+    old = row.tasks if row else []
+    wanted = set(tasks)
+    if wanted - set(old) - set(offered(festival)):
+        raise VolunteerError("task_closed", 409)
+    days = _half_days(festival, half_days)
+    chosen = [t for t in Task.values if t in wanted]
+    if not chosen:
+        if row is not None:
+            approved = row.status == Status.APPROVED
+            row.delete()
+            if approved:
+                _tell_gone(festival, member)
+        return
+    now = timezone.now()
+    new = set(chosen) - set(old)
+    if row is None:
+        row = VolunteerRequest(festival=festival, member=member, asked_at=now)
+    row.tasks, row.half_days = chosen, days
+    row.approved_tasks = [t for t in row.approved_tasks if t in chosen]
+    if new:
+        row.status, row.asked_at, row.before = Status.WAITING, now, {}
+    elif row.status == Status.WAITING and set(chosen) == set(row.approved_tasks):
+        row.status = Status.APPROVED
+    row.save()
+    if new:
+        cache.set(f"moc_community:volunteers-new:{festival.pk}", 1, 24 * 3600)
+        tell_organizers(festival)
+
+
+def listed(festival: Festival) -> dict[str, Any]:
+    """For organizers: who waits, who is in the team, who was told no."""
+    rows = list(
+        VolunteerRequest.objects.filter(
+            festival=festival, member__deleted_at__isnull=True
+        ).select_related("member")
+    )
+    games = _games_of(festival, [r.member_id for r in rows])
+    day = festival.start_date or today()
+    people = [_person(r, games[r.member_id], day) for r in rows]
+    return {
+        **_event(festival),
+        "people": people,
+        "waiting": sum(1 for r in rows if r.status == Status.WAITING),
+        "tasks_off": [t for t in Task.values if t in (festival.volunteer_tasks_off or [])],
+    }
+
+
+def _person(row: VolunteerRequest, plays: list[dict[str, str]], day: Any) -> dict[str, Any]:
+    member = row.member
+    age = effective_age(member, day)
+    bands = MemberProfile.AgeGroup
+    young = age < 18 if age is not None else member.age_group in (bands.UNDER_12, bands.UNDER_16)
+    return {
+        "id": row.pk,
+        "name": member.full_name,
+        "name_hi": member.full_name_hi,
+        "village_unit": member.village_unit,
+        "village_unit_hi": member.village_unit_hi,
+        "tasks": row.tasks,
+        "approved_tasks": row.approved_tasks,
+        "half_days": row.half_days,
+        "status": row.status,
+        "plays": plays,
+        "under_18": young,
+        "age_known": age is not None or young,
+    }
+
+
+@transaction.atomic
+def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: MemberProfile) -> int:
+    """Approve or decline requests, or undo the last decision. Returns how many changed."""
+    rows = VolunteerRequest.objects.select_for_update(of=("self",)).select_related("member")
+    changed: list[VolunteerRequest] = []
+    for row in rows.filter(festival=festival, pk__in=list(ids)):
+        if decision == "UNDO":
+            if not row.before:
+                continue
+            row.status = row.before["status"]
+            # The person may have changed their tasks since.
+            row.approved_tasks = [t for t in row.before["approved_tasks"] if t in row.tasks]
+            row.before = {}
+        elif decision == "APPROVE" and row.status != Status.APPROVED:
+            row.before = {"status": row.status, "approved_tasks": row.approved_tasks}
+            row.status, row.approved_tasks = Status.APPROVED, row.tasks
+        elif decision == "DECLINE" and row.status != Status.DECLINED:
+            row.before = {"status": row.status, "approved_tasks": row.approved_tasks}
+            # No to an added task leaves the earlier yes as it was.
+            keep = row.status == Status.WAITING and bool(row.approved_tasks)
+            row.status = Status.APPROVED if keep else Status.DECLINED
+            row.approved_tasks = row.approved_tasks if keep else []
+        else:
+            continue
+        row.decided_by, row.decided_at = actor, timezone.now()
+        row.save()
+        changed.append(row)
+        record(
+            actor,
+            f"volunteer.{decision.lower()}",
+            "volunteer",
+            row.pk,
+            row.member.full_name,
+            {"tasks": row.tasks},
+        )
+        if decision == "APPROVE":
+            _tell_approved(festival, row)
+    return len(changed)
+
+
+def set_tasks_off(festival: Festival, off: Iterable[str], actor: MemberProfile) -> None:
+    before = list(festival.volunteer_tasks_off or [])
+    festival.volunteer_tasks_off = [t for t in Task.values if t in set(off)]
+    if festival.volunteer_tasks_off == before:
+        return
+    festival.save(update_fields=["volunteer_tasks_off", "updated_at"])
+    record(
+        actor,
+        "volunteer.tasks",
+        "festival",
+        festival.pk,
+        festival.title or festival.title_hi,
+        {"tasks_off": [before, festival.volunteer_tasks_off]},
+    )
+
+
+# ---- Alerts --------------------------------------------------------------------------------
+
+
+def _organizer_phones(festival: Festival) -> list[PushSubscription]:
+    organizers = RoleAssignment.objects.filter(
+        Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.pk),
+        role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
+        scope_module_id__isnull=True,
+    )
+    return list(
+        PushSubscription.objects.filter(
+            festival=festival, member_id__in=organizers.values("member_id")
+        )
+    )
+
+
+def _page(festival: Festival, language: str, staff: bool) -> str:
+    prefix = "/hi" if language == "hi" else ""
+    if staff:
+        return f"{prefix}/work/events/{festival.slug}/volunteers"
+    return f"{prefix}/events/{festival.slug}/volunteer"
+
+
+def _words(tasks: Iterable[str], language: str) -> str:
+    return ", ".join(TASK_WORDS[language][Task(t)] for t in tasks)
+
+
+def tell_organizers(festival: Festival) -> None:
+    """One alert for all new requests, at most every 15 minutes. The live page calls it too, so
+    that requests which came right after an alert are not forgotten."""
+    fresh = f"moc_community:volunteers-new:{festival.pk}"
+    if not push.enabled() or not cache.get(fresh):
+        return
+    if not cache.add(f"moc_community:volunteers-told:{festival.pk}", 1, TELL_EVERY):
+        return
+    cache.delete(fresh)
+
+    def job() -> None:
+        waiting = list(
+            VolunteerRequest.objects.filter(
+                festival=festival, status=Status.WAITING
+            ).select_related("member")
+        )
+        if not waiting:
+            return
+
+        def build(language: str) -> dict[str, Any]:
+            text = TEXTS[language]
+            if len(waiting) == 1:
+                member = waiting[0].member
+                name = push._pick(language, member.full_name, member.full_name_hi)
+                title = text["one"].format(name=name)
+                body = _words(waiting[0].tasks, language)
+            else:
+                title = text["many"].format(count=len(waiting))
+                body = text["many_body"]
+            return {
+                "title": title,
+                "body": body,
+                "url": _page(festival, language, True),
+                "tag": f"volunteers:{festival.pk}",
+            }
+
+        push.deliver(_organizer_phones(festival), f"volunteers:{time.time_ns()}", build)
+
+    push._run_later(job)
+
+
+def _tell_gone(festival: Festival, member: MemberProfile) -> None:
+    if not push.enabled():
+        return
+    name, name_hi = member.full_name, member.full_name_hi
+
+    def build(language: str) -> dict[str, Any]:
+        return {
+            "title": TEXTS[language]["gone"].format(name=push._pick(language, name, name_hi)),
+            "body": "",
+            "url": _page(festival, language, True),
+            "tag": f"volunteer:{member.pk}",
+        }
+
+    push._run_later(
+        lambda: push.deliver(
+            _organizer_phones(festival), f"volunteer-gone:{member.pk}:{time.time_ns()}", build
+        )
+    )
+
+
+def _tell_approved(festival: Festival, row: VolunteerRequest) -> None:
+    if not push.enabled():
+        return
+    decided_at = row.decided_at
+
+    def job() -> None:
+        if not settings.WEBPUSH_INLINE:
+            time.sleep(UNDO_SECONDS)  # A wrong tap that was undone sends nothing.
+        now = VolunteerRequest.objects.filter(
+            pk=row.pk, status=Status.APPROVED, decided_at=decided_at
+        ).first()
+        if now is None:
+            return
+
+        def build(language: str) -> dict[str, Any]:
+            text = TEXTS[language]
+            return {
+                "title": text["yes"],
+                "body": text["yes_body"].format(tasks=_words(now.approved_tasks, language)),
+                "url": _page(festival, language, False),
+                "tag": f"volunteer:{row.pk}",
+            }
+
+        push.deliver(
+            PushSubscription.objects.filter(festival=festival, member_id=row.member_id),
+            f"volunteer-yes:{row.pk}:{time.time_ns()}",
+            build,
+        )
+
+    push._run_later(job)

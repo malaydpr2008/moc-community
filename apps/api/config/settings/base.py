@@ -207,6 +207,7 @@ REST_FRAMEWORK = {
         "identity_claims": "15/hour",
         "claim_code": "15/hour",
         "talent_nominations": "10/hour",
+        "volunteer": "60/hour",  # Per person: each tap on a task is one call.
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
     "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
@@ -232,6 +233,8 @@ SPECTACULAR_SETTINGS = {
         "MatchSideEnum": "events.models.Match.Side",
         "BracketKindEnum": "events.models.BracketTemplate.Kind",
         "DrawStateEnum": "events.models.Draw.State",
+        "VolunteerTaskEnum": "events.models.VolunteerRequest.Task",
+        "VolunteerStatusEnum": "events.models.VolunteerRequest.Status",
         "PerformanceEntryStatusEnum": "events.models.PerformanceEntry.Status",
         "CasualMatchStatusEnum": [
             ("IN_PROGRESS", "In Progress"),

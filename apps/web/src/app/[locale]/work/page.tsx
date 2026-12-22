@@ -26,6 +26,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { VolunteersLink } from "@/components/domain/volunteers/volunteers-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -142,6 +143,8 @@ export default function WorkspacePage() {
     }
     return [];
   }, [assignedFestivals, current?.festival]);
+  // The big buttons open the event of the front page, not just the first one of the list.
+  const mainEvent = paperworkFestivals.find((f) => f.slug === current?.festival?.slug) ?? paperworkFestivals[0];
 
   if (isLoading || !session.authenticated) {
     return null;
@@ -218,13 +221,14 @@ export default function WorkspacePage() {
                 {tSimple("newEvent")}
               </Link>
             </Button>
-            {paperworkFestivals[0] && (
+            {mainEvent && <VolunteersLink slug={mainEvent.slug} />}
+            {mainEvent && (
               <Button
                 asChild
                 variant="outline"
                 className="min-h-12 w-full justify-start gap-2 border-primary/50 text-base font-semibold text-primary hover:bg-primary/10"
               >
-                <Link href={`/work/events/${paperworkFestivals[0].slug}/paperwork`}>
+                <Link href={`/work/events/${mainEvent.slug}/paperwork`}>
                   <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{tSimple("printPaperworkPack")}</span>
                 </Link>
@@ -346,7 +350,7 @@ export default function WorkspacePage() {
             {culturalCats.map((cc) => (
               <div
                 key={cc.category_id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-card p-4 shadow-xs dark:border-indigo-900"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-card p-4 shadow-xs dark:border-indigo-900"
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-indigo-700 dark:text-indigo-300">
@@ -395,7 +399,7 @@ export default function WorkspacePage() {
             {matches.map((m) => (
               <div
                 key={m.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-muted-foreground">

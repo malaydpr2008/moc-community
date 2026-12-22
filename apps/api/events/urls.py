@@ -170,6 +170,12 @@ from events.views_teams import (
     TeamPlayerDetailView,
     TeamPlayersView,
 )
+from events.views_volunteers import (
+    DecideVolunteersView,
+    MyVolunteeringView,
+    VolunteerListView,
+    VolunteerTasksView,
+)
 
 urlpatterns = [
     path("festivals/", FestivalListCreateView.as_view(), name="festival-list-create"),
@@ -782,5 +788,25 @@ urlpatterns = [
         "talent-nominations/<uuid:nomination_id>/unpublish/",
         TalentNominationUnpublishView.as_view(),
         name="talent-nomination-unpublish",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteer/",
+        MyVolunteeringView.as_view(),
+        name="festival-my-volunteering",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteers/",
+        VolunteerListView.as_view(),
+        name="festival-volunteers",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteers/decide/",
+        DecideVolunteersView.as_view(),
+        name="festival-volunteers-decide",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteers/tasks/",
+        VolunteerTasksView.as_view(),
+        name="festival-volunteer-tasks",
     ),
 ]

@@ -65,7 +65,7 @@ from fastest to slowest:
 1. **They stand next to you.** You show a code on your phone, they scan it. You need no name. The code works once, for 10
    minutes, so showing it is already your yes.
 2. **You know the name.** People who helped before are offered first. Tap the name, tap Allow.
-3. **They volunteer.** They tap "Volunteer" and a task, days before or on the spot, and you approve. A printed card at the
+3. **They volunteer.** They tap "Volunteer" and a task on the site, days before or on the spot, and you approve. A printed card at the
    court leads to the same request. It never gives rights by itself, because it can be photographed and passed on.
 
 **What is given** is always three things: what they may do, where, and until when. All three are filled in already: enter
@@ -154,6 +154,8 @@ match, so nobody types them. Children are in many photos, so photos are for memb
 everyone can ask to have a photo taken down.
 
 ## Order, and what is left out before the event
+
+The owner changed the order on 23 December; the [roadmap](12-roadmap-from-december-2026.md) has the current one.
 
 | Step | Spec | Before 2 January |
 |---|---|---|

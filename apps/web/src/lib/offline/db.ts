@@ -55,6 +55,8 @@ export interface LocalFestivalRecord {
   modules_count?: number;
   /** Spec 028: whether people can be nominated for an honour. */
   nominations_open?: boolean;
+  /** Spec 051: whether people can offer to help. */
+  volunteers_open?: boolean;
   nominations_close_at?: string | null;
   version?: number;
   updated_at?: string;

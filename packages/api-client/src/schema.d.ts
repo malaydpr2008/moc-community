@@ -2117,6 +2117,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/volunteer/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tasks of an event, and what I offered to do */
+        get: operations["getMyVolunteering"];
+        /** Offer to help with these tasks; no tasks takes the offer back */
+        put: operations["offerHelp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/volunteers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who wants to help at an event (organizers only) */
+        get: operations["listVolunteers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/volunteers/decide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or decline requests to help, or undo it */
+        post: operations["decideVolunteers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/volunteers/tasks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Hide tasks nobody is needed for; hiding all closes volunteering */
+        put: operations["setVolunteerTasks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/winners/": {
         parameters: {
             query?: never;
@@ -4081,12 +4150,17 @@ export interface components {
             total: number;
             done: boolean;
         };
+        DecideVolunteers: {
+            ids: string[];
+            decision: components["schemas"]["DecideVolunteersDecisionEnum"];
+        };
         /**
-         * @description * `SAME` - Same person
-         *     * `DIFFERENT` - Two people
+         * @description * `APPROVE` - Approve
+         *     * `DECLINE` - Decline
+         *     * `UNDO` - Undo
          * @enum {string}
          */
-        DecisionEnum: "SAME" | "DIFFERENT";
+        DecideVolunteersDecisionEnum: "APPROVE" | "DECLINE" | "UNDO";
         DeleteEvent: {
             confirm: string;
             seen: string;
@@ -4879,6 +4953,7 @@ export interface components {
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
+            readonly volunteers_open: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
             nomination_instructions?: string;
@@ -4938,6 +5013,7 @@ export interface components {
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
+            readonly volunteers_open: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
             nomination_instructions?: string;
@@ -6187,6 +6263,29 @@ export interface components {
             my_claims: components["schemas"]["MySheetClaim"][];
             my_edit_suggestions: components["schemas"]["MySheetEditSuggestion"][];
         };
+        MyVolunteering: {
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            days: number;
+            /** @description Tasks that can be chosen now. Empty: nobody is needed. */
+            offered: components["schemas"]["VolunteerTaskEnum"][];
+            /**
+             * @description Empty: no offer yet.
+             *
+             *     * `WAITING` - Waiting
+             *     * `APPROVED` - Approved
+             *     * `DECLINED` - Declined
+             */
+            status: components["schemas"]["VolunteerStatusEnum"] | components["schemas"]["BlankEnum"];
+            tasks: components["schemas"]["VolunteerTaskEnum"][];
+            approved_tasks: components["schemas"]["VolunteerTaskEnum"][];
+            /** @description "1M": morning of day 1, "2A": afternoon of day 2. Empty: any time. */
+            half_days: string[];
+            /** @description Games the person plays in. */
+            plays: components["schemas"]["Named"][];
+        };
         Named: {
             name: string;
             name_hi: string;
@@ -6198,6 +6297,12 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        OfferHelp: {
+            /** @description Empty: take the offer back. */
+            tasks: components["schemas"]["VolunteerTaskEnum"][];
+            /** @description "1M": morning of day 1, "2A": afternoon of day 2. Empty: any time. */
+            half_days?: string[];
+        };
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -6258,8 +6363,14 @@ export interface components {
             a: string;
             /** Format: uuid */
             b: string;
-            decision: components["schemas"]["DecisionEnum"];
+            decision: components["schemas"]["PairDecisionDecisionEnum"];
         };
+        /**
+         * @description * `SAME` - Same person
+         *     * `DIFFERENT` - Two people
+         * @enum {string}
+         */
+        PairDecisionDecisionEnum: "SAME" | "DIFFERENT";
         /** @description Spec 022 US2: add a Doubles pair by picking two people or typing a quick pair name. */
         PairEntry: {
             /** Format: uuid */
@@ -6963,6 +7074,7 @@ export interface components {
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
+            readonly volunteers_open?: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
             nomination_instructions?: string;
@@ -8503,6 +8615,52 @@ export interface components {
             village_unit: string;
             people_count: number;
             entries: components["schemas"]["VerificationVillageEntry"][];
+        };
+        VolunteerList: {
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            days: number;
+            people: components["schemas"]["VolunteerPerson"][];
+            waiting: number;
+            tasks_off: components["schemas"]["VolunteerTaskEnum"][];
+        };
+        /** @description What an organizer needs to decide. No phone number, email or age. */
+        VolunteerPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            tasks: components["schemas"]["VolunteerTaskEnum"][];
+            approved_tasks: components["schemas"]["VolunteerTaskEnum"][];
+            /** @description "1M": morning of day 1, "2A": afternoon of day 2. Empty: any time. */
+            half_days: string[];
+            status: components["schemas"]["VolunteerStatusEnum"];
+            plays: components["schemas"]["Named"][];
+            under_18: boolean;
+            age_known: boolean;
+        };
+        /**
+         * @description * `WAITING` - Waiting
+         *     * `APPROVED` - Approved
+         *     * `DECLINED` - Declined
+         * @enum {string}
+         */
+        VolunteerStatusEnum: "WAITING" | "APPROVED" | "DECLINED";
+        /**
+         * @description * `SCORER` - Scorer
+         *     * `MEDIA` - Photos and news
+         *     * `PLACE` - Keep matches up to date
+         *     * `STAGE` - Keep the stage list up to date
+         *     * `HELP` - Help people with the website
+         * @enum {string}
+         */
+        VolunteerTaskEnum: "SCORER" | "MEDIA" | "PLACE" | "STAGE" | "HELP";
+        VolunteerTasksOff: {
+            tasks_off: components["schemas"]["VolunteerTaskEnum"][];
         };
         /**
          * @description * `MEMBERS` - Members join themselves
@@ -12238,6 +12396,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerificationSummary"];
+                };
+            };
+        };
+    };
+    getMyVolunteering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyVolunteering"];
+                };
+            };
+        };
+    };
+    offerHelp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferHelp"];
+                "application/x-www-form-urlencoded": components["schemas"]["OfferHelp"];
+                "multipart/form-data": components["schemas"]["OfferHelp"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyVolunteering"];
+                };
+            };
+        };
+    };
+    listVolunteers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
+                };
+            };
+        };
+    };
+    decideVolunteers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideVolunteers"];
+                "application/x-www-form-urlencoded": components["schemas"]["DecideVolunteers"];
+                "multipart/form-data": components["schemas"]["DecideVolunteers"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
+                };
+            };
+        };
+    };
+    setVolunteerTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VolunteerTasksOff"];
+                "application/x-www-form-urlencoded": components["schemas"]["VolunteerTasksOff"];
+                "multipart/form-data": components["schemas"]["VolunteerTasksOff"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
                 };
             };
         };

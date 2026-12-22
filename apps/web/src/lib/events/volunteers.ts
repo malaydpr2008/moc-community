@@ -1,0 +1,61 @@
+/** Spec 051: the rules of the Volunteer page and of the organizer's request list. */
+
+export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
+export type Task = (typeof TASKS)[number];
+
+export interface HalfDay {
+  /** "1M" is the morning of day 1. */
+  key: string;
+  day: string;
+  part: "morning" | "afternoon";
+}
+
+/** The half days of an event. Without a date yet there is nothing to choose from. */
+export function halfDays(start: string | null | undefined, days: number, locale: string): HalfDay[] {
+  if (!start) return [];
+  const words = new Intl.DateTimeFormat(locale === "hi" ? "hi-IN" : "en-IN", {
+    // Weekday names repeat in a longer event.
+    ...(days > 7 ? { day: "numeric", month: "short" } : { weekday: "short" }),
+    timeZone: "UTC",
+  });
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(`${start}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + i);
+    const day = words.format(date);
+    return [
+      { key: `${i + 1}M`, day, part: "morning" as const },
+      { key: `${i + 1}A`, day, part: "afternoon" as const },
+    ];
+  }).flat();
+}
+
+export function toggled<T>(list: readonly T[], item: T): T[] {
+  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+}
+
+export type TaskState = "free" | "asked" | "approved" | "notNeeded";
+
+/** How one task stands for the person who looks at the page. */
+export function taskState(task: Task, mine: { status: string; tasks: readonly string[]; approved_tasks: readonly string[] }): TaskState {
+  if (!mine.tasks.includes(task)) return "free";
+  if (mine.approved_tasks.includes(task)) return "approved";
+  return mine.status === "WAITING" ? "asked" : "notNeeded";
+}
+
+/** "Approve all" leaves out everyone under 18: the organizer decides about them one by one. */
+export function forApproveAll<P extends { status: string; under_18: boolean }>(people: readonly P[]): P[] {
+  return people.filter((p) => p.status === "WAITING" && !p.under_18);
+}
+
+const HOUR = 60 * 60 * 1000;
+
+/** A task tapped before signing in, kept in this tab while the person signs in. */
+export function keptTask(raw: string | null, now: number): Task | null {
+  const [task, at] = (raw ?? "").split("|");
+  const age = now - Number(at);
+  return TASKS.includes(task as Task) && age >= 0 && age < HOUR ? (task as Task) : null;
+}
+
+export function keepTask(task: Task, now: number): string {
+  return `${task}|${now}`;
+}

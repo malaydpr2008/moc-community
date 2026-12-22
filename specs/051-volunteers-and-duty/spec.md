@@ -183,7 +183,7 @@ A member taps "Volunteer" on the event page. The tasks appear. A tap on a task s
 - A phone without alerts: the question waits on the event page. The person is shown as "not reached", with a call button for the
   organizer.
 - One side has no phone: the answer of one side is shown as the word of one side.
-- A person approved for a task that has no buttons, such as "Any work": they are on the plan only.
+- A person approved for "help people with the website": they get no buttons, and are on the plan only.
 
 ## Requirements *(mandatory)*
 
@@ -191,9 +191,10 @@ A member taps "Volunteer" on the event page. The tasks appear. A tap on a task s
 
 - **FR-001**: Volunteer MUST be on the event page, in "Me" and as a link and code to share.
 - **FR-002**: A tap on a task MUST send the request. Taking it back MUST be possible at any time.
-- **FR-003**: The tasks are: scorer, photos and news, call players, look after a place, stage, any work. Organizers MUST be able to hide a
-  task that is not needed.
-- **FR-004**: A task MUST lead to existing roles only (decision 0014). "Call players" and "Any work" give no role.
+- **FR-003**: Every task MUST be work on this website (owner, 2026-12-23): score matches, photos and news, keep matches up to date, keep
+  the stage list up to date, help people with the website. Chairs, water and guests are not our matter. Organizers MUST be able to
+  hide a task that is not needed.
+- **FR-004**: A task MUST lead to existing roles only (decision 0014). "Help people with the website" gives no role.
 - **FR-005**: Approving MUST NOT give rights by itself. Rights MUST begin with a place and a time.
 - **FR-006**: Only organizers and admins MAY approve. They MUST see name, village, task, free time and "under 18", without the exact age.
 - **FR-007**: The plan MUST NOT put a person on a place while they are needed in a match, from 30 minutes before to 30 minutes after it.

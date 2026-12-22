@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { forApproveAll, halfDays, keepTask, keptTask, taskState, toggled } from "./volunteers.ts";
+
+test("half days follow the days of the event", () => {
+  const list = halfDays("2027-01-02", 2, "en");
+  assert.deepEqual(list.map((h) => h.key), ["1M", "1A", "2M", "2A"]);
+  assert.deepEqual(list.map((h) => h.day), ["Sat", "Sat", "Sun", "Sun"]);
+  assert.deepEqual(halfDays(null, 2, "en"), []);
+  assert.equal(new Set(halfDays("2027-01-02", 9, "hi").map((h) => h.day)).size, 9);
+});
+
+test("a tap chooses, a second tap takes back", () => {
+  assert.deepEqual(toggled(["A"], "B"), ["A", "B"]);
+  assert.deepEqual(toggled(["A", "B"], "A"), ["B"]);
+});
+
+test("each task says how it stands", () => {
+  const mine = { status: "WAITING", tasks: ["SCORER", "STAGE"], approved_tasks: ["SCORER"] };
+  assert.equal(taskState("SCORER", mine), "approved");
+  assert.equal(taskState("STAGE", mine), "asked");
+  assert.equal(taskState("HELP", mine), "free");
+  assert.equal(taskState("STAGE", { ...mine, status: "APPROVED" }), "notNeeded");
+});
+
+test("approve all leaves out people under 18 and people already answered", () => {
+  const people = [
+    { id: 1, status: "WAITING", under_18: false },
+    { id: 2, status: "WAITING", under_18: true },
+    { id: 3, status: "DECLINED", under_18: false },
+  ];
+  assert.deepEqual(forApproveAll(people).map((p) => p.id), [1]);
+});
+
+test("a task tapped before signing in is kept for an hour", () => {
+  const kept = keepTask("MEDIA", 1_000);
+  assert.equal(keptTask(kept, 2_000), "MEDIA");
+  assert.equal(keptTask(kept, 1_000 + 60 * 60 * 1000), null);
+  assert.equal(keptTask("COOK|1000", 2_000), null);
+  assert.equal(keptTask(null, 2_000), null);
+});

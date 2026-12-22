@@ -4,6 +4,7 @@ import {
   type CardsMade,
   type CashSheet,
   type EventPeople,
+  type GiveWaiver,
   type HideEmptyGroups,
   type ImportUndone,
   type Invoice,
@@ -60,6 +61,20 @@ export function decidePair(slug: string, body: PairDecision) {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function giveFeeWaiver(slug: string, body: GiveWaiver) {
+  return apiFetch<EventPeople>(`${event(slug)}/people/fee-waivers/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function takeBackFeeWaiver(slug: string, memberId: string) {
+  return apiFetch<EventPeople>(
+    `${event(slug)}/people/fee-waivers/${encodeURIComponent(memberId)}/`,
+    { method: "DELETE" },
+  );
 }
 
 export function makePeopleCards(slug: string) {

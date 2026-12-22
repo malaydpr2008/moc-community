@@ -48,6 +48,19 @@ test("a team of 11 is 1,100 and the person signing up owes only their own 100", 
   });
 });
 
+test("someone honored owes nothing, and their team still pays for the others", () => {
+  const names = "Two\nThree";
+  const team = { ...newChoice("TEAM"), team_mode: "HAVE_TEAM" as const, team_players: names };
+  const chosen = { a0: team, b0: newChoice("SOLO"), c0: newChoice("SOLO") };
+  const games = [game("a", 100), game("b", 100), game("c", 0)];
+  const fees = signupFees(games, chosen, "One", true);
+  assert.equal(fees.total, 0);
+  assert.deepEqual(fees.lines.map((l) => l.noFee), [true, true, false]);
+  assert.deepEqual(fees.lines[0].team, { players: 3, total: 200 });
+  const perTeam = signupFees([game("a", 100, "PER_TEAM")], { a0: team }, "One", true);
+  assert.equal(perTeam.lines[0].team?.total, 100);
+});
+
 test("a named partner makes a pair of 200; looking for one does not", () => {
   const named = { ...newChoice("DOUBLES"), partner_mode: "NAMED" as const, partner_name: "Two" };
   assert.equal(signupFees([game("a", 100)], { a0: named }).lines[0].team?.total, 200);

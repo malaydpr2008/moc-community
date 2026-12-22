@@ -3710,6 +3710,68 @@ paths:
               schema:
                 $ref: '#/components/schemas/CardsMade'
           description: ''
+  /api/v1/festivals/{slug}/people/fee-waivers/:
+    post:
+      operationId: giveFeeWaiver
+      description: 'Spec 035: free someone honored for studies or achievements from
+        every fee of the event.'
+      summary: Free a person from all fees of an event (organizers only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveWaiver'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
+          description: ''
+  /api/v1/festivals/{slug}/people/fee-waivers/{member_id}/:
+    delete:
+      operationId: takeBackFeeWaiver
+      summary: Take back a waiver that staff gave (organizers only)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event people
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPeople'
+          description: ''
   /api/v1/festivals/{slug}/people/list.xlsx:
     get:
       operationId: downloadFestivalPeopleList
@@ -7995,6 +8057,9 @@ components:
             $ref: '#/components/schemas/InvoiceGroup'
         amount:
           type: integer
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
       required:
       - amount
       - games
@@ -8004,6 +8069,7 @@ components:
       - team_name
       - village_unit
       - village_unit_hi
+      - waived
     CasualMatchCreate:
       type: object
       properties:
@@ -10002,14 +10068,19 @@ components:
             $ref: '#/components/schemas/TypedOnly'
         counts:
           $ref: '#/components/schemas/PeopleCounts'
+        can_free:
+          type: boolean
+          description: 'May free someone from fees: organizers only.'
       required:
+      - can_free
       - counts
       - pairs
       - people
       - typed_only
     EventPerson:
       type: object
-      description: 'Staff only: it holds the phone and father''s name.'
+      description: 'Staff only: it holds the phone, father''s name and why someone
+        owes no fee.'
       properties:
         member_id:
           type: string
@@ -10046,6 +10117,10 @@ components:
           type: boolean
         total:
           type: integer
+        waivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeWaiverReason'
       required:
       - cultural
       - father_or_spouse_name
@@ -10061,6 +10136,7 @@ components:
       - total
       - village_unit
       - village_unit_hi
+      - waivers
     EventRegistrationCreate:
       type: object
       properties:
@@ -10512,6 +10588,38 @@ components:
         * `PER_ACTIVITY` - Per activity/game
         * `PER_ENTRY` - Per category entry
         * `PER_TEAM` - One fee per team entry
+    FeeWaiverReason:
+      type: object
+      properties:
+        reason:
+          $ref: '#/components/schemas/FeeWaiverReasonEnum'
+        note:
+          type: string
+      required:
+      - note
+      - reason
+    FeeWaiverReasonEnum:
+      enum:
+      - STUDIES
+      - ACHIEVEMENT
+      - OTHER
+      - NOMINATION
+      type: string
+      description: |-
+        * `STUDIES` - Good studies
+        * `ACHIEVEMENT` - Extraordinary achievement
+        * `OTHER` - Other
+        * `NOMINATION` - Approved nomination
+    FeeWaiverStaffReasonEnum:
+      enum:
+      - STUDIES
+      - ACHIEVEMENT
+      - OTHER
+      type: string
+      description: |-
+        * `STUDIES` - Good studies
+        * `ACHIEVEMENT` - Extraordinary achievement
+        * `OTHER` - Other
     FeedbackStatusEnum:
       enum:
       - VISIBLE
@@ -11100,6 +11208,21 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GiveWaiver:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        reason:
+          $ref: '#/components/schemas/FeeWaiverStaffReasonEnum'
+        note:
+          type: string
+          default: ''
+          maxLength: 120
+      required:
+      - member_id
+      - reason
     GroupStandings:
       type: object
       properties:
@@ -11568,7 +11691,7 @@ components:
         group_hi:
           type: string
         reason:
-          $ref: '#/components/schemas/ReasonEnum'
+          $ref: '#/components/schemas/ImportEntryKeptReasonEnum'
       required:
       - game
       - game_hi
@@ -11576,6 +11699,16 @@ components:
       - group_hi
       - name
       - reason
+    ImportEntryKeptReasonEnum:
+      enum:
+      - drawn
+      - placed
+      - changed
+      type: string
+      description: |-
+        * `drawn` - In a draw or a match
+        * `placed` - In a running order or a result
+        * `changed` - Changed after the import
     ImportEntryStatusEnum:
       enum:
       - new
@@ -12568,6 +12701,9 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
         fee_changed:
           type: boolean
       required:
@@ -12579,6 +12715,7 @@ components:
       - module_name_hi
       - state
       - team_name
+      - waived
     InvoicePlayer:
       type: object
       properties:
@@ -12592,12 +12729,16 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/InvoiceStateEnum'
+        waived:
+          type: boolean
+          description: Shown as No fee; the reason is for staff only.
       required:
       - amount
       - captain
       - name
       - name_hi
       - state
+      - waived
     InvoiceStateEnum:
       enum:
       - WAITING
@@ -14152,6 +14293,9 @@ components:
             $ref: '#/components/schemas/MySheetEditSuggestion'
         total_fee:
           type: integer
+        no_fee:
+          type: boolean
+          description: Organizers freed this person from all fees.
       required:
       - display_name
       - display_name_hi
@@ -14159,6 +14303,7 @@ components:
       - my_claims
       - my_edit_suggestions
       - my_entries
+      - no_fee
       - total_fee
     NominationCategoryOption:
       type: object
@@ -16553,8 +16698,11 @@ components:
           type: integer
         with_fee:
           type: integer
+        no_fee:
+          type: integer
       required:
       - maybe_same
+      - no_fee
       - over_limit
       - people
       - with_fee
@@ -17191,16 +17339,6 @@ components:
       - module_slug
       - target
       - value
-    ReasonEnum:
-      enum:
-      - drawn
-      - placed
-      - changed
-      type: string
-      description: |-
-        * `drawn` - In a draw or a match
-        * `placed` - In a running order or a result
-        * `changed` - Changed after the import
     RegistrationEditSuggestionCreate:
       type: object
       properties:

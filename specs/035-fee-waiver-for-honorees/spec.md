@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Ready for planning
+**Status**: Built 2026-12-22, not yet live
 
 **Input**: Owner request of 2026-12-22: "those who are going to be rewarded for good academics and extraordinary achievements should not be charged any amount. if we have added that field too yet otherwise record this decision and create spec for that too."
 

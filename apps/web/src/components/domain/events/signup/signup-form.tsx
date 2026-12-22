@@ -45,6 +45,7 @@ import {
   type RequiredDetail,
   type SignupChoice,
 } from "@/lib/events/signup";
+import { fetchMySheetStatus } from "@/lib/events/sheet-api";
 import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -158,6 +159,23 @@ export function SignupForm({ slug }: { slug: string }) {
   const [receipt, setReceipt] = useState<IntakeReceipt | null>(null);
   const sending = useRef(false);
   const askedAboutSelf = useRef(false);
+
+  // Spec 035: only the server knows whether the signed-in person owes a fee. It is never stored.
+  const profileId = profile?.id;
+  const [ownNoFee, setOwnNoFee] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setOwnNoFee(false);
+    if (!profileId) return;
+    void fetchMySheetStatus(slug)
+      .then((res) => {
+        if (current && res.ok) setOwnNoFee(Boolean(res.data?.no_fee));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [slug, profileId]);
 
   const isCorrection = requestType === "CORRECTION";
 
@@ -307,8 +325,8 @@ export function SignupForm({ slug }: { slug: string }) {
     [modules, options?.festival, selected],
   );
   const fees = useMemo(
-    () => signupFees(modules, selected, form.fullName),
-    [modules, selected, form.fullName],
+    () => signupFees(modules, selected, form.fullName, ownNoFee && forSelf),
+    [modules, selected, form.fullName, ownNoFee, forSelf],
   );
   const chosenGroups = useMemo(
     () => modules.flatMap((m) => m.categories).filter((c) => c.id in selected),

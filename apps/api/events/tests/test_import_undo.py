@@ -15,6 +15,7 @@ from core.models import HistoryEntry
 from events.models import (
     Draw,
     EventRegistration,
+    FeeWaiver,
     Festival,
     Match,
     RegistrationImport,
@@ -252,5 +253,17 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     by_name = {str(r[1]).lstrip("'"): r for r in rows[1:]}
     assert not str(by_name["=Asha"][1]).startswith("=")
     assert by_name["=Asha"][9] == 200
-    assert not by_name["=Asha"][10]
-    assert by_name["Bela Ben"][10]
+    assert not by_name["=Asha"][11]
+    assert by_name["Bela Ben"][11]
+
+
+def test_someone_freed_from_fees_keeps_their_card(event: Festival, admin: Admin) -> None:  # noqa: F811
+    """Spec 035: the waiver must still be there when the corrected sheet is uploaded."""
+    row = _row("Art 2", "Bela Ben", **{"Mobile No.": "9800000002"})
+    made = _bring_in(event, row)
+    bela = MemberProfile.objects.get(full_name="Bela Ben")
+    FeeWaiver.objects.create(festival=event, member=bela, reason="STUDIES")
+    out = _undo(admin[0], made)
+    assert (out["removed"], out["people_removed"]) == (1, 0)
+    _bring_in(event, row)
+    assert EventRegistration.objects.get(member__full_name="Bela Ben").member_id == bela.pk

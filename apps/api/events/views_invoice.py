@@ -14,7 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import GuardianLink
+from accounts.models import GuardianLink, MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from events.models import EventCategory, Festival, RegistrationImport
 from events.permissions import can_enter_people, can_manage_festival, is_global_admin
@@ -24,6 +24,7 @@ from events.serializers_invoice import (
     CardsMadeSerializer,
     CashSheetSerializer,
     EventPeopleSerializer,
+    GiveWaiverSerializer,
     HideEmptyGroupsSerializer,
     ImportUndoneSerializer,
     InvoiceSerializer,
@@ -244,6 +245,11 @@ class CategoryBuildTeamView(APIView):
         return Response({**data, "warnings": []}, status=status.HTTP_201_CREATED)
 
 
+def _people(festival: Festival, viewer: MemberProfile | None) -> Any:
+    can_free = viewer is not None and can_manage_festival(viewer, festival.id)
+    return EventPeopleSerializer(people_svc.people_of(festival) | {"can_free": can_free}).data
+
+
 class FestivalPeopleView(APIView):
     """Spec 033: everyone entered, once each, and the people who may be one person."""
 
@@ -257,9 +263,10 @@ class FestivalPeopleView(APIView):
     )
     def get(self, request: Request, slug: str) -> Response:
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        if not _can_review_intake(_request_profile(request), festival):
+        profile = _request_profile(request)
+        if not _can_review_intake(profile, festival):
             return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        return _private(EventPeopleSerializer(people_svc.people_of(festival)).data)
+        return _private(_people(festival, profile))
 
     @extend_schema(
         operation_id="decideFestivalPair",
@@ -289,7 +296,57 @@ class FestivalPeopleView(APIView):
                 people_svc.say_different(festival, actor=profile, a=d["a"], b=d["b"])
         except people_svc.PeopleError as exc:
             return _private({"code": exc.code, "detail": exc.code, **exc.params}, exc.http_status)
-        return _private(EventPeopleSerializer(people_svc.people_of(festival)).data)
+        return _private(_people(festival, profile))
+
+
+class FestivalFeeWaiversView(APIView):
+    """Spec 035: free someone honored for studies or achievements from every fee of the event."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="giveFeeWaiver",
+        summary="Free a person from all fees of an event (organizers only)",
+        tags=["Event people"],
+        request=GiveWaiverSerializer,
+        responses={200: EventPeopleSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        serializer = GiveWaiverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        try:
+            people_svc.free_from_fees(
+                festival, d["member_id"], actor=profile, reason=d["reason"], note=d["note"]
+            )
+        except people_svc.PeopleError as exc:
+            return _private({"code": exc.code, "detail": exc.code}, exc.http_status)
+        return _private(_people(festival, profile))
+
+
+class FestivalFeeWaiverView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="takeBackFeeWaiver",
+        summary="Take back a waiver that staff gave (organizers only)",
+        tags=["Event people"],
+        responses={200: EventPeopleSerializer},
+    )
+    def delete(self, request: Request, slug: str, member_id: UUID) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        try:
+            people_svc.charge_again(festival, member_id, actor=profile)
+        except people_svc.PeopleError as exc:
+            return _private({"code": exc.code, "detail": exc.code}, exc.http_status)
+        return _private(_people(festival, profile))
 
 
 class FestivalPeopleCardsView(APIView):

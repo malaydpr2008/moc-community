@@ -234,7 +234,7 @@ export function MySheetStatusStrip({
               {status.my_entries.length > 0 && resolvedSlug ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
                   <p className="text-base font-bold text-foreground">
-                    {t("totalFee", { amount: status.total_fee })}
+                    {status.no_fee ? t("noFee") : t("totalFee", { amount: status.total_fee })}
                   </p>
                   <Link
                     href={invoicePath(resolvedSlug)}

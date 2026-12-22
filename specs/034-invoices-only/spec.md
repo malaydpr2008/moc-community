@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Ready, answered by the owner on 2026-12-22
+**Status**: Built 2026-12-22, not yet live
 
 **Input**: Owner request of 2026-12-22: "we'll only generate invoice with fee amount and let venue coordinator deal with it. we are not tracking payments. they'll directly show their receipts there. remove upload receipts completely, lets everyone generate invoice in their profile in a few clicks. those who are not members cant generate invoice or get benefits of our memberships. … we should remove this track all payments system and replace with our new simple system by providing invoices and all paperwork needed to conduct full tournament."
 

@@ -2083,6 +2083,48 @@ class DifferentPeople(models.Model):
         ]
 
 
+class FeeWaiver(models.Model):
+    """Spec 035: this person owes no fee in this event. The reason is for staff only."""
+
+    class Reason(models.TextChoices):
+        STUDIES = "STUDIES", "Good studies"
+        ACHIEVEMENT = "ACHIEVEMENT", "Extraordinary achievement"
+        OTHER = "OTHER", "Other"
+        NOMINATION = "NOMINATION", "Approved nomination"
+
+    # What staff can choose. NOMINATION is only set by approving a nomination.
+    STAFF_REASONS = (Reason.STUDIES, Reason.ACHIEVEMENT, Reason.OTHER)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="fee_waivers")
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="fee_waivers"
+    )
+    reason = models.CharField(max_length=12, choices=Reason.choices)
+    note = models.CharField(max_length=120, blank=True, default="")
+    # Set when an approved nomination frees the person; it ends with the approval.
+    nomination = models.OneToOneField(
+        TalentNomination,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="fee_waiver",
+    )
+    given_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "member"],
+                condition=models.Q(nomination__isnull=True),
+                name="unique_direct_fee_waiver",
+            )
+        ]
+
+
 class RegistrationImport(models.Model):
     """Spec 033 FR-024: what one uploaded sheet added, so a wrong upload can be taken back.
 

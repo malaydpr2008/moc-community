@@ -96,6 +96,8 @@ from events.views_intake import (
 from events.views_invoice import (
     CashSheetView,
     CategoryBuildTeamView,
+    FestivalFeeWaiversView,
+    FestivalFeeWaiverView,
     FestivalInvoicesView,
     FestivalPastImportsView,
     FestivalPeopleCardsView,
@@ -504,6 +506,16 @@ urlpatterns = [
         name="festival-undo-import",
     ),
     path("festivals/<slug:slug>/people/", FestivalPeopleView.as_view(), name="festival-people"),
+    path(
+        "festivals/<slug:slug>/people/fee-waivers/",
+        FestivalFeeWaiversView.as_view(),
+        name="festival-fee-waivers",
+    ),
+    path(
+        "festivals/<slug:slug>/people/fee-waivers/<uuid:member_id>/",
+        FestivalFeeWaiverView.as_view(),
+        name="festival-fee-waiver",
+    ),
     path(
         "festivals/<slug:slug>/people/cards/",
         FestivalPeopleCardsView.as_view(),

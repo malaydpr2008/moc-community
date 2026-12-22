@@ -259,11 +259,6 @@ export function ParticipantPrintView({
     [groups],
   );
 
-  const hasAnyPaidFee = React.useMemo(
-    () => Boolean(data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0)),
-    [data],
-  );
-
   const handleCopyWhatsApp = async () => {
     if (!data) return;
     setCopyError(null);
@@ -581,11 +576,6 @@ export function ParticipantPrintView({
                                 <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                   {p("colVillage")}
                                 </th>
-                                {hasAnyPaidFee ? (
-                                  <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
-                                    {p("colFee")}
-                                  </th>
-                                ) : null}
                                 {mode === "public" ? (
                                   <th className="border border-border px-2 py-2 font-bold print:border-foreground print:py-1">
                                     {p("colDetails")}
@@ -663,15 +653,6 @@ export function ParticipantPrintView({
                                     <td className="border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                       {villageLabel || "—"}
                                     </td>
-                                    {hasAnyPaidFee ? (
-                                      <td className="whitespace-nowrap border border-border px-2 py-2 print:border-foreground print:py-1.5">
-                                        {row.entry_fee_amount <= 0
-                                          ? p("freeLabel")
-                                          : p("feeAmount", {
-                                              amount: row.entry_fee_amount,
-                                            })}
-                                      </td>
-                                    ) : null}
                                     {mode === "public" ? (
                                       <td className="border border-border px-2 py-2 print:border-foreground print:py-1.5">
                                         {publicDetails || "—"}

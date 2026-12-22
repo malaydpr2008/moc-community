@@ -208,6 +208,7 @@ def merge_guest_into_profile(
         Team,
         TeamMember,
     )
+    from events.services.fee_waivers import move_waivers
     from events.services.invoices import move_member_invoices
     from events.services.pairing import answer_text
 
@@ -514,6 +515,7 @@ def merge_guest_into_profile(
             ltp.save(update_fields=["member"])
 
     move_member_invoices(guest_locked, target_locked)
+    move_waivers(guest_locked, target_locked)
     _move_guardian_links(guest_locked, target_locked)
 
     for score in JudgeScore.objects.filter(judge_member=guest_locked):

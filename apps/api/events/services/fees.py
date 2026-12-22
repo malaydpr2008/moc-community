@@ -1,17 +1,18 @@
 """What people owe: the fee of a game, who owes it, and the total for one person.
 
 The site works out fees and shows them on invoices. It does not know who has paid (ADR 0002).
+People honored for studies or achievements owe nothing (ADR 0004); ``freed`` holds their ids.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from uuid import UUID
 
 from django.db.models import Q
 
 from accounts.models import MemberProfile
-from events.models import ActivityModule, EventRegistration, Festival
+from events.models import ActivityModule, EventRegistration, FeeWaiver, Festival, TeamMember
 from events.services.caps import ACTIVE_STATUSES
 
 # Bases whose payable unit is one entry, not the whole game.
@@ -36,26 +37,33 @@ def is_team_fee(basis: str, reg: EventRegistration | None) -> bool:
     )
 
 
-def team_payer_id(reg: EventRegistration) -> UUID | None:
-    """The team entry's payer: its captain when on the squad, else its first player with a card.
+def freed_people(festival: Festival) -> frozenset[UUID]:
+    """Everyone who owes nothing in this event."""
+    return frozenset(
+        FeeWaiver.objects.filter(festival=festival).values_list("member_id", flat=True)
+    )
 
-    Uses ``reg.team.members`` (prefetch it on lists). A single-player entry pays for itself.
+
+def team_payer(reg: EventRegistration, freed: Collection[UUID] = ()) -> TeamMember | None:
+    """Who carries the one fee of a team: its captain, else the first player with a card, else the
+    first player known only by name. Freed people never carry it, so the next player does.
+
+    Uses ``reg.team.members`` (prefetch it on lists).
     """
     if reg.team is None:
-        return reg.member_id
-    places = [tm for tm in reg.team.members.all() if tm.member_id is not None]
-    if not places:
         return None
     captain = reg.team.captain_member_id
-    if captain is not None and any(tm.member_id == captain for tm in places):
-        return captain
-    places.sort(
-        key=lambda tm: (
-            (tm.member.full_name if tm.member else "").casefold(),
-            str(tm.member_id),
-        )
+    places = [p for p in reg.team.members.all() if p.member_id not in freed]
+    return min(
+        places,
+        key=lambda p: (
+            p.member_id is None,
+            p.member_id != captain,
+            (p.member.full_name if p.member else p.guest_name).casefold(),
+            str(p.member_id or p.pk),
+        ),
+        default=None,
     )
-    return places[0].member_id
 
 
 def fee_unit(festival: Festival, reg: EventRegistration) -> tuple[UUID, UUID | None]:
@@ -64,14 +72,30 @@ def fee_unit(festival: Festival, reg: EventRegistration) -> tuple[UUID, UUID | N
     return (reg.category.module_id, reg.id if basis in ENTRY_UNIT_BASES else None)
 
 
-def fee_owed(festival: Festival, member_id: UUID | None, reg: EventRegistration) -> int:
-    """What one person owes for one entry. Teammates of a "one fee per team" payer owe nothing.
+def fee_owed(
+    festival: Festival, member_id: UUID, reg: EventRegistration, freed: Collection[UUID] = ()
+) -> int:
+    """What one person owes for one entry. Teammates of a "one fee per team" payer owe nothing."""
+    module = reg.category.module
+    if member_id in freed:
+        return 0
+    if is_team_fee(effective_fee_billing_basis(festival, module), reg):
+        payer = team_payer(reg, freed)
+        if payer is None or payer.member_id != member_id:
+            return 0
+    return int(module.entry_fee_amount or 0)
 
-    ``member_id`` is None for a player known only by name.
-    """
+
+def place_fee(
+    festival: Festival, place: TeamMember, reg: EventRegistration, freed: Collection[UUID] = ()
+) -> int:
+    """The same for a place in a team, whose player may be known only by name."""
+    if place.member_id is not None:
+        return fee_owed(festival, place.member_id, reg, freed)
     module = reg.category.module
     if is_team_fee(effective_fee_billing_basis(festival, module), reg):
-        if member_id != team_payer_id(reg):
+        payer = team_payer(reg, freed)
+        if payer is None or payer.pk != place.pk:
             return 0
     return int(module.entry_fee_amount or 0)
 
@@ -90,7 +114,8 @@ def entries_of(festival: Festival, member: MemberProfile) -> list[EventRegistrat
 
 def total_fee(festival: Festival, member: MemberProfile, regs: Iterable[EventRegistration]) -> int:
     """Every fee of one person once, however many groups of a game they are in."""
+    freed = freed_people(festival)
     owed: dict[tuple[UUID, UUID | None], int] = {}
     for reg in regs:
-        owed.setdefault(fee_unit(festival, reg), fee_owed(festival, member.id, reg))
+        owed.setdefault(fee_unit(festival, reg), fee_owed(festival, member.id, reg, freed))
     return sum(owed.values())

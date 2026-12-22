@@ -3231,12 +3231,9 @@
     "rulesDeclarationNotAccepted": "Rules declaration pending",
     "yesLabel": "Yes",
     "noLabel": "No",
-    "colEntryFee": "Entry fee",
     "feeInstructionsHeading": "Entry fee instructions",
     "billingBasisPerActivity": "Charged once per game (even if entered in multiple categories).",
     "billingBasisPerEntry": "Charged separately for each category entry.",
-    "freeBadge": "Free",
-    "feeAmountLabel": "₹{amount}",
     "staffFieldsHeading": "Staff-only details",
     "staffMembersHeading": "Team member details (staff only)",
     "staffMembersToggle": "Member details ({count})",
@@ -3525,7 +3522,8 @@
     "emptyHint": "Your linked entries, requests and edit suggestions appear here.",
     "referenceCode": "Ref {code}",
     "totalFee": "Total fee: ₹{amount}",
-    "openInvoice": "My invoice"
+    "openInvoice": "My invoice",
+    "noFee": "No fee for you in this event"
   },
   "adminDirectEdit": {
     "restoreConflictError": "This entry cannot be restored because this player (or a teammate) already has another active entry in this group.",
@@ -3657,15 +3655,12 @@
     "colPlayerName": "Player name",
     "colPartnerTeam": "Partner / team",
     "colVillage": "Village / unit",
-    "colFee": "Entry fee",
     "colDetails": "Details",
     "colFatherSpouse": "Father's / spouse's name",
     "colPhone": "Mobile",
     "colPresent": "Present",
     "colSignature": "Signature",
     "lookingForPartner": "Looking for partner or team",
-    "freeLabel": "Free",
-    "feeAmount": "₹{amount}",
     "loading": "Preparing printable list…",
     "loadError": "Could not load the participant list for printing.",
     "retry": "Try again",
@@ -3797,7 +3792,10 @@
     "callingSheetBack": "Back to event manager",
     "callingSheetPrint": "Print / Save as PDF",
     "callingSheetStaffOnlyTitle": "Staff access required",
-    "callingSheetStaffOnlyBody": "The ceremony calling sheet is only available to authorized organizers and admins."
+    "callingSheetStaffOnlyBody": "The ceremony calling sheet is only available to authorized organizers and admins.",
+    "feeFreed": "This person pays no fee in this event.",
+    "feeNobodyFreed": "Nobody is freed from the fee yet. Link the person above and approve again.",
+    "feeOnApprove": "When you approve this, the linked person pays no fee in this event."
   },
   "nominationSettings": {
     "heading": "Talent felicitation nominations",
@@ -4378,7 +4376,8 @@
     "openProfile": "Open my profile",
     "signIn": "Sign in",
     "email": "Email (optional)",
-    "emailHint": "The email you sign in with. With the phone number, it brings this entry and its invoice into your profile. Never shown publicly."
+    "emailHint": "The email you sign in with. With the phone number, it brings this entry and its invoice into your profile. Never shown publicly.",
+    "noFee": "No fee"
   },
   "teamBuilder": {
     "title": "{count, plural, one {# player is} other {# players are}} looking for a team",
@@ -4551,7 +4550,8 @@
       "all": "Everyone",
       "over": "Over the limit",
       "same": "Maybe the same person",
-      "fee": "With a fee"
+      "fee": "With a fee",
+      "nofee": "No fee"
     },
     "kind": {
       "games": "Main games",
@@ -4596,10 +4596,36 @@
       "card_has_role": "One of them has a staff role. Only an administrator can join them.",
       "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
       "play_each_other": "They play against each other in the draw. Correct the draw first.",
-      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first."
+      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first.",
+      "waiver_from_nomination": "This comes from an approved nomination. Change the nomination instead.",
+      "no_waiver": "This was already removed. Open the page again.",
+      "note_required": "Write the reason in a few words."
     },
     "download": "Download as a sheet",
-    "downloadHint": "The sheet has everyone, with phone numbers. It is for staff only; please do not share it in groups."
+    "downloadHint": "The sheet has everyone, with phone numbers. It is for staff only; please do not share it in groups.",
+    "noFee": "No fee",
+    "waiver": {
+      "give": "Free from all fees",
+      "takeBack": "Charge the normal fee again",
+      "because": "No fee because of:",
+      "fromNomination": "This comes from an approved nomination. To end it, change the nomination.",
+      "why": "Why does this person pay no fee?",
+      "reason": {
+        "STUDIES": "Good studies",
+        "ACHIEVEMENT": "Extraordinary achievement",
+        "OTHER": "Other",
+        "NOMINATION": "Approved nomination"
+      },
+      "note": "Write the reason in a few words",
+      "allGames": "This covers all their games in this event, also later ones. Only staff see the reason.",
+      "save": "Save: no fee",
+      "cancel": "Cancel",
+      "askTakeBack": "Charge this person the normal fee again?",
+      "askTakeBackStays": "Remove this reason? The person still pays no fee because of the approved nomination.",
+      "yesTakeBack": "Yes, remove it",
+      "given": "{name} pays no fee in this event.",
+      "takenBack": "Removed for {name}."
+    }
   },
   "pastImports": {
     "title": "Past imports",

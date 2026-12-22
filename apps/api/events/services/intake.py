@@ -46,6 +46,7 @@ from events.services.caps import (
     is_cultural_module,
     place_limit,
 )
+from events.services.fee_waivers import move_waivers
 from events.services.fees import effective_fee_billing_basis
 from events.services.invoices import (
     invoice_for_request,
@@ -1843,6 +1844,7 @@ def merge_request(
         if removed_ids:
             created_ids = [cid for cid in created_ids if cid not in removed_ids]
         move_member_invoices(old_guest, target)
+        move_waivers(old_guest, target)
         RegistrationEditSuggestion.objects.filter(
             target_member=old_guest, registration__in=[*created_ids, *kept_ids]
         ).update(target_member=target)

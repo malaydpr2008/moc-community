@@ -229,6 +229,7 @@ export function rejectRegistrationEditSuggestion(
 export function fetchMySheetStatus(slug: string) {
   return apiFetch<MySheetStatusResponse>(
     `/api/v1/festivals/${encodeURIComponent(slug)}/my-sheet-status/`,
+    { cache: "no-store" },
   );
 }
 

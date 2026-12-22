@@ -1,6 +1,6 @@
-/** Spec 033 (FR-015): which people the staff list shows. */
+/** Spec 033 (FR-015) and 035: which people the staff list shows. */
 
-export type PeopleFilter = "all" | "over" | "same" | "fee";
+export type PeopleFilter = "all" | "over" | "same" | "fee" | "nofee";
 
 export interface PersonLike {
   name: string;
@@ -11,6 +11,7 @@ export interface PersonLike {
   invoice_number: string;
   over_limit: boolean;
   total: number;
+  waivers: readonly unknown[];
 }
 
 export function peopleShown<T extends PersonLike>(
@@ -22,6 +23,7 @@ export function peopleShown<T extends PersonLike>(
   return people.filter((p) => {
     if (filter === "over" && !p.over_limit) return false;
     if (filter === "fee" && p.total <= 0) return false;
+    if (filter === "nofee" && p.waivers.length === 0) return false;
     const text = [p.name, p.name_hi, p.village_unit, p.village_unit_hi, p.phone, p.invoice_number]
       .join(" ")
       .toLowerCase();

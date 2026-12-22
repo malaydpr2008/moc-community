@@ -667,11 +667,6 @@ export function ParticipantSheet({
     void loadMyStatus();
   };
 
-  const formatFeeAmount = (amount: number | undefined): string => {
-    if (!amount || amount <= 0) return t("freeBadge");
-    return t("feeAmountLabel", { amount });
-  };
-
   const formatStatusLabel = (status: string): string => {
     switch (status.toUpperCase()) {
       case "REGISTERED":
@@ -1270,16 +1265,6 @@ export function ParticipantSheet({
                           {formatStatusLabel(row.status)}
                         </dd>
                       </div>
-                      {hasAnyPaidFee ? (
-                        <div>
-                          <dt className="text-base font-semibold text-muted-foreground">
-                            {t("colEntryFee")}
-                          </dt>
-                          <dd className="break-words text-foreground">
-                            {formatFeeAmount(row.entry_fee_amount)}
-                          </dd>
-                        </div>
-                      ) : null}
                     </dl>
 
                     {Array.isArray(row.public_intake_responses) &&
@@ -1553,11 +1538,6 @@ export function ParticipantSheet({
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
                     {t("colStatus")}
                   </th>
-                  {hasAnyPaidFee ? (
-                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
-                      {t("colEntryFee")}
-                    </th>
-                  ) : null}
                   {isStaffView ? (
                     <>
                       <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-primary">
@@ -1602,7 +1582,7 @@ export function ParticipantSheet({
                     isStaffView &&
                     Boolean(row.staff_members && row.staff_members.length > 1);
                   const staffExpanded = Boolean(expandedStaffRows[row.registration_id]);
-                  const totalCols = (isStaffView ? 21 : 10) + (hasAnyPaidFee ? 1 : 0);
+                  const totalCols = isStaffView ? 21 : 10;
 
                   return (
                     <React.Fragment key={row.registration_id}>
@@ -1696,11 +1676,6 @@ export function ParticipantSheet({
                             ) : null}
                           </div>
                         </td>
-                        {hasAnyPaidFee ? (
-                          <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                            {formatFeeAmount(row.entry_fee_amount)}
-                          </td>
-                        ) : null}
                         {isStaffView ? (
                           <>
                             <td className="whitespace-nowrap px-4 py-3 text-foreground">

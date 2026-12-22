@@ -17,7 +17,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.cash_sheet import cash_sheet
-from events.services.fees import entries_of, team_payer_id, total_fee
+from events.services.fees import entries_of, team_payer, total_fee
 
 FEE = 1100
 
@@ -61,6 +61,12 @@ def _reg(env: dict[str, Any]) -> EventRegistration:
     return EventRegistration.objects.prefetch_related("team__members__member").get(pk=env["reg"].pk)
 
 
+def _payer(reg: EventRegistration) -> Any:
+    place = team_payer(reg)
+    assert place is not None
+    return place.member_id
+
+
 def _owes(env: dict[str, Any], member: MemberProfile) -> int:
     return total_fee(env["fest"], member, entries_of(env["fest"], member))
 
@@ -68,7 +74,7 @@ def _owes(env: dict[str, Any], member: MemberProfile) -> int:
 @pytest.mark.django_db
 def test_a_team_of_eleven_owes_one_fee_owed_by_its_captain() -> None:
     env = _setup()
-    assert team_payer_id(_reg(env)) == env["captain"].id
+    assert _payer(_reg(env)) == env["captain"].id
     assert _owes(env, env["captain"]) == FEE
     assert all(_owes(env, p) == 0 for p in env["players"] if p != env["captain"])
     sheet = cash_sheet(env["fest"])
@@ -81,7 +87,7 @@ def test_without_a_captain_the_first_player_by_name_pays():
     env["team"].captain_member = None
     env["team"].save()
     reg = EventRegistration.objects.prefetch_related("team__members__member").get(pk=env["reg"].pk)
-    assert team_payer_id(reg) == env["players"][0].id
+    assert _payer(reg) == env["players"][0].id
 
 
 @pytest.mark.django_db

@@ -776,6 +776,22 @@ export function TalentNominationsPanel({
                     }
                   />
 
+                  {item.status === "APPROVED" ? (
+                    <p
+                      role="status"
+                      className={cn(
+                        "rounded-xl border p-3 text-base font-semibold",
+                        item.linked_member_id
+                          ? "border-border bg-background"
+                          : "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/30",
+                      )}
+                    >
+                      {t(item.linked_member_id ? "feeFreed" : "feeNobodyFreed")}
+                    </p>
+                  ) : item.linked_member_id || linkDraft ? (
+                    <p className="text-base text-muted-foreground">{t("feeOnApprove")}</p>
+                  ) : null}
+
                   {cardError ? (
                     <div
                       role="alert"

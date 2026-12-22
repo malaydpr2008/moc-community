@@ -48,6 +48,9 @@ evening. All other sheets show only names, villages, teams and games.
 
 The site does not know who has paid. The cash sheet lists everyone with a fee, and what you write on it is the record.
 
+**"No fee" on the cash sheet:** this person is honored and pays nothing. Do not ask for money, and do not ask why. Organizers
+set this on the "People and limits" page.
+
 1. Find the person on the cash sheet by village and name, or by the invoice number.
 2. Take the amount under "To pay". Give the organizing body's own paper receipt.
 3. Write the amount taken and the receipt number, and sign.

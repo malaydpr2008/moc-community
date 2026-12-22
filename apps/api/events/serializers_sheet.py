@@ -404,6 +404,7 @@ class MySheetStatusResponseSerializer(serializers.Serializer):
     my_claims = MySheetClaimSerializer(many=True)
     my_edit_suggestions = MySheetEditSuggestionSerializer(many=True)
     total_fee = serializers.IntegerField()
+    no_fee = serializers.BooleanField(help_text="Organizers freed this person from all fees.")
 
 
 class IdentityClaimCreateSerializer(serializers.Serializer):

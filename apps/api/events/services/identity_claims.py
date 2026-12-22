@@ -24,7 +24,7 @@ from events.models import (
     PerformanceEntry,
     RegistrationEditSuggestion,
 )
-from events.services.fees import effective_fee_billing_basis, total_fee
+from events.services.fees import effective_fee_billing_basis, freed_people, total_fee
 from events.services.intake import ACTIVE_STATUSES
 from events.services.participant_sheet import project_custom_intake_responses
 
@@ -862,4 +862,5 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
         "my_claims": my_claims,
         "my_edit_suggestions": my_edit_suggestions,
         "total_fee": total_fee(festival, actor, entry_regs),
+        "no_fee": actor.id in freed_people(festival),
     }

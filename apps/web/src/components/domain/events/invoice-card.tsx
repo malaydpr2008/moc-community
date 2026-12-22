@@ -66,7 +66,7 @@ function Players({ players, lang }: Lang & { players: Invoice["players"] }) {
             {p.captain && <span className="text-stone-600"> ({word(lang, "captain")})</span>}
           </span>
           <span className="whitespace-nowrap tabular-nums">
-            {p.amount > 0 ? rupees(p.amount) : word(lang, "free")}
+            {p.amount > 0 ? rupees(p.amount) : word(lang, p.waived ? "noFee" : "free")}
           </span>
         </li>
       ))}
@@ -130,7 +130,11 @@ export function InvoiceCard({
         <h2 className="text-xl font-extrabold">{titleOf(invoice, lang)}</h2>
         {invoice.state !== "TO_PAY" && (
           <p className="text-lg">
-            <StateText state={invoice.state} lang={lang} />
+            {invoice.state === "FREE" && invoice.lines.some((l) => l.waived) ? (
+              <strong>{word(lang, "noFee")}</strong>
+            ) : (
+              <StateText state={invoice.state} lang={lang} />
+            )}
           </p>
         )}
       </div>
@@ -169,7 +173,7 @@ export function InvoiceCard({
             </div>
             <div className="text-right">
               <p className="font-bold tabular-nums">
-                {line.amount > 0 ? rupees(line.amount) : word(lang, "free")}
+                {line.amount > 0 ? rupees(line.amount) : word(lang, line.waived ? "noFee" : "free")}
               </p>
               {line.state === "WAITING" && <StateText state={line.state} lang={lang} />}
             </div>

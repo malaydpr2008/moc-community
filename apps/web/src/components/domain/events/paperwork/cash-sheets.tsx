@@ -1,6 +1,7 @@
 /**
  * Spec 034: the cash counter's papers. The cash sheet has a line for everyone with a fee, because the
- * site does not know who has paid; the coordinator writes it here. For money staff only.
+ * site does not know who has paid; the coordinator writes it here. People who owe no fee are listed
+ * with those words, so nobody asks them for money (spec 035). For money staff only.
  */
 import type { CashSheet } from "@moc-community/api-client";
 
@@ -69,7 +70,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                     )}
                   </td>
                   <td className={`${TD} text-[10px]`}>{r?.games.map((g) => paperworkText(lang, g.name, g.name_hi)).join(", ") ?? ""}</td>
-                  <td className={`${TD} font-bold tabular-nums`}>{r ? rupees(r.amount) : ""}</td>
+                  <td className={`${TD} font-bold tabular-nums`}>{r ? (r.waived ? pl(lang, "No fee", "शुल्क नहीं") : rupees(r.amount)) : ""}</td>
                   <td className={TD} />
                   <td className={TD} />
                   <td className={TD} />

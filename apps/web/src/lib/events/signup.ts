@@ -64,6 +64,7 @@ export interface SignupFeeLine {
   categoryIds: string[];
   /** What the person signing up owes for this game. */
   amount: number;
+  noFee: boolean;
   /** The whole pair or team, when its players are named on the form. */
   team: { players: number; total: number } | null;
 }
@@ -78,6 +79,8 @@ export function signupFees(
   modules: ReadonlyArray<FeeModuleLike>,
   selected: Readonly<Record<string, SignupChoice>>,
   ownName = "",
+  /** Spec 035: the signed-in person owes no fee in this event; their teammates still do. */
+  noFee = false,
 ): SignupFees {
   const lines: SignupFeeLine[] = [];
   for (const mod of modules) {
@@ -97,10 +100,11 @@ export function signupFees(
     lines.push({
       moduleId: mod.id,
       categoryIds: chosen.map((c) => c.id),
-      amount: basis === "PER_ENTRY" ? fee * chosen.length : fee,
+      amount: noFee ? 0 : basis === "PER_ENTRY" ? fee * chosen.length : fee,
+      noFee: noFee && fee > 0,
       team:
         others > 0 && fee > 0
-          ? { players: others + 1, total: basis === "PER_TEAM" ? fee : fee * (others + 1) }
+          ? { players: others + 1, total: basis === "PER_TEAM" ? fee : fee * (others + (noFee ? 0 : 1)) }
           : null,
     });
   }

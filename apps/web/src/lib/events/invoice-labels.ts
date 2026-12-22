@@ -18,6 +18,7 @@ export const INVOICE_WORDS = {
   group: ["Group", "समूह"],
   fee: ["Fee", "शुल्क"],
   free: ["Free", "निःशुल्क"],
+  noFee: ["No fee", "शुल्क नहीं"],
   total: ["Total", "कुल"],
   toPay: ["To pay", "देना है"],
   player: ["Player", "खिलाड़ी"],

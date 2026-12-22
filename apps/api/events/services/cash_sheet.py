@@ -1,5 +1,7 @@
 """The printed sheet of the cash counter: everyone who has a fee, once, with the amount.
 
+People who owe no fee are listed too, so nobody asks them for money (spec 035).
+
 It says what is expected, never what came in: coordinators write that on the paper (ADR 0002).
 """
 
@@ -12,7 +14,7 @@ from uuid import UUID
 
 from accounts.models import MemberProfile
 from events.models import EventRegistration, Festival
-from events.services.fees import effective_fee_billing_basis, is_team_fee, team_payer_id
+from events.services.fees import effective_fee_billing_basis, is_team_fee, team_payer
 from events.services.invoices import _Book, _make_missing, _make_missing_teams
 
 
@@ -22,6 +24,7 @@ class _Due:
     kind: str  # "member", "name" for a player without a card, "team" for one fee per team
     who: Any
     amount: int
+    waived: bool = False
 
 
 def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
@@ -39,8 +42,13 @@ def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
         elif reg.team is not None and is_team_fee(
             effective_fee_billing_basis(festival, module), reg
         ):
-            payer = team_payer_id(reg)
-            people = [("member", payer) if payer else ("team", reg.team_id)]
+            places = list(reg.team.members.all())
+            payer = team_payer(reg, book.freed)
+            if payer is not None and payer.member_id is not None:
+                people = [("member", payer.member_id)]
+            elif payer is not None or not places:
+                people = [("team", reg.team_id)]
+            people += [("member", p.member_id) for p in places if p.member_id in book.freed]
         elif reg.team is not None:
             people = [
                 ("member", p.member_id) if p.member_id else ("name", p.id)
@@ -51,7 +59,8 @@ def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
             if unit in seen:
                 continue
             seen.add(unit)
-            yield _Due(reg, kind, who, int(module.entry_fee_amount))
+            waived = kind == "member" and who in book.freed
+            yield _Due(reg, kind, who, 0 if waived else int(module.entry_fee_amount), waived)
 
 
 def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[str, Any]:
@@ -76,6 +85,7 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
                 "team_name": "",
                 "games": [],
                 "amount": 0,
+                "waived": due.waived,
             },
         )
         line["amount"] += due.amount

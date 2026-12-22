@@ -21,9 +21,25 @@ COLUMNS = [
     ("Cultural / सांस्कृतिक", 40),
     ("Fun games / मनोरंजक खेल", 30),
     ("Fee ₹ / शुल्क", 12),
+    ("Why no fee / शुल्क क्यों नहीं", 34),
     ("Over limit / सीमा से ज़्यादा", 18),
     ("STAFF ONLY / केवल स्टाफ़", 24),
 ]
+
+
+REASONS = {
+    "STUDIES": "Good studies / अच्छी पढ़ाई",
+    "ACHIEVEMENT": "Extraordinary achievement / विशेष उपलब्धि",
+    "OTHER": "Other / अन्य",
+    "NOMINATION": "Approved nomination / स्वीकृत नामांकन",
+}
+
+
+def _why_no_fee(waivers: list[dict[str, str]]) -> str:
+    return ", ".join(
+        f"{REASONS[w['reason']]}: {w['note']}" if w["note"] else REASONS[w["reason"]]
+        for w in waivers
+    )
 
 
 def _games(rows: list[dict[str, str]]) -> str:
@@ -54,6 +70,7 @@ def people_list_xlsx(festival: Festival) -> bytes:
                 _games(p["cultural"]),
                 _games(p["fun"]),
                 p["total"],
+                _why_no_fee(p["waivers"]),
                 "YES / हाँ" if p["over_limit"] else "",
             ],
         )

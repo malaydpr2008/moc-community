@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { Field, INPUT, Segments } from "@/components/domain/events/signup/parts";
 import type { IntakeCategoryOption, IntakeModuleOption } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import {
   isTeamType,
   MAX_TEAM_PLAYERS,

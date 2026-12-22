@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { Link } from "@/i18n/routing";
-import { fetchReadiness } from "@/lib/events/invoice-api";
+import { fetchReadiness } from "@/lib/events/people-api";
 
 const CODES = ["people_same", "people_over_limit"] as const;
 

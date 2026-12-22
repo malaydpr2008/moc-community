@@ -15,8 +15,8 @@ from uuid import UUID
 from accounts.models import MemberProfile
 from accounts.services.person_numbers import person_number
 from events.models import EventRegistration, Festival
+from events.services.entry_book import EntryBook
 from events.services.fees import effective_fee_billing_basis, is_team_fee, team_payer
-from events.services.invoices import _Book, _make_missing, _make_missing_teams
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class _Due:
     waived: bool = False
 
 
-def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
+def _dues(festival: Festival, book: EntryBook) -> Iterator[_Due]:
     """Every fee of the event once: who owes it and for which entry."""
     seen: set[tuple[Any, ...]] = set()
     for reg in sorted(
@@ -65,8 +65,8 @@ def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
 
 
 def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[str, Any]:
-    """A line for each person with a fee, cards or not. The total is the sum of all invoices."""
-    book = _Book(festival)
+    """A line for each person with a fee, cards or not."""
+    book = EntryBook(festival)
     lines: dict[tuple[str, Any], dict[str, Any]] = {}
     first: dict[tuple[str, Any], EventRegistration] = {}
     for due in _dues(festival, book):
@@ -78,7 +78,6 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
         line = lines.setdefault(
             key,
             {
-                "number": "",
                 "person_number": "",
                 "name": "",
                 "name_hi": "",
@@ -94,16 +93,12 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
         line["games"].append({"name": module.name, "name_hi": module.name_hi or ""})
 
     people = MemberProfile.objects.in_bulk([who for kind, who in lines if kind == "member"])
-    numbers = _make_missing(festival, book)
-    by_team = [first[key] for key in lines if key[0] != "member"]
-    team_numbers = _make_missing_teams(festival, by_team)
     for key, line in lines.items():
         kind, who = key
         reg = first[key]
         if kind == "member":
             member = people[who]
             line.update(
-                number=numbers[who].number if who in numbers else "",
                 person_number=person_number(member),
                 name=member.full_name,
                 name_hi=member.full_name_hi or "",
@@ -112,8 +107,7 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
             )
             continue
         assert reg.team is not None
-        invoice = team_numbers.get(reg.id)
-        line.update(number=invoice.number if invoice else "", team_name=reg.team.name)
+        line["team_name"] = reg.team.name
         if kind == "team":
             line["name"], line["name_hi"] = reg.team.name, reg.team.name_hi or ""
             continue
@@ -124,6 +118,6 @@ def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[st
             line["village_unit_hi"] = captain.village_unit_hi or ""
     rows = sorted(
         lines.values(),
-        key=lambda r: (r["village_unit"].casefold(), r["name"].casefold(), r["number"]),
+        key=lambda r: (r["village_unit"].casefold(), r["name"].casefold(), r["person_number"]),
     )
     return {"rows": rows, "total": sum(r["amount"] for r in rows)}

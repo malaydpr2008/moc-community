@@ -12,7 +12,7 @@ const REASONS: FeeWaiverStaffReasonEnum[] = ["STUDIES", "ACHIEVEMENT", "OTHER"];
 
 /**
  * Spec 035: frees a person from every fee of the event, with the reason. Staff only, and never on
- * paper: the invoice and the cash sheet only say "No fee".
+ * paper: the cash sheet only says "No fee".
  */
 export function FeeWaiverBox({
   person,

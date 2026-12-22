@@ -6,12 +6,13 @@ import { useLocale, useTranslations } from "next-intl";
 import type { CategoryWinners, FestivalDetail, FestivalSections } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { HeroTools } from "@/components/domain/event-site/hero-tools";
+import { MemberCard } from "@/components/domain/event-site/member-card";
 import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
-import { ShareButton } from "@/components/domain/ShareButton";
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
@@ -178,80 +179,101 @@ function EventHero({
       </Link>
     ) : null;
 
-  const actions = (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
-      <Link href={button.href} className={HERO_BUTTON}>
-        {button.text}
-      </Link>
-      {note && <p className="font-medium">{note}</p>}
-      {extra}
-      {festival.is_published !== false && (
-        <ShareButton look="hero" title={title} text={shareText} path={base} className="sm:basis-full" />
-      )}
-      <p className="font-medium sm:basis-full">{t("purpose")}</p>
-    </div>
-  );
-
-  if (plan.phase === "during") {
-    const today = new Intl.DateTimeFormat(locale === "hi" ? "hi-IN" : "en-IN", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "UTC",
-    }).format(new Date(`${todayIso()}T00:00:00Z`));
-    return (
-      <Hero>
-        <div className="space-y-3">
-          <p className="font-semibold lg:text-xl">
-            {plan.of > 1 ? t("dayOf", { day: plan.day, of: plan.of, date: today }) : today}
-            {venue && <span className="block">{venue}</span>}
-          </p>
-          <h1 className="font-heading text-[28px] font-extrabold leading-tight tracking-tight text-balance lg:text-[44px]">
-            {liveCount > 0 ? t("gamesOnNow", { count: liveCount }) : title}
-          </h1>
-          {actions}
-        </div>
-      </Hero>
-    );
-  }
+  const during = plan.phase === "during";
+  const today = new Intl.DateTimeFormat(locale === "hi" ? "hi-IN" : "en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${todayIso()}T00:00:00Z`));
 
   return (
-    <Hero>
-      <div className="grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-16 lg:gap-y-4">
-        <h1
-          className={cn(
-            "font-heading text-[25px] font-extrabold leading-tight tracking-tight text-balance lg:self-end lg:text-[44px]",
-            date && "lg:col-start-2",
+    <Hero className="relative py-5 lg:py-12">
+      <FlowerPattern />
+      <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-center lg:gap-x-16 lg:gap-y-9">
+        <div className="min-w-0 space-y-4 lg:space-y-7">
+          {during && (
+            <p className="font-semibold lg:text-xl">
+              {plan.of > 1 ? t("dayOf", { day: plan.day, of: plan.of, date: today }) : today}
+              {venue && <span className="block">{venue}</span>}
+            </p>
           )}
-        >
-          {title}
-        </h1>
-        {date && (
-          <div className="flex items-center gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-            <span
-              className={cn(
-                "whitespace-nowrap font-heading font-extrabold leading-[0.9] tracking-[-0.05em] tabular-nums",
-                date.days.length > 3 ? "text-[60px] lg:text-[130px]" : "text-[92px] lg:text-[200px]",
-              )}
-            >
-              {date.days}
-            </span>
-            <span className="min-w-0 text-[17px] font-semibold leading-6 lg:hidden">
-              <span className="block">{date.month}</span>
-              <span className="block font-medium">{date.weekdays}</span>
-              {venue && <span className="block break-words">{venue}</span>}
-            </span>
+          <h1 className="font-heading text-[27px] font-extrabold leading-[1.15] tracking-tight text-balance lg:text-[52px]">
+            {during && liveCount > 0 ? t("gamesOnNow", { count: liveCount }) : title}
+          </h1>
+          {!during &&
+            (date ? (
+              <div className="flex items-center gap-4 lg:gap-7">
+                <span
+                  className={cn(
+                    "-my-1.5 whitespace-nowrap font-heading font-extrabold leading-[0.85] lg:-my-4 tracking-[-0.05em] tabular-nums",
+                    date.days.length > 3 ? "text-[56px] lg:text-[104px]" : "text-[84px] lg:text-[148px]",
+                  )}
+                >
+                  {date.days}
+                </span>
+                <span className="min-w-0 border-l-2 border-white/40 pl-4 text-[17px] leading-6 lg:pl-7 lg:text-[22px] lg:leading-8">
+                  <span className="block font-bold">{date.month}</span>
+                  <span className="block">{date.weekdays}</span>
+                  {venue && <span className="block break-words font-bold">{venue}</span>}
+                </span>
+              </div>
+            ) : (
+              <p className="text-lg font-semibold">
+                {t("dateSoon")}
+                {venue && <span className="block">{venue}</span>}
+              </p>
+            ))}
+          <div className="flex flex-col gap-x-5 gap-y-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <Link href={button.href} className={cn(HERO_BUTTON, "lg:min-h-15 lg:px-9 lg:text-xl")}>
+              {button.text}
+            </Link>
+            {note && <p className="font-medium">{note}</p>}
+            {extra}
           </div>
-        )}
-        <div className={cn("min-w-0 space-y-4", date && "lg:col-start-2")}>
-          <p className={date ? "hidden text-xl font-semibold leading-8 lg:block" : "text-lg font-semibold"}>
-            {date ? `${date.month}, ${date.weekdays}` : t("dateSoon")}
-            {venue && <span className="block">{venue}</span>}
-          </p>
-          {actions}
+        </div>
+        <MemberCard />
+        <div className="flex flex-col gap-3 lg:col-span-2 lg:flex-row lg:items-center lg:justify-between">
+          <HeroTools
+            share={festival.is_published !== false ? { title, text: shareText, path: base } : null}
+          />
+          <p className="text-center font-medium sm:text-left">{t("purpose")}</p>
         </div>
       </div>
     </Hero>
+  );
+}
+
+/** A floor drawing of petals and dots, faint behind the card: the festive sign of the first block. */
+function FlowerPattern() {
+  const ring = (count: number, draw: (angle: number) => React.ReactNode) =>
+    Array.from({ length: count }, (_, i) => draw((360 / count) * i));
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-4 -right-4 overflow-hidden sm:-left-6 sm:-right-6 lg:[mask-image:linear-gradient(to_left,transparent,#000_10rem)]">
+      <svg
+        viewBox="-200 -200 400 400"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        className="absolute -right-28 -top-24 h-88 w-88 text-white/20 lg:-right-32 lg:top-1/2 lg:h-168 lg:w-168 lg:-translate-y-1/2"
+        style={{ maskImage: "radial-gradient(circle, #000 45%, transparent 71%)" }}
+      >
+        {ring(8, (a) => (
+          <path key={`a${a}`} d="M0 -28C26 -58 20 -86 0 -104C-20 -86 -26 -58 0 -28Z" transform={`rotate(${a})`} />
+        ))}
+        {ring(16, (a) => (
+          <path key={`b${a}`} d="M0 -104C22 -122 18 -146 0 -162C-18 -146 -22 -122 0 -104Z" transform={`rotate(${a + 11.25})`} />
+        ))}
+        {ring(16, (a) => (
+          <circle key={`c${a}`} cy="-168" r="4" fill="currentColor" stroke="none" transform={`rotate(${a})`} />
+        ))}
+        {ring(32, (a) => (
+          <circle key={`d${a}`} cy="-186" r="2.4" fill="currentColor" stroke="none" transform={`rotate(${a})`} />
+        ))}
+        <circle r="20" />
+        <circle r="104" />
+      </svg>
+    </div>
   );
 }
 

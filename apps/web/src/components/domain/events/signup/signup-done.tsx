@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clock, FileText } from "lucide-react";
+import { Check, Clock, User } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
 
@@ -12,27 +12,26 @@ import { EventInvite } from "@/components/domain/site/invite";
 import { TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
-import { invoicePath } from "@/lib/events/invoice-api";
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import type { SignupWho } from "@/lib/events/signup";
 import { pickField } from "@/lib/pick";
 
 /**
  * After sending: whether they are on the list, the number, the fee, and the one thing to do next. For
- * oneself that is the invoice, for somebody else the link to connect, for a guest an account.
+ * oneself that is the profile, for somebody else the link to connect, for a guest an account.
  */
 export function SignupDone({
   slug,
   receipt,
   who,
-  child,
+  isMyChild,
   onAnother,
 }: {
   slug: string;
   receipt: IntakeReceipt;
   who: SignupWho;
   /** A child linked to the account: the parent keeps the entry. */
-  child: { memberId: string } | null;
+  isMyChild: boolean;
   onAnother: () => void;
 }) {
   const t = useTranslations("signup");
@@ -43,9 +42,9 @@ export function SignupDone({
   const name = receipt.full_name;
   const statusPath = `/events/${slug}/digitize/status?code=${encodeURIComponent(receipt.reference_code)}`;
   const findPath = `/events/${slug}/participants?q=${encodeURIComponent(name)}`;
-  const own = who === "SELF" || child !== null;
+  const own = who === "SELF" || isMyChild;
   const games = [...new Set(receipt.items.map((i) => pickField(locale, i, "module_label")))].filter(Boolean);
-  const invoice = receipt.invoice;
+  const fee = receipt.fee;
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -72,7 +71,7 @@ export function SignupDone({
           {isIn
             ? who === "SELF"
               ? t("doneSelf")
-              : child
+              : isMyChild
                 ? t("doneChild")
                 : who === "OTHER"
                   ? t("doneOther", { name })
@@ -88,21 +87,21 @@ export function SignupDone({
           </span>
         </Fact>
         {games.length > 0 && <Fact label={t("step.events")}>{games.join(", ")}</Fact>}
-        {invoice && (
+        {fee && (
           <Fact label={t("total")}>
             <span className="tabular-nums" data-testid="signup-total">
-              {invoice.amount_open ? t("amountOpen") : invoice.total > 0 ? rupees(invoice.total) : t("free")}
+              {fee.amount_open ? t("amountOpen") : fee.total > 0 ? rupees(fee.total) : t("free")}
             </span>
           </Fact>
         )}
       </dl>
-      {invoice && invoice.total > 0 && (
+      {fee && fee.total > 0 && (
         <p className="text-muted-foreground">{t(isIn ? "payOrganizer" : "payAfterApproval")}</p>
       )}
 
       <p className="text-muted-foreground">{t("purpose")}</p>
 
-      {who === "OTHER" && !child && !isChange && (
+      {who === "OTHER" && !isMyChild && !isChange && (
         <section className="space-y-3 rounded-[14px] bg-accent p-4.5">
           <h2 className="font-heading text-[19px] font-bold">{t("letConnect", { name })}</h2>
           <p>{t(isIn ? "letConnectHint" : "letConnectLater", { name })}</p>
@@ -121,14 +120,10 @@ export function SignupDone({
       )}
 
       <div className="space-y-2.5">
-        {own && invoice && (
-          <Link
-            href={invoicePath(slug, child ? { memberId: child.memberId } : undefined)}
-            prefetch={false}
-            className={MAIN_BUTTON}
-          >
-            <FileText className="h-5 w-5" aria-hidden="true" />
-            {t("openInvoice")}
+        {own && !isChange && (
+          <Link href={isIn && !isMyChild ? "/me#my-entries" : "/me#family"} className={MAIN_BUTTON}>
+            <User className="h-5 w-5" aria-hidden="true" />
+            {t("openMine")}
           </Link>
         )}
         {!isChange && (

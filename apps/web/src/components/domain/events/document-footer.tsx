@@ -1,7 +1,7 @@
 "use client";
 
 import { useSite } from "@/components/domain/site-provider";
-import { inLang, type DocumentLang } from "@/lib/events/invoice-labels";
+import { inLang, type DocumentLang } from "@/lib/events/document-lang";
 import { cn } from "@/lib/utils";
 
 /** Spec 036 (FR-011): on every printed paper, in small letters, what this website is. */

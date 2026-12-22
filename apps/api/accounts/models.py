@@ -210,7 +210,7 @@ class PersonNumber(models.Model):
 
 
 class GuardianLink(models.Model):
-    """Spec 034: a parent sees the entries and invoices of a child who has no account.
+    """Spec 034: a parent sees the entries of a child who has no account.
 
     The child stays a separate person: a link can be removed, joining two cards cannot.
     """

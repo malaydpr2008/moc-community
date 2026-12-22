@@ -1,7 +1,6 @@
 "use client";
 
-import type { ClaimRelationEnum, MyInvoices } from "@moc-community/api-client";
-import { FileText } from "lucide-react";
+import type { ClaimRelationEnum, MyFamily } from "@moc-community/api-client";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
@@ -9,31 +8,33 @@ import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { fetchMyInvoices, invoicePath, removeMyChild } from "@/lib/events/invoice-api";
-import { rupees } from "@/lib/events/invoice-labels";
+import { fetchMyFamily, removeMyChild } from "@/lib/events/people-api";
 import { submitIdentityClaim } from "@/lib/events/sheet-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-type FittingCard = MyInvoices["cards"][number];
+type FittingCard = MyFamily["cards"][number];
 
 const BUTTON = "min-h-12 rounded-lg px-4 text-base font-semibold disabled:opacity-60";
 const MAIN = `${BUTTON} bg-primary text-primary-foreground`;
 const OTHER = `${BUTTON} border border-border bg-card`;
 
-/** Spec 034: my invoices and my children's, and the entries that carry my phone number and email. */
-export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
-  const t = useTranslations("myInvoices");
+/**
+ * My children and their games, my own entries that still wait for approval, and entries that carry my
+ * phone number and email. My approved entries are in `MyEntriesCard`.
+ */
+export function FamilyCard({ hasPhone, onLinked }: { hasPhone: boolean; onLinked: () => void }) {
+  const t = useTranslations("family");
   const locale = useLocale();
   const replyError = useReplyError();
-  const [data, setData] = useState<MyInvoices | null>(null);
+  const [data, setData] = useState<MyFamily | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const load = useCallback(async () => {
-    const res = await orOffline(fetchMyInvoices());
+    const res = await orOffline(fetchMyFamily());
     setFailed(!res.ok);
     if (res.ok && res.data) setData(res.data);
   }, []);
@@ -51,6 +52,7 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
     if (res.ok && res.data) {
       const name = pickField(locale, card, "name");
       setSaid({ text: t(res.data.status === "APPROVED" ? "linked" : "waits", { name }) });
+      if (res.data.status === "APPROVED") onLinked();
       await load();
     } else {
       const again = res.errorBody?.code === "duplicate_pending_claim";
@@ -71,8 +73,17 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
     setBusy(false);
   };
 
+  // My approved entries have their own list above; here only what still waits for approval.
+  const people = (data?.people ?? []).flatMap((p) => {
+    if (p.link_id) return [p];
+    const events = p.events
+      .map((e) => ({ ...e, games: e.games.filter((g) => g.waiting) }))
+      .filter((e) => e.games.length > 0);
+    return events.length > 0 ? [{ ...p, events }] : [];
+  });
+
   return (
-    <section id="my-invoices" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
+    <section id="family" className="scroll-mt-20 space-y-3 border-t border-border pt-6">
       <h2 className={SECTION_TITLE}>{t("title")}</h2>
       <p className="text-muted-foreground">{t("hint")}</p>
       <div className="space-y-4 text-base">
@@ -132,7 +143,7 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
           </section>
         ))}
 
-        {(data?.people ?? []).map((person) => {
+        {people.map((person) => {
           const linkId = person.link_id;
           return (
             <section key={person.member_id} className="space-y-2">
@@ -140,35 +151,35 @@ export function MyInvoicesCard({ hasPhone }: { hasPhone: boolean }) {
                 {pickField(locale, person, "name")}
                 {!linkId && <span className="font-normal text-muted-foreground"> ({t("me")})</span>}
               </h3>
-              {person.events.length === 0 && (
-                <p className="text-muted-foreground">
-                  {t("noEntry")}{" "}
-                  <Link href="/events" className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
-                    {t("seeEvents")}
-                  </Link>
-                </p>
-              )}
-              {person.events.map((e) => (
-                <Link
-                  key={e.slug}
-                  href={invoicePath(e.slug, linkId ? { memberId: person.member_id } : {})}
-                  className="block space-y-1 rounded-xl border border-border bg-background p-3 hover:border-primary"
-                >
-                  <span className="flex items-baseline justify-between gap-3 font-semibold">
-                    <span className="min-w-0 break-words">{pickField(locale, e, "title")}</span>
-                    <span className="whitespace-nowrap tabular-nums">
-                      {e.state === "TO_PAY" ? rupees(e.total) : t(`state.${e.state}`)}
-                    </span>
-                  </span>
-                  <span className="block break-words text-muted-foreground">
-                    {e.games.map((g) => pickField(locale, g, "name")).join(", ")}
-                  </span>
-                  <span className="flex items-center gap-2 pt-1 font-semibold text-primary">
-                    <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    {t("open")}
-                  </span>
-                </Link>
-              ))}
+              {person.events.length === 0 && <p className="text-muted-foreground">{t("noEntry")}</p>}
+              {person.events.map((e) => {
+                const title = pickField(locale, e, "title");
+                return (
+                  <div key={e.slug}>
+                    <p className="break-words font-semibold">
+                      {e.on_list && person.person_number ? (
+                        <Link
+                          href={`/events/${e.slug}/people/${encodeURIComponent(person.person_number)}`}
+                          prefetch={false}
+                          className="inline-flex min-h-12 items-center text-primary underline underline-offset-4"
+                        >
+                          {title}
+                        </Link>
+                      ) : (
+                        title
+                      )}
+                    </p>
+                    <p className="break-words text-muted-foreground">
+                      {e.games
+                        .map((g) => {
+                          const name = pickField(locale, g, "name");
+                          return g.waiting ? t("waiting", { game: name }) : name;
+                        })
+                        .join(", ")}
+                    </p>
+                  </div>
+                );
+              })}
               {linkId &&
                 (removing === linkId ? (
                   <div className="space-y-2 rounded-xl border border-border p-3">

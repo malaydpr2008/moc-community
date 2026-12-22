@@ -30,7 +30,6 @@ from events.models import (
 from events.services import intake, people
 from events.services import registration_excel as rx
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
-from events.services.invoices import invoice_for_member
 
 pytestmark = pytest.mark.django_db
 DAY = datetime.date(2030, 1, 2)
@@ -317,7 +316,6 @@ def test_pairs_are_listed_joined_and_flagged_when_together_over_the_limit(
     _enter(event, b, "Art 1", "Art 2", "Game A")
     _enter(event, child, "Art 1")
     _enter(event, namesake, "Art 1")
-    old_number = invoice_for_member(event, b).number
     client, _ = admin
     url = f"/api/v1/festivals/{event.slug}/people/"
     found = client.get(url).data
@@ -336,8 +334,6 @@ def test_pairs_are_listed_joined_and_flagged_when_together_over_the_limit(
     # Both were in Game A: one entry stays.
     assert _group(event, "Game A").registrations.count() == 1
     assert MemberProfile.objects.filter(full_name__in=["Asha Devi", "आशा देवी"]).count() == 2
-    again = client.get(f"/api/v1/festivals/{event.slug}/invoices/?q={old_number}").data["results"]
-    assert len(again) == 1 and again[0]["total"] == 400
 
 
 def test_different_people_are_not_asked_about_again_until_details_change(

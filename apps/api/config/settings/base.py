@@ -202,8 +202,6 @@ REST_FRAMEWORK = {
         "intake_submit": "60/min",
         "intake_phone": "30/hour",  # Per phone number: one helper may enter many relatives.
         "intake_status": "60/min",
-        # Spec 036: a crowd in a hall opens these; a program that copies all of them is slowed.
-        "public_invoice": "120/min",
         "edit_suggestions": "20/hour",
         "feedback_post": "15/hour",
         "identity_claims": "15/hour",
@@ -257,14 +255,6 @@ SPECTACULAR_SETTINGS = {
             ("ACHIEVEMENT", "Extraordinary achievement"),
             ("OTHER", "Other"),
         ],
-        "InvoiceStateEnum": [
-            ("WAITING", "Waiting for approval"),
-            ("TO_PAY", "To pay"),
-            ("FREE", "Free"),
-            ("OPEN", "The event organizer writes the amount"),
-            ("CANCELLED", "Cancelled"),
-        ],
-        "InvoiceKindEnum": [("PERSON", "Person"), ("TEAM", "Team")],
         "IntakeStateEnum": [
             ("OPEN", "Open"),
             ("NOT_YET", "Not open yet"),

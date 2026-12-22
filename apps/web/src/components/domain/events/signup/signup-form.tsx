@@ -40,23 +40,23 @@ import {
   type IntakePerson,
   type IntakeReceipt,
 } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import {
-  addKeptInvoice,
+  addKeptEntry,
   askedDetails,
   commonFee,
   draftHasAnswers,
   draftKey,
   fittingGames,
   keepKnownChoices,
-  keptInvoicesKey,
+  keptEntriesKey,
   MAX_TEAM_PLAYERS,
   missingDetails,
   parseDraft,
-  parseKeptInvoices,
+  parseKeptEntries,
   signupFees,
   teamPlayerNames,
-  type KeptInvoice,
+  type KeptEntry,
   type RequiredDetail,
   type SignupChoice,
   type SignupWho,
@@ -134,7 +134,7 @@ export function SignupForm({ slug }: { slug: string }) {
   const [openGames, setOpenGames] = useState<ReadonlySet<string>>(() => new Set());
   const [restored, setRestored] = useState(false);
   const [askClear, setAskClear] = useState(false);
-  const [kept, setKept] = useState<KeptInvoice[]>([]);
+  const [kept, setKept] = useState<KeptEntry[]>([]);
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -173,7 +173,7 @@ export function SignupForm({ slug }: { slug: string }) {
       setRules(draft.rules);
       setRestored(true);
     }
-    setKept(parseKeptInvoices(readStore(keptInvoicesKey(slug))));
+    setKept(parseKeptEntries(readStore(keptEntriesKey(slug))));
     void loadOptions();
   }, [slug, loadOptions]);
 
@@ -293,7 +293,7 @@ export function SignupForm({ slug }: { slug: string }) {
   const fees = useMemo(
     () =>
       signupFees(
-        // One more group of a game that is on the invoice already costs nothing more.
+        // One more group of a game the person is in already costs nothing more.
         modules.map((m) =>
           alreadyIn.has(m.id) && m.effective_fee_billing_basis !== "PER_ENTRY" ? { ...m, entry_fee_amount: 0 } : m,
         ),
@@ -589,13 +589,13 @@ export function SignupForm({ slug }: { slug: string }) {
       writeStore(draftKey(slug), null);
       setReceipt(res.data);
       setRestored(false);
-      if (res.data.invoice) {
-        const list = addKeptInvoice(parseKeptInvoices(readStore(keptInvoicesKey(slug))), {
-          // The number that opens the status page; the invoice itself needs a sign-in.
+      if (res.data.fee) {
+        const list = addKeptEntry(parseKeptEntries(readStore(keptEntriesKey(slug))), {
+          // The number that opens the status page.
           number: res.data.reference_code,
           name: res.data.full_name,
         });
-        writeStore(keptInvoicesKey(slug), JSON.stringify(list));
+        writeStore(keptEntriesKey(slug), JSON.stringify(list));
         setKept(list);
       }
     } catch {
@@ -631,7 +631,7 @@ export function SignupForm({ slug }: { slug: string }) {
         slug={slug}
         receipt={receipt}
         who={who}
-        child={child ? { memberId: child.member_id } : null}
+        isMyChild={child !== undefined}
         onAnother={() => startAgain(true)}
       />
     );
@@ -668,7 +668,7 @@ export function SignupForm({ slug }: { slug: string }) {
       <button
         type="button"
         onClick={() => {
-          writeStore(keptInvoicesKey(slug), null);
+          writeStore(keptEntriesKey(slug), null);
           setKept([]);
         }}
         className={QUIET_BUTTON}

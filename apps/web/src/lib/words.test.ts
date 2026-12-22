@@ -18,6 +18,15 @@ for (const language of ["en", "hi"]) {
     const found = texts(JSON.parse(readFileSync(file, "utf8"))).filter(([, text]) => OLD_WORD.test(text));
     assert.deepEqual(found, []);
   });
+
+  // The site gives no invoices (ADR 0012). The word "बिल" also starts "बिल्कुल".
+  test(`no text of ${language}.json offers an invoice`, () => {
+    const file = new URL(`../../messages/${language}.json`, import.meta.url);
+    const found = texts(JSON.parse(readFileSync(file, "utf8"))).filter(([, text]) =>
+      /\binvoices?\b|बिल(?![\u0900-\u097f])/i.test(text),
+    );
+    assert.deepEqual(found, []);
+  });
 }
 
 test("no fixed text or link in the code speaks of registration", () => {

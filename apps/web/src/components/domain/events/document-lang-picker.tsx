@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import type { DocumentLang } from "@/lib/events/invoice-labels";
+import type { DocumentLang } from "@/lib/events/document-lang";
 import { cn } from "@/lib/utils";
 
 /** Hindi, English or both on the paper, whatever language the screen is in. */
@@ -13,9 +13,9 @@ export function DocumentLangPicker({
   value: DocumentLang;
   onChange: (lang: DocumentLang) => void;
 }) {
-  const t = useTranslations("invoice");
+  const t = useTranslations("documentLang");
   return (
-    <div role="group" aria-label={t("langLabel")} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={t("label")} className="flex flex-wrap gap-2">
       {(["hi", "en", "both"] as const).map((lang) => (
         <button
           key={lang}
@@ -29,7 +29,7 @@ export function DocumentLangPicker({
               : "border-border bg-card hover:border-primary",
           )}
         >
-          {t(`lang.${lang}`)}
+          {t(lang)}
         </button>
       ))}
     </div>

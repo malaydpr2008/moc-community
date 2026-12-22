@@ -1,7 +1,7 @@
 """Spec 035: people honored for studies or achievements owe no fee in an event (ADR 0004).
 
 The waiver belongs to the person, so it covers every present and later entry of theirs, and nobody
-else's. Invoices and the cash sheet only say "No fee": the reason is for staff.
+else's. The cash sheet only says "No fee": the reason is for staff.
 """
 
 from __future__ import annotations

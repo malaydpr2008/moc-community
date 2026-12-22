@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FileText, WifiOff } from "lucide-react";
+import { WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useAuth } from "@/components/domain/auth-provider";
@@ -13,9 +13,7 @@ import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet"
 import { ShareButton } from "@/components/domain/ShareButton";
 import { PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/routing";
 import { timeInWords } from "@/lib/events/event-home";
-import { invoicePath } from "@/lib/events/invoice-api";
 import { gameNames, type PersonEntry } from "@/lib/events/participant-people";
 import { dayItems, isOver, itemsOfEntries, type DayItem } from "@/lib/events/schedule-day";
 import type { ParticipantSheetRow } from "@/lib/events/sheet-api";
@@ -26,7 +24,7 @@ import { cn } from "@/lib/utils";
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center text-left text-base font-semibold text-primary underline underline-offset-4 hover:text-primary-strong";
 
-/** One person: all their games, when and where, the invoice, "this is me" (spec 038, story 3). */
+/** One person: all their games, when and where, "this is me" (spec 038, story 3). */
 export function PersonPage({ slug, number }: { slug: string; number: string }) {
   const t = useTranslations("people038");
   const locale = useLocale();
@@ -143,12 +141,6 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
       </section>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-        <Button asChild className="min-h-13 rounded-[10px] text-[17px] font-bold [&_svg]:size-5">
-          <Link href={invoicePath(slug, { personNumber: person.number })} prefetch={false}>
-            <FileText aria-hidden="true" />
-            {t("openInvoice")}
-          </Link>
-        </Button>
         <ShareButton
           title={name}
           text={gameNames(person, locale).join(", ")}

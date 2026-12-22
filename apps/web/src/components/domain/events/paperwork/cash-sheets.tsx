@@ -5,10 +5,10 @@
  */
 import type { CashSheet } from "@moc-community/api-client";
 
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import { pages } from "@/lib/events/paper-kit";
 
-import { PersonNumber, PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
+import { PaperHeader, PaperPage, Signatures, TD, TH, WriteLine, type PaperCommon } from "./paper-frame";
 import { paperworkText, pl, type PaperworkLang } from "./paperwork-types";
 
 const NOTES = [500, 200, 100, 50, 20, 10];
@@ -44,7 +44,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
             <thead>
               <tr>
                 <th className={`${TH} w-8`}>#</th>
-                <th className={`${TH} w-20`}>{pl(lang, "Invoice", "बिल")}</th>
+                <th className={`${TH} w-20`}>{pl(lang, "Person No.", "व्यक्ति नंबर")}</th>
                 <th className={TH}>{pl(lang, "Name, village", "नाम, गाँव")}</th>
                 <th className={`${TH} w-1/4`}>{pl(lang, "For", "किसके लिए")}</th>
                 <th className={`${TH} w-14`}>{pl(lang, "To pay", "देना है")}</th>
@@ -58,12 +58,11 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
               {rows.map((r, i) => (
                 <tr key={i} className="break-inside-avoid">
                   <td className={`${TD} h-10`}>{r ? page * perPage + i + 1 : ""}</td>
-                  <td className={`${TD} font-mono text-[10px]`}>{r?.number ?? ""}</td>
+                  <td className={`${TD} font-mono text-[10px]`}>{r?.person_number ?? ""}</td>
                   <td className={TD}>
                     {r && (
                       <>
                         <span className="font-bold">{paperworkText(lang, r.name, r.name_hi)}</span>
-                        <PersonNumber of={r} />
                         <span className="block text-[10px]">
                           {[paperworkText(lang, r.village_unit, r.village_unit_hi), r.team_name !== r.name ? r.team_name : ""].filter(Boolean).join(" · ")}
                         </span>

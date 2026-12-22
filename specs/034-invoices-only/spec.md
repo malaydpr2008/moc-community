@@ -1,5 +1,8 @@
 # Feature Specification: Invoices only, no payment tracking
 
+> **Changed on 22 December 2026**: the site gives no invoices any more ([ADR 0012](../../docs/adr/0012-no-invoices.md)). What this
+> spec says about invoices is history.
+
 **Feature Branch**: `feat/spec-034-invoices-only`
 
 **Created**: 2026-12-22

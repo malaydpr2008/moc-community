@@ -15,9 +15,7 @@ export type ActivityType = components["schemas"]["ActivityType"];
 export type LibraryProblem = components["schemas"]["LibraryProblem"];
 export type StarterResult = components["schemas"]["StarterResult"];
 export type JoinCheck = components["schemas"]["JoinCheck"];
-export type MyInvoices = components["schemas"]["MyInvoices"];
-export type MyInvoicePerson = components["schemas"]["MyInvoicePerson"];
-export type MyInvoiceEvent = components["schemas"]["MyInvoiceEvent"];
+export type MyFamily = components["schemas"]["MyFamily"];
 export type FittingCard = components["schemas"]["FittingCard"];
 export type FeeWaiverStaffReasonEnum = components["schemas"]["FeeWaiverStaffReasonEnum"];
 export type GiveWaiver = components["schemas"]["GiveWaiver"];
@@ -113,16 +111,8 @@ export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
 export type IntakeOptions = components["schemas"]["IntakeOptions"];
 export type IntakePerson = components["schemas"]["IntakePerson"];
 export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
-// Spec 032: invoices, the ready-to-open check and building teams
-export type Invoice = components["schemas"]["Invoice"];
-export type InvoiceEvent = components["schemas"]["InvoiceEvent"];
-export type InvoiceLine = components["schemas"]["InvoiceLine"];
-export type InvoicePlayer = components["schemas"]["InvoicePlayer"];
-export type InvoiceTeam = components["schemas"]["InvoiceTeam"];
+// Spec 032: the cash sheet, the ready-to-open check and building teams
 export type CashSheet = components["schemas"]["CashSheet"];
-export type InvoiceStateEnum = components["schemas"]["InvoiceStateEnum"];
-export type StaffInvoice = components["schemas"]["StaffInvoice"];
-export type StaffInvoiceList = components["schemas"]["StaffInvoiceList"];
 // Spec 033: one line per person, and people who may be on the list twice
 export type EventPeople = components["schemas"]["EventPeople"];
 export type ImportUndone = components["schemas"]["ImportUndone"];

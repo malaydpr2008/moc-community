@@ -5,8 +5,8 @@ through `CLAUDE.md`.
 
 ## What this is
 
-A community event management website: sports and cultural events, entries, draws, scoring, results, member profiles
-and fee invoices. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
+A community event management website: sports and cultural events, entries, draws, scoring, results and member
+profiles. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
 Many users are not computer people, and scoring has to work with no internet. It runs in production on a home server.
 
 ## Where the rules live
@@ -25,7 +25,7 @@ Read the ones that touch your task. If they disagree, the higher one wins.
 | Path | Contents |
 |---|---|
 | `apps/api/accounts` | Users, `MemberProfile`, `RoleAssignment`, sign-in, guests, member import |
-| `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, invoices, nominations |
+| `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, nominations |
 | `apps/api/sync_engine` | Offline push/pull, conflicts, handler registry (`handlers.py`) |
 | `apps/api/core` | Site settings, change history, health check |
 | `apps/web/src/app/[locale]` | Pages. `/work/*` is the staff workspace |
@@ -90,7 +90,7 @@ appear in public pages, public API responses, public printouts or public offline
 `accounts/permissions.py`, `accounts/services/roles.py` and `events/permissions.py`. Never set `is_staff` or
 `is_superuser` by hand. Hiding a button is not a permission check; the API must refuse too.
 
-**Money.** The site gives invoices and never records who has paid (`docs/adr/0002`). Anything approved without staff goes
+**Money.** The site gives no invoices (`docs/adr/0012`) and never records who has paid (`docs/adr/0002`). Anything approved without staff goes
 through `accounts/services/auto_approval.py`: phone number and email must both match (`docs/adr/0005`).
 
 **No fixed names.** Code must not contain the community's name, or the name of any game, programme, group or event.

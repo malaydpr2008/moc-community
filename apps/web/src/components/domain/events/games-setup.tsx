@@ -17,7 +17,7 @@ import {
   type GameDraft,
   type GroupDraft,
 } from "@/lib/events/games-setup";
-import { hideEmptyGroups } from "@/lib/events/invoice-api";
+import { hideEmptyGroups } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
 
 const INPUT = "min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base";

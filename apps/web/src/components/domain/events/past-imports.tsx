@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { orOffline } from "@/lib/connection";
 import { COMMUNITY_TIME_ZONE, formatDate, todayIso } from "@/lib/events/dates";
-import { fetchPastImports, undoImport } from "@/lib/events/invoice-api";
+import { fetchPastImports, undoImport } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
 
 const PLAIN_BUTTON =

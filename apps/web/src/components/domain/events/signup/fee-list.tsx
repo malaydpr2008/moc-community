@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import type { IntakeModuleOption } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import type { SignupChoice, SignupFees } from "@/lib/events/signup";
 import { pickField } from "@/lib/pick";
 
@@ -17,7 +17,7 @@ export function FeeList({
   modules: readonly IntakeModuleOption[];
   selected: Record<string, SignupChoice>;
   fees: SignupFees;
-  /** Games the person is in already with another group: their fee is on the invoice. */
+  /** Games the person is in already with another group: that fee counts once. */
   alreadyIn: ReadonlySet<string>;
 }) {
   const t = useTranslations("signup");

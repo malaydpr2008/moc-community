@@ -1,4 +1,4 @@
-"""Spec 032, Release A: fees and invoices, fun games, safe sign-up, teams, opening and closing."""
+"""Spec 032, Release A: fees, fun games, safe sign-up, teams, opening and closing."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
     ActivityType,
-    EntryInvoice,
     EventCategory,
     EventInfo,
     EventRegistration,
@@ -25,7 +24,9 @@ from events.models import (
     RegistrationRequest,
     Team,
 )
-from events.services import caps, draws, intake, invoices, setup
+from events.services import caps, draws, intake, setup
+from events.services.cash_sheet import cash_sheet
+from events.services.entry_book import EntryBook
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -116,11 +117,8 @@ def _send(fest: Festival, *cats: Any, client: APIClient | None = None, **over: A
     return (client or APIClient()).post(url, _body(*cats, **over), format="json")
 
 
-def _mine(fest: Festival, name: str = "Asha Rao", **which: Any) -> dict[str, Any]:
-    """What this person sees in their profile."""
-    page = invoices.my_invoice(fest, MemberProfile.objects.get(full_name=name), **which)
-    assert page is not None
-    return page
+def _owes(fest: Festival, name: str = "Asha Rao") -> int:
+    return EntryBook(fest).total(MemberProfile.objects.get(full_name=name).pk)
 
 
 def _signed(fest: Festival, *cats: Any, **over: Any) -> dict[str, Any]:
@@ -129,33 +127,22 @@ def _signed(fest: Festival, *cats: Any, **over: Any) -> dict[str, Any]:
     return res.json()
 
 
-# --- Story 1: invoice ------------------------------------------------------------------------
+# --- Story 1: fees ---------------------------------------------------------------------------
 
 
-def test_two_paid_games_and_a_free_one_make_an_invoice_of_200(fest: Festival) -> None:
+def test_two_paid_games_and_a_free_one_cost_200(fest: Festival) -> None:
     one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
     free = _game(fest, "Gamma", fee=0, kind=ActivityModule.Kind.CULTURAL)[SOLO]
     sent = _signed(fest, one, two, free)
     assert sent["status"] == "AUTO_ADDED"
-    # One number to remember, and the amount. Nothing that opens the invoice.
-    assert sent["invoice"] == {"number": sent["reference_code"], "total": 200, "amount_open": False}
-    page = _mine(fest)
-    assert (page["number"], page["state"], page["total"]) == (
-        sent["reference_code"],
-        "TO_PAY",
-        200,
-    )
-    assert [line["amount"] for line in page["lines"]] == [100, 100, 0]
-    assert page["lines"][2]["state"] == "FREE"
-    assert page["name"] == "Asha Rao"
-    assert page["village_unit"] == "North Village"
-    assert page["event"]["organizer_name_hi"] == "परीक्षा समाज"
+    assert sent["fee"] == {"total": 200, "amount_open": False}
+    assert _owes(fest) == 200
 
 
-def test_only_free_games_give_an_entry_slip(fest: Festival) -> None:
+def test_only_free_games_cost_nothing(fest: Festival) -> None:
     free = _game(fest, "Gamma", fee=0, kind=ActivityModule.Kind.FUN)[SOLO]
-    assert _signed(fest, free)["invoice"]["total"] == 0
-    assert (_mine(fest)["state"], _mine(fest)["total"]) == ("FREE", 0)
+    assert _signed(fest, free)["fee"]["total"] == 0
+    assert _owes(fest) == 0
 
 
 def test_singles_and_doubles_of_one_game_are_one_fee(fest: Festival) -> None:
@@ -165,16 +152,11 @@ def test_singles_and_doubles_of_one_game_are_one_fee(fest: Festival) -> None:
         "partner_mode": "NAMED",
         "partner_name": "Bina Rao",
     }
-    assert _signed(fest, game[SOLO], pair)["invoice"]["total"] == 100
-    page = _mine(fest)
-    assert page["total"] == 100
-    assert len(page["lines"]) == 1
-    assert len(page["lines"][0]["groups"]) == 2
-    # The pair can also be paid together: 200 for both.
-    assert [t["total"] for t in page["teams"]] == [200]
+    assert _signed(fest, game[SOLO], pair)["fee"]["total"] == 100
+    assert _owes(fest) == 100
 
 
-def test_team_invoice_lists_every_player(fest: Festival) -> None:
+def test_every_player_of_a_team_has_the_fee(fest: Festival) -> None:
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     players = [f"Player {n}" for n in range(2, 12)]
@@ -185,7 +167,7 @@ def test_team_invoice_lists_every_player(fest: Festival) -> None:
         "team_players": players,
     }
     sent = _signed(fest, item)
-    assert (sent["status"], sent["invoice"]["total"]) == ("WAITING", 100)
+    assert (sent["status"], sent["fee"]["total"]) == ("WAITING", 100)
 
     req = RegistrationRequest.objects.get()
     res = staff.post(f"/api/v1/requests/{req.id}/approve/", {}, format="json")
@@ -194,37 +176,27 @@ def test_team_invoice_lists_every_player(fest: Festival) -> None:
     assert entry.team is not None
     assert (entry.team.name, entry.team.members.count()) == ("Blue Team", 11)
 
-    mine = _mine(fest)  # The number from the sign-up stays.
-    assert (mine["number"], mine["total"]) == (sent["invoice"]["number"], 100)
-    team = _mine(fest, registration_id=mine["teams"][0]["registration_id"])
-    assert (team["kind"], team["name"], team["total"]) == ("TEAM", "Blue Team", 1100)
-    assert team["captain_name"] == "Asha Rao"
-    assert len(team["players"]) == 11
-    assert {p["amount"] for p in team["players"]} == {100}
-    # Only the captain opens the team's invoice.
-    other = MemberProfile.objects.get(full_name="Player 2")
-    assert invoices.my_invoice(fest, other, registration_id=entry.id) is None
+    assert _owes(fest) == 100
+    assert cash_sheet(fest)["total"] == 1100
 
 
-def test_games_added_later_keep_the_number(fest: Festival) -> None:
+def test_games_added_later_count_too(fest: Festival) -> None:
     one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
-    sent = _signed(fest, one)
+    _signed(fest, one)
     member = MemberProfile.objects.get(full_name="Asha Rao")
     EventRegistration.objects.create(category=two, member=member)
-    page = _mine(fest)
-    assert (page["number"], page["total"]) == (sent["invoice"]["number"], 200)
+    assert _owes(fest) == 200
     EventRegistration.objects.filter(category=one).update(status=EventRegistration.Status.WITHDRAWN)
-    assert _mine(fest)["total"] == 100
+    assert _owes(fest) == 100
 
 
-def test_a_changed_fee_shows_on_the_invoice(fest: Festival) -> None:
+def test_a_changed_fee_counts_and_is_recorded(fest: Festival) -> None:
     staff, admin = _client("Admin Person", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     _signed(fest, cat)
     url = f"/api/v1/modules/{cat.module_id}/"
     assert staff.patch(url, {"entry_fee_amount": 150}, format="json").status_code == 200
-    line = _mine(fest)["lines"][0]
-    assert (line["amount"], line["fee_changed"]) == (150, True)
+    assert _owes(fest) == 150
     change = HistoryEntry.objects.get(action="module.settings_changed")
     assert change.changes["entry_fee_amount"] == [100, 150]
     assert change.actor_id == admin.pk
@@ -242,58 +214,39 @@ def test_refused_and_undone_sign_ups_have_nothing_to_pay(fest: Festival) -> None
     second = RegistrationRequest.objects.get(full_name="Bina Rao")
     staff.post(f"/api/v1/requests/{second.id}/reject/", {}, format="json")
     url = f"/api/v1/festivals/{fest.slug}"
-    assert staff.get(f"{url}/invoices/").json()["results"] == []
     assert staff.get(f"{url}/cash-sheet/").json() == {"rows": [], "total": 0}
 
 
-def test_joining_a_sign_up_to_a_person_keeps_one_invoice(fest: Festival) -> None:
+def test_joining_a_sign_up_to_a_person_adds_up_the_fees(fest: Festival) -> None:
     # Without a birth date, staff decide whether it is the same person.
     no_birth_date = {"date_of_birth": None, "approx_age": 36}
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
-    first = _signed(fest, one, **no_birth_date)
-    second = _signed(fest, two, **no_birth_date)
-    assert second["status"] == "WAITING"
+    _signed(fest, one, **no_birth_date)
+    assert _signed(fest, two, **no_birth_date)["status"] == "WAITING"
     person = MemberProfile.objects.get(full_name="Asha Rao")
     req = RegistrationRequest.objects.get(status="WAITING")
     res = staff.post(
         f"/api/v1/requests/{req.id}/merge/", {"target_member_id": str(person.id)}, format="json"
     )
     assert res.status_code == 200, res.content
-    # Staff find the person by either number, and there is one invoice.
-    url = f"/api/v1/festivals/{fest.slug}/invoices/"
-    a, b = (
-        staff.get(url, {"q": sent["invoice"]["number"]}).json()["results"]
-        for sent in (first, second)
-    )
-    assert a == b
-    assert [(r["number"], r["total"]) for r in a] == [(first["invoice"]["number"], 200)]
+    assert _owes(fest) == 200
 
 
-def test_two_profiles_of_one_person_end_with_one_invoice(fest: Festival) -> None:
-    old, new = (MemberProfile.objects.create(full_name=n) for n in ("Old Card", "New Card"))
-    old_invoice = invoices.invoice_for_member(fest, old)
-    kept = invoices.invoice_for_member(fest, new)
-    invoices.move_member_invoices(old, new)
-    old_invoice.refresh_from_db()
-    assert old_invoice.merged_into_id == kept.pk
-
-
-def test_invoice_shows_no_private_detail_and_is_not_cached(fest: Festival) -> None:
+def test_my_family_shows_no_private_detail_and_is_not_cached(fest: Festival) -> None:
     client, _ = _client("Plain Member")
     cat = _game(fest, "Alpha")[SOLO]
     assert _send(fest, cat, client=client, for_self=True).status_code == 201
-    for url in (f"/api/v1/festivals/{fest.slug}/my-invoice/", "/api/v1/me/invoices/"):
-        res = client.get(url)
-        assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
-        for secret in (*PRIVATE, "plain@example.test"):
-            assert secret not in res.content.decode()
+    res = client.get("/api/v1/me/family/")
+    assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
+    for secret in (*PRIVATE, "plain@example.test"):
+        assert secret not in res.content.decode()
+    assert APIClient().get("/api/v1/me/family/").status_code in (401, 403)
 
 
-def test_public_pages_never_show_an_invoice(fest: Festival) -> None:
+def test_there_are_no_invoices_any_more(fest: Festival) -> None:
     cat = _game(fest, "Alpha")[SOLO]
     sent = _signed(fest, cat)
-    member = MemberProfile.objects.get(full_name="Asha Rao")
     anon = APIClient()
     for url in (
         f"/api/v1/festivals/{fest.slug}/",
@@ -304,55 +257,14 @@ def test_public_pages_never_show_an_invoice(fest: Festival) -> None:
     ):
         res = anon.get(url)
         assert res.status_code == 200, url
-        assert sent["invoice"]["number"] not in res.content.decode(), url
+        assert "invoice" not in res.content.decode().lower(), url
     status = anon.get(f"/api/v1/festivals/{fest.slug}/intake/status/{sent['reference_code']}/")
-    assert "invoice" not in status.json()
-    mine = f"/api/v1/festivals/{fest.slug}/my-invoice/"
-    for url in (f"/api/v1/festivals/{fest.slug}/invoices/", mine, "/api/v1/me/invoices/"):
-        assert anon.get(url).status_code in (401, 403)
-    # Knowing the card's number does not help another member.
-    other, _ = _client("Other Member")
-    assert other.get(mine, {"member_id": str(member.id)}).status_code == 404
-    assert other.get(mine).status_code == 404
-
-
-def test_staff_print_old_entries(fest: Festival) -> None:
+    assert "fee" not in status.json()  # The number alone does not show the amount.
+    base = f"/api/v1/festivals/{fest.slug}"
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
-    member, _ = _client("Plain Member")
-    cat = _game(fest, "Alpha")[SOLO]
-    old = MemberProfile.objects.create(full_name="Early Bird", village_unit="A Village")
-    EventRegistration.objects.create(category=cat, member=old)
-    url = f"/api/v1/festivals/{fest.slug}/invoices/"
-    assert member.get(url).status_code == 403
-    rows = staff.get(url).json()["results"]
-    assert [(r["name"], r["total"], r["state"]) for r in rows] == [("Early Bird", 100, "TO_PAY")]
-    number = EntryInvoice.objects.get(member=old).number
-    assert staff.get(url).json()["results"][0]["number"] == number
-
-
-def test_staff_find_anyone_by_name_village_phone_or_number(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
-    cat = _game(fest, "Alpha")[SOLO]
-    sent = _signed(fest, cat)
-    _signed(fest, cat, full_name="Bina Rao", village_unit="South", phone="9000000002")
-    url = f"/api/v1/festivals/{fest.slug}/invoices/"
-    for words in ("asha", "north vill", "98765 43210", "+919876543210", sent["reference_code"]):
-        res = staff.get(url, {"q": words})
-        assert [r["name"] for r in res.json()["results"]] == ["Asha Rao"], words
-        assert "9876543210" not in res.content.decode()
-    assert staff.get(url, {"q": "nobody"}).json()["results"] == []
-
-
-def test_staff_list_does_not_query_per_person(
-    fest: Festival, django_assert_max_num_queries: Any
-) -> None:
-    cat = _game(fest, "Alpha")[SOLO]
-    for n in range(40):
-        person = MemberProfile.objects.create(full_name=f"Person {n}")
-        EventRegistration.objects.create(category=cat, member=person)
-    invoices.list_invoices(fest)
-    with django_assert_max_num_queries(12):
-        assert len(invoices.list_invoices(fest)) == 40
+    old = [f"{base}/{name}/" for name in ("invoice", "invoices", "my-invoice")]
+    for url in (*old, "/api/v1/me/invoices/"):
+        assert staff.get(url).status_code == 404
 
 
 # --- Story 2: games and limits ---------------------------------------------------------------
@@ -450,7 +362,6 @@ def test_find_me_a_team_makes_a_waiting_player_and_staff_build_the_team(fest: Fe
         assert sent["status"] == "AUTO_ADDED"
     assert not Team.objects.exists()
     assert draws.active_entries(cat) == []
-    assert _mine(fest, "Player 0")["lines"][0]["looking_for"] == "TEAM"
 
     singles = list(EventRegistration.objects.order_by("created_at"))
     url = f"/api/v1/categories/{cat.id}/build-team/"
@@ -471,8 +382,8 @@ def test_find_me_a_team_makes_a_waiting_player_and_staff_build_the_team(fest: Fe
     assert staff.post(url, more, format="json").status_code == 201
     assert team.members.count() == 3
     assert len(draws.active_entries(cat)) == 1
-    page = _mine(fest, "Player 2")
-    assert (page["total"], page["lines"][0]["team_name"]) == (100, "New Team")
+    assert team.name == "New Team"
+    assert _owes(fest, "Player 2") == 100
     assert staff.post(url, body, format="json").status_code == 409
 
 
@@ -514,9 +425,10 @@ def test_a_captain_who_lists_their_own_name_is_charged_once(fest: Festival) -> N
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     req = RegistrationRequest.objects.get()
     assert staff.post(f"/api/v1/requests/{req.id}/approve/", {}, format="json").status_code == 200
-    page = _mine(fest)
-    assert [p["name"] for p in page["teams"][0]["players"]] == ["Asha Rao", "Two"]
-    assert page["teams"][0]["total"] == 200
+    entry = EventRegistration.objects.get()
+    assert entry.team is not None
+    assert sorted(p.display_name for p in entry.team.members.all()) == ["Asha Rao", "Two"]
+    assert cash_sheet(fest)["total"] == 200
 
 
 def test_sending_again_gives_the_same_sign_up(fest: Festival) -> None:
@@ -524,7 +436,7 @@ def test_sending_again_gives_the_same_sign_up(fest: Festival) -> None:
     first = _send(fest, cat, idempotency_key="one-form")
     again = _send(fest, cat, idempotency_key="one-form")
     assert (first.status_code, again.status_code) == (201, 200)
-    assert first.json()["invoice"] == again.json()["invoice"]
+    assert first.json()["fee"] == again.json()["fee"]
     # Even after closing: the phone may only now get its answer.
     fest.public_intake_open = False
     fest.save()
@@ -605,10 +517,7 @@ def test_a_signed_in_member_is_entered_as_themselves(fest: Festival) -> None:
     assert me.father_or_spouse_name == "Secret Father"  # An empty detail was filled in.
     assert me.village_unit == "My Village"
     assert MemberProfile.objects.filter(user=None).count() == 0
-    mine = client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/")
-    assert {k: mine.json()[k] for k in ("number", "total")} == {
-        k: sent.json()["invoice"][k] for k in ("number", "total")
-    }
+    assert sent.json()["fee"]["total"] == _owes(fest, "Plain Member") == 100
 
     # The same limit applies, and the same game twice is refused in plain words.
     assert _send(fest, two, three, client=client, for_self=True).json()["code"] == (

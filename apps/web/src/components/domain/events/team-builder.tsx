@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { orOffline } from "@/lib/connection";
-import { buildTeam } from "@/lib/events/invoice-api";
+import { buildTeam } from "@/lib/events/people-api";
 import { cn } from "@/lib/utils";
 
 interface EntryLike {

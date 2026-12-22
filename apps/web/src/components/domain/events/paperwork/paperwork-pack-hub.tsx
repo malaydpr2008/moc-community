@@ -46,7 +46,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail, fetchFestivalPaperworkPack } from "@/lib/events/api";
-import { fetchCashSheet } from "@/lib/events/invoice-api";
+import { fetchCashSheet } from "@/lib/events/people-api";
 import { printableMatches } from "@/lib/events/innings-sheet";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -69,10 +69,10 @@ const MONEY_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["cash_sheet", "day_t
 const PAPER_GROUPS: Array<{
   key: "signup" | "money" | "teams" | "matches" | "scoring" | "cultural" | "results";
   papers: Paper[];
-  links?: Array<"names" | "checkin" | "invoices" | "honors">;
+  links?: Array<"names" | "checkin" | "honors">;
 }> = [
   { key: "signup", papers: ["signup_form", "late_form"], links: ["names", "checkin"] },
-  { key: "money", papers: ["cash_sheet", "day_total"], links: ["invoices"] },
+  { key: "money", papers: ["cash_sheet", "day_total"] },
   { key: "teams", papers: ["team_sheets"] },
   { key: "matches", papers: ["brackets", "schedule"] },
   { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
@@ -83,7 +83,6 @@ const PAPER_GROUPS: Array<{
 const LINK_PATHS = {
   names: (slug: string) => `/events/${slug}/participants/print`,
   checkin: (slug: string) => `/work/events/${slug}/print-checkin`,
-  invoices: (slug: string) => `/work/events/${slug}/invoices`,
   honors: (slug: string) => `/work/events/${slug}/print-honors`,
 };
 

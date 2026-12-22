@@ -1154,7 +1154,6 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         "Village / Unit",
         "Status",
         "Person No.",
-        "Invoice",
     ]
     pub_flat = "\n".join(str(cell or "") for row in pub_rows for cell in row)
     assert "Export Solo" in pub_flat
@@ -1177,7 +1176,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     ):
         assert secret not in pub_flat
 
-    # mode=staff: canonical 19 headers with Notes and both numbers, private values present.
+    # mode=staff: canonical 18 headers with Notes and the person number, private values present.
     staff_res = org_client.get(f"{url}?mode=staff")
     assert staff_res.status_code == 200
     staff_sheet = load_workbook(io.BytesIO(staff_res.content)).active
@@ -1200,7 +1199,6 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         "District",
         "Email",
         "Notes",
-        "Invoice No.",
         "Person No.",
     ]
     staff_flat = "\n".join(str(cell or "") for row in staff_rows for cell in row)

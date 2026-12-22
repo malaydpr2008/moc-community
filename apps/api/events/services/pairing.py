@@ -30,9 +30,6 @@ def carry_from_repeated(repeated: EventRegistration, kept: EventRegistration, na
 
     The kept entry's own answers win; what its fields cannot hold goes to the staff-only notes.
     """
-    from events.services.invoices import move_team_invoice
-
-    move_team_invoice(repeated, kept)
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     answers: dict[str, Any] = dict(kept.custom_intake_responses or {})
     lines: list[str] = []

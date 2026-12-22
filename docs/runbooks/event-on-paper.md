@@ -26,7 +26,6 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Check-in list | 1 for each desk | Registration desk. Not for the board |
 | Cash sheet | 1 | Cash counter only |
 | Day total sheet | 1 for each counter and day | Cash counter only |
-| Invoices | 1 for each person who asks | The person, or the counter |
 | Team sheet | 1 for each team, 5 blank | Scorer of that game |
 | Draws and fixtures | 2 for each game | Scorer, notice board |
 | Day schedule | 1 for each ground, 2 more | Ground, notice board, announcer |
@@ -36,8 +35,8 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Stage calling list | 2 | Announcer, stage |
 | Winners sheet | 2 | Announcer, prize table |
 
-"Print everything" prints one set of these, without the three lists that have their own page (public name list,
-check-in list, invoices). **The cash sheets are its last pages. Take them out before you hand out the rest.**
+"Print everything" prints one set of these, without the two lists that have their own page (public name list,
+check-in list). **The cash sheets are its last pages. Take them out before you hand out the rest.**
 
 ## 3. Papers that must stay private
 
@@ -51,7 +50,7 @@ The site does not know who has paid. The cash sheet lists everyone with a fee, a
 **"No fee" on the cash sheet:** this person is honored and pays nothing. Do not ask for money, and do not ask why. Organizers
 set this on the "People and limits" page.
 
-1. Find the person on the cash sheet by village and name, or by the invoice number.
+1. Find the person on the cash sheet by village and name, or by the person number.
 2. Take the amount under "To pay". Give the organizing body's own paper receipt.
 3. Write the amount taken and the receipt number, and sign.
 4. If the person already paid a coordinator, ask to see the receipt. Tick "Receipt shown", write its number, and take no

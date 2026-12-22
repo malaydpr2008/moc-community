@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 import { Link } from "@/i18n/routing";
 import { formatDate, todayIso } from "@/lib/events/dates";
-import { fetchReadiness } from "@/lib/events/invoice-api";
+import { fetchReadiness } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
 
 /** Spec 032 (FR-028): what is missing before registration opens, each with the screen that fixes it. */

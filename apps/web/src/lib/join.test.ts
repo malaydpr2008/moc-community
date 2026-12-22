@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { missingFields, safePath, signInHref, welcomePath } from "./join.ts";
+
+test("only what is missing is asked", () => {
+  assert.deepEqual(missingFields({ full_name: "Asha Verma", email: "asha@example.test", phone: "+919800000001" }), []);
+  assert.deepEqual(missingFields({ full_name: "Asha Verma", email: "asha@example.test", phone: "" }), ["phone"]);
+  assert.deepEqual(missingFields({ full_name: "asha", email: "Asha@example.test", phone: null }), ["name", "phone"]);
+  assert.deepEqual(missingFields({ full_name: "Asha Verma98", email: "asha.verma98@example.test", phone: "+919800000001" }), ["name"]);
+  assert.deepEqual(missingFields({ full_name: "Asha Verma", email: "asha.verma@example.test", phone: "+919800000001" }), []);
+  assert.deepEqual(missingFields({ full_name: " ", email: "", phone: "+919800000001" }), ["name"]);
+});
+
+test("the way back stays on this site", () => {
+  assert.equal(safePath("/hi/me?a=1"), "/hi/me?a=1");
+  for (const bad of [null, "", "https://bad.test", "//bad.test", "/\\bad.test"]) assert.equal(safePath(bad), "/");
+});
+
+test("Google opens at once and comes back to the short page", () => {
+  const url = new URL(signInHref("google", welcomePath("/hi", "hi"), "hi"), "https://example.test");
+  assert.equal(url.searchParams.get("with"), "google");
+  assert.equal(url.searchParams.get("next"), "/hi/welcome?next=%2Fhi");
+  assert.equal(url.searchParams.get("lang"), "hi");
+});

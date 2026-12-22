@@ -19,8 +19,8 @@ import {
   giveFeeWaiver,
   makePeopleCards,
   takeBackFeeWaiver,
-} from "@/lib/events/invoice-api";
-import { rupees } from "@/lib/events/invoice-labels";
+} from "@/lib/events/people-api";
+import { rupees } from "@/lib/events/document-lang";
 import { downloadPeopleList } from "@/lib/events/ops-api";
 import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
@@ -441,9 +441,6 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                           {person.total > 0
                             ? rupees(person.total)
                             : t(person.waivers.length > 0 ? "noFee" : "free")}
-                          {person.invoice_number && (
-                            <span className="block font-mono font-normal">{person.invoice_number}</span>
-                          )}
                         </p>
                       </div>
                       {person.over_limit && (

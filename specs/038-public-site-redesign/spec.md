@@ -12,6 +12,8 @@
 
 **Second addition by the owner, 2026-12-22**: "we should no longer use 'registration' word and replace it with 'digitization' everywhere on our website … make our intent clear that we are digitizing records for simulation purpose." See `docs/adr/0010`. Where this spec says "registration", the site says "digitization" or "entry".
 
+**Third addition by the owner, 2026-12-22**: the community's name stands in the header instead of the event's; only an event that is not the current one is named under it (this changes story 2, scenario 2). The first block also asks visitors to become a member: Google opens at once, then `/welcome` asks only for a missing name or phone number. The app, WhatsApp and share are one row below. Future pages are planned in [spec 044](../044-community-pages/spec.md).
+
 **Pictures**: [Public site redesign](https://claude.ai/artifact/4aUZcNQzf7M7cB2ms7ZdDJ) (private to the owner)
 
 **Related**: Earlier review in [docs/11](../../docs/11-ui-ux-audit-and-simplification.md). The staff side is [spec 039](../039-organizer-workspace-redesign/spec.md).
@@ -64,7 +66,7 @@ A visitor opens the site and is inside the current event: what, when, where, and
 1. **Given** the event, **When** someone uses the bottom bar, **Then** it has at most five clear places: Event, Participants, Schedule, Results, Me.
 2. **Given** any page of the event, **When** it opens, **Then** a slim bar shows the event name, and the page's own content starts at once.
 3. **Given** the participant list, **When** it opens, **Then** the search and the first names are on the first screen, and filters open with one button.
-4. **Given** a person on the list, **When** they are tapped, **Then** all their games, their number and the invoice are in one place.
+4. **Given** a person on the list, **When** they are tapped, **Then** all their games, their number and their times are in one place.
 
 ---
 
@@ -100,7 +102,7 @@ A member who has signed in does not type what the site already knows. They choos
 1. **Given** a member with a complete profile, **When** they open registration, **Then** they start at the events step, with their details shown in one line and a way to change them.
 2. **Given** linked children, **When** the member registers, **Then** "Me" and each child are choices, and each is filled in.
 3. **Given** something is missing in the profile, **When** they register, **Then** only that is asked, and it is saved for next time.
-4. **Given** a visitor who is not signed in, **When** they open registration, **Then** they are first asked to sign up or sign in, with its advantages: no typing, approval at once where the rules allow it, and all entries, times and invoices in one place. "No thanks, register as a guest" is an equally clear second button and leads straight to the form.
+4. **Given** a visitor who is not signed in, **When** they open registration, **Then** they are first asked to sign up or sign in, with its advantages: no typing, approval at once where the rules allow it, and all entries and times in one place. "No thanks, register as a guest" is an equally clear second button and leads straight to the form.
 5. **Given** a visitor who has just registered, **When** they see "Done", **Then** they are offered an account, and their entry is linked to it.
 6. **Given** a signed-in member, **When** the form opens, **Then** its first line asks "Who are you registering?" with the answers "Myself" and "Someone else", in both languages. Nothing else is asked before it is answered.
 7. **Given** the answer "Myself", **When** the registration is sent, **Then** the entry belongs to the member's account.
@@ -152,7 +154,7 @@ A member who has signed in does not type what the site already knows. They choos
 - **FR-007**: The bottom bar on phones and the menu on computers MUST have the same places, with at most five entries.
 - **FR-008**: The large event card MUST be only on the home page.
 - **FR-009**: The participant list MUST start with search and names. Filters MUST be behind one button that shows how many are active.
-- **FR-010**: Each person MUST have one place with all their games, number, times and invoice, without private details.
+- **FR-010**: Each person MUST have one place with all their games, number and times, without private details.
 - **FR-011**: Registration MUST have the steps Participant, Events, Review and Done, and keep answers when the page is closed.
 - **FR-012**: The first step MUST ask only for name, father's or husband's name, village, mobile, gender and birth date. Email and district MUST be under "More details", and the reason for the email MUST be explained.
 - **FR-013**: The review MUST show the categories, the fee and the limits before sending.

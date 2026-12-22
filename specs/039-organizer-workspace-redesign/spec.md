@@ -14,7 +14,7 @@
 
 - One page holds everything about an event. On a phone, eight buttons, five stages, the registration box, four sheet buttons, warnings and the import box come first. The six sections begin after about two screens.
 - "Requests" then has four more sections, and nominations have four more inside. The reader is three levels deep.
-- The same papers open from three places. Invoices, people and papers are separate pages without a way between them.
+- The same papers open from three places. People and papers are separate pages without a way between them.
 - Settings used once, such as dates and fees, take the same space as work done every day.
 - Nothing says what has to be done next.
 
@@ -52,7 +52,7 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 | Entries | Participants, requests, people and repeats, sheets in and out |
 | Draws and results | Games, categories, draws, results, winners |
 | Schedule | Plan, courts, breaks, live control |
-| Papers | Invoices, cash sheet, check-in, all printouts |
+| Papers | Cash sheet, check-in, all printouts |
 | Settings | Dates, registration, fees, honors, helpers, info for visitors |
 
 2. **Given** any of these places, **When** it opens, **Then** there is at most one row of sections inside, never a second.
@@ -84,7 +84,7 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 **Acceptance Scenarios**:
 
 1. **Given** any page of the event, **When** staff search, **Then** they find people, teams and games, and open the person with all entries.
-2. **Given** that person, **When** the page opens, **Then** staff can add an entry, correct a detail, print the invoice and see the history.
+2. **Given** that person, **When** the page opens, **Then** staff can add an entry, correct a detail and see the history.
 
 ### Edge Cases
 
@@ -105,7 +105,7 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 - **FR-005**: Every function of today MUST have exactly one home. A table of old place and new place MUST be part of the plan, and nothing may be lost.
 - **FR-006**: What each person sees MUST follow their role. The server MUST refuse as well.
 - **FR-007**: One search MUST find people by name in either language, mobile, village and number.
-- **FR-008**: A person's page for staff MUST have all entries, details, invoice and history, with the actions the role allows.
+- **FR-008**: A person's page for staff MUST have all entries, details and history, with the actions the role allows.
 - **FR-009**: Lists MUST be tables on computers and cards on phones, and allow the same choice for many entries at once.
 - **FR-010**: Old addresses MUST lead to the new places.
 - **FR-011**: Scoring, judging, lineups, walk-ins and schedule control MUST keep working without internet, and queued changes MUST NOT be lost by the change.

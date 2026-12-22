@@ -1510,43 +1510,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/invoice/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The invoice of a person or team on the public list of an event
-         * @description ADR 0007: anyone may open and print it. It holds what the public list shows, and amounts.
-         */
-        get: operations["getPublicInvoice"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/invoices/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invoices of an event for staff to print */
-        get: operations["listFestivalInvoices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/library-activities/": {
         parameters: {
             query?: never;
@@ -1627,26 +1590,6 @@ export interface paths {
         };
         /** Retrieve a module and its categories inside a festival */
         get: operations["getFestivalModuleDetail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/my-invoice/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * My invoice for an event, my child's, or the one of a team we lead
-         * @description Only the person and a parent linked to them; anyone else is told that it does not exist.
-         */
-        get: operations["getMyInvoice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2619,7 +2562,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/invoices/": {
+    "/api/v1/me/family/": {
         parameters: {
             query?: never;
             header?: never;
@@ -2627,10 +2570,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * My invoices and those of my linked children, and cards that fit me
-         * @description The profile page: my events and my children's with the amount, and cards that fit us.
+         * My entries, those of my linked children, and cards that fit me
+         * @description The profile page: what my children and I are entered in, and cards that fit us.
          */
-        get: operations["listMyInvoices"];
+        get: operations["getMyFamily"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3921,14 +3864,13 @@ export interface components {
             total: number;
         };
         CashSheetRow: {
-            number: string;
             person_number: string;
             name: string;
             name_hi: string;
             village_unit: string;
             village_unit_hi: string;
             team_name: string;
-            games: components["schemas"]["InvoiceGroup"][];
+            games: components["schemas"]["Named"][];
             amount: number;
             /** @description Shown as No fee; the reason is for staff only. */
             waived: boolean;
@@ -4744,7 +4686,6 @@ export interface components {
             /** Format: uuid */
             member_id: string;
             person_number: string;
-            invoice_number: string;
             name: string;
             name_hi: string;
             father_or_spouse_name: string;
@@ -4927,6 +4868,35 @@ export interface components {
             display_order?: number;
             /** @description Events of this type. */
             readonly uses: number;
+        };
+        FamilyEvent: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            /** @description Has a page on the public list of the event. */
+            on_list: boolean;
+            games: components["schemas"]["FamilyGame"][];
+        };
+        FamilyGame: {
+            name: string;
+            name_hi: string;
+            /** @description Sent, and not yet approved by staff. */
+            waiting: boolean;
+        };
+        FamilyPerson: {
+            /** Format: uuid */
+            member_id: string;
+            person_number: string;
+            name: string;
+            name_hi: string;
+            /**
+             * Format: uuid
+             * @description Set for a linked child; empty for the person themselves.
+             */
+            link_id: string | null;
+            events: components["schemas"]["FamilyEvent"][];
         };
         /**
          * @description * `PER_ACTIVITY` - Per activity/game
@@ -5142,7 +5112,7 @@ export interface components {
             event_slug: string;
             event_title: string;
             event_title_hi: string;
-            games: components["schemas"]["InvoiceGroup"][];
+            games: components["schemas"]["Named"][];
             /** @description The name is like the person's own. */
             maybe_me: boolean;
         };
@@ -5558,6 +5528,11 @@ export interface components {
             max_participants: number | null;
             active_count: number;
         };
+        IntakeFee: {
+            total: number;
+            /** @description The event organizer writes the amount. */
+            amount_open: boolean;
+        };
         IntakeFestivalOption: {
             /** Format: uuid */
             id: string;
@@ -5584,12 +5559,6 @@ export interface components {
             intake_state: components["schemas"]["IntakeStateEnum"];
             organizer_name: string;
             organizer_name_hi: string;
-        };
-        IntakeInvoice: {
-            number: string;
-            total: number;
-            /** @description The event organizer writes the amount. */
-            amount_open: boolean;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -5681,7 +5650,7 @@ export interface components {
             review_note?: string;
             is_late: boolean;
             /** @description Only in the answer to the phone that sent the form, never by reference code. */
-            invoice?: components["schemas"]["IntakeInvoice"] | null;
+            fee?: components["schemas"]["IntakeFee"] | null;
         };
         IntakeReceiptItem: {
             module_label: string;
@@ -5775,104 +5744,6 @@ export interface components {
             };
             /** @default false */
             rules_declaration_accepted: boolean;
-        };
-        /** @description No phone, age, birth date, father's name or district (FR-005). */
-        Invoice: {
-            number: string;
-            kind: components["schemas"]["InvoiceKindEnum"];
-            state: components["schemas"]["InvoiceStateEnum"];
-            /** Format: date-time */
-            created_at: string;
-            name: string;
-            name_hi: string;
-            village_unit: string;
-            village_unit_hi: string;
-            /** @description Empty for a team. */
-            person_number: string;
-            /**
-             * Format: uuid
-             * @description The entry of a team; it opens the team's invoice.
-             */
-            registration_id: string | null;
-            captain_name: string;
-            lines: components["schemas"]["InvoiceLine"][];
-            players: components["schemas"]["InvoicePlayer"][];
-            teams: components["schemas"]["InvoiceTeam"][];
-            total: number;
-            event?: components["schemas"]["InvoiceEvent"];
-        };
-        InvoiceEvent: {
-            slug: string;
-            title: string;
-            title_hi: string;
-            /** Format: date */
-            start_date: string | null;
-            /** Format: date */
-            end_date: string | null;
-            venue: string;
-            venue_hi: string;
-            organizer_name: string;
-            organizer_name_hi: string;
-            fee_instructions: string;
-            fee_instructions_hi: string;
-        };
-        InvoiceGroup: {
-            name: string;
-            name_hi: string;
-        };
-        /**
-         * @description * `PERSON` - Person
-         *     * `TEAM` - Team
-         * @enum {string}
-         */
-        InvoiceKindEnum: "PERSON" | "TEAM";
-        InvoiceLine: {
-            module_name: string;
-            module_name_hi: string;
-            groups: components["schemas"]["InvoiceGroup"][];
-            team_name: string;
-            looking_for: components["schemas"]["LookingForEnum"] | components["schemas"]["BlankEnum"];
-            amount: number;
-            state: components["schemas"]["InvoiceStateEnum"];
-            /** @description Print an empty space: the event organizer writes the amount. */
-            amount_open: boolean;
-            fee_changed: boolean;
-        };
-        InvoicePlayer: {
-            name: string;
-            name_hi: string;
-            person_number: string;
-            captain: boolean;
-            amount: number;
-            state: components["schemas"]["InvoiceStateEnum"];
-            /** @description Print an empty space: the event organizer writes the amount. */
-            amount_open: boolean;
-        };
-        /**
-         * @description * `WAITING` - Waiting for approval
-         *     * `TO_PAY` - To pay
-         *     * `FREE` - Free
-         *     * `OPEN` - The event organizer writes the amount
-         *     * `CANCELLED` - Cancelled
-         * @enum {string}
-         */
-        InvoiceStateEnum: "WAITING" | "TO_PAY" | "FREE" | "OPEN" | "CANCELLED";
-        InvoiceTeam: {
-            name: string;
-            name_hi: string;
-            module_name: string;
-            module_name_hi: string;
-            group: components["schemas"]["InvoiceGroup"];
-            players: components["schemas"]["InvoicePlayer"][];
-            total: number;
-            /** @description Print an empty space: the event organizer writes the amount. */
-            amount_open: boolean;
-            number: string;
-            /**
-             * Format: uuid
-             * @description Opens the team's own invoice.
-             */
-            registration_id: string;
         };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
@@ -6089,12 +5960,6 @@ export interface components {
             /** @description The main site's sign-out page; the browser goes there next. */
             redirect: string;
         };
-        /**
-         * @description * `PARTNER` - Partner
-         *     * `TEAM` - Team
-         * @enum {string}
-         */
-        LookingForEnum: "PARTNER" | "TEAM";
         MakeCurrent: {
             is_current: boolean;
         };
@@ -6393,31 +6258,8 @@ export interface components {
             calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             calling_now_on_stage_slot?: number | null;
         };
-        MyInvoiceEvent: {
-            slug: string;
-            title: string;
-            title_hi: string;
-            /** Format: date */
-            start_date: string | null;
-            number: string;
-            state: components["schemas"]["InvoiceStateEnum"];
-            total: number;
-            games: components["schemas"]["InvoiceGroup"][];
-        };
-        MyInvoicePerson: {
-            /** Format: uuid */
-            member_id: string;
-            name: string;
-            name_hi: string;
-            /**
-             * Format: uuid
-             * @description Set for a linked child; empty for the person themselves.
-             */
-            link_id: string | null;
-            events: components["schemas"]["MyInvoiceEvent"][];
-        };
-        MyInvoices: {
-            people: components["schemas"]["MyInvoicePerson"][];
+        MyFamily: {
+            people: components["schemas"]["FamilyPerson"][];
             cards: components["schemas"]["FittingCard"][];
         };
         MySheetClaim: {
@@ -6485,6 +6327,10 @@ export interface components {
             total_fee: number;
             /** @description Organizers freed this person from all fees. */
             no_fee: boolean;
+        };
+        Named: {
+            name: string;
+            name_hi: string;
         };
         NominationCategoryOption: {
             slug: string;
@@ -8274,8 +8120,8 @@ export interface components {
             kept: string[];
         };
         SharedPlayers: {
-            one: components["schemas"]["InvoiceGroup"];
-            two: components["schemas"]["InvoiceGroup"];
+            one: components["schemas"]["Named"];
+            two: components["schemas"]["Named"];
             member_ids: string[];
         };
         /** @description Public site settings (spec 015); Admins send the same fields to change them. */
@@ -8332,37 +8178,6 @@ export interface components {
             value_label: string;
             value_label_hi: string;
             is_public: boolean;
-        };
-        /** @description No phone, age, birth date, father's name or district (FR-005). */
-        StaffInvoice: {
-            number: string;
-            kind: components["schemas"]["InvoiceKindEnum"];
-            state: components["schemas"]["InvoiceStateEnum"];
-            /** Format: date-time */
-            created_at: string;
-            name: string;
-            name_hi: string;
-            village_unit: string;
-            village_unit_hi: string;
-            /** @description Empty for a team. */
-            person_number: string;
-            /**
-             * Format: uuid
-             * @description The entry of a team; it opens the team's invoice.
-             */
-            registration_id: string | null;
-            captain_name: string;
-            lines: components["schemas"]["InvoiceLine"][];
-            players: components["schemas"]["InvoicePlayer"][];
-            teams: components["schemas"]["InvoiceTeam"][];
-            total: number;
-            event?: components["schemas"]["InvoiceEvent"];
-            /** Format: uuid */
-            member_id?: string | null;
-        };
-        StaffInvoiceList: {
-            event: components["schemas"]["InvoiceEvent"];
-            results: components["schemas"]["StaffInvoice"][];
         };
         StandingsRow: {
             /** Format: uuid */
@@ -11681,58 +11496,6 @@ export interface operations {
             };
         };
     };
-    getPublicInvoice: {
-        parameters: {
-            query?: {
-                /** @description Person number, such as P-0427 */
-                person?: string;
-                /** @description A team's entry */
-                registration_id?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Invoice"];
-                };
-            };
-        };
-    };
-    listFestivalInvoices: {
-        parameters: {
-            query?: {
-                kind?: "PERSON" | "TEAM";
-                module_id?: string;
-                /** @description Name, village, phone or number */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StaffInvoiceList"];
-                };
-            };
-        };
-    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -11856,32 +11619,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityModule"];
-                };
-            };
-        };
-    };
-    getMyInvoice: {
-        parameters: {
-            query?: {
-                /** @description A linked child */
-                member_id?: string;
-                /** @description A team's entry */
-                registration_id?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Invoice"];
                 };
             };
         };
@@ -13421,7 +13158,7 @@ export interface operations {
             };
         };
     };
-    listMyInvoices: {
+    getMyFamily: {
         parameters: {
             query?: never;
             header?: never;
@@ -13435,7 +13172,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyInvoices"];
+                    "application/json": components["schemas"]["MyFamily"];
                 };
             };
         };

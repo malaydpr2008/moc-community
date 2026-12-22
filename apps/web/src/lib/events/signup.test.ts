@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  addKeptInvoice,
+  addKeptEntry,
   askedDetails,
   commonFee,
   draftHasAnswers,
@@ -11,7 +11,7 @@ import {
   missingDetails,
   newChoice,
   parseDraft,
-  parseKeptInvoices,
+  parseKeptEntries,
   signupFees,
   teamPlayerNames,
 } from "./signup.ts";
@@ -119,12 +119,12 @@ test("a draft comes back whole; old or damaged ones are ignored", () => {
 test("sign-ups kept on the phone are listed once, newest first", () => {
   const one = { number: "REG-1", name: "A" };
   const two = { number: "REG-2", name: "B" };
-  const list = addKeptInvoice(addKeptInvoice(addKeptInvoice([], one), two), one);
+  const list = addKeptEntry(addKeptEntry(addKeptEntry([], one), two), one);
   assert.deepEqual(list.map((i) => i.number), ["REG-1", "REG-2"]);
-  assert.deepEqual(parseKeptInvoices(JSON.stringify(list)), list);
-  assert.deepEqual(parseKeptInvoices("[1,{}]"), []);
-  // Kept before invoices needed signing in: the secret of the old link is dropped.
-  assert.deepEqual(parseKeptInvoices('[{"number":"REG-1","token":"old","name":"A"}]'), [one]);
+  assert.deepEqual(parseKeptEntries(JSON.stringify(list)), list);
+  assert.deepEqual(parseKeptEntries("[1,{}]"), []);
+  // Kept by an old version of the site: anything else in it is dropped.
+  assert.deepEqual(parseKeptEntries('[{"number":"REG-1","token":"old","name":"A"}]'), [one]);
 });
 
 test("only fitting groups are offered; the others come with their reason", () => {

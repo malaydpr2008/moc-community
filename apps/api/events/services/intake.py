@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile, community_today, derive_age_group
 from accounts.services import auto_approval
+from accounts.services.family import people_of_account
 from accounts.services.guests import (
     CLAIM_ALPHABET,
     create_guest_profile,
@@ -49,11 +50,6 @@ from events.services.caps import (
 )
 from events.services.fee_waivers import move_waivers
 from events.services.fees import effective_fee_billing_basis, freed_people
-from events.services.invoices import (
-    invoice_for_request,
-    move_member_invoices,
-    settle_request_invoice,
-)
 from events.services.pairing import carry_from_repeated, carry_into_pair
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -1225,8 +1221,6 @@ def _own_details(member: MemberProfile, data: dict[str, Any]) -> dict[str, Any]:
 
 def people_to_register(festival: Festival, account: MemberProfile) -> list[dict[str, Any]]:
     """Spec 038: the signed-in person and their linked children, with what their cards lack."""
-    from events.services.invoices import people_of_account
-
     people = [person for person, _ in people_of_account(account)]
     ids = [p.pk for p in people]
     entered: dict[Any, set[Any]] = {pk: set() for pk in ids}
@@ -1450,7 +1444,6 @@ def _save_intake(
                 **({"known_person": True} if known is not None else {}),
             },
         )
-    invoice_for_request(req)
     return req
 
 
@@ -1741,7 +1734,6 @@ def approve_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
-    settle_request_invoice(req)
     audit_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "registrations_count": len(created_ids),
@@ -1917,7 +1909,6 @@ def merge_request(
                 reg.team.save(update_fields=update_team_fields)
         if removed_ids:
             created_ids = [cid for cid in created_ids if cid not in removed_ids]
-        move_member_invoices(old_guest, target)
         move_waivers(old_guest, target)
         RegistrationEditSuggestion.objects.filter(
             target_member=old_guest, registration__in=[*created_ids, *kept_ids]
@@ -1955,7 +1946,6 @@ def merge_request(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
-    settle_request_invoice(req)
     merge_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "fields_changed": changes,
@@ -2071,7 +2061,6 @@ def apply_correction(
     req.version += 1
     req.field_updated_at = {**(req.field_updated_at or {}), "status": now_iso}
     req.save()
-    settle_request_invoice(req)
     correction_changes: dict[str, Any] = {
         "reference_code": req.reference_code,
         "fields_changed": changes,

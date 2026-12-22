@@ -4,7 +4,7 @@
  */
 import type { FestivalDetail } from "@moc-community/api-client";
 
-import { rupees } from "@/lib/events/invoice-labels";
+import { rupees } from "@/lib/events/document-lang";
 import { formGames } from "@/lib/events/paper-kit";
 
 import { PaperHeader, PaperPage, Tick, WriteLine, type PaperCommon } from "./paper-frame";
@@ -77,7 +77,7 @@ export function SignupForm({ event, late = false, ...c }: PaperCommon & { event:
         <div className="grid grid-cols-2 gap-x-6">
           <WriteLine label={pl(lang, "Taken by", "किसने लिया")} />
           <WriteLine label={pl(lang, "Date and time", "तारीख और समय")} />
-          <WriteLine label={pl(lang, "Invoice number", "बिल नंबर")} />
+          <WriteLine label={pl(lang, "Entry number", "प्रविष्टि नंबर")} />
           <div className="flex flex-wrap items-end gap-x-5 gap-y-1 text-sm">
             {late && <Tick>{pl(lang, "Accepted", "मंज़ूर")}</Tick>}
             {late && <Tick>{pl(lang, "Refused", "नामंज़ूर")}</Tick>}

@@ -27,9 +27,6 @@ export interface PublicPrintRow {
 export interface StaffPrintRow extends PublicPrintRow {
   father_or_spouse_name: string;
   phone: string;
-  payment_status: string;
-  fee_due: number;
-  payment_note: string;
 }
 
 export interface PrintCategoryGroup<TRow extends PublicPrintRow = PublicPrintRow> {
@@ -51,7 +48,7 @@ export interface PrintActivityGroup<TRow extends PublicPrintRow = PublicPrintRow
 /**
  * Explicitly whitelist strictly public-safe fields for a single print row.
  * Never copies phone, email, DOB, age, father/spouse, district, notes,
- * payment_status, fee_due, payment_note, staff_fields, or staff_members.
+ * staff_fields, or staff_members.
  */
 export function toPublicPrintRow(
   row: ParticipantSheetRow,
@@ -101,9 +98,6 @@ export function toStaffPrintRow(
     ...base,
     father_or_spouse_name: sf?.father_or_spouse_name ?? "",
     phone: sf?.phone ?? "",
-    payment_status: sf?.payment_status ?? "UNVERIFIED",
-    fee_due: sf?.fee_due ?? 0,
-    payment_note: sf?.payment_note ?? "",
   };
 }
 

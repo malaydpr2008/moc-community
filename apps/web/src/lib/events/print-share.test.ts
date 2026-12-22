@@ -52,9 +52,6 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
       district: "Jaipur",
       email: "asha@example.test",
       notes: "Secret staff note",
-      payment_status: "UNVERIFIED",
-      fee_due: 100,
-      payment_note: "Pending cash",
       custom_intake_responses: [
         { key: "id_note", label: "ID Note", label_hi: "आईडी टिप्पणी", value: "Secret", value_label: "Label", value_label_hi: "नाम", is_public: false },
       ],
@@ -75,9 +72,6 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
         district: "Jaipur",
         email: "asha@example.test",
         notes: "Secret",
-        payment_status: "UNVERIFIED",
-        fee_due: 100,
-        payment_note: "Pending cash",
         custom_intake_responses: [],
         rules_declaration_accepted_at: "2026-12-21T10:00:00Z",
       },
@@ -86,7 +80,7 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
   };
 }
 
-test("groupRowsForPublicPrint strictly strips all private and payment status fields", () => {
+test("groupRowsForPublicPrint strictly strips all private fields", () => {
   const row = makeRow();
   const withdrawn = makeRow({ registration_id: "reg-w", status: "WITHDRAWN" });
   const groups = groupRowsForPublicPrint([row, withdrawn]);
@@ -110,9 +104,6 @@ test("groupRowsForPublicPrint strictly strips all private and payment status fie
     "age",
     "district",
     "notes",
-    "payment_status",
-    "fee_due",
-    "payment_note",
     "custom_intake_responses",
     "rules_declaration_accepted_at",
   ]) {
@@ -132,7 +123,7 @@ test("groupRowsForStaffPrint keeps staff check-in details and filters by module/
   const filtered = groupRowsForStaffPrint(rows, { moduleFilter: "m2" });
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].categories[0].rows[0].phone, "9876543210");
-  assert.equal(filtered[0].categories[0].rows[0].fee_due, 100);
+  assert.equal(filtered[0].categories[0].rows[0].entry_fee_amount, 100);
   assert.equal(filtered[0].categories[0].rows[0].father_or_spouse_name, "Ramesh Verma");
 });
 

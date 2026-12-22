@@ -38,7 +38,7 @@ Asking and approving run in one transaction with the card locked. The answer to 
 | Address | Change |
 |---|---|
 | Receipts, reconciliation, export, fee register, invoice photo, paid, undo, money totals (13) | Removed. They answer 404 |
-| Invoice by private link | Answers "sign in to get your invoice", without a name or amount |
+| Invoice by private link | Removed, with its secret. The web page at the old address explains it and offers sign-in |
 | My invoice | New: for me or a linked child, signed in only |
 | "It's me" | Takes the relation; may answer approved at once |
 | Cards that fit me | New: only cards where both facts match |

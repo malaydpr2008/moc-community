@@ -12,15 +12,11 @@ from rest_framework.test import APIClient
 from accounts.models import RoleAssignment
 from accounts.services.guests import create_guest_profile, merge_guest_into_profile
 from events.models import (
-    EntryPaymentStatus,
     EventRegistration,
     Festival,
-    PaymentReceipt,
-    PaymentReceiptTarget,
     Team,
     TeamMember,
 )
-from events.services.payment_receipts import approve_payment_receipt
 from events.tests.test_registration_excel import (
     _setup_excel_festival,
     _upload,
@@ -29,7 +25,6 @@ from events.tests.test_registration_excel import (
 )
 
 ROUTES = ["combine", "sheet", "excel", "excel_reactivate"]
-BASES = [Festival.FeeBillingBasis.PER_ACTIVITY, Festival.FeeBillingBasis.PER_ENTRY]
 PROMPTS = [
     {
         "key": "size",
@@ -73,31 +68,6 @@ def _single(
         custom_intake_responses={"size": size},
         rules_declaration_accepted_at=timezone.now() if accepted else None,
     )
-
-
-def _pay(env: dict[str, Any], reg: EventRegistration, code: str, status: str) -> PaymentReceipt:
-    """A receipt for this entry, and its private payment status."""
-    fest = env["festival"]
-    per_entry = fest.fee_billing_basis == Festival.FeeBillingBasis.PER_ENTRY
-    verified = status == EntryPaymentStatus.Status.VERIFIED
-    receipt = PaymentReceipt.objects.create(
-        festival=fest,
-        reference_code=code,
-        status=PaymentReceipt.Status.VERIFIED if verified else PaymentReceipt.Status.PENDING,
-    )
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt, member=reg.member, registration=reg, module=env["module"]
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=reg.member,
-        module=env["module"],
-        registration=reg if per_entry else None,
-        status=status,
-        fee_amount_snapshot=100,
-        verified_receipt=receipt if verified else None,
-    )
-    return receipt
 
 
 def _pair(env: dict[str, Any], route: str, a: EventRegistration, b: EventRegistration):  # noqa: ANN202
@@ -146,36 +116,6 @@ def _sheet_entry(env: dict[str, Any], client: Any, pair: EventRegistration) -> d
     res = client.get(f"/api/v1/festivals/{env['festival'].slug}/participant-sheet/")
     assert res.status_code == 200, res.content
     return next(r for r in res.json()["rows"] if r["registration_id"] == str(pair.id))
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("basis", BASES)
-@pytest.mark.parametrize("route", ROUTES)
-def test_payments_and_receipts_stay_with_their_player(route: str, basis: str) -> None:
-    env = _env(basis)
-    a = _single(env, "Pair One", "9876811001", size="s")
-    b = _single(env, "Pair Two", "9876811002", size="s")
-    paid = _pay(env, a, "PAY-A", EntryPaymentStatus.Status.VERIFIED)
-    waiting = _pay(env, b, "PAY-B", EntryPaymentStatus.Status.PENDING)
-
-    pair = _pair(env, route, a, b)
-
-    unit = pair.id if basis == Festival.FeeBillingBasis.PER_ENTRY else None
-    rows = {r.member_id: r for r in EntryPaymentStatus.objects.all()}
-    assert {r.registration_id for r in rows.values()} == {unit}
-    assert rows[a.member_id].status == "VERIFIED"
-    assert rows[a.member_id].verified_receipt_id == paid.id
-    assert rows[b.member_id].status == "PENDING"
-    assert set(PaymentReceiptTarget.objects.values_list("member_id", "registration_id")) == {
-        (a.member_id, pair.id),
-        (b.member_id, pair.id),
-    }
-
-    # The waiting receipt can still be approved, for the right player and entry.
-    approve_payment_receipt(waiting.id, actor=env["admin"])
-    after = EntryPaymentStatus.objects.get(member_id=b.member_id)
-    assert (after.status, after.registration_id) == ("VERIFIED", unit)
-    assert EntryPaymentStatus.objects.count() == 2
 
 
 @pytest.mark.django_db

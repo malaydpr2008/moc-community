@@ -1,6 +1,6 @@
 # Runbook: run the event on paper
 
-For the Organizers, the cash counter, Scorers and judges. Spec 032. The whole event can run with pen and paper, then be
+For the Organizers, the cash counter, Scorers and judges. Specs 032 and 034. The whole event can run with pen and paper, then be
 typed into the site later. Even when phones are used, keep this set at the desk as the backup.
 
 All papers are on one page: Work → the event → **Print papers**. Choose the language (EN, HI or both), one game or all,
@@ -12,7 +12,7 @@ and how many blank copies. Papers print on A4. In the print window choose A4, po
 2. **After the last date:** late request forms.
 3. **After the lists and draws are final:** everything else. Print once more if a draw changes, and throw away the old
    copies. The time of printing is at the top of each sheet.
-4. **The evening before:** the cash sheet, so that money marked paid until then is not asked for again.
+4. **The evening before:** the cash sheet, so that the last sign-ups are on it.
 
 Open the print page once more on a laptop that evening. It can print again without internet while it stays open.
 
@@ -27,7 +27,6 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Cash sheet | 1 | Cash counter only |
 | Day total sheet | 1 for each counter and day | Cash counter only |
 | Invoices | 1 for each person who asks | The person, or the counter |
-| Paid and unpaid list | 1 | Organizer |
 | Team sheet | 1 for each team, 5 blank | Scorer of that game |
 | Draws and fixtures | 2 for each game | Scorer, notice board |
 | Day schedule | 1 for each ground, 2 more | Ground, notice board, announcer |
@@ -37,23 +36,26 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Stage calling list | 2 | Announcer, stage |
 | Winners sheet | 2 | Announcer, prize table |
 
-"Print everything" prints one set of these, without the four lists that have their own page (public name list, check-in
-list, invoices, paid and unpaid list). **The cash sheets are its last pages. Take them out before you hand out the rest.**
+"Print everything" prints one set of these, without the three lists that have their own page (public name list,
+check-in list, invoices). **The cash sheets are its last pages. Take them out before you hand out the rest.**
 
 ## 3. Papers that must stay private
 
-Cash sheets, day totals, the paid and unpaid list, check-in lists and filled sign-up forms show payments or private
-details. Keep them at the desk, never put them on a wall or in a WhatsApp group, and give them to an Organizer in the
+Cash sheets, day totals, check-in lists and filled sign-up forms show payments or private details. Keep them at the desk, never put them on a wall or in a WhatsApp group, and give them to an Organizer in the
 evening. All other sheets show only names, villages, teams and games.
 
 ## 4. At the cash counter
 
+The site does not know who has paid. The cash sheet lists everyone with a fee, and what you write on it is the record.
+
 1. Find the person on the cash sheet by village and name, or by the invoice number.
 2. Take the amount under "To pay". Give the organizing body's own paper receipt.
 3. Write the amount taken and the receipt number, and sign.
-4. One person can pay for a whole team. Fill each player's line with the same receipt number.
-5. Someone who is not on the sheet goes on an empty line, with a sign-up form.
-6. In the evening add up each page, fill the day total sheet, count the cash, and both people sign.
+4. If the person already paid a coordinator, ask to see the receipt. Tick "Receipt shown", write its number, and take no
+   money.
+5. One person can pay for a whole team. Fill each player's line with the same receipt number.
+6. Someone who is not on the sheet goes on an empty line, with a sign-up form.
+7. In the evening add up each page, fill the day total sheet, count the cash, and both people sign.
 
 ## 5. On the grounds and the stage
 
@@ -68,15 +70,13 @@ evening. All other sheets show only names, villages, teams and games.
 Do it the same evening if you can, in this order. Tick each paper when it is typed.
 
 1. **New people:** Work → the event → the game → "Enter many people", or the sign-up form on the event page.
-2. **Money:** Work → the event → Invoices. Search the number, "Mark paid", and type the receipt number. For a team, tick
-   several invoices, or use the team invoice. The "cash" total for the day must be the same as the day total sheet.
-3. **Match results:** open the match and type the score. An innings game is typed on its Scorecard page; see
+2. **Match results:** open the match and type the score. An innings game is typed on its Scorecard page; see
    [cricket-scoring.md](cricket-scoring.md).
-4. **Judges' marks:** open the group and type each judge's sheet.
-5. **Winners of fun games:** pick first, second and third in the group, then publish.
-6. **Check:** open the Winners page of the event and compare it with the winners sheet.
+3. **Judges' marks:** open the group and type each judge's sheet.
+4. **Winners of fun games:** pick first, second and third in the group, then publish.
+5. **Check:** open the Winners page of the event and compare it with the winners sheet.
 
-A wrong paid mark is taken back by an Organizer with "Take back paid mark" and a reason. Both stay in the history.
+Money is not typed in. The cash sheets and day total sheets are the record of payments.
 
 Keep all papers until the accounts are closed. Then the organizing body decides how to store or destroy those with
 private details.

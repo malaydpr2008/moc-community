@@ -881,7 +881,6 @@ def _stamp() -> str:
 @transaction.atomic
 def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> None:
     from events.models import EventRegistration
-    from events.services.entry_moves import reclaim_withdrawn_payments
 
     now = _stamp()
     entries: list[EventRegistration] = []
@@ -934,7 +933,6 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
                         field_updated_at={"status": now},
                     )
                 )
-    reclaim_withdrawn_payments(entries)
     counts = result.counts
     record(
         actor,

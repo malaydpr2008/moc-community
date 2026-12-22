@@ -204,7 +204,6 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     registrations_count = serializers.SerializerMethodField()
     has_existing_scores = serializers.SerializerMethodField()
     coordinators = serializers.SerializerMethodField()
-    confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
     entries_close_at = LastDateField(required=False, allow_null=True)
     preset_key = serializers.CharField(
         write_only=True,
@@ -234,7 +233,6 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "rules_summary_hi",
             "entry_fee_amount",
             "fee_billing_basis_override",
-            "confirm_billing_basis_change",
             "entries_close_at",
             "counts_toward_cap",
             "on_entry_form",
@@ -446,7 +444,6 @@ class FestivalListSerializer(serializers.ModelSerializer):
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
-    confirm_billing_basis_change = serializers.BooleanField(write_only=True, required=False)
     entries_close_at = LastDateField(required=False, allow_null=True)
 
     class Meta:
@@ -483,10 +480,8 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "fee_billing_basis",
             "fee_instructions",
             "fee_instructions_hi",
-            "payment_mode",
             "organizer_name",
             "organizer_name_hi",
-            "confirm_billing_basis_change",
             "nominations_open",
             "nominations_close_at",
             "nomination_instructions",

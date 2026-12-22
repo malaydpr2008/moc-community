@@ -69,10 +69,10 @@ const MONEY_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["cash_sheet", "day_t
 const PAPER_GROUPS: Array<{
   key: "signup" | "money" | "teams" | "matches" | "scoring" | "cultural" | "results";
   papers: Paper[];
-  links?: Array<"names" | "checkin" | "invoices" | "feeList" | "honors">;
+  links?: Array<"names" | "checkin" | "invoices" | "honors">;
 }> = [
   { key: "signup", papers: ["signup_form", "late_form"], links: ["names", "checkin"] },
-  { key: "money", papers: ["cash_sheet", "day_total"], links: ["invoices", "feeList"] },
+  { key: "money", papers: ["cash_sheet", "day_total"], links: ["invoices"] },
   { key: "teams", papers: ["team_sheets"] },
   { key: "matches", papers: ["brackets", "schedule"] },
   { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
@@ -84,7 +84,6 @@ const LINK_PATHS = {
   names: (slug: string) => `/events/${slug}/participants/print`,
   checkin: (slug: string) => `/work/events/${slug}/print-checkin`,
   invoices: (slug: string) => `/work/events/${slug}/invoices`,
-  feeList: (slug: string) => `/work/events/${slug}/print-fee-register`,
   honors: (slug: string) => `/work/events/${slug}/print-honors`,
 };
 
@@ -308,7 +307,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     return () => window.clearTimeout(timer);
   }, [loadPack]);
 
-  // The sign-up form needs the games and fees, the cash sheet needs who still owes.
+  // The sign-up form needs the games and fees, the cash sheet needs everyone with a fee.
   const loadOwn = React.useCallback(async () => {
     if (!wholeEvent || !isOnline) return;
     const seq = ++ownSeqRef.current;

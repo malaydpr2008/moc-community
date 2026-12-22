@@ -17,16 +17,12 @@ from events.models import (
     ActivityModule,
     BracketTemplate,
     Draw,
-    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
     Follow,
     IdentityClaimRequest,
     Match,
-    ParticipantPaymentStatus,
-    PaymentReceipt,
-    PaymentReceiptTarget,
     RegistrationEditSuggestion,
     Team,
     TeamMember,
@@ -156,16 +152,6 @@ def _make_env() -> dict[str, Any]:
     }
 
 
-def _make_receipt(festival: Festival, ref: str, uploader: MemberProfile) -> PaymentReceipt:
-    return PaymentReceipt.objects.create(
-        reference_code=ref,
-        festival=festival,
-        image=f"private/receipts/test/{ref.lower()}.jpg",
-        uploaded_by_member=uploader,
-        status=PaymentReceipt.Status.VERIFIED,
-    )
-
-
 def _assert_no_private_values_in_history(entries: list[HistoryEntry]) -> None:
     for entry in entries:
         changes = entry.changes or {}
@@ -178,10 +164,10 @@ def _assert_no_private_values_in_history(entries: list[HistoryEntry]) -> None:
         assert marker not in blob
 
 
-def test_guest_solo_doubles_folds_into_members_pair_keeping_payments_refs_and_history() -> None:
+def test_guest_solo_doubles_folds_into_members_pair_keeping_refs_and_history() -> None:
     env = _make_env()
     fest = env["festival"]
-    mod_pairs = env["mod_pairs"]
+    env["mod_pairs"]
     cat_pairs = env["cat_pairs"]
 
     _, target = _make_member(
@@ -224,39 +210,6 @@ def test_guest_solo_doubles_folds_into_members_pair_keeping_payments_refs_and_hi
         custom_intake_responses={"size": "m", "side": ""},
     )
 
-    # Same receipt covers both the guest's solo entry and target's pair entry (collision test).
-    receipt = _make_receipt(fest, "PAY-T062A", target)
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt,
-        member=guest,
-        registration=guest_solo,
-        module=mod_pairs,
-    )
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt,
-        member=target,
-        registration=pair_reg,
-        module=mod_pairs,
-    )
-    # Guest's solo payment is VERIFIED while target's pair payment is PENDING => keep VERIFIED.
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_pairs,
-        registration=guest_solo,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=200,
-        verified_receipt=receipt,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_pairs,
-        registration=pair_reg,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=200,
-    )
-
     # Edit suggestion, follow, match, and draw slot referencing guest's solo entry.
     suggestion = RegistrationEditSuggestion.objects.create(
         reference_code="EDT-T062A",
@@ -291,20 +244,6 @@ def test_guest_solo_doubles_folds_into_members_pair_keeping_payments_refs_and_hi
         EventRegistration.objects.filter(category=cat_pairs, team__members__member=target)
         .distinct()
         .count()
-        == 1
-    )
-
-    # Payment kept with highest status and receipt target deduplicated.
-    eps_rows = EntryPaymentStatus.objects.filter(
-        festival=fest, member=target, registration=pair_reg
-    )
-    assert eps_rows.count() == 1
-    assert eps_rows.first().status == EntryPaymentStatus.Status.VERIFIED
-    assert eps_rows.first().verified_receipt_id == receipt.id
-    assert (
-        PaymentReceiptTarget.objects.filter(
-            receipt=receipt, member=target, registration=pair_reg
-        ).count()
         == 1
     )
 
@@ -371,7 +310,7 @@ def test_draw_slot_replaces_guest_solo_with_pair_when_pair_not_yet_placed() -> N
 def test_reverse_case_guest_in_pair_folds_members_solo_entry_into_pair() -> None:
     env = _make_env()
     fest = env["festival"]
-    mod_pairs = env["mod_pairs"]
+    env["mod_pairs"]
     cat_pairs = env["cat_pairs"]
 
     _, target = _make_member("rev.target@example.test", "Sonia Nair")
@@ -389,24 +328,6 @@ def test_reverse_case_guest_in_pair_folds_members_solo_entry_into_pair() -> None
         needs_partner=True,
     )
 
-    target_receipt = _make_receipt(fest, "PAY-T062REV", target)
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_pairs,
-        registration=target_solo,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=200,
-        verified_receipt=target_receipt,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_pairs,
-        registration=pair_reg,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=200,
-    )
     sugg = RegistrationEditSuggestion.objects.create(
         reference_code="EDT-T062REV",
         festival=fest,
@@ -419,12 +340,6 @@ def test_reverse_case_guest_in_pair_folds_members_solo_entry_into_pair() -> None
     assert not EventRegistration.objects.filter(pk=target_solo.id).exists()
     assert EventRegistration.objects.filter(category=cat_pairs, member=target).count() == 0
     assert TeamMember.objects.filter(team=pair_team, member=target).count() == 1
-    eps_rows = EntryPaymentStatus.objects.filter(
-        festival=fest, member=target, registration=pair_reg
-    )
-    assert eps_rows.count() == 1
-    assert eps_rows.first().status == EntryPaymentStatus.Status.VERIFIED
-    assert eps_rows.first().verified_receipt_id == target_receipt.id
     sugg.refresh_from_db()
     assert sugg.registration_id == pair_reg.id
     assert HistoryEntry.objects.filter(action="member.guest_merge.duplicate_entry").count() == 1
@@ -458,10 +373,10 @@ def test_cross_team_overlap_keeps_both_teams_and_records_history() -> None:
     assert overlap_hist.first().changes["other_registration_ids"] == [str(reg_b.id)]
 
 
-def test_guest_and_member_in_same_team_deduplicates_team_member_and_keeps_payments() -> None:
+def test_guest_and_member_in_same_team_keeps_one_place() -> None:
     env = _make_env()
-    fest = env["festival"]
-    mod_team = env["mod_team"]
+    env["festival"]
+    env["mod_team"]
     cat_team = env["cat_team"]
 
     _, target = _make_member("team.target@example.test", "Vikram Desai")
@@ -477,43 +392,7 @@ def test_guest_and_member_in_same_team_deduplicates_team_member_and_keeps_paymen
         roles=["opener", "captain"],
     )
     TeamMember.objects.create(team=team, member=teammate, role_label="Keeper")
-    team_reg = EventRegistration.objects.create(category=cat_team, team=team)
-
-    receipt = _make_receipt(fest, "PAY-T062TM", guest)
-    PaymentReceiptTarget.objects.create(
-        receipt=receipt,
-        member=guest,
-        registration=team_reg,
-        module=mod_team,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_team,
-        registration=team_reg,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=150,
-        verified_receipt=receipt,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        module=mod_team,
-        registration=team_reg,
-        status=EntryPaymentStatus.Status.UNVERIFIED,
-        fee_amount_snapshot=150,
-    )
-    ParticipantPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        status=ParticipantPaymentStatus.Status.VERIFIED,
-        verified_receipt=receipt,
-    )
-    ParticipantPaymentStatus.objects.create(
-        festival=fest,
-        member=target,
-        status=ParticipantPaymentStatus.Status.PENDING,
-    )
+    EventRegistration.objects.create(category=cat_team, team=team)
 
     merge_guest_into_profile(guest, target)
 
@@ -527,23 +406,6 @@ def test_guest_and_member_in_same_team_deduplicates_team_member_and_keeps_paymen
 
     team.refresh_from_db()
     assert team.captain_member_id == target.id
-
-    # Payments and receipts transferred and merged to VERIFIED.
-    eps_rows = EntryPaymentStatus.objects.filter(
-        festival=fest, member=target, registration=team_reg
-    )
-    assert eps_rows.count() == 1
-    assert eps_rows.first().status == EntryPaymentStatus.Status.VERIFIED
-    assert eps_rows.first().verified_receipt_id == receipt.id
-    assert (
-        PaymentReceiptTarget.objects.filter(
-            receipt=receipt, member=target, registration=team_reg
-        ).count()
-        == 1
-    )
-    pps = ParticipantPaymentStatus.objects.get(festival=fest, member=target)
-    assert pps.status == ParticipantPaymentStatus.Status.VERIFIED
-    assert pps.verified_receipt_id == receipt.id
 
     tm_hist = list(HistoryEntry.objects.filter(action="member.guest_merge.duplicate_team_member"))
     assert len(tm_hist) == 1
@@ -597,9 +459,9 @@ def test_its_me_claim_approval_deduplicates_entries_and_team_members_privately()
     env = _make_env()
     fest = env["festival"]
     organizer = env["organizer"]
-    mod_pairs = env["mod_pairs"]
+    env["mod_pairs"]
     cat_pairs = env["cat_pairs"]
-    mod_team = env["mod_team"]
+    env["mod_team"]
     cat_team = env["cat_team"]
 
     _, requester = _make_member(
@@ -619,38 +481,17 @@ def test_its_me_claim_approval_deduplicates_entries_and_team_members_privately()
     guest.save(update_fields=["approx_age"])
 
     # Duplicate #1: guest solo doubles entry while requester is already in a pair.
-    guest_solo = EventRegistration.objects.create(
-        category=cat_pairs, member=guest, needs_partner=True
-    )
+    EventRegistration.objects.create(category=cat_pairs, member=guest, needs_partner=True)
     pair_team = Team.objects.create(category=cat_pairs, name="Amit & Rajesh")
     TeamMember.objects.create(team=pair_team, member=requester)
     TeamMember.objects.create(team=pair_team, member=partner)
-    pair_reg = EventRegistration.objects.create(category=cat_pairs, team=pair_team)
+    EventRegistration.objects.create(category=cat_pairs, team=pair_team)
 
     # Duplicate #2: guest and requester are both in the same group team.
     group_team = Team.objects.create(category=cat_team, name="Unit Squad")
     TeamMember.objects.create(team=group_team, member=requester, roles=["player"])
     TeamMember.objects.create(team=group_team, member=guest, role_label="Vice Captain")
-    group_reg = EventRegistration.objects.create(category=cat_team, team=group_team)
-
-    receipt = _make_receipt(fest, "PAY-T062CLM", guest)
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_pairs,
-        registration=guest_solo,
-        status=EntryPaymentStatus.Status.VERIFIED,
-        fee_amount_snapshot=200,
-        verified_receipt=receipt,
-    )
-    EntryPaymentStatus.objects.create(
-        festival=fest,
-        member=guest,
-        module=mod_team,
-        registration=group_reg,
-        status=EntryPaymentStatus.Status.PENDING,
-        fee_amount_snapshot=150,
-    )
+    EventRegistration.objects.create(category=cat_team, team=group_team)
 
     # Submit the winning claim plus a conflicting pending claim from another member.
     claim = submit_identity_claim(
@@ -685,17 +526,6 @@ def test_its_me_claim_approval_deduplicates_entries_and_team_members_privately()
     )
     assert TeamMember.objects.filter(team=group_team, member=requester).count() == 1
     assert TeamMember.objects.get(team=group_team, member=requester).role_label == "Vice Captain"
-
-    # Payments preserved on both kept entries.
-    pair_eps = EntryPaymentStatus.objects.get(
-        festival=fest, member=requester, registration=pair_reg
-    )
-    assert pair_eps.status == EntryPaymentStatus.Status.VERIFIED
-    assert pair_eps.verified_receipt_id == receipt.id
-    team_eps = EntryPaymentStatus.objects.get(
-        festival=fest, member=requester, registration=group_reg
-    )
-    assert team_eps.status == EntryPaymentStatus.Status.PENDING
 
     # Audit history recorded cleanly without private field leakage.
     all_hist = list(HistoryEntry.objects.all())

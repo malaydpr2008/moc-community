@@ -14,7 +14,7 @@ import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-const FILTERS: PeopleFilter[] = ["all", "over", "same", "due"];
+const FILTERS: PeopleFilter[] = ["all", "over", "same", "fee"];
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60";
 const MAIN_BUTTON =
@@ -203,7 +203,7 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     all: data.counts.people,
     over: data.counts.over_limit,
     same: data.counts.maybe_same,
-    due: data.counts.fee_due,
+    fee: data.counts.with_fee,
   };
 
   return (
@@ -343,11 +343,7 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                         <Who person={person} />
                         <p className="text-right text-base font-bold tabular-nums">
-                          {person.balance_due > 0
-                            ? t("due", { amount: rupees(person.balance_due) })
-                            : person.total > 0
-                              ? t("paid")
-                              : t("free")}
+                          {person.total > 0 ? rupees(person.total) : t("free")}
                           {person.invoice_number && (
                             <span className="block font-mono font-normal">{person.invoice_number}</span>
                           )}

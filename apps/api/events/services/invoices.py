@@ -1,8 +1,9 @@
 """Spec 032: the invoice a person or a team shows at the cash counter.
 
-An invoice stores no amounts. What it shows is worked out each time from the entries, the fees
-and the payment statuses, so it always agrees with the staff fee list. It is a request for
-payment, not a receipt: the organizing body takes the cash and gives its own paper receipt.
+An invoice stores no amounts. What it shows is worked out each time from the entries and the
+fees, so it always agrees with the cash sheet. The site does not know who has paid (ADR 0002): an
+invoice is not a receipt, and the organizing body gives its own. Only the person, a parent linked
+to them, and staff can open one (ADR 0003).
 
 Never add phone, age, birth date, father's name or district to a payload here (FR-005).
 """
@@ -12,38 +13,32 @@ from __future__ import annotations
 import re
 import secrets
 from collections.abc import Iterable
+from datetime import date
 from typing import Any
 from uuid import UUID
 
-from django.db import transaction
 from django.db.models import Q
 
-from accounts.models import MemberProfile
+from accounts.models import GuardianLink, MemberProfile, community_today
 from accounts.services.guests import CLAIM_ALPHABET
-from core.history import record
 from events.models import (
     ActivityModule,
     EntryInvoice,
-    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
     RegistrationRequest,
 )
-from events.services.payment_receipts import (
+from events.services.fees import (
     ENTRY_UNIT_BASES,
     effective_fee_billing_basis,
-    index_entry_payment_statuses,
-    is_team_fee,
-    team_payer_id,
+    fee_owed,
+    fee_unit,
 )
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
-VERIFIED = EntryPaymentStatus.Status.VERIFIED
-
 WAITING = "WAITING"
-NOT_PAID = "NOT_PAID"
-PAID = "PAID"
+TO_PAY = "TO_PAY"
 FREE = "FREE"
 CANCELLED = "CANCELLED"
 
@@ -95,7 +90,7 @@ def invoice_for_request(req: RegistrationRequest) -> EntryInvoice | None:
 
 
 def _join_into(source: EntryInvoice, kept: EntryInvoice) -> None:
-    """The old link and number stay, and open the kept invoice."""
+    """The old number stays, and leads to the kept invoice."""
     if source.pk == kept.pk:
         return
     EntryInvoice.objects.filter(merged_into=source).update(merged_into=kept)
@@ -123,7 +118,7 @@ def settle_request_invoice(req: RegistrationRequest) -> None:
 
 
 def move_member_invoices(source: MemberProfile, target: MemberProfile) -> None:
-    """When two profiles turn out to be one person, both links open the same invoice."""
+    """When two profiles turn out to be one person, both numbers lead to one invoice."""
     for invoice in EntryInvoice.objects.filter(member=source):
         kept = EntryInvoice.objects.filter(festival_id=invoice.festival_id, member=target).first()
         if kept is None:
@@ -154,27 +149,17 @@ def is_entered(festival: Festival, member: MemberProfile) -> bool:
     )
 
 
-def find_by_token(token: str) -> EntryInvoice | None:
-    invoice = (
-        EntryInvoice.objects.select_related("merged_into").filter(token=token).first()
-        if token
-        else None
-    )
-    return invoice.merged_into if invoice is not None and invoice.merged_into_id else invoice
-
-
 # --- Working out what is owed ----------------------------------------------------------------
 
 
 class _Book:
-    """Entries and payments of one event, loaded once, so a list does not query per person."""
+    """Entries of one event, loaded once, so a list does not query per person."""
 
     def __init__(self, festival: Festival, *, member_ids: Iterable[UUID] | None = None) -> None:
         self.festival = festival
         regs = EventRegistration.objects.filter(
             category__module__festival=festival, status__in=ACTIVE
         )
-        statuses = EntryPaymentStatus.objects.filter(festival=festival)
         if member_ids is not None:
             ids = list(member_ids)
             regs = regs.filter(Q(member_id__in=ids) | Q(team__members__member_id__in=ids))
@@ -183,14 +168,6 @@ class _Book:
             .prefetch_related("team__members__member")
             .distinct()
         )
-        if member_ids is not None:
-            # Teammates' payments are needed for the team lists of a captain.
-            people = set(ids)
-            for reg in self.regs:
-                if reg.team is not None:
-                    people |= {p.member_id for p in reg.team.members.all() if p.member_id}
-            statuses = statuses.filter(member_id__in=people)
-        self.by_module, self.by_reg = index_entry_payment_statuses(list(statuses))
         self.of_member: dict[UUID, list[EventRegistration]] = {}
         for reg in self.regs:
             if reg.member_id is not None:
@@ -200,33 +177,11 @@ class _Book:
                     if place.member_id is not None:
                         self.of_member.setdefault(place.member_id, []).append(reg)
 
-    def owed(self, member_id: UUID | None, reg: EventRegistration) -> tuple[int, bool, bool]:
-        """``(amount, paid, owes)`` for one person in one entry.
-
-        A paid amount is the fee saved when it was paid, so a later fee change never alters it.
-        """
-        module = reg.category.module
-        fee = int(module.entry_fee_amount or 0)
-        basis = effective_fee_billing_basis(self.festival, module)
-        if is_team_fee(basis, reg):
-            payer = team_payer_id(reg)
-            if member_id != payer:
-                return 0, False, False
-        row = None
-        if member_id is not None:
-            row = (
-                self.by_reg.get((member_id, reg.id))
-                if basis in ENTRY_UNIT_BASES
-                else self.by_module.get((member_id, module.id))
-            )
-        if row is not None and row.status == VERIFIED:
-            return int(row.fee_amount_snapshot or 0) or fee, True, True
-        return fee, False, fee > 0
+    def owed(self, member_id: UUID | None, reg: EventRegistration) -> int:
+        return fee_owed(self.festival, member_id, reg)
 
     def unit(self, reg: EventRegistration) -> tuple[UUID, UUID | None]:
-        """Singles and doubles of one game are one fee, unless the fee is per entry."""
-        basis = effective_fee_billing_basis(self.festival, reg.category.module)
-        return (reg.category.module_id, reg.id if basis in ENTRY_UNIT_BASES else None)
+        return fee_unit(self.festival, reg)
 
 
 def _group(category: EventCategory) -> dict[str, Any]:
@@ -239,15 +194,15 @@ def _fee_changed(invoice: EntryInvoice, module: ActivityModule) -> bool:
     return bool(stamp) and stamp > invoice.created_at.isoformat().replace("+00:00", "Z")
 
 
-def _line(module: ActivityModule, *, amount: int, paid: bool, owes: bool) -> dict[str, Any]:
+def _line(module: ActivityModule, amount: int) -> dict[str, Any]:
     return {
         "module_name": module.name,
         "module_name_hi": module.name_hi,
         "groups": [],
         "team_name": "",
         "looking_for": "",
-        "amount": amount if (paid or owes) else 0,
-        "state": PAID if paid else NOT_PAID if owes else FREE,
+        "amount": amount,
+        "state": TO_PAY if amount else FREE,
         "fee_changed": False,
     }
 
@@ -264,12 +219,10 @@ def _member_lines(
         key = book.unit(reg)
         line = lines.get(key)
         if line is None:
-            amount, paid, owes = book.owed(member_id, reg)
-            line = _line(reg.category.module, amount=amount, paid=paid, owes=owes)
+            line = _line(reg.category.module, book.owed(member_id, reg))
             line["fee_changed"] = (
                 invoice is not None
-                and owes
-                and not paid
+                and line["amount"] > 0
                 and _fee_changed(invoice, reg.category.module)
             )
             lines[key] = line
@@ -294,17 +247,18 @@ def _team_block(book: _Book, reg: EventRegistration) -> dict[str, Any]:
         key=lambda p: (p.member_id != team.captain_member_id, p.display_name.casefold()),
     )
     for place in places:
-        amount, paid, owes = book.owed(place.member_id, reg)
+        amount = book.owed(place.member_id, reg)
         players.append(
             {
                 "name": place.display_name,
                 "name_hi": (place.member.full_name_hi or "") if place.member else "",
                 "captain": bool(place.member_id) and place.member_id == team.captain_member_id,
-                "amount": amount if (paid or owes) else 0,
-                "state": PAID if paid else NOT_PAID if owes else FREE,
+                "amount": amount,
+                "state": TO_PAY if amount else FREE,
             }
         )
     return {
+        "registration_id": reg.id,
         "name": team.name,
         "name_hi": team.name_hi or "",
         "module_name": module.name,
@@ -312,43 +266,21 @@ def _team_block(book: _Book, reg: EventRegistration) -> dict[str, Any]:
         "group": _group(reg.category),
         "players": players,
         "number": "",
-        "token": "",
-        **_totals(players),
+        "total": _total(players),
     }
 
 
-def _totals(rows: list[dict[str, Any]]) -> dict[str, int]:
-    total = sum(r["amount"] for r in rows)
-    paid = sum(r["amount"] for r in rows if r["state"] == PAID)
-    return {"total": total, "paid_amount": paid, "balance_due": total - paid}
+def _total(rows: list[dict[str, Any]]) -> int:
+    """What is waiting for approval is not owed yet."""
+    return sum(r["amount"] for r in rows if r["state"] == TO_PAY)
 
 
-def _photo_state(book: _Book, pairs: Iterable[tuple[UUID, EventRegistration]]) -> dict[str, str]:
-    """Spec 033: is a payment photo waiting for staff, or was the last one refused (and why)?"""
-    found: dict[str, str] = {"photo_state": "", "photo_note": ""}
-    for member_id, reg in pairs:
-        module = reg.category.module
-        per_entry = effective_fee_billing_basis(book.festival, module) in ENTRY_UNIT_BASES
-        row = (
-            book.by_reg.get((member_id, reg.id))
-            if per_entry
-            else book.by_module.get((member_id, module.id))
-        )
-        if row is None:
-            continue
-        if row.status == EntryPaymentStatus.Status.PENDING:
-            return {"photo_state": "WAITING", "photo_note": ""}
-        if row.status == EntryPaymentStatus.Status.REJECTED:
-            found = {"photo_state": "REFUSED", "photo_note": row.note}
-    return found
-
-
-def _state(rows: list[dict[str, Any]], totals: dict[str, int]) -> str:
+def _state(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return CANCELLED
-    if totals["total"] == 0:
-        return FREE
-    return PAID if totals["balance_due"] == 0 else NOT_PAID
+    if all(r["state"] == WAITING for r in rows):
+        return WAITING
+    return TO_PAY if _total(rows) else FREE
 
 
 def event_payload(festival: Festival) -> dict[str, Any]:
@@ -362,7 +294,6 @@ def event_payload(festival: Festival) -> dict[str, Any]:
         "venue_hi": festival.venue_hi,
         "organizer_name": festival.organizer_name,
         "organizer_name_hi": festival.organizer_name_hi,
-        "payment_mode": festival.payment_mode,
         "fee_instructions": festival.fee_instructions,
         "fee_instructions_hi": festival.fee_instructions_hi,
     }
@@ -381,51 +312,50 @@ def _base(invoice: EntryInvoice, kind: str) -> dict[str, Any]:
         "lines": [],
         "players": [],
         "teams": [],
-        "photo_state": "",
-        "photo_note": "",
     }
 
 
 def _member_payload(
-    book: _Book, invoice: EntryInvoice, member: MemberProfile, *, with_team_links: bool
+    book: _Book,
+    invoice: EntryInvoice,
+    member: MemberProfile,
+    *,
+    with_teams: bool = False,
+    waiting: Iterable[RegistrationRequest] = (),
 ) -> dict[str, Any]:
     lines = _member_lines(book, member.id, invoice)
+    for req in waiting:
+        lines += [{**line, "state": WAITING} for line in _request_lines(req)]
     out = _base(invoice, "PERSON")
-    totals = _totals(lines)
     out.update(
         name=member.full_name,
         name_hi=member.full_name_hi or "",
         village_unit=member.village_unit,
         village_unit_hi=member.village_unit_hi or "",
         lines=lines,
-        state=_state(lines, totals),
-        **totals,
-        **_photo_state(book, [(member.id, r) for r in book.of_member.get(member.id, [])]),
+        state=_state(lines),
+        total=_total(lines),
     )
-    if with_team_links:
+    if with_teams:
         for reg in book.of_member.get(member.id, []):
             if reg.team is not None and reg.team.captain_member_id == member.id:
                 block = _team_block(book, reg)
-                if block["total"] == 0:
-                    continue
-                team_invoice = invoice_for_team(reg)
-                block.update(number=team_invoice.number, token=team_invoice.token)
-                out["teams"].append(block)
+                if block["total"]:
+                    block["number"] = invoice_for_team(reg).number
+                    out["teams"].append(block)
     return out
 
 
 def _team_payload(book: _Book, invoice: EntryInvoice, reg: EventRegistration) -> dict[str, Any]:
     out = _base(invoice, "TEAM")
     if reg.status not in ACTIVE or reg.team is None:
-        out.update(name=reg.display_name, state=CANCELLED, **_totals([]))
+        out.update(name=reg.display_name, state=CANCELLED, total=0)
         return out
     block = _team_block(book, reg)
-    line = _line(reg.category.module, amount=block["total"], paid=False, owes=block["total"] > 0)
+    line = _line(reg.category.module, block["total"])
     line["groups"] = [_group(reg.category)]
     line["team_name"] = block["name"]
-    totals = {k: block[k] for k in ("total", "paid_amount", "balance_due")}
-    line["state"] = _state(block["players"], totals)
-    line["fee_changed"] = totals["balance_due"] > 0 and _fee_changed(invoice, reg.category.module)
+    line["fee_changed"] = block["total"] > 0 and _fee_changed(invoice, reg.category.module)
     captain = reg.team.captain_member
     out.update(
         name=block["name"],
@@ -436,20 +366,13 @@ def _team_payload(book: _Book, invoice: EntryInvoice, reg: EventRegistration) ->
         lines=[line],
         players=block["players"],
         state=line["state"],
-        **totals,
-        **_photo_state(book, [(p.member_id, reg) for p in reg.team.members.all() if p.member_id]),
+        total=block["total"],
     )
     return out
 
 
-def _request_payload(invoice: EntryInvoice, req: RegistrationRequest) -> dict[str, Any]:
+def _request_lines(req: RegistrationRequest) -> list[dict[str, Any]]:
     """What a sign-up will owe once staff approve it."""
-    out = _base(invoice, "PERSON")
-    refused = req.status in (RegistrationRequest.Status.REJECTED, RegistrationRequest.Status.UNDONE)
-    out.update(name=req.full_name, village_unit=req.village_unit)
-    if refused:
-        out.update(state=CANCELLED, **_totals([]))
-        return out
     items = {str(i.get("category_id")): i for i in req.items or [] if isinstance(i, dict)}
     lines: dict[UUID, dict[str, Any]] = {}
     categories = (
@@ -460,80 +383,168 @@ def _request_payload(invoice: EntryInvoice, req: RegistrationRequest) -> dict[st
     for category in categories:
         item = items[str(category.id)]
         module = category.module
-        fee = int(module.entry_fee_amount or 0)
         basis = effective_fee_billing_basis(req.festival, module)
         key = category.id if basis in ENTRY_UNIT_BASES else module.id
-        line = lines.get(key)
-        if line is None:
-            line = _line(module, amount=fee, paid=False, owes=fee > 0)
-            lines[key] = line
+        line = lines.setdefault(key, _line(module, int(module.entry_fee_amount or 0)))
         line["groups"].append(_group(category))
-        others: list[str] = []
-        team_name = str(item.get("team_name") or "")
         if item.get("team_mode") == "HAVE_TEAM":
-            others = [str(n) for n in item.get("team_players") or [] if str(n).strip()]
+            line["team_name"] = line["team_name"] or str(item.get("team_name") or "")
         elif item.get("partner_mode") == "NAMED" and item.get("partner_name"):
-            others = [str(item["partner_name"])]
-            team_name = f"{req.full_name} & {others[0]}"
+            line["team_name"] = line["team_name"] or f"{req.full_name} & {item['partner_name']}"
         elif item.get("team_mode") == "FIND_TEAM":
             line["looking_for"] = "TEAM"
         elif item.get("partner_mode") == "LOOKING":
             line["looking_for"] = "PARTNER"
-        if others:
-            line["team_name"] = line["team_name"] or team_name
-            one_fee = basis == Festival.FeeBillingBasis.PER_TEAM
-            players = [
-                {
-                    "name": name,
-                    "name_hi": "",
-                    "captain": index == 0,
-                    "amount": 0 if one_fee and index else fee,
-                    "state": NOT_PAID if fee and not (one_fee and index) else FREE,
-                }
-                for index, name in enumerate([req.full_name, *others])
-            ]
-            if fee:
-                out["teams"].append(
-                    {
-                        "name": team_name,
-                        "name_hi": "",
-                        "module_name": module.name,
-                        "module_name_hi": module.name_hi,
-                        "group": _group(category),
-                        "players": players,
-                        "number": "",
-                        "token": "",
-                        **_totals(players),
-                    }
-                )
-    out["lines"] = list(lines.values())
-    out.update(state=WAITING, **_totals(out["lines"]))
-    return out
+    return list(lines.values())
 
 
-def build_invoice(invoice: EntryInvoice) -> dict[str, Any]:
-    """The private page behind the link."""
+def total_for_signup(invoice: EntryInvoice) -> int:
+    """The amount on the last screen of a sign-up. It names nobody."""
     if invoice.merged_into is not None:
         invoice = invoice.merged_into
-    festival = invoice.festival
     if invoice.request is not None:
-        payload = _request_payload(invoice, invoice.request)
-    elif invoice.registration is not None:
+        return _total(_request_lines(invoice.request))
+    if invoice.member is None:
+        return 0
+    book = _Book(invoice.festival, member_ids=[invoice.member.id])
+    return _total(_member_lines(book, invoice.member.id))
+
+
+# --- The person's own invoices ----------------------------------------------------------------
+
+
+def people_of_account(account: MemberProfile) -> list[tuple[MemberProfile, GuardianLink | None]]:
+    """The signed-in person first, then their linked children."""
+    links = (
+        GuardianLink.objects.filter(guardian=account, child__deleted_at__isnull=True)
+        .select_related("child")
+        .order_by("child__full_name")
+    )
+    return [(account, None), *((link.child, link) for link in links)]
+
+
+def _waiting_requests(festival: Festival, member: MemberProfile) -> list[RegistrationRequest]:
+    """Sign-ups this person sent while signed in that staff have not looked at yet."""
+    return list(
+        RegistrationRequest.objects.filter(
+            festival=festival,
+            matched_member=member,
+            status=RegistrationRequest.Status.WAITING,
+        )
+        .exclude(request_type=RegistrationRequest.RequestType.CORRECTION)
+        .select_related("festival")
+        .order_by("created_at")
+    )
+
+
+def _own_invoice(
+    festival: Festival, member: MemberProfile, *, with_teams: bool
+) -> dict[str, Any] | None:
+    book = _Book(festival, member_ids=[member.id])
+    waiting = _waiting_requests(festival, member)
+    had = EntryInvoice.objects.filter(festival=festival, member=member).first()
+    if member.id not in book.of_member and had is None:
+        # Nothing approved yet: show the sign-up under its own number, which stays theirs.
+        had = next((i for r in waiting if (i := invoice_for_request(r)) is not None), None)
+        if had is None:
+            return None
+    invoice = had or invoice_for_member(festival, member)
+    return _member_payload(book, invoice, member, with_teams=with_teams, waiting=waiting)
+
+
+def my_invoice(
+    festival: Festival,
+    account: MemberProfile,
+    *,
+    member_id: UUID | None = None,
+    registration_id: UUID | None = None,
+) -> dict[str, Any] | None:
+    """The invoice of the signed-in person or a linked child; None when it is not theirs.
+
+    With ``registration_id``, the invoice of a team whose captain is one of them.
+    """
+    people = {member.id: member for member, _ in people_of_account(account)}
+    if registration_id is not None:
         reg = (
             EventRegistration.objects.select_related("category__module", "member", "team")
             .prefetch_related("team__members__member")
-            .get(pk=invoice.registration_id)
+            .filter(pk=registration_id, category__module__festival=festival)
+            .first()
         )
-        people = [p.member_id for p in reg.team.members.all() if p.member_id] if reg.team else []
-        payload = _team_payload(_Book(festival, member_ids=people), invoice, reg)
+        if reg is None or reg.team is None or reg.team.captain_member_id not in people:
+            return None
+        payload = _team_payload(_Book(festival, member_ids=[]), invoice_for_team(reg), reg)
     else:
-        assert invoice.member is not None
-        book = _Book(festival, member_ids=[invoice.member.id])
-        payload = _member_payload(book, invoice, invoice.member, with_team_links=True)
+        member = people.get(member_id or account.id)
+        found = _own_invoice(festival, member, with_teams=True) if member is not None else None
+        if found is None:
+            return None
+        payload = found
     return {**payload, "event": event_payload(festival)}
 
 
-# --- Staff: printing and giving an invoice again ----------------------------------------------
+def my_invoices(account: MemberProfile) -> list[dict[str, Any]]:
+    """For the profile page: every event of the person and their children, with the amount."""
+    out: list[dict[str, Any]] = []
+    for member, link in people_of_account(account):
+        festivals = (
+            Festival.objects.filter(is_casual_bucket=False, is_published=True)
+            .filter(
+                Q(
+                    pk__in=EventRegistration.objects.filter(status__in=ACTIVE)
+                    .filter(Q(member=member) | Q(team__members__member=member))
+                    .values("category__module__festival")
+                )
+                | Q(
+                    pk__in=RegistrationRequest.objects.filter(
+                        matched_member=member, status=RegistrationRequest.Status.WAITING
+                    ).values("festival")
+                )
+            )
+            .order_by("start_date", "created_at")
+        )
+        events = []
+        for festival in festivals:
+            invoice = _own_invoice(festival, member, with_teams=False)
+            if invoice is None:
+                continue
+            events.append(
+                {
+                    "slug": festival.slug,
+                    "title": festival.title,
+                    "title_hi": festival.title_hi,
+                    "start_date": festival.start_date,
+                    "number": invoice["number"],
+                    "state": invoice["state"],
+                    "total": invoice["total"],
+                    "games": [
+                        {"name": line["module_name"], "name_hi": line["module_name_hi"]}
+                        for line in invoice["lines"]
+                    ],
+                }
+            )
+        # The next event first, finished ones last.
+        events.sort(key=lambda e: _soonest_first(e["start_date"]))
+        out.append(
+            {
+                "member_id": member.id,
+                "name": member.full_name,
+                "name_hi": member.full_name_hi or "",
+                "link_id": link.id if link is not None else None,
+                "events": events,
+            }
+        )
+    return out
+
+
+def _soonest_first(start: date | None) -> tuple[bool, int]:
+    if start is None:
+        return (True, 0)
+    days = (start - community_today()).days
+    return (days < -30, abs(days))
+
+
+# --- Staff: printing invoices -----------------------------------------------------------------
 
 
 def _make_missing(festival: Festival, book: _Book) -> dict[UUID, EntryInvoice]:
@@ -604,7 +615,7 @@ def _found_by(festival: Festival, words: str) -> set[UUID]:
 def list_invoices(
     festival: Festival, *, kind: str = "PERSON", module_id: UUID | None = None, words: str = ""
 ) -> list[dict[str, Any]]:
-    """All invoices for staff to print. The private link is left out on purpose (FR-025)."""
+    """All invoices for staff to print."""
     book = _Book(festival)
     rows: list[dict[str, Any]] = []
     if kind == "TEAM":
@@ -627,42 +638,7 @@ def list_invoices(
             ):
                 continue
             rows.append(
-                _member_payload(book, by_member[member_id], member, with_team_links=False)
-                | {"member_id": member_id}
+                _member_payload(book, by_member[member_id], member) | {"member_id": member_id}
             )
     rows.sort(key=lambda r: (r["village_unit"].casefold(), r["name"].casefold(), r["number"]))
     return rows
-
-
-@transaction.atomic
-def give_again(
-    festival: Festival, *, actor: MemberProfile, member: MemberProfile | None, number: str = ""
-) -> EntryInvoice | None:
-    """Staff hand someone their private link again; it is recorded who did it (FR-025)."""
-    invoice: EntryInvoice | None = None
-    if member is not None:
-        if is_entered(festival, member):
-            invoice = invoice_for_member(festival, member)
-    elif number:
-        invoice = EntryInvoice.objects.filter(festival=festival, number=number.upper()).first()
-        if invoice is not None and invoice.merged_into is not None:
-            invoice = invoice.merged_into
-        if invoice is None:
-            req = RegistrationRequest.objects.filter(
-                festival=festival, reference_code=number.upper()
-            ).first()
-            if req is not None and req.matched_member is not None:
-                invoice = invoice_for_member(festival, req.matched_member)
-            elif req is not None:
-                invoice = invoice_for_request(req)
-    if invoice is None:
-        return None
-    label = ""
-    if invoice.member is not None:
-        label = invoice.member.full_name
-    elif invoice.request is not None:
-        label = invoice.request.full_name
-    elif invoice.registration is not None:
-        label = invoice.registration.display_name
-    record(actor, "invoice.given_again", "invoice", invoice.pk, label, {"number": invoice.number})
-    return invoice

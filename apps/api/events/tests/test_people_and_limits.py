@@ -1,4 +1,4 @@
-"""Spec 033: one combined limit, one card per person, both ways to pay, and safe sheets."""
+"""Spec 033: one combined limit, one card per person, and safe sheets."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook, load_workbook
-from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -20,7 +19,6 @@ from accounts.services.name_match import similar
 from accounts.tests.test_member_register import _person
 from events.models import (
     ActivityModule,
-    EntryPaymentStatus,
     EventCategory,
     EventRegistration,
     Festival,
@@ -32,7 +30,7 @@ from events.models import (
 from events.services import intake, people
 from events.services import registration_excel as rx
 from events.services.caps import evaluate_member_combined_caps, evaluate_selection_caps
-from events.services.invoices import invoice_for_member, invoice_for_team
+from events.services.invoices import invoice_for_member
 
 pytestmark = pytest.mark.django_db
 DAY = datetime.date(2030, 1, 2)
@@ -69,7 +67,6 @@ def event() -> Festival:
         max_sports_per_person=2,
         max_cultural_per_person=3,
         max_total_per_person=3,
-        payment_mode=Festival.PaymentMode.CASH_OR_PHOTO,
     )
 
     def add(name: str, kind: str, style: str, fee: int, *groups: tuple[str, str, str]) -> None:
@@ -146,12 +143,6 @@ def _sheet(*rows: list[str], head: list[str] | None = None) -> SimpleUploadedFil
 def _row(game: str, name: str, **more: str) -> list[str]:
     base = dict.fromkeys(HEAD, "") | {"Game / Activity": game, "Player Name": name}
     return [(base | more)[h] for h in HEAD]
-
-
-def _photo() -> SimpleUploadedFile:
-    out = io.BytesIO()
-    Image.new("RGB", (60, 60), "white").save(out, "JPEG")
-    return SimpleUploadedFile("paid.jpg", out.getvalue(), content_type="image/jpeg")
 
 
 # --- The rule ----------------------------------------------------------------------------------
@@ -248,7 +239,7 @@ def test_named_partner_gets_a_card_a_fee_and_a_place_in_the_limit(
     partner = MemberProfile.objects.get(full_name="Bela Ben")
     assert partner.is_guest_profile and partner.phone == "+919800000002"
     listed = {p["name"]: p for p in people.people_of(event)["people"]}
-    assert listed["Bela Ben"]["balance_due"] == listed["Asha Devi"]["balance_due"] == 100
+    assert listed["Bela Ben"]["total"] == listed["Asha Devi"]["total"] == 100
     assert not TeamMember.objects.filter(member__isnull=True).exists()
 
 
@@ -286,7 +277,7 @@ def test_a_performing_group_signs_up_and_each_person_pays(
     _approve(admin[1])
     entry = EventRegistration.objects.get()
     assert entry.team is not None and entry.team.members.count() == 3
-    assert [p["balance_due"] for p in people.people_of(event)["people"]] == [100, 100, 100]
+    assert [p["total"] for p in people.people_of(event)["people"]] == [100, 100, 100]
 
 
 # --- Same person? ------------------------------------------------------------------------------
@@ -326,13 +317,6 @@ def test_pairs_are_listed_joined_and_flagged_when_together_over_the_limit(
     _enter(event, b, "Art 1", "Art 2", "Game A")
     _enter(event, child, "Art 1")
     _enter(event, namesake, "Art 1")
-    EntryPaymentStatus.objects.create(
-        festival=event,
-        member=b,
-        module=_module(event, "Art 1"),
-        status="VERIFIED",
-        fee_amount_snapshot=100,
-    )
     old_number = invoice_for_member(event, b).number
     client, _ = admin
     url = f"/api/v1/festivals/{event.slug}/people/"
@@ -348,12 +332,12 @@ def test_pairs_are_listed_joined_and_flagged_when_together_over_the_limit(
     after = client.post(url, {"a": str(a.pk), "b": str(b.pk), "decision": "SAME"}, format="json")
     assert after.status_code == 200, after.data
     row = next(p for p in after.data["people"] if p["phone"] == "+919800000001" and p["games"])
-    assert (row["over_limit"], row["paid_amount"], row["total"]) == (True, 100, 400)
+    assert (row["over_limit"], row["total"]) == (True, 400)
     # Both were in Game A: one entry stays.
     assert _group(event, "Game A").registrations.count() == 1
     assert MemberProfile.objects.filter(full_name__in=["Asha Devi", "आशा देवी"]).count() == 2
     again = client.get(f"/api/v1/festivals/{event.slug}/invoices/?q={old_number}").data["results"]
-    assert len(again) == 1 and again[0]["paid_amount"] == 100
+    assert len(again) == 1 and again[0]["total"] == 400
 
 
 def test_different_people_are_not_asked_about_again_until_details_change(
@@ -449,53 +433,6 @@ def test_typed_only_partners_are_listed_and_get_cards(
 # --- Both ways to pay --------------------------------------------------------------------------
 
 
-def test_photo_from_the_invoice_waits_for_staff_and_cannot_be_sent_twice(event: Festival) -> None:
-    a = _card("Asha Devi", phone="+919800000001")
-    _enter(event, a, "Game A", "Art 1", "Fun")
-    invoice = invoice_for_member(event, a)
-    url = f"/api/v1/invoices/{invoice.token}/"
-    sent = APIClient().post(url + "photo/", {"image": _photo()}, format="multipart")
-    assert sent.status_code == 201, sent.data
-    shown = APIClient().get(url).data
-    assert (shown["photo_state"], shown["balance_due"], shown["state"]) == (
-        "WAITING",
-        200,
-        "NOT_PAID",
-    )
-    assert "9800000001" not in json.dumps(shown, default=str)
-    again = APIClient().post(url + "photo/", {"image": _photo()}, format="multipart")
-    assert (again.status_code, again.data["code"]) == (409, "photo_waiting")
-    EntryPaymentStatus.objects.update(status="REJECTED", note="Wrong photo")
-    shown = APIClient().get(url).data
-    assert (shown["photo_state"], shown["photo_note"]) == ("REFUSED", "Wrong photo")
-    EntryPaymentStatus.objects.update(status="VERIFIED", fee_amount_snapshot=100)
-    paid = APIClient().post(url + "photo/", {"image": _photo()}, format="multipart")
-    assert paid.data["code"] == "already_paid"
-
-
-def test_photo_is_refused_when_the_event_takes_only_cash(event: Festival) -> None:
-    Festival.objects.update(payment_mode="CASH_AT_VENUE")
-    a = _card("Asha Devi")
-    _enter(event, a, "Art 1")
-    url = f"/api/v1/invoices/{invoice_for_member(event, a).token}/photo/"
-    reply = APIClient().post(url, {"image": _photo()}, format="multipart")
-    assert (reply.status_code, reply.data["code"]) == (409, "cash_at_venue")
-    assert APIClient().post("/api/v1/invoices/none/photo/").status_code == 404
-
-
-def test_one_photo_for_a_whole_group(event: Festival) -> None:
-    group = _group(event, "Song", "Group")
-    people_here = [_card(n) for n in ("Asha Devi", "Bela Ben", "Chitra Rao")]
-    team = Team.objects.create(category=group, name="Star", captain_member=people_here[0])
-    for who in people_here:
-        TeamMember.objects.create(team=team, member=who)
-    entry = EventRegistration.objects.create(category=group, team=team)
-    url = f"/api/v1/invoices/{invoice_for_team(entry).token}/"
-    assert APIClient().post(url + "photo/", {"image": _photo()}).status_code == 201
-    assert APIClient().get(url).data["photo_state"] == "WAITING"
-    assert EntryPaymentStatus.objects.filter(status="PENDING").count() == 3
-
-
 # --- Sheets ------------------------------------------------------------------------------------
 
 
@@ -547,7 +484,7 @@ def test_partner_named_only_beside_a_player_is_entered_too(
     assert entry.team is not None and entry.performance_title == "Evening song"
     partner = MemberProfile.objects.get(full_name="Bela Ben")
     assert partner.phone == ""  # The phone in the row is the player's.
-    assert [p["balance_due"] for p in people.people_of(event)["people"]] == [100, 100]
+    assert [p["total"] for p in people.people_of(event)["people"]] == [100, 100]
     before = (MemberProfile.objects.count(), EventRegistration.objects.count())
     _import(event, admin[1], row)
     assert (MemberProfile.objects.count(), EventRegistration.objects.count()) == before

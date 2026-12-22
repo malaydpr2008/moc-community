@@ -19,6 +19,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts import oidc
@@ -193,7 +194,11 @@ class MyAvatarUploadView(APIView):
 
 
 class ClaimGuestProfileView(APIView):
+    """Staff give the code by hand, so having it is their approval. Guessing is limited."""
+
     permission_classes = [IsAuthenticatedMember]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "claim_code"
 
     @extend_schema(
         operation_id="claimGuestProfile",

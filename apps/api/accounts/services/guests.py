@@ -10,7 +10,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import GuardianLink, MemberProfile, RoleAssignment
 from accounts.services.roles import sync_django_admin_flags
 
 CLAIM_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -65,6 +65,45 @@ def create_guest_profile(
     profile.full_clean()
     profile.save(force_insert=True)
     return profile
+
+
+def _staff_email(card: MemberProfile) -> str:
+    """The card's email, unless it came from a public sign-up."""
+    from events.models import RegistrationRequest
+
+    if (
+        not card.email
+        or RegistrationRequest.objects.filter(
+            matched_member=card, email__iexact=card.email
+        ).exists()
+    ):
+        return ""
+    return card.email
+
+
+def _email_after_joining(guest: MemberProfile, target: MemberProfile) -> str:
+    """ADR 0005: an email typed in a public form must not reach a card that was already there.
+
+    Otherwise a stranger could sign up in someone's name, wait until staff join the two cards, and
+    then claim the result. An email that staff gave stays; so does one that both cards have.
+    """
+    if guest.email and guest.email.casefold() == target.email.casefold():
+        return target.email
+    return _staff_email(target) or _staff_email(guest)
+
+
+def _move_guardian_links(source: MemberProfile, target: MemberProfile) -> None:
+    for field, other in (("guardian", "child"), ("child", "guardian")):
+        for link in GuardianLink.objects.filter(**{field: source}):
+            other_id = getattr(link, f"{other}_id")
+            if (
+                other_id == target.pk
+                or GuardianLink.objects.filter(**{field: target, other: other_id}).exists()
+            ):
+                link.delete()
+            else:
+                setattr(link, field, target)
+                link.save(update_fields=[field])
 
 
 @transaction.atomic
@@ -129,6 +168,12 @@ def merge_guest_into_profile(
         target_locked.skills_interests = list(guest_locked.skills_interests)
         timestamps["skills_interests"] = now_iso
 
+    if target_locked.user_id is None:
+        email = _email_after_joining(guest_locked, target_locked)
+        if email != target_locked.email:
+            target_locked.email = email
+            timestamps["email"] = now_iso
+
     # Transfer any RoleAssignments from Guest to Target (deduplicated)
     for role_row in RoleAssignment.objects.filter(member=guest_locked):
         exists = RoleAssignment.objects.filter(
@@ -149,7 +194,6 @@ def merge_guest_into_profile(
         CategoryPodium,
         DirectPodiumHeat,
         Draw,
-        EntryPaymentStatus,
         EventAward,
         EventFeedbackNote,
         EventRegistration,
@@ -157,8 +201,6 @@ def merge_guest_into_profile(
         JudgeScore,
         LastingTeamPlayer,
         Match,
-        PaymentReceipt,
-        PaymentReceiptTarget,
         PerformanceEntry,
         RegistrationEditSuggestion,
         RegistrationRequest,
@@ -166,7 +208,7 @@ def merge_guest_into_profile(
         Team,
         TeamMember,
     )
-    from events.services.member_payments import merge_entry_payment_row, move_member_payments
+    from events.services.invoices import move_member_invoices
     from events.services.pairing import answer_text
 
     active_statuses = (
@@ -266,39 +308,6 @@ def merge_guest_into_profile(
             else:
                 fol.delete()
         RegistrationEditSuggestion.objects.filter(registration=removed).update(registration=kept)
-        # Deduplicate receipt targets so merging onto the same receipt/member never violates
-        # unique_receipt_target_member_reg.
-        for prt in PaymentReceiptTarget.objects.filter(registration=removed):
-            dest_member_id = target_locked.id if prt.member_id == guest_locked.id else prt.member_id
-            if (
-                dest_member_id is not None
-                and PaymentReceiptTarget.objects.filter(
-                    receipt_id=prt.receipt_id,
-                    member_id=dest_member_id,
-                    registration=kept,
-                ).exists()
-            ):
-                prt.delete()
-            else:
-                prt.member_id = dest_member_id
-                prt.registration = kept
-                prt.save(update_fields=["member", "registration"])
-        # Transfer PER_ENTRY payment statuses before deleting duplicate registration.
-        for g_eps in EntryPaymentStatus.objects.filter(registration=removed):
-            dest_member_id = (
-                target_locked.id if g_eps.member_id == guest_locked.id else g_eps.member_id
-            )
-            t_eps = EntryPaymentStatus.objects.filter(
-                festival_id=g_eps.festival_id,
-                member_id=dest_member_id,
-                registration=kept,
-            ).first()
-            if t_eps is None:
-                g_eps.member_id = dest_member_id
-                g_eps.registration = kept
-                g_eps.save(update_fields=["member", "registration"])
-            else:
-                merge_entry_payment_row(g_eps, t_eps)
         # The kept entry's own answers win; the removed entry only fills what is empty.
         is_team_kept = kept.team_id is not None
         kept_answers = dict(kept.custom_intake_responses or {})
@@ -491,9 +500,6 @@ def merge_guest_into_profile(
     TalentNomination.objects.filter(submitted_by_member=guest_locked).update(
         submitted_by_member=target_locked
     )
-    PaymentReceipt.objects.filter(uploaded_by_member=guest_locked).update(
-        uploaded_by_member=target_locked
-    )
 
     for ltp in LastingTeamPlayer.objects.filter(member=guest_locked):
         if (
@@ -507,7 +513,8 @@ def merge_guest_into_profile(
             ltp.member = target_locked
             ltp.save(update_fields=["member"])
 
-    move_member_payments(guest_locked, target_locked)
+    move_member_invoices(guest_locked, target_locked)
+    _move_guardian_links(guest_locked, target_locked)
 
     for score in JudgeScore.objects.filter(judge_member=guest_locked):
         if not JudgeScore.objects.filter(

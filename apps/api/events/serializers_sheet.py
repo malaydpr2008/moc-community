@@ -12,13 +12,10 @@ from events.models import (
     EventRegistration,
     Festival,
     IdentityClaimRequest,
-    ParticipantPaymentStatus,
-    PaymentReceipt,
     PerformanceEntry,
     RegistrationEditSuggestion,
     TalentNomination,
 )
-from events.services.payment_receipts import DISPLAY_PAYMENT_STATUS_CHOICES
 
 
 class ParticipantSheetFestivalSerializer(serializers.Serializer):
@@ -36,7 +33,6 @@ class ParticipantSheetFestivalSerializer(serializers.Serializer):
     fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     fee_instructions = serializers.CharField(allow_blank=True)
     fee_instructions_hi = serializers.CharField(allow_blank=True)
-    payment_mode = serializers.ChoiceField(choices=Festival.PaymentMode.choices)
     nominations_open = serializers.BooleanField()
     nominations_close_at = serializers.DateTimeField(allow_null=True)
 
@@ -117,9 +113,6 @@ class ParticipantSheetStaffFieldsSerializer(serializers.Serializer):
     district = serializers.CharField(allow_blank=True)
     email = serializers.CharField(allow_blank=True)
     notes = serializers.CharField(allow_blank=True)
-    payment_status = serializers.ChoiceField(choices=DISPLAY_PAYMENT_STATUS_CHOICES)
-    fee_due = serializers.IntegerField()
-    payment_note = serializers.CharField(allow_blank=True)
     custom_intake_responses = StaffIntakeResponseSerializer(many=True)
     rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
 
@@ -344,7 +337,7 @@ class EventFeedbackModerateSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="", max_length=300)
 
 
-# Spec 027: "It's Me" Identity Claims, My Entries & Status Strip, Payment Receipts & Admin Edit
+# Spec 027: "It's Me" Identity Claims, My Entries & Status Strip & Admin Edit
 
 
 class MySheetEntrySerializer(serializers.Serializer):
@@ -361,9 +354,6 @@ class MySheetEntrySerializer(serializers.Serializer):
     is_locked_for_draw = serializers.BooleanField()
     entry_fee_amount = serializers.IntegerField()
     effective_fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
-    payment_status = serializers.ChoiceField(choices=DISPLAY_PAYMENT_STATUS_CHOICES)
-    fee_due = serializers.IntegerField()
-    payment_note = serializers.CharField(allow_blank=True)
     custom_intake_responses = StaffIntakeResponseSerializer(many=True)
     rules_declaration_accepted_at = serializers.DateTimeField(allow_null=True)
     # Spec 030 (Q3: A): confirmed calling queue slot fields (no auto-calculated clock times).
@@ -384,15 +374,6 @@ class MySheetEntrySerializer(serializers.Serializer):
     )
 
 
-class MemberFeeSummarySerializer(serializers.Serializer):
-    total_payable = serializers.IntegerField()
-    verified_amount = serializers.IntegerField()
-    pending_amount = serializers.IntegerField()
-    balance_due = serializers.IntegerField()
-    paid_units_count = serializers.IntegerField()
-    unpaid_units_count = serializers.IntegerField()
-
-
 class MySheetClaimSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     reference_code = serializers.CharField()
@@ -401,6 +382,7 @@ class MySheetClaimSerializer(serializers.Serializer):
     target_guest_name_hi = serializers.CharField(allow_blank=True)
     target_guest_village = serializers.CharField(allow_blank=True)
     status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    relation = serializers.ChoiceField(choices=IdentityClaimRequest.Relation.choices)
     review_note = serializers.CharField(allow_blank=True)
     created_at = serializers.DateTimeField()
 
@@ -414,21 +396,6 @@ class MySheetEditSuggestionSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
-class MySheetPaymentReceiptSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    reference_code = serializers.CharField()
-    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
-    amount_text = serializers.CharField(allow_blank=True)
-    verified_amount = serializers.IntegerField(allow_null=True)
-    void_reason = serializers.CharField(allow_blank=True)
-    has_official_receipt = serializers.BooleanField()
-    transaction_note = serializers.CharField(allow_blank=True)
-    review_note = serializers.CharField(allow_blank=True)
-    covered_names = serializers.ListField(child=serializers.CharField())
-    image_url = serializers.CharField()
-    created_at = serializers.DateTimeField()
-
-
 class MySheetStatusResponseSerializer(serializers.Serializer):
     member_id = serializers.UUIDField()
     display_name = serializers.CharField()
@@ -436,14 +403,16 @@ class MySheetStatusResponseSerializer(serializers.Serializer):
     my_entries = MySheetEntrySerializer(many=True)
     my_claims = MySheetClaimSerializer(many=True)
     my_edit_suggestions = MySheetEditSuggestionSerializer(many=True)
-    my_payment_status = serializers.ChoiceField(choices=ParticipantPaymentStatus.Status.choices)
-    my_payment_note = serializers.CharField(allow_blank=True)
-    my_payment_receipts = MySheetPaymentReceiptSerializer(many=True)
-    fee_summary = MemberFeeSummarySerializer()
+    total_fee = serializers.IntegerField()
 
 
 class IdentityClaimCreateSerializer(serializers.Serializer):
     target_member_id = serializers.UUIDField()
+    relation = serializers.ChoiceField(
+        choices=IdentityClaimRequest.Relation.choices,
+        required=False,
+        default=IdentityClaimRequest.Relation.SELF,
+    )
     verification_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=500
     )
@@ -453,6 +422,7 @@ class IdentityClaimReceiptSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     reference_code = serializers.CharField()
     status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    relation = serializers.ChoiceField(choices=IdentityClaimRequest.Relation.choices)
     target_member_id = serializers.UUIDField()
     created_at = serializers.DateTimeField()
 
@@ -486,6 +456,9 @@ class IdentityClaimStaffSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     reference_code = serializers.CharField()
     status = serializers.ChoiceField(choices=IdentityClaimRequest.Status.choices)
+    relation = serializers.ChoiceField(choices=IdentityClaimRequest.Relation.choices)
+    auto_approved = serializers.BooleanField(help_text="The site approved it, not staff.")
+    is_linked = serializers.BooleanField(help_text="The link to a child still exists.")
     requester_profile = IdentityClaimProfileSnapshotSerializer()
     target_guest_profile = IdentityClaimProfileSnapshotSerializer()
     verification_note = serializers.CharField(allow_blank=True)
@@ -510,198 +483,6 @@ class IdentityClaimDecisionSerializer(serializers.Serializer):
     review_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=300
     )
-
-
-class PaymentReceiptReceiptSerializer(serializers.Serializer):
-    """Strictly non-private confirmation returned on POST /payment-receipts/."""
-
-    id = serializers.UUIDField()
-    reference_code = serializers.CharField()
-    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
-    covered_count = serializers.IntegerField()
-    created_at = serializers.DateTimeField()
-
-
-class PaymentReceiptTargetStaffSerializer(serializers.Serializer):
-    member_id = serializers.UUIDField(allow_null=True)
-    registration_id = serializers.UUIDField(allow_null=True)
-    module_id = serializers.UUIDField(allow_null=True)
-    module_name = serializers.CharField(allow_blank=True)
-    module_name_hi = serializers.CharField(allow_blank=True)
-    category_name = serializers.CharField(allow_blank=True)
-    category_name_hi = serializers.CharField(allow_blank=True)
-    entry_fee_amount = serializers.IntegerField()
-    fee_amount_snapshot = serializers.IntegerField()
-    name = serializers.CharField(allow_blank=True)
-    name_hi = serializers.CharField(allow_blank=True)
-    village = serializers.CharField(allow_blank=True)
-    village_hi = serializers.CharField(allow_blank=True)
-    activities = ClaimActivitySerializer(many=True)
-
-
-class PaymentReceiptStaffSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    reference_code = serializers.CharField()
-    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
-    amount_text = serializers.CharField(allow_blank=True)
-    verified_amount = serializers.IntegerField(allow_null=True)
-    expected_total_fee = serializers.IntegerField()
-    payable_units_count = serializers.IntegerField()
-    transaction_note = serializers.CharField(allow_blank=True)
-    submitter_name = serializers.CharField(allow_blank=True)
-    submitter_phone = serializers.CharField(allow_blank=True)
-    uploaded_by_member_name = serializers.CharField(allow_blank=True)
-    targets = PaymentReceiptTargetStaffSerializer(many=True)
-    image_url = serializers.CharField()
-    official_receipt_url = serializers.CharField(allow_null=True)
-    reviewed_by_name = serializers.CharField(allow_blank=True)
-    reviewed_at = serializers.DateTimeField(allow_null=True)
-    review_note = serializers.CharField(allow_blank=True)
-    voided_by_name = serializers.CharField(allow_blank=True)
-    voided_at = serializers.DateTimeField(allow_null=True)
-    void_reason = serializers.CharField(allow_blank=True)
-    created_at = serializers.DateTimeField()
-
-
-class PaymentReceiptCountsSerializer(serializers.Serializer):
-    pending = serializers.IntegerField()
-    verified = serializers.IntegerField()
-    rejected = serializers.IntegerField()
-    voided = serializers.IntegerField()
-
-
-class PaymentReceiptListResponseSerializer(serializers.Serializer):
-    counts = PaymentReceiptCountsSerializer()
-    results = PaymentReceiptStaffSerializer(many=True)
-
-
-class PaymentReceiptDecisionSerializer(serializers.Serializer):
-    review_note = serializers.CharField(
-        required=False, allow_blank=True, default="", max_length=300
-    )
-
-
-class PaymentReceiptApproveSerializer(PaymentReceiptDecisionSerializer):
-    verified_amount = serializers.IntegerField(required=False, allow_null=True, min_value=0)
-
-
-class PaymentReceiptVoidSerializer(serializers.Serializer):
-    void_reason = serializers.CharField(min_length=3, max_length=300, trim_whitespace=True)
-
-
-class PaymentReconciliationSummarySerializer(serializers.Serializer):
-    total_verified_amount = serializers.IntegerField()
-    total_expected_fee = serializers.IntegerField()
-    balance_remaining = serializers.IntegerField()
-    verified_receipts_count = serializers.IntegerField()
-    pending_receipts_count = serializers.IntegerField()
-    rejected_receipts_count = serializers.IntegerField()
-    voided_receipts_count = serializers.IntegerField()
-    paid_units_count = serializers.IntegerField()
-    pending_units_count = serializers.IntegerField()
-    unpaid_units_count = serializers.IntegerField()
-
-
-class PaymentReconciliationActivitySerializer(serializers.Serializer):
-    module_id = serializers.UUIDField()
-    module_name = serializers.CharField(allow_blank=True)
-    module_name_hi = serializers.CharField(allow_blank=True)
-    entry_fee_amount = serializers.IntegerField()
-    paid_units = serializers.IntegerField()
-    pending_units = serializers.IntegerField()
-    unpaid_units = serializers.IntegerField()
-    expected_total = serializers.IntegerField()
-    verified_total = serializers.IntegerField()
-
-
-class PaymentReconciliationVerifierSerializer(serializers.Serializer):
-    verifier_id = serializers.UUIDField(allow_null=True)
-    verifier_name = serializers.CharField(allow_blank=True)
-    receipts_count = serializers.IntegerField()
-    total_verified_amount = serializers.IntegerField()
-
-
-class PaymentReconciliationResponseSerializer(serializers.Serializer):
-    summary = PaymentReconciliationSummarySerializer()
-    by_activity = PaymentReconciliationActivitySerializer(many=True)
-    by_verifier = PaymentReconciliationVerifierSerializer(many=True)
-    receipts = PaymentReceiptStaffSerializer(many=True)
-
-
-class OfficialPaymentReceiptFestivalSerializer(serializers.Serializer):
-    slug = serializers.CharField()
-    title = serializers.CharField()
-    title_hi = serializers.CharField(allow_blank=True)
-    start_date = serializers.DateField(allow_null=True)
-    end_date = serializers.DateField(allow_null=True)
-    venue = serializers.CharField(allow_blank=True)
-    venue_hi = serializers.CharField(allow_blank=True)
-
-
-class OfficialPaymentReceiptItemSerializer(serializers.Serializer):
-    participant_name = serializers.CharField(allow_blank=True)
-    participant_name_hi = serializers.CharField(allow_blank=True)
-    village_unit = serializers.CharField(allow_blank=True)
-    village_unit_hi = serializers.CharField(allow_blank=True)
-    module_name = serializers.CharField(allow_blank=True)
-    module_name_hi = serializers.CharField(allow_blank=True)
-    category_name = serializers.CharField(allow_blank=True)
-    fee_amount = serializers.IntegerField()
-
-
-class OfficialPaymentReceiptSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    reference_code = serializers.CharField()
-    status = serializers.ChoiceField(choices=PaymentReceipt.Status.choices)
-    festival = OfficialPaymentReceiptFestivalSerializer()
-    verified_amount = serializers.IntegerField()
-    expected_total_fee = serializers.IntegerField()
-    transaction_note = serializers.CharField(allow_blank=True)
-    verified_by_name = serializers.CharField(allow_blank=True)
-    verified_at = serializers.DateTimeField(allow_null=True)
-    voided_by_name = serializers.CharField(allow_blank=True)
-    voided_at = serializers.DateTimeField(allow_null=True)
-    void_reason = serializers.CharField(allow_blank=True)
-    items = OfficialPaymentReceiptItemSerializer(many=True)
-
-
-class FeeRegisterSummarySerializer(serializers.Serializer):
-    total_participants = serializers.IntegerField()
-    fully_paid_count = serializers.IntegerField()
-    partial_or_unpaid_count = serializers.IntegerField()
-    free_only_count = serializers.IntegerField()
-
-
-class FeeRegisterGameSerializer(serializers.Serializer):
-    module_id = serializers.UUIDField()
-    module_name = serializers.CharField(allow_blank=True)
-    module_name_hi = serializers.CharField(allow_blank=True)
-    category_names = serializers.ListField(child=serializers.CharField())
-    entry_fee_amount = serializers.IntegerField()
-    payment_status = serializers.ChoiceField(choices=DISPLAY_PAYMENT_STATUS_CHOICES)
-    fee_due = serializers.IntegerField()
-    receipt_code = serializers.CharField(allow_blank=True)
-
-
-class FeeRegisterRowSerializer(serializers.Serializer):
-    member_id = serializers.CharField(help_text="Empty for a player known only by name.")
-    team_member_id = serializers.CharField(required=False)
-    display_name = serializers.CharField(allow_blank=True)
-    display_name_hi = serializers.CharField(allow_blank=True)
-    father_or_spouse_name = serializers.CharField(allow_blank=True)
-    village_unit = serializers.CharField(allow_blank=True)
-    village_unit_hi = serializers.CharField(allow_blank=True)
-    phone = serializers.CharField(allow_blank=True)
-    games = FeeRegisterGameSerializer(many=True)
-    total_due = serializers.IntegerField()
-    total_verified = serializers.IntegerField()
-
-
-class FeeVerificationRegisterResponseSerializer(serializers.Serializer):
-    festival = OfficialPaymentReceiptFestivalSerializer()
-    generated_at = serializers.DateTimeField()
-    summary = FeeRegisterSummarySerializer()
-    rows = FeeRegisterRowSerializer(many=True)
 
 
 class AdminDirectEditSerializer(serializers.Serializer):
@@ -731,14 +512,6 @@ class AdminDirectEditSerializer(serializers.Serializer):
     requested_partner_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
     partner_registration_id = serializers.UUIDField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True)
-    payment_status = serializers.ChoiceField(
-        choices=ParticipantPaymentStatus.Status.choices, required=False
-    )
-    payment_note = serializers.CharField(required=False, allow_blank=True, max_length=300)
-    # What the form showed when it was opened. If it is no longer true, nothing is saved.
-    payment_status_seen = serializers.ChoiceField(
-        choices=ParticipantPaymentStatus.Status.choices, required=False
-    )
     confirm_locked_structural = serializers.BooleanField(required=False, default=False)
     override_cap = serializers.BooleanField(required=False, default=True)
 

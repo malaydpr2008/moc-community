@@ -11,6 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
 import { MedalsList } from "@/components/domain/events/medals-list";
 import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
+import { MyInvoicesCard } from "@/components/domain/events/my-invoices-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
 import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
@@ -45,6 +46,8 @@ export default function ProfilePage() {
   const [preferredLanguage, setPreferredLanguage] = React.useState<"en" | "hi">("en");
   const [directoryOptIn, setDirectoryOptIn] = React.useState(false);
 
+  /** Saving a new phone number can bring up entries that carry it. */
+  const [saves, setSaves] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -150,6 +153,7 @@ export default function ProfilePage() {
       await refreshLocalState();
       if (isOnline) {
         await syncNow();
+        setSaves((n) => n + 1);
         setMessage(t("savedSuccess"));
       } else {
         setMessage(tSync("savedLocallyPending"));
@@ -202,6 +206,9 @@ export default function ProfilePage() {
       </div>
 
       <PrivacyNoticeBanner />
+
+      {/* Spec 034: invoices first, two taps from the profile. */}
+      <MyInvoicesCard key={saves} hasPhone={phone.trim() !== ""} />
 
       <Card>
         <CardHeader>

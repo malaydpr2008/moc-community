@@ -59,7 +59,6 @@ from events.services.eligibility import (
     fits,
     is_coed_doubles_category,
 )
-from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.excel_io import (
     _safe_excel_cell,
     _style_header,
@@ -5004,13 +5003,6 @@ def commit_festival_registration_import(
                     )
 
         _save_titles(valid_drafts, member_by_person, actor_stamp=now_iso)
-
-        # Whoever withdrew earlier and is back keeps the payment made for this group.
-        now_active: dict[UUID, EventRegistration] = {}
-        for by_member in (active_solo_regs_by_cat_member, active_team_regs_by_cat_member):
-            for regs_here in by_member.values():
-                now_active.update({r.id: r for r in regs_here})
-        reclaim_withdrawn_payments(now_active.values())
 
         if commit_warnings_updated:
             payload["rows"] = [d.as_row_dict() for d in drafts]

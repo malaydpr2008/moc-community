@@ -22,8 +22,8 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import is_cultural_module, is_fun_module, limit_problems
-from events.services.invoices import _Book, _make_missing, _member_lines, _totals
-from events.services.member_payments import profile_for_team_member
+from events.services.invoices import _Book, _make_missing, _member_lines, _total
+from events.services.team_people import profile_for_team_member
 
 
 class PeopleError(Exception):
@@ -87,7 +87,6 @@ def _person(book: _Book, festival: Festival, member: MemberProfile, number: str)
                 "group_hi": reg.category.name_hi,
             }
         )
-    money = _totals(_member_lines(book, member.id))
     return {
         "member_id": member.id,
         "invoice_number": number,
@@ -100,7 +99,7 @@ def _person(book: _Book, festival: Festival, member: MemberProfile, number: str)
         "has_account": member.user_id is not None,
         **games,
         "over_limit": bool(limit_problems(festival, _modules_of(book, member.id))),
-        **money,
+        "total": _total(_member_lines(book, member.id)),
     }
 
 
@@ -159,7 +158,7 @@ def people_of(festival: Festival) -> dict[str, Any]:
             "people": len(people),
             "over_limit": sum(1 for r in people if r["over_limit"]),
             "maybe_same": len(pairs),
-            "fee_due": sum(1 for r in people if r["balance_due"] > 0),
+            "with_fee": sum(1 for r in people if r["total"] > 0),
         },
     }
 
@@ -205,7 +204,7 @@ def _active_entries(member: MemberProfile) -> dict[UUID, EventRegistration]:
     return {r.pk: r for r in regs.distinct()}
 
 
-def _refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
+def refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
     """What joining would break: a partner of oneself, two teams in a group, playing oneself."""
     if TeamMember.objects.filter(member=keep).filter(team__members__member=other).exists():
         raise PeopleError("in_same_team")
@@ -244,7 +243,7 @@ def join_people(
     if not actor_is_admin and RoleAssignment.objects.filter(member=other).exists():
         # Joining moves roles, and only an Admin gives roles.
         raise PeopleError("card_has_role")
-    _refuse_clashes(keep, other)
+    refuse_clashes(keep, other)
     moved = sorted(str(pk) for pk in _active_entries(other))
     names = [first.full_name, second.full_name]
     gone = str(other.pk)

@@ -7,8 +7,6 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { Link } from "@/i18n/routing";
 import { fetchIntakeStatus, type IntakeReceipt } from "@/lib/events/intake-api";
-import { invoicePath } from "@/lib/events/invoice-api";
-import { keptInvoicesKey, parseKeptInvoices, type KeptInvoice } from "@/lib/events/signup";
 
 type StatusErrorKind = "notFound" | "rateLimited" | "network" | null;
 
@@ -23,16 +21,6 @@ function EventIntakeStatusContent() {
   const [receipt, setReceipt] = useState<IntakeReceipt | null>(null);
   const [errorKind, setErrorKind] = useState<StatusErrorKind>(null);
   const [busy, setBusy] = useState(false);
-  const [kept, setKept] = useState<KeptInvoice[]>([]);
-
-  // Invoices made on this phone. The reference code alone never opens one.
-  useEffect(() => {
-    try {
-      setKept(parseKeptInvoices(window.localStorage.getItem(keptInvoicesKey(slug))));
-    } catch {
-      setKept([]);
-    }
-  }, [slug]);
 
   const lookup = useCallback(
     async (value: string) => {
@@ -151,19 +139,13 @@ function EventIntakeStatusContent() {
           {receipt.review_note && receipt.status === "REJECTED" && (
             <p className="rounded-lg bg-muted p-3 text-base">{receipt.review_note}</p>
           )}
-          {kept.length > 0 && !["REJECTED", "UNDONE"].includes(receipt.status) && (
-            <ul className="space-y-2">
-              {kept.map((k) => (
-                <li key={k.token}>
-                  <Link
-                    href={invoicePath(slug, k.token)}
-                    className="inline-flex min-h-12 items-center rounded-lg border border-primary px-4 text-base font-semibold text-primary"
-                  >
-                    {t("statusInvoice", { name: k.name || k.number })}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {!["REJECTED", "UNDONE"].includes(receipt.status) && (
+            <p className="text-base">
+              {t("statusInvoice")}{" "}
+              <Link href="/me#my-invoices" className="font-semibold text-primary underline">
+                {t("openProfile")}
+              </Link>
+            </p>
           )}
           {receipt.items.length > 0 && (
             <ul className="space-y-2">

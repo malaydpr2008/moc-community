@@ -18,10 +18,8 @@ export const INVOICE_WORDS = {
   group: ["Group", "समूह"],
   fee: ["Fee", "शुल्क"],
   free: ["Free", "निःशुल्क"],
-  status: ["Status", "स्थिति"],
   total: ["Total", "कुल"],
-  paidSoFar: ["Paid so far", "अब तक भुगतान"],
-  toPay: ["To pay", "देना बाकी"],
+  toPay: ["To pay", "देना है"],
   player: ["Player", "खिलाड़ी"],
   players: ["Players", "खिलाड़ी"],
   team: ["Team", "टीम"],
@@ -29,11 +27,13 @@ export const INVOICE_WORDS = {
   lookingPartner: ["Looking for a partner", "जोड़ीदार की तलाश"],
   lookingTeam: ["Looking for a team", "टीम की तलाश"],
   stateWAITING: ["Waiting for approval", "मंज़ूरी बाकी"],
-  stateNOT_PAID: ["Not paid", "भुगतान बाकी"],
-  statePAID: ["Paid", "भुगतान हो गया"],
   stateFREE: ["Free", "निःशुल्क"],
   stateCANCELLED: ["Cancelled", "रद्द"],
   notReceipt: ["This is not a receipt.", "यह रसीद नहीं है।"],
+  alreadyPaid: [
+    "Already paid? Bring your receipt and show it at the venue.",
+    "पहले भुगतान कर चुके हैं? अपनी रसीद साथ लाएँ और कार्यक्रम स्थल पर दिखाएँ।",
+  ],
   keepsPlace: [
     "Your entry is safe even before you pay.",
     "भुगतान से पहले भी आपका नाम सूची में सुरक्षित है।",
@@ -47,6 +47,7 @@ export const INVOICE_WORDS = {
     "कप्तान टीम के बिल से सबका भुगतान कर सकता है। हर खिलाड़ी को एक ही बार भुगतान करना है।",
   ],
   counterPart: ["For the cash counter", "कैश काउंटर के लिए"],
+  receiptShown: ["Receipt shown", "रसीद दिखाई"],
   receiptNumber: ["Paper receipt number", "कागज़ी रसीद नंबर"],
   amountTaken: ["Amount taken", "ली गई राशि"],
   signature: ["Signature", "हस्ताक्षर"],
@@ -71,8 +72,8 @@ export function word(lang: DocumentLang, key: InvoiceWord): string {
   return inLang(lang, en, hi);
 }
 
-/** FR-003: who takes the cash and where, with the organizer's own name from the event. */
-export function cashNote(
+/** Where to pay, and who gives the receipt, with the organizer's own name from the event. */
+export function payNote(
   lang: DocumentLang,
   organizer: { en: string; hi: string },
 ): string {
@@ -81,11 +82,11 @@ export function cashNote(
   return inLang(
     lang,
     en
-      ? `Pay in cash at the venue. ${en} takes the money and gives you a paper receipt.`
-      : "Pay in cash at the venue and take a paper receipt.",
+      ? `Pay the coordinator at the venue. ${en} gives you a paper receipt.`
+      : "Pay the coordinator at the venue and take a paper receipt.",
     hi
-      ? `कार्यक्रम स्थल पर नकद भुगतान करें। ${hi} पैसे लेकर आपको कागज़ी रसीद देगा।`
-      : "कार्यक्रम स्थल पर नकद भुगतान करें और कागज़ी रसीद लें।",
+      ? `कार्यक्रम स्थल पर संयोजक को भुगतान करें। ${hi} आपको कागज़ी रसीद देगा।`
+      : "कार्यक्रम स्थल पर संयोजक को भुगतान करें और कागज़ी रसीद लें।",
   );
 }
 

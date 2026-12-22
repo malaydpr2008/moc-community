@@ -46,11 +46,13 @@ from events.services.caps import (
     is_cultural_module,
     place_limit,
 )
-from events.services.entry_moves import reclaim_withdrawn_payments
-from events.services.invoices import invoice_for_request, settle_request_invoice
-from events.services.member_payments import move_member_payments
-from events.services.pairing import carry_from_repeated, carry_into_pair, move_payments
-from events.services.payment_receipts import effective_fee_billing_basis
+from events.services.fees import effective_fee_billing_basis
+from events.services.invoices import (
+    invoice_for_request,
+    move_member_invoices,
+    settle_request_invoice,
+)
+from events.services.pairing import carry_from_repeated, carry_into_pair
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 IDENTITY_MERGE_FIELDS = (
@@ -389,7 +391,6 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
             "entries_open_at": festival.entries_open_at,
             "entries_close_at": festival.entries_close_at,
             "intake_state": intake_state(festival, now=now),
-            "payment_mode": festival.payment_mode,
             "organizer_name": festival.organizer_name,
             "organizer_name_hi": festival.organizer_name_hi,
         },
@@ -1059,29 +1060,6 @@ def _create_registration_for_item(
     partner_member: MemberProfile | None = None,
     player_members: dict[int, MemberProfile] | None = None,
 ) -> EventRegistration | None:
-    """Enter one person, with any payment left on an entry they withdrew here before."""
-    registration = _new_entry_for_item(
-        category=category,
-        member=member,
-        item=item,
-        actor=actor,
-        partner_member=partner_member,
-        player_members=player_members,
-    )
-    if registration is not None:
-        reclaim_withdrawn_payments([registration])
-    return registration
-
-
-def _new_entry_for_item(
-    *,
-    category: EventCategory,
-    member: MemberProfile,
-    item: dict[str, Any],
-    actor: MemberProfile | None,
-    partner_member: MemberProfile | None = None,
-    player_members: dict[int, MemberProfile] | None = None,
-) -> EventRegistration | None:
     """Create one EventRegistration (skipping silently if member is already active here)."""
     already = (
         EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
@@ -1323,6 +1301,8 @@ def _save_intake(
         evaluated["can_auto_add"] = False
 
     now = _now_iso()
+    # Only for the card this sign-up makes itself, never for one it is matched with (ADR 0005).
+    email = str(data.get("email") or "").strip().lower() if member is None else ""
     created_reg_ids: list[str] = []
     status_val = RegistrationRequest.Status.WAITING
     entrant = member
@@ -1332,7 +1312,9 @@ def _save_intake(
                 user=None,
                 **person,
                 age_group=derive_age_group(dob) if dob else "",
-                phone=evaluated["phone"],
+                # A child often has no phone: the parent's number is on the card, for staff.
+                phone=evaluated["phone"] or evaluated["submitted_by_phone"],
+                email=email,
                 is_guest_profile=True,
                 directory_opt_in=False,
                 claim_code=generate_claim_code(),
@@ -1361,6 +1343,7 @@ def _save_intake(
         ),
         submitted_by_phone=evaluated["submitted_by_phone"],
         submitted_by_phone_raw=evaluated["submitted_by_phone_raw"],
+        email=email,
         items=evaluated["items"],
         correction_note=str(data.get("correction_note") or "").strip()[:1000],
         warnings=evaluated["warnings"],
@@ -1648,7 +1631,8 @@ def approve_request(
         age_group=derive_age_group(req.date_of_birth) if req.date_of_birth else "",
         village_unit=req.village_unit,
         district=req.district,
-        phone=req.phone,
+        phone=req.phone or req.submitted_by_phone,
+        email=req.email,
         is_guest_profile=True,
         directory_opt_in=False,
         claim_code=generate_claim_code(),
@@ -1702,19 +1686,13 @@ def approve_request(
     return req
 
 
-def _remove_entry(reg: EventRegistration, *, actor: MemberProfile, confirm_payment: bool) -> None:
-    """Remove an entry; one with a pending or verified payment needs the reviewer's yes first."""
-    name = reg.display_name
+def _remove_entry(reg: EventRegistration, *, actor: MemberProfile) -> None:
     try:
-        draws.remove_registration(reg, actor=actor, confirm_payment=confirm_payment)
+        draws.remove_registration(reg, actor=actor)
     except draws.DrawError as exc:
         if exc.code == "bracket_locked":
             raise IntakeError(
                 "bracket_locked", http_status=409, match_ids=exc.params.get("match_ids", [])
-            ) from exc
-        if exc.code == "payment_exists":
-            raise IntakeError(
-                "payment_exists", http_status=409, entry_name=name, **exc.params
             ) from exc
         raise IntakeError(exc.code, http_status=400) from exc
 
@@ -1723,7 +1701,6 @@ def _carry_repeated_entry(
     repeated: EventRegistration, kept: EventRegistration, person: MemberProfile
 ) -> None:
     """Before a repeated entry is removed, hand what it holds to the kept one."""
-    move_payments(repeated, kept, member_id=person.pk)
     carry_from_repeated(repeated, kept, person.full_name)
     RegistrationEditSuggestion.objects.filter(registration=repeated).update(registration=kept)
 
@@ -1739,7 +1716,6 @@ def merge_request(
     base_version: int | None = None,
     review_note: str = "",
     override_cap: bool = False,
-    confirm_payment: bool = False,
     player_links: dict[str, dict[str, str]] | None = None,
     confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
@@ -1832,10 +1808,8 @@ def merge_request(
                 if dup is not None:
                     _carry_repeated_entry(reg, dup, old_guest)
                     kept_ids.append(dup.pk)
-                    _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+                    _remove_entry(reg, actor=actor)
                     removed_ids.add(reg_id_str)
-                    # Still there when a payment keeps it: withdrawn, under the right person.
-                    EventRegistration.objects.filter(pk=reg_id_str).update(member=target)
                 else:
                     reg.member = target
                     reg.version += 1
@@ -1852,17 +1826,8 @@ def merge_request(
                 if kept is not None:
                     _carry_repeated_entry(reg, kept, old_guest)
                     kept_ids.append(kept.pk)
-                    team_id = reg.team_id
-                    _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+                    _remove_entry(reg, actor=actor)
                     removed_ids.add(reg_id_str)
-                    # Still there when a partner's payment keeps it: withdrawn, right person.
-                    if not TeamMember.objects.filter(team_id=team_id, member=target).exists():
-                        TeamMember.objects.filter(team_id=team_id, member=old_guest).update(
-                            member=target
-                        )
-                    Team.objects.filter(pk=team_id, captain_member=old_guest).update(
-                        captain_member=target
-                    )
                     continue
                 TeamMember.objects.filter(team=reg.team, member=old_guest).update(member=target)
                 update_team_fields = ["updated_at"]
@@ -1877,7 +1842,7 @@ def merge_request(
                 reg.team.save(update_fields=update_team_fields)
         if removed_ids:
             created_ids = [cid for cid in created_ids if cid not in removed_ids]
-        move_member_payments(old_guest, target)
+        move_member_invoices(old_guest, target)
         RegistrationEditSuggestion.objects.filter(
             target_member=old_guest, registration__in=[*created_ids, *kept_ids]
         ).update(target_member=target)
@@ -1944,7 +1909,6 @@ def apply_correction(
     base_version: int | None = None,
     review_note: str = "",
     override_cap: bool = False,
-    confirm_payment: bool = False,
     confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
     _assert_can_override_cap(actor, request_id, override_cap)
@@ -1971,7 +1935,7 @@ def apply_correction(
         )
         if reg is None:
             raise IntakeError("registration_not_found", http_status=404)
-        _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+        _remove_entry(reg, actor=actor)
 
     to_add_ids = (
         {str(x) for x in add_category_ids}
@@ -2088,7 +2052,6 @@ def undo_auto_added(
     actor: MemberProfile,
     base_version: int | None = None,
     review_note: str = "",
-    confirm_payment: bool = False,
 ) -> RegistrationRequest:
     req = _lock_and_check_version(
         request_id,
@@ -2102,7 +2065,7 @@ def undo_auto_added(
         ).select_related("category__module")
     )
     for reg in regs:
-        _remove_entry(reg, actor=actor, confirm_payment=confirm_payment)
+        _remove_entry(reg, actor=actor)
         removed += 1
 
     auto_guest = req.matched_member

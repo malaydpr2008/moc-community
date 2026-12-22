@@ -11,19 +11,19 @@ const person = (name: string, extra: Partial<Parameters<typeof peopleShown>[0][n
   phone: "",
   invoice_number: "",
   over_limit: false,
-  balance_due: 0,
+  total: 0,
   ...extra,
 });
 
 const people = [
   person("Example One", { over_limit: true, name_hi: "उदाहरण" }),
-  person("Example Two", { balance_due: 100, phone: "+919800000001" }),
+  person("Example Two", { total: 100, phone: "+919800000001" }),
 ];
 
 test("the filters show only who they name", () => {
   assert.equal(peopleShown(people, "all", "").length, 2);
   assert.deepEqual(peopleShown(people, "over", "").map((p) => p.name), ["Example One"]);
-  assert.deepEqual(peopleShown(people, "due", "").map((p) => p.name), ["Example Two"]);
+  assert.deepEqual(peopleShown(people, "fee", "").map((p) => p.name), ["Example Two"]);
 });
 
 test("search looks for every word, in either language, and in the phone", () => {

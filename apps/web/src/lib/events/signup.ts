@@ -234,10 +234,9 @@ export function keepKnownChoices(
   return Object.fromEntries(Object.entries(selected).filter(([id]) => known.has(id)));
 }
 
-/** An invoice made on this phone, so that the person can open it again. */
+/** A sign-up made on this phone, so that its number is not lost. */
 export interface KeptInvoice {
   number: string;
-  token: string;
   name: string;
 }
 
@@ -252,10 +251,9 @@ export function parseKeptInvoices(raw: string | null): KeptInvoice[] {
     if (!Array.isArray(data)) return [];
     return data
       .filter(isRecord)
-      .filter((r) => typeof r.number === "string" && typeof r.token === "string" && r.token)
+      .filter((r) => typeof r.number === "string" && r.number)
       .map((r) => ({
         number: String(r.number),
-        token: String(r.token),
         name: typeof r.name === "string" ? r.name : "",
       }));
   } catch {
@@ -264,5 +262,5 @@ export function parseKeptInvoices(raw: string | null): KeptInvoice[] {
 }
 
 export function addKeptInvoice(list: KeptInvoice[], item: KeptInvoice): KeptInvoice[] {
-  return [item, ...list.filter((i) => i.token !== item.token)].slice(0, 20);
+  return [item, ...list.filter((i) => i.number !== item.number)].slice(0, 20);
 }

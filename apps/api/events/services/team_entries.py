@@ -26,7 +26,6 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.services.caps import evaluate_member_combined_caps, place_limit
 from events.services.eligibility import effective_entries_close_at
-from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.intake import IntakeError, taken_places, validate_module_intake_extras
 from events.services.teams import TeamError, can_manage_team, squad
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
@@ -256,7 +255,6 @@ def enter_team(
         custom_intake_responses=answers,
         rules_declaration_accepted_at=timezone.now() if rules_accepted else None,
     )
-    reclaim_withdrawn_payments([registration])
     record(
         actor,
         "team.enter",
@@ -311,7 +309,6 @@ def change_entry_squad(
     _write_squad(entry_team, lasting, rows)
     registration.version += 1
     registration.save(update_fields=["version", "updated_at"])
-    reclaim_withdrawn_payments([registration])
     record(
         actor,
         "team.entry_squad",
@@ -479,7 +476,6 @@ def add_entry_player(
     TeamMember.objects.create(team=entry_team, member=member)
     registration.version += 1
     registration.save(update_fields=["version", "updated_at"])
-    reclaim_withdrawn_payments([registration])
     record(
         actor,
         "team.entry_player_add",

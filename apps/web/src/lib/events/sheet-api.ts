@@ -2,21 +2,17 @@ import {
   apiFetch,
   type AdminDirectEditResponse,
   type ClaimActivity,
+  type ClaimRelationEnum,
   type EditSuggestionApprove,
   type EditSuggestionListResponse,
   type EditSuggestionReject,
   type EditSuggestionStatusEnum,
-  type EntryPaymentDisplayStatusEnum,
   type EventFeedbackCreate,
   type EventFeedbackListResponse,
   type EventFeedbackModerate,
   type EventFeedbackNote,
   type EventFeedbackReply,
   type FeeBillingBasisEnum,
-  type FeeRegisterGame,
-  type FeeRegisterRow,
-  type FeeRegisterSummary,
-  type FeeVerificationRegisterResponse,
   type FeedbackStatusEnum,
   type FeedbackTopicEnum,
   type IdentityClaimCounts,
@@ -26,17 +22,11 @@ import {
   type IdentityClaimProfileSnapshot,
   type IdentityClaimReceipt,
   type IdentityClaimStaff,
-  type MemberFeeSummary,
   type MySheetClaim,
   type MySheetEditSuggestion,
   type MySheetEntry,
-  type MySheetPaymentReceipt,
   type MySheetStatusResponse,
   type NominationCategoryOption,
-  type OfficialPaymentReceipt,
-  type OfficialPaymentReceiptFestival,
-  type OfficialPaymentReceiptItem,
-  type ParticipantPaymentStatusEnum,
   type ParticipantSheetCounts,
   type ParticipantSheetFestival,
   type ParticipantSheetFilters,
@@ -49,19 +39,6 @@ import {
   type PartnerTargetSummary,
   type PatchedAdminDirectEdit,
   type PatchedEventFeedbackUpdate,
-  type PaymentReceiptApprove,
-  type PaymentReceiptCounts,
-  type PaymentReceiptDecision,
-  type PaymentReceiptListResponse,
-  type PaymentReceiptReceipt,
-  type PaymentReceiptStaff,
-  type PaymentReceiptStatusEnum,
-  type PaymentReceiptTargetStaff,
-  type PaymentReceiptVoid,
-  type PaymentReconciliationActivity,
-  type PaymentReconciliationResponse,
-  type PaymentReconciliationSummary,
-  type PaymentReconciliationVerifier,
   type PublicIntakeResponse,
   type RegistrationEditSuggestionCreate,
   type RegistrationEditSuggestionReceipt,
@@ -81,12 +58,8 @@ import {
 export type {
   AdminDirectEditResponse,
   ClaimActivity,
-  EntryPaymentDisplayStatusEnum,
+  ClaimRelationEnum,
   FeeBillingBasisEnum,
-  FeeRegisterGame,
-  FeeRegisterRow,
-  FeeRegisterSummary,
-  FeeVerificationRegisterResponse,
   IdentityClaimCounts,
   IdentityClaimCreate,
   IdentityClaimDecision,
@@ -94,17 +67,11 @@ export type {
   IdentityClaimProfileSnapshot,
   IdentityClaimReceipt,
   IdentityClaimStaff,
-  MemberFeeSummary,
   MySheetClaim,
   MySheetEditSuggestion,
   MySheetEntry,
-  MySheetPaymentReceipt,
   MySheetStatusResponse,
   NominationCategoryOption,
-  OfficialPaymentReceipt,
-  OfficialPaymentReceiptFestival,
-  OfficialPaymentReceiptItem,
-  ParticipantPaymentStatusEnum,
   ParticipantSheetCounts,
   ParticipantSheetFestival,
   ParticipantSheetFilters,
@@ -115,19 +82,6 @@ export type {
   ParticipantSheetVillageOption,
   PartnerTargetSummary,
   PatchedAdminDirectEdit,
-  PaymentReceiptApprove,
-  PaymentReceiptCounts,
-  PaymentReceiptDecision,
-  PaymentReceiptListResponse,
-  PaymentReceiptReceipt,
-  PaymentReceiptStaff,
-  PaymentReceiptStatusEnum,
-  PaymentReceiptTargetStaff,
-  PaymentReceiptVoid,
-  PaymentReconciliationActivity,
-  PaymentReconciliationResponse,
-  PaymentReconciliationSummary,
-  PaymentReconciliationVerifier,
   PublicIntakeResponse,
   StaffIntakeResponse,
   TalentNominationCounts,
@@ -280,10 +234,15 @@ export function fetchMySheetStatus(slug: string) {
 
 export function submitIdentityClaim(
   slug: string,
-  payload: { target_member_id: string; verification_note?: string },
+  payload: {
+    target_member_id: string;
+    relation: ClaimRelationEnum;
+    verification_note?: string;
+  },
 ) {
   const body: IdentityClaimCreate = {
     target_member_id: payload.target_member_id,
+    relation: payload.relation,
     verification_note: payload.verification_note ?? "",
   };
   return apiFetch<IdentityClaimReceipt>(
@@ -323,6 +282,13 @@ export function approveIdentityClaim(
   );
 }
 
+/** Staff take back the link between a member and a child; the entries stay. */
+export function unlinkIdentityClaim(claimId: string) {
+  return apiFetch(`/api/v1/identity-claims/${encodeURIComponent(claimId)}/unlink/`, {
+    method: "POST",
+  });
+}
+
 export function rejectIdentityClaim(
   claimId: string,
   payload?: { review_note?: string },
@@ -336,106 +302,6 @@ export function rejectIdentityClaim(
       method: "POST",
       body: JSON.stringify(body),
     },
-  );
-}
-
-export function submitPaymentReceipt(slug: string, formData: FormData) {
-  return apiFetch<PaymentReceiptReceipt>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/payment-receipts/`,
-    {
-      method: "POST",
-      body: formData,
-    },
-  );
-}
-
-export function fetchFestivalPaymentReceipts(
-  slug: string,
-  params?: { status?: PaymentReceiptStatusEnum | "ALL"; village?: string },
-) {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set("status", params.status);
-  const village = params?.village?.trim();
-  if (village) qs.set("village", village);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  return apiFetch<PaymentReceiptListResponse>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/payment-receipts/${query}`,
-  );
-}
-
-export function fetchOfficialPaymentReceipt(receiptId: string) {
-  return apiFetch<OfficialPaymentReceipt>(
-    `/api/v1/payment-receipts/${encodeURIComponent(receiptId)}/official/`,
-  );
-}
-
-export function approvePaymentReceipt(
-  receiptId: string,
-  payload?: { review_note?: string; verified_amount?: number | null },
-) {
-  const body: PaymentReceiptApprove = {
-    review_note: payload?.review_note ?? "",
-  };
-  if (payload?.verified_amount !== undefined) {
-    body.verified_amount = payload.verified_amount;
-  }
-  return apiFetch<PaymentReceiptStaff>(
-    `/api/v1/payment-receipts/${encodeURIComponent(receiptId)}/approve/`,
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    },
-  );
-}
-
-export function rejectPaymentReceipt(
-  receiptId: string,
-  payload?: { review_note?: string },
-) {
-  const body: PaymentReceiptDecision = {
-    review_note: payload?.review_note ?? "",
-  };
-  return apiFetch<PaymentReceiptStaff>(
-    `/api/v1/payment-receipts/${encodeURIComponent(receiptId)}/reject/`,
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    },
-  );
-}
-
-export function voidPaymentReceipt(
-  receiptId: string,
-  payload: PaymentReceiptVoid,
-) {
-  const body: PaymentReceiptVoid = {
-    void_reason: payload.void_reason.trim(),
-  };
-  return apiFetch<PaymentReceiptStaff>(
-    `/api/v1/payment-receipts/${encodeURIComponent(receiptId)}/void/`,
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    },
-  );
-}
-
-export function fetchPaymentReconciliation(
-  slug: string,
-  params?: {
-    status?: PaymentReceiptStatusEnum | "ALL";
-    module?: string;
-    q?: string;
-  },
-) {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.set("status", params.status);
-  if (params?.module) qs.set("module", params.module);
-  const q = params?.q?.trim();
-  if (q) qs.set("q", q);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  return apiFetch<PaymentReconciliationResponse>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/payment-reconciliation/${query}`,
   );
 }
 
@@ -568,18 +434,5 @@ export function unpublishTalentNomination(nominationId: string) {
   return apiFetch<TalentNominationPublishResponse>(
     `/api/v1/talent-nominations/${encodeURIComponent(nominationId)}/unpublish/`,
     { method: "POST" },
-  );
-}
-
-export function fetchFeeVerificationRegister(
-  slug: string,
-  params?: { group_by?: "player" | "village" | "activity"; module?: string },
-) {
-  const qs = new URLSearchParams();
-  if (params?.group_by) qs.set("group_by", params.group_by);
-  if (params?.module) qs.set("module", params.module);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  return apiFetch<FeeVerificationRegisterResponse>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/fee-verification-register/${query}`,
   );
 }

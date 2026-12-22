@@ -25,7 +25,6 @@ from events.models import (
 )
 from events.services.casual import get_or_create_casual_festival
 from events.services.paperwork import VALID_DOC_TYPES
-from events.tests.test_cash_desk import _enter, _team, _url
 from events.tests.test_cricket_paperwork import _keys
 from events.tests.test_offline_paperwork_podium_stage import FORBIDDEN_PII_KEYS
 from events.tests.test_registration_release_a import PAIR, SOLO, TEAM, _client, _game, fest
@@ -34,6 +33,31 @@ pytestmark = pytest.mark.django_db
 __all__ = ["fest"]
 
 SETS = ActivityModule.TemplateType.SETS_POINTS
+
+
+def _enter(cat: EventCategory, name: str) -> MemberProfile:
+    member = MemberProfile.objects.create(
+        full_name=name, village_unit="North", phone="9876512345", father_or_spouse_name="Hidden"
+    )
+    EventRegistration.objects.create(category=cat, member=member)
+    return member
+
+
+def _team(cat: EventCategory, *people: MemberProfile | str) -> EventRegistration:
+    team = Team.objects.create(category=cat, name="Side")
+    for p in people:
+        if isinstance(p, str):
+            TeamMember.objects.create(team=team, guest_name=p)
+        else:
+            TeamMember.objects.create(team=team, member=p)
+            if team.captain_member is None:
+                team.captain_member = p
+                team.save()
+    return EventRegistration.objects.create(category=cat, team=team)
+
+
+def _url(fest: Festival, tail: str) -> str:
+    return f"/api/v1/festivals/{fest.slug}/{tail}"
 
 
 def _pack(client: APIClient, fest: Festival, doc_type: str, **params: Any) -> dict[str, Any]:
@@ -160,32 +184,22 @@ def test_no_ground_paper_shows_private_or_payment_details(fest: Festival, doc_ty
     )
     CategoryPodium.objects.create(category=net, registration=red, rank=1)
     EventCategory.objects.filter(pk=net.pk).update(winners_published=True)
-    number = staff.get(_url(fest, "invoices/?kind=TEAM")).json()["results"][0]["number"]
-    res = staff.post(
-        _url(fest, "invoices/paid/"),
-        {"numbers": [number], "paper_receipt_number": "BK-7"},
-        format="json",
-    )
-    assert res.status_code == 200
     data = _pack(staff, fest, doc_type)
     assert not _keys(data) & (FORBIDDEN_PII_KEYS | {"amount", "fee", "entry_fee_amount"})
     text = json.dumps(data, ensure_ascii=False)
-    for secret in ("9876512345", "Hidden Parent", "1991-02-03", "staff words", "BK-7"):
+    for secret in ("9876512345", "Hidden Parent", "1991-02-03", "staff words"):
         assert secret not in text
     assert not {731, "731"} & set(_values(data))
 
 
-def test_the_cash_sheet_has_a_line_for_everyone_who_still_owes(fest: Festival) -> None:
+def test_the_cash_sheet_has_a_line_for_everyone_with_a_fee(fest: Festival) -> None:
     staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
     alpha = _game(fest, "Alpha", types=(SOLO, TEAM))
     beta = _game(fest, "Beta", types=(SOLO,))
     asha = _enter(alpha[SOLO], "Asha")
     EventRegistration.objects.create(category=beta[SOLO], member=asha)
     _team(alpha[TEAM], asha, "Only Name")
-    _enter(beta[SOLO], "Paid Person")
-    rows = staff.get(_url(fest, "invoices/")).json()["results"]
-    paid = next(r["number"] for r in rows if r["name"] == "Paid Person")
-    staff.post(_url(fest, "invoices/paid/"), {"numbers": [paid]}, format="json")
+    _enter(_game(fest, "Free", fee=0)[SOLO], "No Fee")
 
     res = staff.get(_url(fest, "cash-sheet/"))
     assert res["Cache-Control"] == "private, no-store"
@@ -193,7 +207,7 @@ def test_the_cash_sheet_has_a_line_for_everyone_who_still_owes(fest: Festival) -
     lines = {r["name"]: (r["amount"], [g["name"] for g in r["games"]]) for r in sheet["rows"]}
     assert lines == {"Asha": (200, ["Alpha", "Beta"]), "Only Name": (100, ["Alpha"])}
     assert all(r["number"] for r in sheet["rows"])
-    assert sheet["total"] == staff.get(_url(fest, "money/")).json()["total"]["due"] == 300
+    assert sheet["total"] == 300
     assert "9876512345" not in res.content.decode()
     assert "Hidden" not in res.content.decode()
 

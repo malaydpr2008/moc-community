@@ -21,8 +21,6 @@ COLUMNS = [
     ("Cultural / सांस्कृतिक", 40),
     ("Fun games / मनोरंजक खेल", 30),
     ("Fee ₹ / शुल्क", 12),
-    ("Paid ₹ / जमा", 12),
-    ("Due ₹ / बाकी", 12),
     ("Over limit / सीमा से ज़्यादा", 18),
     ("STAFF ONLY / केवल स्टाफ़", 24),
 ]
@@ -56,8 +54,6 @@ def people_list_xlsx(festival: Festival) -> bytes:
                 _games(p["cultural"]),
                 _games(p["fun"]),
                 p["total"],
-                p["paid_amount"],
-                p["balance_due"],
                 "YES / हाँ" if p["over_limit"] else "",
             ],
         )

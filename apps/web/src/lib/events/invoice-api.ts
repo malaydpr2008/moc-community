@@ -7,11 +7,7 @@ import {
   type HideEmptyGroups,
   type ImportUndone,
   type Invoice,
-  type InvoiceLink,
-  type InvoicePhotoSent,
-  type MarkedPaid,
-  type MarkInvoicesPaid,
-  type MoneyTotals,
+  type MyInvoices,
   type PairDecision,
   type PastImport,
   type Readiness,
@@ -20,29 +16,38 @@ import {
 
 const event = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}`;
 
-/** The page address of an invoice. The secret is after `#`, so it is never sent for the page. */
-export function invoicePath(slug: string, token: string): string {
-  return `/events/${encodeURIComponent(slug)}/invoice#${token}`;
+/** Whose invoice: nobody means my own. */
+export interface InvoiceOf {
+  /** A child linked to me. */
+  memberId?: string;
+  /** The entry of a team I lead. */
+  teamEntryId?: string;
 }
 
-export function invoiceUrl(locale: string, slug: string, token: string): string {
-  const path = `${locale === "hi" ? "/hi" : ""}${invoicePath(slug, token)}`;
-  return typeof window === "undefined" ? path : `${window.location.origin}${path}`;
+export function invoicePath(slug: string, of: InvoiceOf = {}): string {
+  const qs = new URLSearchParams();
+  if (of.memberId) qs.set("member", of.memberId);
+  if (of.teamEntryId) qs.set("team", of.teamEntryId);
+  return `/events/${encodeURIComponent(slug)}/invoice${qs.size > 0 ? `?${qs}` : ""}`;
 }
 
-export function fetchInvoice(token: string) {
-  return apiFetch<Invoice>(`/api/v1/invoices/${encodeURIComponent(token)}/`, { cache: "no-store" });
-}
-
-/** Spec 033: "I have already paid": the screenshot goes with everything still due. */
-export function sendInvoicePhoto(token: string, image: File, note: string) {
-  const form = new FormData();
-  form.append("image", image);
-  if (note) form.append("transaction_note", note);
-  return apiFetch<InvoicePhotoSent>(`/api/v1/invoices/${encodeURIComponent(token)}/photo/`, {
-    method: "POST",
-    body: form,
+/** Only the person and a parent linked to them get an answer (ADR 0003). */
+export function fetchMyInvoice(slug: string, of: InvoiceOf = {}) {
+  const qs = new URLSearchParams();
+  if (of.memberId) qs.set("member_id", of.memberId);
+  if (of.teamEntryId) qs.set("registration_id", of.teamEntryId);
+  return apiFetch<Invoice>(`${event(slug)}/my-invoice/${qs.size > 0 ? `?${qs}` : ""}`, {
+    cache: "no-store",
   });
+}
+
+/** For the profile: my events, my children's, and the cards that fit my phone number and email. */
+export function fetchMyInvoices() {
+  return apiFetch<MyInvoices>("/api/v1/me/invoices/", { cache: "no-store" });
+}
+
+export function removeMyChild(linkId: string) {
+  return apiFetch(`/api/v1/me/children/${encodeURIComponent(linkId)}/`, { method: "DELETE" });
 }
 
 /** Staff only: it holds phones and fathers' names, so it is never kept on the phone. */
@@ -61,10 +66,6 @@ export function makePeopleCards(slug: string) {
   return apiFetch<CardsMade>(`${event(slug)}/people/cards/`, { method: "POST" });
 }
 
-export function fetchMyInvoice(slug: string) {
-  return apiFetch<InvoiceLink>(`${event(slug)}/my-invoice/`, { cache: "no-store" });
-}
-
 export function fetchStaffInvoices(
   slug: string,
   params: { kind: "PERSON" | "TEAM"; moduleId?: string; q?: string },
@@ -75,35 +76,10 @@ export function fetchStaffInvoices(
   return apiFetch<StaffInvoiceList>(`${event(slug)}/invoices/?${qs}`, { cache: "no-store" });
 }
 
-export function giveInvoiceAgain(slug: string, who: { member_id?: string; number?: string }) {
-  return apiFetch<InvoiceLink>(`${event(slug)}/invoices/`, {
-    method: "POST",
-    body: JSON.stringify(who),
-  });
-}
-
-export function fetchMoney(slug: string) {
-  return apiFetch<MoneyTotals>(`${event(slug)}/money/`, { cache: "no-store" });
-}
-
 export function fetchCashSheet(slug: string, moduleIds: readonly string[] = []) {
   const qs = new URLSearchParams(moduleIds.map((id) => ["module_id", id]));
   return apiFetch<CashSheet>(`${event(slug)}/cash-sheet/${moduleIds.length > 0 ? `?${qs}` : ""}`, {
     cache: "no-store",
-  });
-}
-
-export function markInvoicesPaid(slug: string, body: MarkInvoicesPaid) {
-  return apiFetch<MarkedPaid>(`${event(slug)}/invoices/paid/`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
-export function undoInvoicePaid(slug: string, body: { number: string; reason: string }) {
-  return apiFetch<{ amount: number }>(`${event(slug)}/invoices/paid/undo/`, {
-    method: "POST",
-    body: JSON.stringify(body),
   });
 }
 

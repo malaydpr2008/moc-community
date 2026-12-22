@@ -1,6 +1,6 @@
 /**
- * Spec 032 (FR-030): the cash counter's papers. The cash sheet has a line for everyone who still
- * owes; the day total sheet adds up its pages. Payment details: for money staff only.
+ * Spec 034: the cash counter's papers. The cash sheet has a line for everyone with a fee, because the
+ * site does not know who has paid; the coordinator writes it here. For money staff only.
  */
 import type { CashSheet } from "@moc-community/api-client";
 
@@ -47,6 +47,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                 <th className={TH}>{pl(lang, "Name, village", "नाम, गाँव")}</th>
                 <th className={`${TH} w-1/4`}>{pl(lang, "For", "किसके लिए")}</th>
                 <th className={`${TH} w-14`}>{pl(lang, "To pay", "देना है")}</th>
+                <th className={`${TH} w-14`}>{pl(lang, "Receipt shown", "रसीद दिखाई")}</th>
                 <th className={`${TH} w-16`}>{pl(lang, "Taken", "लिया")}</th>
                 <th className={`${TH} w-16`}>{pl(lang, "Receipt no.", "रसीद नं.")}</th>
                 <th className={`${TH} w-20`}>{pl(lang, "Signature", "हस्ताक्षर")}</th>
@@ -72,6 +73,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                   <td className={TD} />
                   <td className={TD} />
                   <td className={TD} />
+                  <td className={TD} />
                 </tr>
               ))}
               <tr className="break-inside-avoid font-bold">
@@ -79,6 +81,7 @@ export function CashSheets({ sheet, blankCount = 0, ...c }: PaperCommon & { shee
                   {pl(lang, "Total of this page", "इस पेज का कुल")}
                 </td>
                 <td className={`${TD} tabular-nums`}>{rupees(rows.reduce((sum, r) => sum + (r?.amount ?? 0), 0))}</td>
+                <td className={TD} />
                 <td className={TD} />
                 <td className={TD} colSpan={2} />
               </tr>

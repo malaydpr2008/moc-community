@@ -14,7 +14,6 @@ from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events.models import (
     Draw,
-    EntryPaymentStatus,
     EventRegistration,
     Festival,
     Match,
@@ -89,7 +88,7 @@ def test_the_right_sheet_can_be_uploaded_after_an_undo(event: Festival, admin: A
     assert EventRegistration.objects.filter(member__full_name="Bela Ben").count() == 1
 
 
-@pytest.mark.parametrize("reason", ["paid", "drawn", "locked", "changed"])
+@pytest.mark.parametrize("reason", ["drawn", "locked", "changed"])
 def test_what_is_in_use_stays_and_says_why(
     event: Festival,  # noqa: F811
     admin: Admin,  # noqa: F811
@@ -101,11 +100,7 @@ def test_what_is_in_use_stays_and_says_why(
         _row("Game A", "Dina Ben", **{"Mobile No.": "9800000004", "Gender": "Female"}),
     )
     reg = EventRegistration.objects.get(member__full_name="Bela Ben")
-    if reason == "paid":
-        EntryPaymentStatus.objects.create(
-            festival=event, member=reg.member, module=reg.category.module, status="VERIFIED"
-        )
-    elif reason == "drawn":
+    if reason == "drawn":
         Match.objects.create(category=reg.category, side_a_registration=reg, round_number=1)
     elif reason == "locked":
         Draw.objects.create(category=reg.category, state="LOCKED", slots=[str(reg.pk), None])
@@ -121,11 +116,6 @@ def test_what_is_in_use_stays_and_says_why(
     assert EventRegistration.objects.filter(pk=reg.pk).exists()
     reg.member.refresh_from_db()  # type: ignore[union-attr]
     assert reg.member.deleted_at is None  # type: ignore[union-attr]
-
-    if reason == "paid":
-        EntryPaymentStatus.objects.all().delete()
-        assert _undo(admin[0], made)["removed"] == 1
-        assert not EventRegistration.objects.exists()
 
 
 def test_a_draft_draw_loses_only_the_taken_back_entry(event: Festival, admin: Admin) -> None:  # noqa: F811
@@ -261,6 +251,6 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     assert len(rows) == 3
     by_name = {str(r[1]).lstrip("'"): r for r in rows[1:]}
     assert not str(by_name["=Asha"][1]).startswith("=")
-    assert by_name["=Asha"][9:12] == (200, 0, 200)
-    assert not by_name["=Asha"][12]
-    assert by_name["Bela Ben"][12]
+    assert by_name["=Asha"][9] == 200
+    assert not by_name["=Asha"][10]
+    assert by_name["Bela Ben"][10]

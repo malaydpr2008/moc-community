@@ -46,7 +46,6 @@ from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
     recompute_performance_score,
 )
-from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.rally import may_go_live
@@ -508,7 +507,6 @@ class EventRegistrationSyncHandler:
             raise InvalidSyncPayloadError(
                 "This participant already has an active registration in this category."
             ) from exc
-        reclaim_withdrawn_payments([registration])
         if cap_overridden_violations:
             record(
                 actor,
@@ -569,14 +567,11 @@ class EventRegistrationSyncHandler:
                     overridden_entries.append(
                         {"member_id": str(member.id), "violations": cap["violations"]}
                     )
-        was_active = instance.status in ACTIVE_STATUSES
         for key, value in cleaned.items():
             setattr(instance, key, value)
         instance.version += 1
         instance.field_updated_at = timestamps
         instance.save()
-        if not was_active:
-            reclaim_withdrawn_payments([instance])
         if overridden_entries:
             instance._cap_overridden_entries = overridden_entries
         return instance
@@ -1078,7 +1073,6 @@ class RegistrationRequestSyncHandler:
         action = cleaned["action"]
         note = str(cleaned.get("review_note") or "")[:300]
         override_cap = bool(cleaned.get("override_cap", False))
-        confirm_payment = cleaned.get("confirm_payment") is True
         confirm_draw_made = cleaned.get("confirm_draw_made") is True
         player_links = {
             str(category_id): {str(i): str(member) for i, member in links.items()}
@@ -1131,7 +1125,6 @@ class RegistrationRequestSyncHandler:
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,
-                    confirm_payment=confirm_payment,
                 )
             elif action == "apply_correction":
                 updated = intake_svc.apply_correction(
@@ -1145,7 +1138,6 @@ class RegistrationRequestSyncHandler:
                     base_version=base_version,
                     review_note=note,
                     override_cap=override_cap,
-                    confirm_payment=confirm_payment,
                 )
             elif action == "reject":
                 updated = intake_svc.reject_request(
@@ -1160,7 +1152,6 @@ class RegistrationRequestSyncHandler:
                     actor=actor,
                     base_version=base_version,
                     review_note=note,
-                    confirm_payment=confirm_payment,
                 )
         except intake_svc.IntakeError as exc:
             if exc.code == "already_reviewed":

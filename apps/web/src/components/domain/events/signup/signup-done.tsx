@@ -1,54 +1,43 @@
 "use client";
 
-import type { Invoice } from "@moc-community/api-client";
-import { CheckCircle2, ClipboardCheck, Search } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, ClipboardCheck, FileText, Search } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect } from "react";
 
-import { InvoiceCard } from "@/components/domain/events/invoice-card";
-import { InvoiceActions } from "@/components/domain/events/invoice-page";
-import { InvoicePhoto } from "@/components/domain/events/invoice-photo";
+import { SignInButton } from "@/components/domain/events/sign-in-button";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
-import { fetchInvoice, invoicePath } from "@/lib/events/invoice-api";
+import { invoicePath } from "@/lib/events/invoice-api";
+import { rupees } from "@/lib/events/invoice-labels";
 
-/** What people see after sending: whether they are in, their number, and the invoice to keep. */
+/** What people see after sending: whether they are in, their number, the fee, and the invoice. */
 export function SignupDone({
   slug,
   receipt,
+  mine,
+  signedIn,
   onAnother,
 }: {
   slug: string;
   receipt: IntakeReceipt;
+  /** A signed-in member signed up themselves, so their invoice is ready. */
+  mine: boolean;
+  signedIn: boolean;
   onAnother: () => void;
 }) {
   const t = useTranslations("signup");
   const tIntake = useTranslations("intake");
-  const locale = useLocale();
-  const token = receipt.invoice?.token ?? "";
-  const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [failed, setFailed] = useState(false);
   const isIn = receipt.status === "AUTO_ADDED";
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setFailed(false);
-    const res = await fetchInvoice(token).catch(() => null);
-    if (res?.ok && res.data) setInvoice(res.data);
-    else setFailed(true);
-  }, [token]);
+  const link =
+    "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-semibold text-primary-foreground";
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
-    void load();
-  }, [load]);
+  }, []);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pb-10 print:max-w-none print:space-y-0 print:pb-0">
-      <div
-        role="status"
-        className="space-y-3 rounded-2xl border border-border bg-card p-5 print:hidden"
-      >
+    <div className="mx-auto max-w-2xl space-y-5 pb-10">
+      <div role="status" className="space-y-3 rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center gap-3">
           {isIn ? (
             <CheckCircle2 className="h-10 w-10 shrink-0 text-emerald-600" aria-hidden="true" />
@@ -68,26 +57,45 @@ export function SignupDone({
             {receipt.reference_code}
           </strong>
         </p>
-        {token && <p className="text-base font-semibold">{t("keepIt")}</p>}
-        {token && invoice && <InvoiceActions slug={slug} token={token} invoice={invoice} />}
-        {failed && (
-          <p role="alert" className="text-base">
-            {t("invoiceLater")}{" "}
-            <Link href={invoicePath(slug, token)} className="font-semibold text-primary underline">
-              {t("openInvoice")}
-            </Link>
+        {receipt.invoice && (
+          <p className="text-base">
+            {t("yourTotal")}:{" "}
+            <strong className="text-2xl tabular-nums" data-testid="signup-total">
+              {receipt.invoice.total > 0 ? rupees(receipt.invoice.total) : t("free")}
+            </strong>
           </p>
         )}
+        {receipt.invoice && receipt.invoice.total > 0 && (
+          <p className="text-base">{t(isIn ? "payNote" : "payAfterApproval")}</p>
+        )}
+        <p className="text-base font-semibold">{t("keepNumber")}</p>
       </div>
 
-      {invoice?.event && (
-        <InvoiceCard invoice={invoice} event={invoice.event} lang={locale === "hi" ? "hi" : "en"} />
-      )}
-      {token && invoice && (
-        <InvoicePhoto token={token} invoice={invoice} onSent={() => void load()} />
+      {receipt.invoice && (
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-heading text-lg font-bold">{t("invoiceHeading")}</h2>
+          {mine && signedIn ? (
+            <Link href={invoicePath(slug)} className={link}>
+              <FileText className="h-5 w-5" aria-hidden="true" />
+              {t("openInvoice")}
+            </Link>
+          ) : (
+            <>
+              <p className="text-base">{t(signedIn ? "invoiceInProfile" : "invoiceSignIn")}</p>
+              {signedIn ? (
+                <Link href="/me#my-invoices" className={link}>
+                  <FileText className="h-5 w-5" aria-hidden="true" />
+                  {t("openProfile")}
+                </Link>
+              ) : (
+                <SignInButton next="/me">{t("signIn")}</SignInButton>
+              )}
+            </>
+          )}
+        </section>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 print:hidden">
+      <div className="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
           onClick={onAnother}

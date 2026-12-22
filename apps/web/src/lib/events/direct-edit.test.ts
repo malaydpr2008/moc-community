@@ -13,28 +13,15 @@ const opened: DirectEditValues = {
   full_name: "Asha",
   full_name_hi: "",
   approx_age: 26,
-  payment_status: "PENDING",
-  payment_note: "",
   status: "REGISTERED",
 };
 
-test("a name fix sends no payment, age or status", () => {
+test("a name fix sends no age or status", () => {
   assert.deepEqual(changedValues(opened, { ...opened, full_name: "Asha D" }), {
     full_name: "Asha D",
     full_name_hi: "",
   });
   assert.deepEqual(changedValues(opened, { ...opened }), {});
-});
-
-test("a payment change says which status staff were looking at", () => {
-  assert.deepEqual(changedValues(opened, { ...opened, payment_status: "VERIFIED" }), {
-    payment_status: "VERIFIED",
-    payment_status_seen: "PENDING",
-  });
-  assert.deepEqual(changedValues(opened, { ...opened, payment_note: "Cash" }), {
-    payment_note: "Cash",
-    payment_status_seen: "PENDING",
-  });
 });
 
 test("clearing a value is a change", () => {

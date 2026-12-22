@@ -13,7 +13,6 @@ import {
   type IntakePromptChoiceOption,
   type IntakePromptOption,
   type NominationCategoryOption,
-  type PaymentModeEnum,
   type TalentNominationListResponse,
 } from "@moc-community/api-client";
 import {
@@ -52,7 +51,6 @@ import { CategoryListPanel } from "@/components/domain/events/category-list-pane
 import { EntrySettings } from "@/components/domain/events/entry-settings";
 import { EventLifecycleBar } from "@/components/domain/events/event-lifecycle-bar";
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
-import { PaymentReconciliationPanel } from "@/components/domain/events/payment-reconciliation-panel";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
@@ -66,7 +64,6 @@ import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/in
 import {
   fetchFestivalEditSuggestions,
   fetchFestivalIdentityClaims,
-  fetchFestivalPaymentReceipts,
 } from "@/lib/events/sheet-api";
 import { manageScope } from "@/lib/roles";
 import {
@@ -152,10 +149,7 @@ export function EventManager({ slug }: { slug: string }) {
   const [waitingCount, setWaitingCount] = useState(0);
   const [pendingEditsCount, setPendingEditsCount] = useState(0);
   const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
-  const [pendingReceiptsCount, setPendingReceiptsCount] = useState(0);
   const [pendingNominationsCount, setPendingNominationsCount] = useState(0);
-  const [receiptsRefreshKey, setReceiptsRefreshKey] = useState(0);
-  const [reconciliationRefreshKey, setReconciliationRefreshKey] = useState(0);
   const [unpairedCount, setUnpairedCount] = useState(0);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<"public" | "staff" | "brackets" | null>(null);
@@ -358,7 +352,6 @@ export function EventManager({ slug }: { slug: string }) {
           max_sports_per_person: localFest.max_sports_per_person,
           max_cultural_per_person: localFest.max_cultural_per_person,
           max_total_per_person: localFest.max_total_per_person,
-          confirm_billing_basis_change: false,
           modules_count: localMods.length,
           activities: [],
           version: localFest.version ?? 0,
@@ -398,10 +391,6 @@ export function EventManager({ slug }: { slug: string }) {
         if (rawClaims != null && /^\d+$/.test(rawClaims)) {
           setPendingClaimsCount(Number(rawClaims));
         }
-        const rawReceipts = window.localStorage.getItem(`moc_pending_receipts_count:${slug}`);
-        if (rawReceipts != null && /^\d+$/.test(rawReceipts)) {
-          setPendingReceiptsCount(Number(rawReceipts));
-        }
       } catch {
         // Ignore storage errors.
       }
@@ -430,9 +419,8 @@ export function EventManager({ slug }: { slug: string }) {
 
   const refreshPendingExtraCounts = useCallback(async () => {
     if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) return;
-    const [claimsRes, receiptsRes, nomsRes] = await Promise.all([
+    const [claimsRes, nomsRes] = await Promise.all([
       fetchFestivalIdentityClaims(slug, { status: "PENDING" }).catch(() => null),
-      fetchFestivalPaymentReceipts(slug, { status: "PENDING" }).catch(() => null),
       apiFetch<TalentNominationListResponse>(
         `/api/v1/festivals/${encodeURIComponent(slug)}/talent-nominations/?status=PENDING`,
       ).catch(() => null),
@@ -442,15 +430,6 @@ export function EventManager({ slug }: { slug: string }) {
       setPendingClaimsCount(nextClaims);
       try {
         window.localStorage.setItem(`moc_pending_claims_count:${slug}`, String(nextClaims));
-      } catch {
-        // Ignore storage errors.
-      }
-    }
-    if (receiptsRes && receiptsRes.ok && receiptsRes.data) {
-      const nextReceipts = receiptsRes.data.counts.pending;
-      setPendingReceiptsCount(nextReceipts);
-      try {
-        window.localStorage.setItem(`moc_pending_receipts_count:${slug}`, String(nextReceipts));
       } catch {
         // Ignore storage errors.
       }
@@ -547,18 +526,6 @@ export function EventManager({ slug }: { slug: string }) {
     [slug],
   );
 
-  const handleReceiptCountsChange = useCallback(
-    (c: { pending: number; verified: number; rejected: number }) => {
-      setPendingReceiptsCount(c.pending);
-      try {
-        window.localStorage.setItem(`moc_pending_receipts_count:${slug}`, String(c.pending));
-      } catch {
-        // Ignore storage errors.
-      }
-    },
-    [slug],
-  );
-
   const handleNominationCountsChange = useCallback(
     (c: {
       pending: number;
@@ -571,15 +538,6 @@ export function EventManager({ slug }: { slug: string }) {
     },
     [],
   );
-
-  const handleReceiptMutated = useCallback(() => {
-    setReconciliationRefreshKey((k) => k + 1);
-  }, []);
-
-  const handleReconciliationMutated = useCallback(() => {
-    void refreshPendingExtraCounts();
-    setReceiptsRefreshKey((k) => k + 1);
-  }, [refreshPendingExtraCounts]);
 
   const canOverrideCap = useMemo(() => {
     if (session.is_global_admin) return true;
@@ -598,7 +556,6 @@ export function EventManager({ slug }: { slug: string }) {
     waitingCount +
     pendingEditsCount +
     pendingClaimsCount +
-    pendingReceiptsCount +
     pendingNominationsCount;
 
   const modules = useMemo(() => festival?.modules ?? [], [festival]);
@@ -838,8 +795,7 @@ export function EventManager({ slug }: { slug: string }) {
     const res = await deleteModule(mod.id);
     setBusy(false);
     if (!res.ok) {
-      if (res.errorBody?.code === "has_payments") setError(t("removeGamePaymentsError"));
-      else setError(t(res.status === 409 ? "removeGameError" : "saveError"));
+      setError(t(res.status === 409 ? "removeGameError" : "saveError"));
       return;
     }
     setNotice(t("gameRemoved", { name: pickField(locale, mod, "name") }));
@@ -1230,15 +1186,6 @@ export function EventManager({ slug }: { slug: string }) {
                   <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {tAct("printCheckInSheet")}
                 </Link>
-                {canReviewIntake ? (
-                  <Link
-                    href={`/work/events/${slug}/print-fee-register`}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
-                  >
-                    <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {tAct("printFeeVerificationRegister")}
-                  </Link>
-                ) : null}
               </div>
               <p className="text-sm text-muted-foreground">{t("exportExcelPublicHint")}</p>
             </div>
@@ -1361,7 +1308,7 @@ export function EventManager({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* TAB: REQUESTS (Spec 023 pre-reg + Spec 026 edits + Spec 027 claims & payment receipts) */}
+      {/* TAB: REQUESTS (Spec 023 pre-reg + Spec 026 edits + Spec 027 claims) */}
       {tab === "requests" && (
         <div className={cn("space-y-6", verifyOpen && "print:hidden")}>
           <IntakeRequestsTab
@@ -1370,25 +1317,14 @@ export function EventManager({ slug }: { slug: string }) {
             canOverrideCap={canOverrideCap}
             pendingEditsCount={pendingEditsCount}
             pendingClaimsCount={pendingClaimsCount}
-            pendingReceiptsCount={pendingReceiptsCount}
             pendingNominationsCount={pendingNominationsCount}
             onChanged={(c) => setWaitingCount(c.waiting)}
             onEditCountsChange={handleEditCountsChange}
             onClaimCountsChange={handleClaimCountsChange}
-            onReceiptCountsChange={handleReceiptCountsChange}
             onNominationCountsChange={handleNominationCountsChange}
             onRefreshEditsCount={refreshPendingEditsCount}
             onRefreshExtraCounts={refreshPendingExtraCounts}
-            receiptsRefreshKey={receiptsRefreshKey}
-            onReceiptMutated={handleReceiptMutated}
           />
-          {canOverrideCap ? (
-            <PaymentReconciliationPanel
-              festivalSlug={slug}
-              refreshKey={reconciliationRefreshKey}
-              onMutated={handleReconciliationMutated}
-            />
-          ) : null}
         </div>
       )}
 
@@ -1887,8 +1823,7 @@ type ModuleFeeDraft = {
 };
 
 /**
- * Spec 028 (US1 / T011): Festival fee billing basis, bilingual payment instructions,
- * confirmation flow for 409 billing_basis_change_confirmation_required, and per-activity
+ * Spec 028 (US1 / T011): Festival fee billing basis, bilingual fee instructions, and per-activity
  * entry_fee_amount / fee_billing_basis_override controls.
  */
 function FestivalFeeSettingsSection({
@@ -1915,22 +1850,9 @@ function FestivalFeeSettingsSection({
   );
   const [organizerEn, setOrganizerEn] = useState(festival.organizer_name ?? "");
   const [organizerHi, setOrganizerHi] = useState(festival.organizer_name_hi ?? "");
-  const [paymentMode, setPaymentMode] = useState<PaymentModeEnum>(
-    festival.payment_mode ?? "CASH_AT_VENUE",
-  );
   const [savingFestival, setSavingFestival] = useState(false);
   const [festivalError, setFestivalError] = useState<string | null>(null);
   const [festivalNotice, setFestivalNotice] = useState<string | null>(null);
-  const [confirmFestival, setConfirmFestival] = useState(false);
-  // The activity whose own billing rule is waiting for a yes (null: none).
-  const [confirmModule, setConfirmModule] = useState<ActivityModule | null>(null);
-  const confirmOpen = confirmFestival || confirmModule !== null;
-  const closeConfirm = () => {
-    setConfirmFestival(false);
-    setConfirmModule(null);
-  };
-  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
-  const saveButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [moduleDrafts, setModuleDrafts] = useState<Record<string, ModuleFeeDraft>>(
     () => {
@@ -1954,7 +1876,6 @@ function FestivalFeeSettingsSection({
     setInstructionsHi(festival.fee_instructions_hi ?? "");
     setOrganizerEn(festival.organizer_name ?? "");
     setOrganizerHi(festival.organizer_name_hi ?? "");
-    setPaymentMode(festival.payment_mode ?? "CASH_AT_VENUE");
   }, [
     festival.id,
     festival.fee_billing_basis,
@@ -1962,7 +1883,6 @@ function FestivalFeeSettingsSection({
     festival.fee_instructions_hi,
     festival.organizer_name,
     festival.organizer_name_hi,
-    festival.payment_mode,
   ]);
 
   useEffect(() => {
@@ -1976,58 +1896,7 @@ function FestivalFeeSettingsSection({
     setModuleDrafts(next);
   }, [festival.modules]);
 
-  useEffect(() => {
-    if (!confirmOpen) return;
-    const prevFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : saveButtonRef.current;
-    const raf = window.requestAnimationFrame(() => {
-      const target = confirmDialogRef.current;
-      if (!target) return;
-      const focusables = target.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusables.length > 0) focusables[0].focus();
-      else target.focus();
-    });
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setConfirmFestival(false);
-        setConfirmModule(null);
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const target = confirmDialogRef.current;
-      if (!target) return;
-      const focusables = Array.from(
-        target.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (focusables.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && (document.activeElement === first || !target.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (document.activeElement === last || !target.contains(document.activeElement))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
-      if (prevFocused && prevFocused.isConnected) prevFocused.focus();
-    };
-  }, [confirmOpen]);
-
-  const handleSaveFestivalFees = async (confirmBasisChange = false) => {
+  const handleSaveFestivalFees = async () => {
     if (!slug || savingFestival) return;
     setSavingFestival(true);
     setFestivalError(null);
@@ -2040,11 +1909,7 @@ function FestivalFeeSettingsSection({
         fee_instructions_hi: instructionsHi,
         organizer_name: organizerEn.trim(),
         organizer_name_hi: organizerHi.trim(),
-        payment_mode: paymentMode,
       };
-      if (confirmBasisChange) {
-        body.confirm_billing_basis_change = true;
-      }
       const res = await apiFetch<FestivalDetail>(
         `/api/v1/festivals/${encodeURIComponent(slug)}/`,
         {
@@ -2053,18 +1918,9 @@ function FestivalFeeSettingsSection({
         },
       );
       if (!res.ok) {
-        const errCode = String(res.errorBody?.code ?? "");
-        if (
-          res.status === 409 &&
-          errCode === "billing_basis_change_confirmation_required"
-        ) {
-          setConfirmFestival(true);
-          return;
-        }
         setFestivalError(tFees("festivalFeesSaveError"));
         return;
       }
-      setConfirmFestival(false);
       setFestivalNotice(tFees("feeSettingsSaved"));
       await onSaved();
     } catch {
@@ -2074,7 +1930,7 @@ function FestivalFeeSettingsSection({
     }
   };
 
-  const handleSaveModuleFee = async (mod: ActivityModule, confirmBasisChange = false) => {
+  const handleSaveModuleFee = async (mod: ActivityModule) => {
     if (savingModuleId) return;
     const draft = moduleDrafts[mod.id] ?? {
       amount: String(mod.entry_fee_amount ?? 0),
@@ -2099,18 +1955,9 @@ function FestivalFeeSettingsSection({
           body: JSON.stringify({
             entry_fee_amount: Number(rawAmount),
             fee_billing_basis_override: draft.override,
-            ...(confirmBasisChange ? { confirm_billing_basis_change: true } : {}),
           }),
         },
       );
-      if (
-        res.status === 409 &&
-        String(res.errorBody?.code ?? "") === "billing_basis_change_confirmation_required"
-      ) {
-        setConfirmModule(mod);
-        return;
-      }
-      setConfirmModule(null);
       if (!res.ok) {
         setModuleErrors((prev) => ({
           ...prev,
@@ -2144,7 +1991,7 @@ function FestivalFeeSettingsSection({
         <p className="text-base text-muted-foreground">{tFees("description")}</p>
       </div>
 
-      {/* Spec 032: whose event it is, for every paper, and how the fee is paid */}
+      {/* Spec 032: whose event it is, for every paper */}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-1.5">
           <span className="text-base font-semibold">{tFees("organizerHiLabel")}</span>
@@ -2169,34 +2016,6 @@ function FestivalFeeSettingsSection({
         </label>
         <p className="text-base text-muted-foreground sm:col-span-2">{tFees("organizerHint")}</p>
       </div>
-      <fieldset className="space-y-2.5">
-        <legend className="text-base font-semibold">{tFees("paymentModeLabel")}</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["CASH_AT_VENUE", "CASH_OR_PHOTO", "PAYMENT_PHOTO"] as const).map((mode) => (
-            <label
-              key={mode}
-              className={cn(
-                "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5",
-                paymentMode === mode ? "border-primary bg-primary/5" : "border-border bg-background",
-              )}
-            >
-              <input
-                type="radio"
-                name={`payment-mode-${festival.id}`}
-                checked={paymentMode === mode}
-                onChange={() => setPaymentMode(mode)}
-                className="mt-1 h-5 w-5 shrink-0"
-              />
-              <span className="min-w-0 space-y-0.5 text-base">
-                <span className="block font-semibold">{tFees(`paymentMode.${mode}`)}</span>
-                <span className="block text-muted-foreground">
-                  {tFees(`paymentModeHint.${mode}`)}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
 
       {/* Festival billing basis */}
       <fieldset className="space-y-2.5">
@@ -2300,10 +2119,9 @@ function FestivalFeeSettingsSection({
       ) : null}
 
       <button
-        ref={saveButtonRef}
         type="button"
         disabled={savingFestival}
-        onClick={() => void handleSaveFestivalFees(false)}
+        onClick={() => void handleSaveFestivalFees()}
         className="min-h-12 w-full rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-60 sm:w-auto"
       >
         {savingFestival ? tFees("savingFeeSettings") : tFees("saveFeeSettings")}
@@ -2442,63 +2260,6 @@ function FestivalFeeSettingsSection({
           </ul>
         )}
       </div>
-
-      {/* Confirmation dialog for 409 billing_basis_change_confirmation_required */}
-      {confirmOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={`billing-basis-confirm-title-${festival.id}`}
-          onClick={() => !savingFestival && !savingModuleId && closeConfirm()}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-        >
-          <div
-            ref={confirmDialogRef}
-            tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-2xl bg-card p-5 shadow-xl focus:outline-none"
-          >
-            <h4
-              id={`billing-basis-confirm-title-${festival.id}`}
-              className="font-heading text-lg font-bold text-foreground"
-            >
-              {tFees("billingBasisConfirmTitle")}
-            </h4>
-            {confirmModule ? (
-              <p className="text-base font-semibold text-foreground">
-                {pickField(locale, confirmModule, "name")}
-              </p>
-            ) : null}
-            <p className="text-base text-muted-foreground">
-              {tFees("billingBasisConfirmBody")}
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                disabled={savingFestival || savingModuleId !== null}
-                onClick={() =>
-                  void (confirmModule
-                    ? handleSaveModuleFee(confirmModule, true)
-                    : handleSaveFestivalFees(true))
-                }
-                className="min-h-12 flex-1 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-60"
-              >
-                {savingFestival || savingModuleId !== null
-                  ? tFees("savingFeeSettings")
-                  : tFees("billingBasisConfirmAction")}
-              </button>
-              <button
-                type="button"
-                disabled={savingFestival || savingModuleId !== null}
-                onClick={closeConfirm}
-                className="min-h-12 flex-1 rounded-xl border border-border px-4 text-base font-semibold text-foreground disabled:opacity-60"
-              >
-                {tFees("billingBasisConfirmCancel")}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

@@ -28,7 +28,6 @@ import {
   type IntakeReceipt,
 } from "@/lib/events/intake-api";
 import { COMMUNITY_TIME_ZONE } from "@/lib/events/dates";
-import { invoicePath } from "@/lib/events/invoice-api";
 import {
   addKeptInvoice,
   draftHasAnswers,
@@ -61,6 +60,7 @@ const EMPTY_FORM = {
   villageUnit: "",
   district: "",
   phone: "",
+  email: "",
   submittedByName: "",
   submittedByPhone: "",
   correctionNote: "",
@@ -495,6 +495,7 @@ export function SignupForm({ slug }: { slug: string }) {
         village_unit: form.villageUnit.trim(),
         district: form.district.trim(),
         phone: form.phone.trim(),
+        email: forSelf && profile ? "" : form.email.trim(),
         is_on_behalf: isOnBehalf,
         for_self: Boolean(forSelf && profile),
         submitted_by_name: isOnBehalf ? form.submittedByName.trim() : "",
@@ -526,10 +527,10 @@ export function SignupForm({ slug }: { slug: string }) {
       writeStore(draftKey(slug), null);
       setReceipt(res.data);
       setRestored(false);
-      if (res.data.invoice?.token) {
+      if (res.data.invoice) {
         const list = addKeptInvoice(parseKeptInvoices(readStore(keptInvoicesKey(slug))), {
-          number: res.data.invoice.number,
-          token: res.data.invoice.token,
+          // The number that opens the status page; the invoice itself needs a sign-in.
+          number: res.data.reference_code,
           name: res.data.full_name,
         });
         writeStore(keptInvoicesKey(slug), JSON.stringify(list));
@@ -570,7 +571,15 @@ export function SignupForm({ slug }: { slug: string }) {
   }
 
   if (receipt) {
-    return <SignupDone slug={slug} receipt={receipt} onAnother={() => startAgain(true)} />;
+    return (
+      <SignupDone
+        slug={slug}
+        receipt={receipt}
+        mine={forSelf}
+        signedIn={Boolean(profile)}
+        onAnother={() => startAgain(true)}
+      />
+    );
   }
 
   const eventTitle = pickField(locale, options.festival, "title");
@@ -581,8 +590,8 @@ export function SignupForm({ slug }: { slug: string }) {
       <h2 className="text-base font-bold">{ts("keptHeading")}</h2>
       {kept.map((item) => (
         <Link
-          key={item.token}
-          href={invoicePath(slug, item.token)}
+          key={item.number}
+          href={`/events/${slug}/register/status?code=${encodeURIComponent(item.number)}`}
           className="flex min-h-12 items-center gap-2 rounded-lg border border-border px-3 text-base font-semibold hover:border-primary"
         >
           <FileText className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -867,6 +876,21 @@ export function SignupForm({ slug }: { slug: string }) {
               className={INPUT}
             />
           </Field>
+
+          {!forSelf && !isCorrection && (
+            <Field label={ts("email")} hint={ts("emailHint")}>
+              <input
+                id="intake-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                value={form.email}
+                onChange={(e) => set({ email: e.target.value })}
+                className={INPUT}
+              />
+            </Field>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t("gender")} required={needs.includes("gender") && !isCorrection}>

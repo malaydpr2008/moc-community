@@ -28,7 +28,6 @@ from events.models import (
     ActivityType,
     DirectPodiumHeat,
     Draw,
-    EntryPaymentStatus,
     EventAward,
     EventCategory,
     EventInfo,
@@ -141,7 +140,6 @@ from events.services import category_modules, draws, eligibility, innings_stats,
 from events.services import innings as innings_svc
 from events.services import intake as intake_svc
 from events.services import nominations as nominations_svc
-from events.services import payment_receipts as payments_svc
 from events.services.brackets import (
     NextMatchDecidedError,
     RegenerationBlockedError,
@@ -188,7 +186,6 @@ from events.services.direct_podium import (
     generate_balanced_heats,
     update_podium_heat,
 )
-from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
@@ -220,7 +217,6 @@ from events.services.winners import _place as _podium_place
 FESTIVAL_RULE_FIELDS = (
     "organizer_name",
     "organizer_name_hi",
-    "payment_mode",
     "fee_billing_basis",
     "max_sports_per_person",
     "max_cultural_per_person",
@@ -361,25 +357,8 @@ class FestivalDetailView(APIView):
         serializer = FestivalListSerializer(festival, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         validated = serializer.validated_data
-        confirm_billing_basis_change = bool(validated.pop("confirm_billing_basis_change", False))
         prev_status = festival.status
 
-        if (
-            "fee_billing_basis" in validated
-            and validated["fee_billing_basis"] != festival.fee_billing_basis
-            and EntryPaymentStatus.objects.filter(
-                festival=festival,
-                status=EntryPaymentStatus.Status.VERIFIED,
-            ).exists()
-            and not confirm_billing_basis_change
-        ):
-            return Response(
-                {
-                    "code": "billing_basis_change_confirmation_required",
-                    "detail": "billing_basis_change_confirmation_required",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
         has_pub = "is_published" in validated
         has_status = "status" in validated
         has_intake = "public_intake_open" in validated
@@ -641,11 +620,7 @@ class FestivalModuleCreateView(APIView):
         serializer = ActivityModuleSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
-        serializer.validated_data.pop("confirm_billing_basis_change", None)
         with transaction.atomic():
-            payments_svc.carry_over_before_first_fee(
-                festival, serializer.validated_data.get("entry_fee_amount", 0), actor=profile
-            )
             module = serializer.save(festival=festival, activity_type=activity)
             setup.ensure_fun_group(module)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
@@ -696,28 +671,12 @@ class ModuleDetailUpdateDeleteView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
         serializer.validated_data.pop("activity_type_id", None)
-        confirmed = serializer.validated_data.pop("confirm_billing_basis_change", False)
-        if not confirmed and payments_svc.override_changes_paid_basis(
-            module, serializer.validated_data.get("fee_billing_basis_override")
-        ):
-            return Response(
-                {
-                    "code": "billing_basis_change_confirmation_required",
-                    "detail": "billing_basis_change_confirmation_required",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
         with transaction.atomic():
-            payments_svc.carry_over_before_first_fee(
-                module.festival,
-                serializer.validated_data.get("entry_fee_amount", 0),
-                actor=profile,
-            )
             before = {f: getattr(module, f) for f in MODULE_RULE_FIELDS}
             stamps = dict(module.field_updated_at or {})
             new_fee = serializer.validated_data.get("entry_fee_amount", module.entry_fee_amount)
             if new_fee != module.entry_fee_amount:
-                # An unpaid invoice says that the fee changed after it was given out.
+                # The invoice says that the fee changed after it was given out.
                 stamps["entry_fee_amount"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
             module = serializer.save(version=module.version + 1, field_updated_at=stamps)
             setup.ensure_fun_group(module)
@@ -761,14 +720,6 @@ class ModuleDetailUpdateDeleteView(APIView):
         if PerformanceEntry.objects.filter(category__module=module).exists():
             return Response(
                 {"detail": "Cannot delete a module that already has performance entries."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        if payments_svc.has_kept_payments(module):
-            return Response(
-                {
-                    "code": "has_payments",
-                    "detail": "Cannot delete a game while an entry in it has a payment.",
-                },
                 status=status.HTTP_409_CONFLICT,
             )
         module.delete()
@@ -893,14 +844,6 @@ class CategoryDetailView(APIView):
                 {
                     "code": "has_performances",
                     "detail": "Cannot delete a list that already has performance entries.",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        if payments_svc.has_kept_payments(category):
-            return Response(
-                {
-                    "code": "has_payments",
-                    "detail": "Cannot delete a list while an entry in it has a payment.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -1278,7 +1221,6 @@ class CategoryRegistrationListCreateView(APIView):
                             )
                             if warning is not None:
                                 warnings.append(warning)
-                reclaim_withdrawn_payments([registration])
                 if overridden_entries:
                     record(
                         profile,
@@ -1503,8 +1445,6 @@ class RegistrationUpdateView(APIView):
             registration.version += 1
             registration.field_updated_at = timestamps
             registration.save()
-            if is_reactivating or resolved_teammates is not None:
-                reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -1560,13 +1500,8 @@ class RegistrationUpdateView(APIView):
                 {"detail": "You do not have permission to remove entries from this list."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        confirm_payment = str(request.query_params.get("confirm_payment", "")).lower() in (
-            "1",
-            "true",
-            "yes",
-        )
         try:
-            draws.remove_registration(registration, actor=profile, confirm_payment=confirm_payment)
+            draws.remove_registration(registration, actor=profile)
         except draws.DrawError as exc:
             if exc.code == "bracket_locked":
                 return Response(
@@ -1574,16 +1509,6 @@ class RegistrationUpdateView(APIView):
                         "code": "bracket_locked",
                         "detail": "This entry is already in a locked bracket.",
                         "match_ids": exc.params.get("match_ids", []),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-            if exc.code == "payment_exists":
-                return Response(
-                    {
-                        "code": "payment_exists",
-                        "detail": "This entry has a pending or verified payment.",
-                        "has_verified": bool(exc.params.get("has_verified")),
-                        "has_pending": bool(exc.params.get("has_pending")),
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
@@ -1709,7 +1634,6 @@ class CategoryPairCreateView(APIView):
                     version=1,
                     field_updated_at={"status": now_iso},
                 )
-                reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -1782,7 +1706,6 @@ class CategoryPairCreateView(APIView):
                 version=1,
                 field_updated_at={"status": now_iso},
             )
-            reclaim_withdrawn_payments([registration])
             if overridden_entries:
                 record(
                     profile,
@@ -3775,7 +3698,6 @@ def enter_people(
             added += 1
             if not eligibility.fits(card, category).ok:
                 misfits += 1
-        reclaim_withdrawn_payments(entries)
         if overridden_entries:
             record(
                 actor,

@@ -18,6 +18,7 @@ from events.models import (
     RegistrationRequest,
 )
 from events.services.intake import find_member_matches
+from events.services.invoices import total_for_signup
 
 PARTNER_MODE_CHOICES = [
     ("NONE", "None"),
@@ -122,7 +123,6 @@ class IntakeFestivalOptionSerializer(serializers.Serializer):
     entries_open_at = serializers.DateTimeField(allow_null=True)
     entries_close_at = serializers.DateTimeField(allow_null=True)
     intake_state = serializers.ChoiceField(choices=INTAKE_STATE_CHOICES)
-    payment_mode = serializers.ChoiceField(choices=Festival.PaymentMode.choices)
     organizer_name = serializers.CharField(allow_blank=True)
     organizer_name_hi = serializers.CharField(allow_blank=True)
 
@@ -221,6 +221,12 @@ class IntakeSubmitSerializer(serializers.Serializer):
     submitted_by_name = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=150
     )
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Optional. With the phone number, it lets the person link this sign-up later.",
+    )
     submitted_by_phone = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=40
     )
@@ -230,9 +236,9 @@ class IntakeSubmitSerializer(serializers.Serializer):
     items = IntakeSubmitItemSerializer(many=True, required=False, default=list)
 
 
-class IntakeInvoiceLinkSerializer(serializers.Serializer):
+class IntakeInvoiceSerializer(serializers.Serializer):
     number = serializers.CharField()
-    token = serializers.CharField()
+    total = serializers.IntegerField()
 
 
 class IntakeReceiptItemSerializer(serializers.Serializer):
@@ -257,7 +263,7 @@ class IntakeReceiptSerializer(serializers.Serializer):
     has_warnings = serializers.BooleanField()
     review_note = serializers.CharField(required=False, allow_blank=True)
     is_late = serializers.BooleanField()
-    invoice = IntakeInvoiceLinkSerializer(
+    invoice = IntakeInvoiceSerializer(
         required=False,
         allow_null=True,
         help_text="Only in the answer to the phone that sent the form, never by reference code.",
@@ -321,7 +327,7 @@ def build_receipt_payload(
         "is_late": req.is_late,
     }
     if invoice is not None:
-        out["invoice"] = {"number": invoice.number, "token": invoice.token}
+        out["invoice"] = {"number": invoice.number, "total": total_for_signup(invoice)}
     if include_updated:
         out["updated_at"] = req.updated_at
         out["review_note"] = (
@@ -618,7 +624,6 @@ class MergeRequestSerializer(serializers.Serializer):
     confirm_draw_made = serializers.BooleanField(
         required=False, default=False, help_text="Add the person although the draw is made."
     )
-    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class ApplyCorrectionSerializer(serializers.Serializer):
@@ -642,7 +647,6 @@ class ApplyCorrectionSerializer(serializers.Serializer):
     confirm_draw_made = serializers.BooleanField(
         required=False, default=False, help_text="Add the person although the draw is made."
     )
-    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class RejectUndoRequestSerializer(serializers.Serializer):
@@ -650,10 +654,6 @@ class RejectUndoRequestSerializer(serializers.Serializer):
     review_note = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=300
     )
-
-
-class UndoRequestSerializer(RejectUndoRequestSerializer):
-    confirm_payment = serializers.BooleanField(required=False, default=False)
 
 
 class PairCombineSerializer(serializers.Serializer):

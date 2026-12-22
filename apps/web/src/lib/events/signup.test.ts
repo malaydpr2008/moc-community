@@ -96,11 +96,13 @@ test("a draft comes back whole; old or damaged ones are ignored", () => {
   assert.equal(draftHasAnswers(draft), true);
 });
 
-test("invoices kept on the phone are listed once, newest first", () => {
-  const one = { number: "REG-1", token: "t1", name: "A" };
-  const two = { number: "REG-2", token: "t2", name: "B" };
+test("sign-ups kept on the phone are listed once, newest first", () => {
+  const one = { number: "REG-1", name: "A" };
+  const two = { number: "REG-2", name: "B" };
   const list = addKeptInvoice(addKeptInvoice(addKeptInvoice([], one), two), one);
-  assert.deepEqual(list.map((i) => i.token), ["t1", "t2"]);
+  assert.deepEqual(list.map((i) => i.number), ["REG-1", "REG-2"]);
   assert.deepEqual(parseKeptInvoices(JSON.stringify(list)), list);
   assert.deepEqual(parseKeptInvoices("[1,{}]"), []);
+  // Kept before invoices needed signing in: the secret of the old link is dropped.
+  assert.deepEqual(parseKeptInvoices('[{"number":"REG-1","token":"old","name":"A"}]'), [one]);
 });

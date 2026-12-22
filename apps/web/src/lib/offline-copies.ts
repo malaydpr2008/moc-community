@@ -1,7 +1,7 @@
 /**
  * Answers from the site's API that the service worker keeps for use without internet
  * (spec 027 FR-026/FR-035). Only what the server marks "public" is ever stored; staff pages, a
- * member's own details and receipt photos are not.
+ * member's own details and invoices are not.
  */
 export const PUBLIC_ANSWERS_CACHE = "public-answers";
 

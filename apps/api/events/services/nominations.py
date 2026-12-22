@@ -16,9 +16,9 @@ from accounts.services.guests import CLAIM_ALPHABET
 from accounts.services.member_import import _key as normalize_text_key
 from accounts.services.phones import normalize_phone
 from core.history import diff, record
+from core.private_images import PrivateImageError, sanitize_private_image
 from events.models import EventAward, Festival, TalentNomination
 from events.permissions import can_manage_festival
-from events.services.payment_receipts import PaymentReceiptError, sanitize_private_image
 
 VALID_NOMINATION_FILTERS = ("PENDING", "SHORTLISTED", "APPROVED", "REJECTED", "ALL")
 
@@ -228,7 +228,7 @@ def submit_talent_nomination(
     if proof_file is not None:
         try:
             sanitized_proof = sanitize_private_image(proof_file)
-        except PaymentReceiptError as exc:
+        except PrivateImageError as exc:
             raise NominationError(exc.code, http_status=exc.http_status, **exc.params) from exc
 
     now_iso = _now_iso()

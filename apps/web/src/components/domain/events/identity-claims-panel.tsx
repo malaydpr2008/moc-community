@@ -20,6 +20,7 @@ import {
   approveIdentityClaim,
   fetchFestivalIdentityClaims,
   rejectIdentityClaim,
+  unlinkIdentityClaim,
   type ClaimActivity,
   type IdentityClaimProfileSnapshot,
   type IdentityClaimStaff,
@@ -228,6 +229,15 @@ export function IdentityClaimsPanel({
     }
   };
 
+  const removeLink = async (item: IdentityClaimStaff) => {
+    if (busyId || !window.confirm(t("removeLinkAsk"))) return;
+    setBusyId(item.id);
+    const res = await orOffline(unlinkIdentityClaim(item.id));
+    setBusyId(null);
+    if (res.ok) await loadClaims();
+    else setCardErrors((prev) => ({ ...prev, [item.id]: replyError(res, t("actionError")) }));
+  };
+
   const statusTabs: Array<{
     key: IdentityClaimFilterStatus;
     label: string;
@@ -356,6 +366,14 @@ export function IdentityClaimsPanel({
                             ? t("tabRejected")
                             : t("tabPending")}
                       </Badge>
+                      <Badge variant="secondary" className="text-base">
+                        {t(item.relation === "CHILD" ? "relationChild" : "relationSelf")}
+                      </Badge>
+                      {item.auto_approved && (
+                        <Badge variant="outline" className="text-base">
+                          {t("autoApproved")}
+                        </Badge>
+                      )}
                     </div>
                     <p className="break-words text-base font-semibold text-foreground">
                       {requesterName} → {guestName}
@@ -410,7 +428,7 @@ export function IdentityClaimsPanel({
                 {item.status === "PENDING" ? (
                   <div className="space-y-3 border-t border-border pt-4">
                     <p className="text-base text-muted-foreground">
-                      {t("autoRejectedHint")}
+                      {t(item.relation === "CHILD" ? "childHint" : "autoRejectedHint")}
                     </p>
                     <label className="block space-y-1.5">
                       <span className="text-base font-semibold text-foreground">
@@ -464,11 +482,27 @@ export function IdentityClaimsPanel({
                 ) : (
                   <div className="rounded-xl border border-border bg-secondary/30 p-3 text-base text-muted-foreground">
                     <p>
-                      {t("reviewedBy", {
+                      {t(item.auto_approved ? "reviewedBySite" : "reviewedBy", {
                         reviewer: item.reviewed_by_name || t("staffLabel"),
                         time: formatDateTime(item.reviewed_at, locale),
                       })}
                     </p>
+                    {item.is_linked && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={() => void removeLink(item)}
+                        className="mt-2 min-h-12 text-base"
+                      >
+                        {t("removeLink")}
+                      </Button>
+                    )}
+                    {cardError ? (
+                      <p role="alert" className="mt-2 text-destructive">
+                        {cardError}
+                      </p>
+                    ) : null}
                     {item.review_note ? (
                       <p className="mt-1 whitespace-pre-wrap break-words text-foreground">
                         {item.review_note}

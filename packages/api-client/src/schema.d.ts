@@ -1193,7 +1193,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everyone who still has to pay, for the printed sheet at the cash counter */
+        /** Everyone who has a fee, for the printed sheet at the cash counter */
         get: operations["getCashSheet"];
         put?: never;
         post?: never;
@@ -1267,26 +1267,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/exports/payment-reconciliation.xlsx": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export payment reconciliation workbook (.xlsx) for organizers and admins
-         * @description Organizer/Admin-only private accounting Excel export (2 sheets, formula-safe).
-         */
-        get: operations["exportFestivalPaymentReconciliation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/exports/registrations.xlsx": {
         parameters: {
             query?: never;
@@ -1299,26 +1279,6 @@ export interface paths {
          * @description Download festival (or single-category) registrations as an Excel workbook.
          */
         get: operations["exportFestivalRegistrations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/fee-verification-register/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Offline-ready printable Fee Verification Register (intake staff only)
-         * @description Staff-only (_can_review_intake) offline-ready printable Fee Verification Register.
-         */
-        get: operations["getFestivalFeeVerificationRegister"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1406,7 +1366,7 @@ export interface paths {
         get: operations["listFestivalIdentityClaims"];
         put?: never;
         /**
-         * Submit an 'It's Me' claim linking your account to an unclaimed guest player
+         * Say that an unclaimed card is me or my child; clear cases are approved at once
          * @description Authenticated POST ('It's Me', throttled) and staff-only GET review inbox.
          */
         post: operations["submitIdentityClaim"];
@@ -1521,48 +1481,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Invoices of an event for staff to print (without the private links) */
+        /** Invoices of an event for staff to print */
         get: operations["listFestivalInvoices"];
         put?: never;
-        /** Give a person their private invoice link again (recorded in the history) */
-        post: operations["giveInvoiceAgain"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/invoices/paid/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mark everything still due on one or more invoices as paid
-         * @description Organizers, Admins and Member Managers note the money; only organizers take it back.
-         */
-        post: operations["markInvoicesPaid"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/invoices/paid/undo/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Take back a paid mark, with a reason */
-        post: operations["undoInvoicePaid"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1657,23 +1579,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/money/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Fees expected, paid and due, for the event, each game and each day */
-        get: operations["getMoneyTotals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/my-invoice/": {
         parameters: {
             query?: never;
@@ -1682,8 +1587,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * My invoice link for an event
-         * @description A signed-in member opens their own invoice from My Entries.
+         * My invoice for an event, my child's, or the one of a team we lead
+         * @description Only the person and a parent linked to them; anyone else is told that it does not exist.
          */
         get: operations["getMyInvoice"];
         put?: never;
@@ -1703,7 +1608,7 @@ export interface paths {
         };
         /**
          * Signed-in member's personal status strip on a festival Participant Sheet
-         * @description Signed-in member's personal entries, claims, edit suggestions, and payment status.
+         * @description Signed-in member's personal entries, claims, and edit suggestions.
          */
         get: operations["getFestivalMySheetStatus"];
         put?: never;
@@ -1807,50 +1712,6 @@ export interface paths {
          * @description Spec 027 (Q3: A): strict global Site Admin instant edit endpoint.
          */
         patch: operations["directEditParticipantSheetRow"];
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/payment-receipts/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List private offline payment receipts for staff verification
-         * @description AllowAny multipart upload (throttled, EXIF-stripped); staff-only GET review inbox.
-         */
-        get: operations["listFestivalPaymentReceipts"];
-        put?: never;
-        /**
-         * Upload a private payment receipt screenshot covering 1..20 event entries
-         * @description AllowAny multipart upload (throttled, EXIF-stripped); staff-only GET review inbox.
-         */
-        post: operations["submitPaymentReceipt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/payment-reconciliation/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Payment reconciliation totals, breakdowns, and receipt ledger
-         * @description Organizer/Admin-only live payment reconciliation dashboard endpoint.
-         */
-        get: operations["getFestivalPaymentReconciliation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/festivals/{slug}/people/": {
@@ -2397,6 +2258,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity-claims/{claim_id}/unlink/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the link between a parent and a child that a claim made
+         * @description Staff take back a parent's link to a child.
+         */
+        post: operations["unlinkIdentityClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/innings-stats/": {
         parameters: {
             query?: never;
@@ -2411,46 +2292,6 @@ export interface paths {
         get: operations["getInningsStats"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/invoices/{token}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Open an invoice by its private link
-         * @description The link itself is the key: it cannot be guessed, and nothing else opens an invoice.
-         */
-        get: operations["getInvoice"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/invoices/{token}/photo/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a payment photo for everything still due on an invoice
-         * @description Spec 033: "I have already paid": the photo goes with everything still due on the invoice.
-         */
-        post: operations["sendInvoicePhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2628,6 +2469,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/children/{link_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a child from my profile; the child's entries stay */
+        delete: operations["unlinkMyChild"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/claim-profile/": {
         parameters: {
             query?: never;
@@ -2637,7 +2495,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Redeem an unclaimed Guest Claim Code into the current user's profile */
+        /**
+         * Redeem an unclaimed Guest Claim Code into the current user's profile
+         * @description Staff give the code by hand, so having it is their approval. Guessing is limited.
+         */
         post: operations["claimGuestProfile"];
         delete?: never;
         options?: never;
@@ -2657,6 +2518,26 @@ export interface paths {
          * @description Spec 011 Part B: the groups I am entered in (alone, in a pair or in a team).
          */
         get: operations["listMyEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/invoices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My invoices and those of my linked children, and cards that fit me
+         * @description The profile page: my events and my children's with the amount, and cards that fit us.
+         */
+        get: operations["listMyInvoices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2834,100 +2715,6 @@ export interface paths {
         head?: never;
         /** Edit a notice */
         patch: operations["updateNotice"];
-        trace?: never;
-    };
-    "/api/v1/payment-receipts/{receipt_id}/approve/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Approve a payment receipt and mark covered participants VERIFIED */
-        post: operations["approvePaymentReceipt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/payment-receipts/{receipt_id}/image/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Stream a private payment receipt image (staff, uploader, or covered member only)
-         * @description Strictly permission-checked streaming endpoint for EXIF-stripped payment receipts.
-         */
-        get: operations["getPaymentReceiptImage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/payment-receipts/{receipt_id}/official/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a verified or voided Official Payment Receipt (staff, uploader, or covered member only)
-         * @description Strictly permission-checked Official Payment Receipt (zero phone or screenshot URL).
-         */
-        get: operations["getOfficialPaymentReceipt"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/payment-receipts/{receipt_id}/reject/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reject a pending payment receipt with an optional reason */
-        post: operations["rejectPaymentReceipt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/payment-receipts/{receipt_id}/void/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Revoke a verified payment receipt and recalculate entry statuses
-         * @description Organizer/Admin-only auditable revocation (VERIFIED -> VOIDED).
-         */
-        post: operations["voidPaymentReceipt"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/performances/{entry_id}/": {
@@ -3724,7 +3511,6 @@ export interface components {
             /** Format: int64 */
             entry_fee_amount?: number;
             fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
-            confirm_billing_basis_change?: boolean;
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
@@ -3846,8 +3632,6 @@ export interface components {
              * @default false
              */
             confirm_draw_made: boolean;
-            /** @default false */
-            confirm_payment: boolean;
         };
         ApproveRequest: {
             base_version?: number | null;
@@ -4233,6 +4017,12 @@ export interface components {
             claim_code: string;
         };
         /**
+         * @description * `SELF` - This is me
+         *     * `CHILD` - This is my child
+         * @enum {string}
+         */
+        ClaimRelationEnum: "SELF" | "CHILD";
+        /**
          * @description * `player_of_tournament` - player_of_tournament
          *     * `best_batter` - best_batter
          *     * `best_bowler` - best_bowler
@@ -4567,15 +4357,6 @@ export interface components {
             /** Format: date-time */
             scheduled_at: string | null;
         };
-        /**
-         * @description * `FREE` - Free
-         *     * `UNVERIFIED` - Unverified
-         *     * `PENDING` - Pending
-         *     * `VERIFIED` - Verified
-         *     * `REJECTED` - Rejected
-         * @enum {string}
-         */
-        EntryPaymentDisplayStatusEnum: "FREE" | "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED";
         EntryPlayer: {
             /** Format: uuid */
             member_id: string;
@@ -4855,8 +4636,6 @@ export interface components {
             fun: components["schemas"]["PersonGame"][];
             over_limit: boolean;
             total: number;
-            paid_amount: number;
-            balance_due: number;
         };
         EventRegistrationCreate: {
             /** Format: uuid */
@@ -5033,44 +4812,6 @@ export interface components {
          * @enum {string}
          */
         FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY" | "PER_TEAM";
-        FeeRegisterGame: {
-            /** Format: uuid */
-            module_id: string;
-            module_name: string;
-            module_name_hi: string;
-            category_names: string[];
-            entry_fee_amount: number;
-            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
-            fee_due: number;
-            receipt_code: string;
-        };
-        FeeRegisterRow: {
-            /** @description Empty for a player known only by name. */
-            member_id: string;
-            team_member_id?: string;
-            display_name: string;
-            display_name_hi: string;
-            father_or_spouse_name: string;
-            village_unit: string;
-            village_unit_hi: string;
-            phone: string;
-            games: components["schemas"]["FeeRegisterGame"][];
-            total_due: number;
-            total_verified: number;
-        };
-        FeeRegisterSummary: {
-            total_participants: number;
-            fully_paid_count: number;
-            partial_or_unpaid_count: number;
-            free_only_count: number;
-        };
-        FeeVerificationRegisterResponse: {
-            festival: components["schemas"]["OfficialPaymentReceiptFestival"];
-            /** Format: date-time */
-            generated_at: string;
-            summary: components["schemas"]["FeeRegisterSummary"];
-            rows: components["schemas"]["FeeRegisterRow"][];
-        };
         /**
          * @description * `VISIBLE` - Visible
          *     * `HIDDEN` - Hidden
@@ -5129,10 +4870,8 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
-            payment_mode?: components["schemas"]["PaymentModeEnum"];
             organizer_name?: string;
             organizer_name_hi?: string;
-            confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
@@ -5193,10 +4932,8 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
-            payment_mode?: components["schemas"]["PaymentModeEnum"];
             organizer_name?: string;
             organizer_name_hi?: string;
-            confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
@@ -5251,6 +4988,21 @@ export interface components {
          * @enum {string}
          */
         FestivalStatusEnum: "DRAFT" | "OPEN_FOR_REGISTRATION" | "REGISTRATION_CLOSED" | "LIVE" | "COMPLETED" | "ARCHIVED";
+        /** @description Only shown when the phone number and the email of the account are both on the card. */
+        FittingCard: {
+            /** Format: uuid */
+            member_id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            event_slug: string;
+            event_title: string;
+            event_title_hi: string;
+            games: components["schemas"]["InvoiceGroup"][];
+            /** @description The name is like the person's own. */
+            maybe_me: boolean;
+        };
         FixtureGenerateRequest: {
             /** @default false */
             checked_in_only: boolean;
@@ -5290,12 +5042,6 @@ export interface components {
          * @enum {string}
          */
         GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
-        GiveInvoice: {
-            /** Format: uuid */
-            member_id?: string | null;
-            /** @default  */
-            number: string;
-        };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
@@ -5402,6 +5148,8 @@ export interface components {
         IdentityClaimCreate: {
             /** Format: uuid */
             target_member_id: string;
+            /** @default SELF */
+            relation: components["schemas"]["ClaimRelationEnum"];
             /** @default  */
             verification_note: string;
         };
@@ -5434,6 +5182,7 @@ export interface components {
             id: string;
             reference_code: string;
             status: components["schemas"]["EditSuggestionStatusEnum"];
+            relation: components["schemas"]["ClaimRelationEnum"];
             /** Format: uuid */
             target_member_id: string;
             /** Format: date-time */
@@ -5444,6 +5193,11 @@ export interface components {
             id: string;
             reference_code: string;
             status: components["schemas"]["EditSuggestionStatusEnum"];
+            relation: components["schemas"]["ClaimRelationEnum"];
+            /** @description The site approved it, not staff. */
+            auto_approved: boolean;
+            /** @description The link to a child still exists. */
+            is_linked: boolean;
             requester_profile: components["schemas"]["IdentityClaimProfileSnapshot"];
             target_guest_profile: components["schemas"]["IdentityClaimProfileSnapshot"];
             verification_note: string;
@@ -5674,13 +5428,12 @@ export interface components {
             /** Format: date-time */
             entries_close_at: string | null;
             intake_state: components["schemas"]["IntakeStateEnum"];
-            payment_mode: components["schemas"]["PaymentModeEnum"];
             organizer_name: string;
             organizer_name_hi: string;
         };
-        IntakeInvoiceLink: {
+        IntakeInvoice: {
             number: string;
-            token: string;
+            total: number;
         };
         IntakeModuleOption: {
             /** Format: uuid */
@@ -5755,7 +5508,7 @@ export interface components {
             review_note?: string;
             is_late: boolean;
             /** @description Only in the answer to the phone that sent the form, never by reference code. */
-            invoice?: components["schemas"]["IntakeInvoiceLink"] | null;
+            invoice?: components["schemas"]["IntakeInvoice"] | null;
         };
         IntakeReceiptItem: {
             module_label: string;
@@ -5803,6 +5556,12 @@ export interface components {
             for_self: boolean;
             /** @default  */
             submitted_by_name: string;
+            /**
+             * Format: email
+             * @description Optional. With the phone number, it lets the person link this sign-up later.
+             * @default
+             */
+            email: string;
             /** @default  */
             submitted_by_phone: string;
             /** @default  */
@@ -5855,17 +5614,6 @@ export interface components {
             players: components["schemas"]["InvoicePlayer"][];
             teams: components["schemas"]["InvoiceTeam"][];
             total: number;
-            paid_amount: number;
-            balance_due: number;
-            /**
-             * @description The payment photo sent for this invoice, if any.
-             *
-             *     * `WAITING` - Waiting for staff
-             *     * `REFUSED` - Refused
-             */
-            photo_state: components["schemas"]["PhotoStateEnum"] | components["schemas"]["BlankEnum"];
-            /** @description Why staff refused the photo. */
-            photo_note: string;
             event?: components["schemas"]["InvoiceEvent"];
         };
         InvoiceEvent: {
@@ -5880,7 +5628,6 @@ export interface components {
             venue_hi: string;
             organizer_name: string;
             organizer_name_hi: string;
-            payment_mode: components["schemas"]["PaymentModeEnum"];
             fee_instructions: string;
             fee_instructions_hi: string;
         };
@@ -5904,13 +5651,6 @@ export interface components {
             state: components["schemas"]["InvoiceStateEnum"];
             fee_changed: boolean;
         };
-        InvoiceLink: {
-            number: string;
-            token: string;
-        };
-        InvoicePhotoSent: {
-            reference_code: string;
-        };
         InvoicePlayer: {
             name: string;
             name_hi: string;
@@ -5920,13 +5660,12 @@ export interface components {
         };
         /**
          * @description * `WAITING` - Waiting for approval
-         *     * `NOT_PAID` - Not paid
-         *     * `PAID` - Paid
+         *     * `TO_PAY` - To pay
          *     * `FREE` - Free
          *     * `CANCELLED` - Cancelled
          * @enum {string}
          */
-        InvoiceStateEnum: "WAITING" | "NOT_PAID" | "PAID" | "FREE" | "CANCELLED";
+        InvoiceStateEnum: "WAITING" | "TO_PAY" | "FREE" | "CANCELLED";
         InvoiceTeam: {
             name: string;
             name_hi: string;
@@ -5935,11 +5674,12 @@ export interface components {
             group: components["schemas"]["InvoiceGroup"];
             players: components["schemas"]["InvoicePlayer"][];
             total: number;
-            paid_amount: number;
-            balance_due: number;
             number: string;
-            /** @description Opens the team's own invoice; empty while waiting. */
-            token: string;
+            /**
+             * Format: uuid
+             * @description Opens the team's own invoice.
+             */
+            registration_id: string;
         };
         /** @description Spec 011 Part B: what the Join button says for the person asking. */
         JoinCheck: {
@@ -6183,20 +5923,6 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
-        MarkInvoicesPaid: {
-            numbers: string[];
-            /** @default CASH */
-            paid_by: components["schemas"]["PaidByEnum"];
-            /** @default  */
-            paper_receipt_number: string;
-            /** @default  */
-            note: string;
-        };
-        MarkedPaid: {
-            invoices: number;
-            games: number;
-            amount: number;
-        };
         /**
          * @description Spec 031 Part D: a live match's score for the match page (names only). With
          *     ``unchanged`` true only ``version`` is sent.
@@ -6370,14 +6096,6 @@ export interface components {
             category_name: string;
             category_name_hi: string;
         };
-        MemberFeeSummary: {
-            total_payable: number;
-            verified_amount: number;
-            pending_amount: number;
-            balance_due: number;
-            paid_units_count: number;
-            unpaid_units_count: number;
-        };
         MemberImportResult: {
             saved: boolean;
             columns: components["schemas"]["ImportColumns"];
@@ -6430,8 +6148,6 @@ export interface components {
              * @default false
              */
             confirm_draw_made: boolean;
-            /** @default false */
-            confirm_payment: boolean;
         };
         ModuleLiveStatusRequest: {
             live_status: components["schemas"]["ActivityLiveStatusEnum"];
@@ -6449,43 +6165,6 @@ export interface components {
             /** Format: date-time */
             live_ended_at: string | null;
             version: number;
-        };
-        MoneyBucket: {
-            expected: number;
-            cash: number;
-            online: number;
-            /** @description Marked paid without saying how. */
-            other: number;
-            due: number;
-            payers: number;
-            unpaid: number;
-        };
-        MoneyDay: {
-            /** Format: date */
-            date: string;
-            staff_name: string;
-            amount: number;
-            games: number;
-        };
-        MoneyGame: {
-            expected: number;
-            cash: number;
-            online: number;
-            /** @description Marked paid without saying how. */
-            other: number;
-            due: number;
-            payers: number;
-            unpaid: number;
-            /** Format: uuid */
-            module_id: string;
-            module_name: string;
-            module_name_hi: string;
-            fee: number;
-        };
-        MoneyTotals: {
-            total: components["schemas"]["MoneyBucket"];
-            games: components["schemas"]["MoneyGame"][];
-            days: components["schemas"]["MoneyDay"][];
         };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
@@ -6519,6 +6198,33 @@ export interface components {
             calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             calling_now_on_stage_slot?: number | null;
         };
+        MyInvoiceEvent: {
+            slug: string;
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            number: string;
+            state: components["schemas"]["InvoiceStateEnum"];
+            total: number;
+            games: components["schemas"]["InvoiceGroup"][];
+        };
+        MyInvoicePerson: {
+            /** Format: uuid */
+            member_id: string;
+            name: string;
+            name_hi: string;
+            /**
+             * Format: uuid
+             * @description Set for a linked child; empty for the person themselves.
+             */
+            link_id: string | null;
+            events: components["schemas"]["MyInvoiceEvent"][];
+        };
+        MyInvoices: {
+            people: components["schemas"]["MyInvoicePerson"][];
+            cards: components["schemas"]["FittingCard"][];
+        };
         MySheetClaim: {
             /** Format: uuid */
             id: string;
@@ -6529,6 +6235,7 @@ export interface components {
             target_guest_name_hi: string;
             target_guest_village: string;
             status: components["schemas"]["EditSuggestionStatusEnum"];
+            relation: components["schemas"]["ClaimRelationEnum"];
             review_note: string;
             /** Format: date-time */
             created_at: string;
@@ -6559,9 +6266,6 @@ export interface components {
             is_locked_for_draw: boolean;
             entry_fee_amount: number;
             effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
-            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
-            fee_due: number;
-            payment_note: string;
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
@@ -6575,22 +6279,6 @@ export interface components {
             calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             calling_now_on_stage_slot?: number | null;
         };
-        MySheetPaymentReceipt: {
-            /** Format: uuid */
-            id: string;
-            reference_code: string;
-            status: components["schemas"]["PaymentReceiptStatusEnum"];
-            amount_text: string;
-            verified_amount: number | null;
-            void_reason: string;
-            has_official_receipt: boolean;
-            transaction_note: string;
-            review_note: string;
-            covered_names: string[];
-            image_url: string;
-            /** Format: date-time */
-            created_at: string;
-        };
         MySheetStatusResponse: {
             /** Format: uuid */
             member_id: string;
@@ -6599,10 +6287,7 @@ export interface components {
             my_entries: components["schemas"]["MySheetEntry"][];
             my_claims: components["schemas"]["MySheetClaim"][];
             my_edit_suggestions: components["schemas"]["MySheetEditSuggestion"][];
-            my_payment_status: components["schemas"]["ParticipantPaymentStatusEnum"];
-            my_payment_note: string;
-            my_payment_receipts: components["schemas"]["MySheetPaymentReceipt"][];
-            fee_summary: components["schemas"]["MemberFeeSummary"];
+            total_fee: number;
         };
         NominationCategoryOption: {
             slug: string;
@@ -6611,45 +6296,6 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
-        OfficialPaymentReceipt: {
-            /** Format: uuid */
-            id: string;
-            reference_code: string;
-            status: components["schemas"]["PaymentReceiptStatusEnum"];
-            festival: components["schemas"]["OfficialPaymentReceiptFestival"];
-            verified_amount: number;
-            expected_total_fee: number;
-            transaction_note: string;
-            verified_by_name: string;
-            /** Format: date-time */
-            verified_at: string | null;
-            voided_by_name: string;
-            /** Format: date-time */
-            voided_at: string | null;
-            void_reason: string;
-            items: components["schemas"]["OfficialPaymentReceiptItem"][];
-        };
-        OfficialPaymentReceiptFestival: {
-            slug: string;
-            title: string;
-            title_hi: string;
-            /** Format: date */
-            start_date: string | null;
-            /** Format: date */
-            end_date: string | null;
-            venue: string;
-            venue_hi: string;
-        };
-        OfficialPaymentReceiptItem: {
-            participant_name: string;
-            participant_name_hi: string;
-            village_unit: string;
-            village_unit_hi: string;
-            module_name: string;
-            module_name_hi: string;
-            category_name: string;
-            fee_amount: number;
-        };
         OfflineBundle: {
             /** Format: date-time */
             downloaded_at: string;
@@ -6692,12 +6338,6 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
-        /**
-         * @description * `CASH` - Cash at the venue
-         *     * `ONLINE` - Online earlier
-         * @enum {string}
-         */
-        PaidByEnum: "CASH" | "ONLINE";
         PairCombine: {
             /** Format: uuid */
             registration_a_id: string;
@@ -6939,14 +6579,6 @@ export interface components {
          * @enum {string}
          */
         PaperworkScopeEnum: "FULL_FESTIVAL" | "ASSIGNED_ACTIVITIES";
-        /**
-         * @description * `UNVERIFIED` - Unverified
-         *     * `PENDING` - Pending
-         *     * `VERIFIED` - Verified
-         *     * `REJECTED` - Rejected
-         * @enum {string}
-         */
-        ParticipantPaymentStatusEnum: "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED";
         ParticipantSheetActivityFilter: {
             /** Format: uuid */
             id: string;
@@ -6989,7 +6621,6 @@ export interface components {
             fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions: string;
             fee_instructions_hi: string;
-            payment_mode: components["schemas"]["PaymentModeEnum"];
             nominations_open: boolean;
             /** Format: date-time */
             nominations_close_at: string | null;
@@ -7065,9 +6696,6 @@ export interface components {
             district: string;
             email: string;
             notes: string;
-            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
-            fee_due: number;
-            payment_note: string;
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
@@ -7081,9 +6709,6 @@ export interface components {
             district: string;
             email: string;
             notes: string;
-            payment_status: components["schemas"]["EntryPaymentDisplayStatusEnum"];
-            fee_due: number;
-            payment_note: string;
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
@@ -7137,7 +6762,6 @@ export interface components {
             /** Format: int64 */
             entry_fee_amount?: number;
             fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
-            confirm_billing_basis_change?: boolean;
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
@@ -7216,9 +6840,6 @@ export interface components {
             /** Format: uuid */
             partner_registration_id?: string | null;
             notes?: string;
-            payment_status?: components["schemas"]["ParticipantPaymentStatusEnum"];
-            payment_note?: string;
-            payment_status_seen?: components["schemas"]["ParticipantPaymentStatusEnum"];
             /** @default false */
             confirm_locked_structural: boolean;
             /** @default true */
@@ -7435,10 +7056,8 @@ export interface components {
             fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions?: string;
             fee_instructions_hi?: string;
-            payment_mode?: components["schemas"]["PaymentModeEnum"];
             organizer_name?: string;
             organizer_name_hi?: string;
-            confirm_billing_basis_change?: boolean;
             nominations_open?: boolean;
             /** Format: date-time */
             nominations_close_at?: string | null;
@@ -7597,141 +7216,11 @@ export interface components {
             area?: string;
             active?: boolean;
         };
-        /**
-         * @description * `CASH_AT_VENUE` - Cash at the venue
-         *     * `PAYMENT_PHOTO` - Payment photos
-         *     * `CASH_OR_PHOTO` - Cash at the venue or a payment photo
-         * @enum {string}
-         */
-        PaymentModeEnum: "CASH_AT_VENUE" | "PAYMENT_PHOTO" | "CASH_OR_PHOTO";
-        PaymentReceiptApprove: {
-            /** @default  */
-            review_note: string;
-            verified_amount?: number | null;
-        };
-        PaymentReceiptCounts: {
-            pending: number;
-            verified: number;
-            rejected: number;
-            voided: number;
-        };
-        PaymentReceiptDecision: {
-            /** @default  */
-            review_note: string;
-        };
-        PaymentReceiptListResponse: {
-            counts: components["schemas"]["PaymentReceiptCounts"];
-            results: components["schemas"]["PaymentReceiptStaff"][];
-        };
-        /** @description Strictly non-private confirmation returned on POST /payment-receipts/. */
-        PaymentReceiptReceipt: {
-            /** Format: uuid */
-            id: string;
-            reference_code: string;
-            status: components["schemas"]["PaymentReceiptStatusEnum"];
-            covered_count: number;
-            /** Format: date-time */
-            created_at: string;
-        };
-        PaymentReceiptStaff: {
-            /** Format: uuid */
-            id: string;
-            reference_code: string;
-            status: components["schemas"]["PaymentReceiptStatusEnum"];
-            amount_text: string;
-            verified_amount: number | null;
-            expected_total_fee: number;
-            payable_units_count: number;
-            transaction_note: string;
-            submitter_name: string;
-            submitter_phone: string;
-            uploaded_by_member_name: string;
-            targets: components["schemas"]["PaymentReceiptTargetStaff"][];
-            image_url: string;
-            official_receipt_url: string | null;
-            reviewed_by_name: string;
-            /** Format: date-time */
-            reviewed_at: string | null;
-            review_note: string;
-            voided_by_name: string;
-            /** Format: date-time */
-            voided_at: string | null;
-            void_reason: string;
-            /** Format: date-time */
-            created_at: string;
-        };
-        /**
-         * @description * `PENDING` - Pending
-         *     * `VERIFIED` - Verified
-         *     * `REJECTED` - Rejected
-         *     * `VOIDED` - Voided / Revoked
-         * @enum {string}
-         */
-        PaymentReceiptStatusEnum: "PENDING" | "VERIFIED" | "REJECTED" | "VOIDED";
-        PaymentReceiptTargetStaff: {
-            /** Format: uuid */
-            member_id: string | null;
-            /** Format: uuid */
-            registration_id: string | null;
-            /** Format: uuid */
-            module_id: string | null;
-            module_name: string;
-            module_name_hi: string;
-            category_name: string;
-            category_name_hi: string;
-            entry_fee_amount: number;
-            fee_amount_snapshot: number;
-            name: string;
-            name_hi: string;
-            village: string;
-            village_hi: string;
-            activities: components["schemas"]["ClaimActivity"][];
-        };
-        PaymentReceiptVoid: {
-            void_reason: string;
-        };
-        PaymentReconciliationActivity: {
-            /** Format: uuid */
-            module_id: string;
-            module_name: string;
-            module_name_hi: string;
-            entry_fee_amount: number;
-            paid_units: number;
-            pending_units: number;
-            unpaid_units: number;
-            expected_total: number;
-            verified_total: number;
-        };
-        PaymentReconciliationResponse: {
-            summary: components["schemas"]["PaymentReconciliationSummary"];
-            by_activity: components["schemas"]["PaymentReconciliationActivity"][];
-            by_verifier: components["schemas"]["PaymentReconciliationVerifier"][];
-            receipts: components["schemas"]["PaymentReceiptStaff"][];
-        };
-        PaymentReconciliationSummary: {
-            total_verified_amount: number;
-            total_expected_fee: number;
-            balance_remaining: number;
-            verified_receipts_count: number;
-            pending_receipts_count: number;
-            rejected_receipts_count: number;
-            voided_receipts_count: number;
-            paid_units_count: number;
-            pending_units_count: number;
-            unpaid_units_count: number;
-        };
-        PaymentReconciliationVerifier: {
-            /** Format: uuid */
-            verifier_id: string | null;
-            verifier_name: string;
-            receipts_count: number;
-            total_verified_amount: number;
-        };
         PeopleCounts: {
             people: number;
             over_limit: number;
             maybe_same: number;
-            fee_due: number;
+            with_fee: number;
         };
         /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
         PerformanceEntry: {
@@ -7808,12 +7297,6 @@ export interface components {
             group: string;
             group_hi: string;
         };
-        /**
-         * @description * `WAITING` - Waiting for staff
-         *     * `REFUSED` - Refused
-         * @enum {string}
-         */
-        PhotoStateEnum: "WAITING" | "REFUSED";
         PodiumPlace: {
             rank: number;
             registration_id: string;
@@ -7979,13 +7462,12 @@ export interface components {
             value: string;
         };
         /**
-         * @description * `paid` - Paid, or a payment photo is waiting
-         *     * `drawn` - In a draw or a match
+         * @description * `drawn` - In a draw or a match
          *     * `placed` - In a running order or a result
          *     * `changed` - Changed after the import
          * @enum {string}
          */
-        ReasonEnum: "paid" | "drawn" | "placed" | "changed";
+        ReasonEnum: "drawn" | "placed" | "changed";
         RegistrationEditSuggestionCreate: {
             /** Format: uuid */
             registration_id: string;
@@ -8645,17 +8127,6 @@ export interface components {
             players: components["schemas"]["InvoicePlayer"][];
             teams: components["schemas"]["InvoiceTeam"][];
             total: number;
-            paid_amount: number;
-            balance_due: number;
-            /**
-             * @description The payment photo sent for this invoice, if any.
-             *
-             *     * `WAITING` - Waiting for staff
-             *     * `REFUSED` - Refused
-             */
-            photo_state: components["schemas"]["PhotoStateEnum"] | components["schemas"]["BlankEnum"];
-            /** @description Why staff refused the photo. */
-            photo_note: string;
             event?: components["schemas"]["InvoiceEvent"];
             /** Format: uuid */
             member_id?: string | null;
@@ -9077,20 +8548,6 @@ export interface components {
             team_name: string;
             game: string;
             game_hi: string;
-        };
-        UndoPaid: {
-            number: string;
-            reason: string;
-        };
-        UndoRequest: {
-            base_version?: number | null;
-            /** @default  */
-            review_note: string;
-            /** @default false */
-            confirm_payment: boolean;
-        };
-        UndonePaid: {
-            amount: number;
         };
         UnpublishWinnersResponse: {
             winners_published: boolean;
@@ -11543,31 +11000,6 @@ export interface operations {
             };
         };
     };
-    exportFestivalPaymentReconciliation: {
-        parameters: {
-            query?: {
-                module?: string;
-                q?: string;
-                status?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
-                };
-            };
-        };
-    };
     exportFestivalRegistrations: {
         parameters: {
             query?: {
@@ -11596,30 +11028,6 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
-                };
-            };
-        };
-    };
-    getFestivalFeeVerificationRegister: {
-        parameters: {
-            query?: {
-                group_by?: "activity" | "player" | "village";
-                module?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeVerificationRegisterResponse"];
                 };
             };
         };
@@ -11977,87 +11385,6 @@ export interface operations {
             };
         };
     };
-    giveInvoiceAgain: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["GiveInvoice"];
-                "application/x-www-form-urlencoded": components["schemas"]["GiveInvoice"];
-                "multipart/form-data": components["schemas"]["GiveInvoice"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceLink"];
-                };
-            };
-        };
-    };
-    markInvoicesPaid: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarkInvoicesPaid"];
-                "application/x-www-form-urlencoded": components["schemas"]["MarkInvoicesPaid"];
-                "multipart/form-data": components["schemas"]["MarkInvoicesPaid"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MarkedPaid"];
-                };
-            };
-        };
-    };
-    undoInvoicePaid: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UndoPaid"];
-                "application/x-www-form-urlencoded": components["schemas"]["UndoPaid"];
-                "multipart/form-data": components["schemas"]["UndoPaid"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UndonePaid"];
-                };
-            };
-        };
-    };
     setEventActivities: {
         parameters: {
             query?: never;
@@ -12185,30 +11512,14 @@ export interface operations {
             };
         };
     };
-    getMoneyTotals: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MoneyTotals"];
-                };
-            };
-        };
-    };
     getMyInvoice: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A linked child */
+                member_id?: string;
+                /** @description A team's entry */
+                registration_id?: string;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -12222,7 +11533,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InvoiceLink"];
+                    "application/json": components["schemas"]["Invoice"];
                 };
             };
         };
@@ -12400,90 +11711,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminDirectEditResponse"];
-                };
-            };
-        };
-    };
-    listFestivalPaymentReceipts: {
-        parameters: {
-            query?: {
-                status?: string;
-                village?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReceiptListResponse"];
-                };
-            };
-        };
-    };
-    submitPaymentReceipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    image: string;
-                    registration_ids: string;
-                    member_ids?: string;
-                    entry_people?: string;
-                    amount_text?: string;
-                    transaction_note?: string;
-                    submitter_name?: string;
-                    submitter_phone?: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReceiptReceipt"];
-                };
-            };
-        };
-    };
-    getFestivalPaymentReconciliation: {
-        parameters: {
-            query?: {
-                module?: string;
-                q?: string;
-                status?: string;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReconciliationResponse"];
                 };
             };
         };
@@ -13284,6 +12511,26 @@ export interface operations {
             };
         };
     };
+    unlinkIdentityClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getInningsStats: {
         parameters: {
             query?: {
@@ -13302,56 +12549,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InningsStatsPage"];
-                };
-            };
-        };
-    };
-    getInvoice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Invoice"];
-                };
-            };
-        };
-    };
-    sendInvoicePhoto: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    image: string;
-                    transaction_note?: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoicePhotoSent"];
                 };
             };
         };
@@ -13763,6 +12960,26 @@ export interface operations {
             };
         };
     };
+    unlinkMyChild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     claimGuestProfile: {
         parameters: {
             query?: never;
@@ -13803,6 +13020,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyEntry"][];
+                };
+            };
+        };
+    };
+    listMyInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvoices"];
                 };
             };
         };
@@ -14075,130 +13311,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventNotice"];
-                };
-            };
-        };
-    };
-    approvePaymentReceipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                receipt_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PaymentReceiptApprove"];
-                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptApprove"];
-                "multipart/form-data": components["schemas"]["PaymentReceiptApprove"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReceiptStaff"];
-                };
-            };
-        };
-    };
-    getPaymentReceiptImage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                receipt_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Private EXIF-stripped JPEG payment receipt image. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/jpeg": string;
-                };
-            };
-        };
-    };
-    getOfficialPaymentReceipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                receipt_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OfficialPaymentReceipt"];
-                };
-            };
-        };
-    };
-    rejectPaymentReceipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                receipt_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PaymentReceiptDecision"];
-                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptDecision"];
-                "multipart/form-data": components["schemas"]["PaymentReceiptDecision"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReceiptStaff"];
-                };
-            };
-        };
-    };
-    voidPaymentReceipt: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                receipt_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PaymentReceiptVoid"];
-                "application/x-www-form-urlencoded": components["schemas"]["PaymentReceiptVoid"];
-                "multipart/form-data": components["schemas"]["PaymentReceiptVoid"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentReceiptStaff"];
                 };
             };
         };
@@ -14703,9 +13815,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["UndoRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["UndoRequest"];
-                "multipart/form-data": components["schemas"]["UndoRequest"];
+                "application/json": components["schemas"]["RejectUndoRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RejectUndoRequest"];
+                "multipart/form-data": components["schemas"]["RejectUndoRequest"];
             };
         };
         responses: {

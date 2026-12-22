@@ -4833,7 +4833,8 @@
       "no_contact": "No contact number is shown to people.",
       "people_same": "Some people may be on the list twice: {value}. Check them before printing the final lists.",
       "people_over_limit": "People entered in more than allowed: {value}."
-    }
+    },
+    "openPeople": "Open \"People and limits\""
   },
   "money": {
     "title": "Money",
@@ -5005,6 +5006,37 @@
       "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
       "play_each_other": "They play against each other in the draw. Correct the draw first.",
       "two_teams_in_group": "They are in two teams of the same group. Remove one entry first."
+    },
+    "download": "Download as a sheet",
+    "downloadHint": "The sheet has everyone, with phone numbers. It is for staff only; please do not share it in groups."
+  },
+  "pastImports": {
+    "title": "Past imports",
+    "hint": "Uploaded the wrong sheet? You can take it back here.",
+    "noName": "Sheet without a name",
+    "added": "Added {entries, plural, one {# entry} other {# entries}} and {people, plural, one {# new person} other {# new people}}.",
+    "undone": "Taken back.",
+    "undoneLeft": "Taken back, but {entries, plural, one {# entry} other {# entries}} stayed.",
+    "undo": "Undo this import",
+    "again": "Try again for the rest",
+    "ask": "Remove everything this sheet added?",
+    "askMore": "Entries that are paid, in a draw or a result, or changed since then will stay, and you will see their names. Corrections the sheet made to people who were already here, and new groups, also stay.",
+    "yes": "Yes, remove them",
+    "undoing": "Removing…",
+    "cancel": "Cancel",
+    "done": "Removed {entries, plural, one {# entry} other {# entries}} and {people, plural, one {# person} other {# people}}.",
+    "restored": "{count, plural, one {# single entry is} other {# single entries are}} back as before.",
+    "kept": "{count, plural, one {# entry} other {# entries}} stayed:",
+    "reason": {
+      "paid": "paid, or a payment photo is waiting",
+      "drawn": "in a draw or a match",
+      "placed": "in a running order or a result",
+      "changed": "changed after the import"
+    },
+    "error": {
+      "forbidden": "Only an organizer can do this.",
+      "offline": "No internet. Nothing was removed.",
+      "failed": "Could not undo the import. Please try again."
     }
   }
 }

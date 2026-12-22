@@ -32,6 +32,7 @@ import { ScheduleSheet } from "@/components/domain/events/paperwork/schedule-she
 import { SetPointsSheet } from "@/components/domain/events/paperwork/set-points-sheet";
 import { SignupForm } from "@/components/domain/events/paperwork/signup-forms";
 import { TeamSheet } from "@/components/domain/events/paperwork/team-sheet";
+import { UncheckedPeopleNote } from "@/components/domain/events/paperwork/unchecked-people-note";
 import { WinnersSheet } from "@/components/domain/events/paperwork/winners-sheet";
 import { StageCallingSheet } from "@/components/domain/events/paperwork/stage-calling-sheet";
 import type {
@@ -706,6 +707,8 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
             </Button>
           </div>
         </div>
+
+        {slug && <UncheckedPeopleNote slug={slug} />}
 
         <header className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">

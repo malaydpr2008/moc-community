@@ -1894,6 +1894,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/people/list.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One row per person with games, limit and fee, as an Excel sheet (staff only) */
+        get: operations["downloadFestivalPeopleList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/readiness/": {
         parameters: {
             query?: never;
@@ -1985,6 +2002,43 @@ export interface paths {
          * @description Optional form field 'mode' accepts 'import' (default, additive/update) or 'enrich' (duplicate-safe bilingual update matching Registration ID -> Member ID -> Mobile No. + category -> Serial No + category). Unmatched/ambiguous rows in enrich mode report registration_action='unmatched'/'ambiguous' with warnings 'enrich_unmatched'/'enrich_ambiguous'.
          */
         post: operations["previewFestivalRegistrationImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/imports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last uploaded registration sheets of an event (organizers only)
+         * @description Spec 033 FR-024: the last sheets uploaded, so a wrong one can be taken back.
+         */
+        get: operations["listRegistrationImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/registrations/imports/{import_id}/undo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back what an uploaded sheet added, except what is already in use */
+        post: operations["undoRegistrationImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5420,6 +5474,14 @@ export interface components {
             game?: string;
             group?: string;
         };
+        ImportEntryKept: {
+            name: string;
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            reason: components["schemas"]["ReasonEnum"];
+        };
         /**
          * @description * `new` - new
          *     * `already` - already
@@ -5463,6 +5525,12 @@ export interface components {
          * @enum {string}
          */
         ImportRowStatusEnum: "new" | "update" | "same" | "skip" | "problem";
+        ImportUndone: {
+            removed: number;
+            people_removed: number;
+            restored: number;
+            kept: components["schemas"]["ImportEntryKept"][];
+        };
         ImportWarning: {
             code: string;
             value?: string;
@@ -7039,6 +7107,18 @@ export interface components {
             village_unit: string;
             village_unit_hi: string;
         };
+        PastImport: {
+            /** Format: uuid */
+            id: string;
+            file_name: string;
+            /** Format: date-time */
+            made_at: string;
+            made_by: string;
+            entries: number;
+            people: number;
+            /** Format: date-time */
+            undone_at: string | null;
+        };
         PatchedActivityModule: {
             /** Format: uuid */
             readonly id?: string;
@@ -7898,6 +7978,14 @@ export interface components {
             module_name_hi: string;
             value: string;
         };
+        /**
+         * @description * `paid` - Paid, or a payment photo is waiting
+         *     * `drawn` - In a draw or a match
+         *     * `placed` - In a running order or a result
+         *     * `changed` - Changed after the import
+         * @enum {string}
+         */
+        ReasonEnum: "paid" | "drawn" | "placed" | "changed";
         RegistrationEditSuggestionCreate: {
             /** Format: uuid */
             registration_id: string;
@@ -8033,6 +8121,8 @@ export interface components {
             rows: components["schemas"]["RegistrationImportRow"][];
             saved?: boolean;
             created_categories?: components["schemas"]["RegistrationImportCreatedCategory"][];
+            /** Format: uuid */
+            import_id?: string | null;
         };
         RegistrationImportRow: {
             row_key: string;
@@ -12467,6 +12557,27 @@ export interface operations {
             };
         };
     };
+    downloadFestivalPeopleList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     getFestivalReadiness: {
         parameters: {
             query?: never;
@@ -12593,6 +12704,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationImportResult"];
+                };
+            };
+        };
+    };
+    listRegistrationImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastImport"][];
+                };
+            };
+        };
+    };
+    undoRegistrationImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportUndone"];
                 };
             };
         };

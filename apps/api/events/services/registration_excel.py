@@ -39,6 +39,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     CategoryModule,
+    EntryInvoice,
     EventCategory,
     EventRegistration,
     Festival,
@@ -65,6 +66,7 @@ from events.services.excel_io import (
     contains_devanagari,
     iter_festival_translation_rows,
 )
+from events.services.import_undo import AddedByImport
 from events.services.pairing import carry_into_pair
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -330,6 +332,8 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "पिता का नाम",
         "पति का नाम",
     ],
+    # Spec 033 FR-025: ties a row to a person, so a corrected name still finds them.
+    "invoice_number": ["invoice no", "invoice no.", "invoice number", "बिल नंबर", "बिल नं."],
     "phone": [
         "mobile no",
         "mobile no.",
@@ -417,6 +421,7 @@ COLUMN_ORDER = [
     "email",
     "notes",
     "performance_title",
+    "invoice_number",
 ]
 
 REQUIRED_TEMPLATE_HEADERS = {
@@ -1630,6 +1635,7 @@ def _analyze_registration_sheet(
     missing_categories: dict[str, dict[str, Any]] = {}
     used_row_keys: set[str] = set()
     title_by_row: dict[int, Any] = {}
+    number_by_row: dict[int, str] = {}
     drafts: list[_EntryDraft] = []
 
     for offset, cells in enumerate(body, start=2):
@@ -1662,6 +1668,7 @@ def _analyze_registration_sheet(
         raw_email = _cell_str(_get(cells, "email")).lower()
         raw_notes_full = _cell_str(_get(cells, "notes"))
         title_by_row[offset] = _get(cells, "performance_title")
+        number_by_row[offset] = _cell_str(_get(cells, "invoice_number")).upper()
         raw_notes = raw_notes_full[:500]
 
         parsed_age, parsed_dob, age_warnings = _parse_age_and_dob(
@@ -2256,6 +2263,17 @@ def _analyze_registration_sheet(
         if nk_hi_db and nk_hi_db != nk_db:
             by_name.setdefault(nk_hi_db, []).append(m)
 
+    members_by_id = {m.id: m for m in existing_members}
+    wanted = {n for n in number_by_row.values() if n}
+    by_number: dict[str, MemberProfile] = {}
+    if wanted:
+        for bill in EntryInvoice.objects.filter(
+            festival=festival, number__in=wanted
+        ).select_related("merged_into"):
+            owner = members_by_id.get((bill.merged_into or bill).member_id)  # type: ignore[arg-type]
+            if owner is not None:
+                by_number[bill.number] = owner
+
     # Track distinct identities in this sheet so repeat rows share one person_key.
     lookalikes = Lookalikes(card_of(m) for m in existing_members)
     sheet_identities: list[dict[str, Any]] = []
@@ -2276,8 +2294,22 @@ def _analyze_registration_sheet(
 
         matched: MemberProfile | None = None
         matched_via = ""
+        # 0. The invoice number, as long as it can be the same person: a number copied down by
+        #    mistake must not rename somebody else.
+        numbered = by_number.get(number_by_row.get(draft.source_row, ""))
+        if (
+            numbered is not None
+            and draft.split_from is None
+            and (
+                (draft.phone and draft.phone == numbered.phone)
+                or similar(draft.player_name, numbered.full_name)
+                or (numbered.full_name_hi and similar(draft.player_name, numbered.full_name_hi))
+            )
+        ):
+            matched = numbered
+            matched_via = "number"
         # 1. Exact (phone, norm_name) across EN & HI names
-        if draft.phone and name_keys:
+        if matched is None and draft.phone and name_keys:
             for cand_nk in name_keys:
                 matched = by_phone_name.get((draft.phone, cand_nk))
                 if matched is not None:
@@ -4267,10 +4299,13 @@ def _save_registration_updates(
     requested_partner_name: str | None = None,
     added_members: bool = False,
     now_iso: str,
+    added: AddedByImport,
 ) -> bool:
     stamps = dict(reg.field_updated_at or {})
     changed: list[str] = []
     if status_explicit and reg.status != status_target:
+        if reg.status not in ACTIVE_STATUSES and status_target in ACTIVE_STATUSES:
+            added.revived.append(reg.id)
         reg.status = status_target
         stamps["status"] = now_iso
         changed.append("status")
@@ -4433,6 +4468,7 @@ def commit_festival_registration_import(
                 d.category = created_cat_by_key[d.missing_category_key]
 
         # 2. Upsert MemberProfiles once per distinct person_key.
+        added = AddedByImport()
         member_by_person: dict[str, MemberProfile] = {}
         drafts_by_person: dict[str, list[_EntryDraft]] = {}
         for d in valid_drafts:
@@ -4479,6 +4515,7 @@ def commit_festival_registration_import(
                     field_updated_at=dict.fromkeys(create_vals, now_iso),
                 )
                 member_by_person[pkey] = card
+                added.people.append(card.id)
 
         # 3. Upsert Teams, TeamMembers, and EventRegistrations (additive / update-only!).
         # T054: batch/prefetch teams, members, and registrations once (zero per-row SELECTs).
@@ -4582,6 +4619,7 @@ def commit_festival_registration_import(
             withdrawn: list[EventRegistration] = []
             for mid in member_ids:
                 for solo_reg in list(active_solo_regs_by_cat_member.get((cat_id, mid), [])):
+                    added.status_before[solo_reg.id] = solo_reg.status
                     _withdraw_reg(solo_reg)
                     withdrawn.append(solo_reg)
                 active_solo_regs_by_cat_member[(cat_id, mid)] = []
@@ -4614,6 +4652,7 @@ def commit_festival_registration_import(
                     needs_partner=True,
                     requested_partner_name="",
                     now_iso=now_iso,
+                    added=added,
                 )
                 if prev.status in ACTIVE_STATUSES:
                     active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(prev)
@@ -4632,6 +4671,7 @@ def commit_festival_registration_import(
                 version=1,
                 field_updated_at=stamps_s,
             )
+            added.entries.append(created.id)
             any_solo_reg_by_cat_member[(cat.id, mem.id)] = created
             if created.status in ACTIVE_STATUSES:
                 active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(created)
@@ -4694,6 +4734,7 @@ def commit_festival_registration_import(
                     status_explicit=status_explicit,
                     notes=combined_notes,
                     now_iso=now_iso,
+                    added=added,
                 )
                 if (
                     prev_status in ACTIVE_STATUSES
@@ -4753,6 +4794,8 @@ def commit_festival_registration_import(
                 version=1,
                 field_updated_at=stamps,
             )
+            added.entries.append(new_pair_reg.id)
+            added.pair_of.update({s.id: new_pair_reg.id for s in solo_regs})
             _carry_solos_into_pair(new_pair_reg, solo_regs)
             pair_reg_by_cat_members[(cat.id, pair_ids)] = new_pair_reg
             team_reg_by_cat_team[(cat.id, team.id)] = new_pair_reg
@@ -4811,7 +4854,8 @@ def commit_festival_registration_import(
             for td in t_drafts:
                 mem = member_by_person.get(td.person_key)
                 if mem is not None and mem.id not in existing_tm_ids:
-                    TeamMember.objects.create(team=team, member=mem)
+                    player = TeamMember.objects.create(team=team, member=mem)
+                    added.players.append(player.id)
                     existing_tm_ids.add(mem.id)
                     added_member = True
             team_reg = team_reg_by_cat_team.get((cat.id, team.id))
@@ -4826,6 +4870,7 @@ def commit_festival_registration_import(
                     notes=team_notes,
                     added_members=added_member,
                     now_iso=now_iso,
+                    added=added,
                 )
                 if (
                     prev_status in ACTIVE_STATUSES
@@ -4852,6 +4897,7 @@ def commit_festival_registration_import(
                     version=1,
                     field_updated_at=stamps,
                 )
+                added.entries.append(team_reg.id)
                 team_reg_by_cat_team[(cat.id, team.id)] = team_reg
                 for mid in existing_tm_ids:
                     any_team_reg_by_cat_member[(cat.id, mid)] = team_reg
@@ -4896,6 +4942,7 @@ def commit_festival_registration_import(
                         status_explicit=False,
                         notes=merged_note,
                         now_iso=now_iso,
+                        added=added,
                     )
                 continue
             else:
@@ -4915,6 +4962,7 @@ def commit_festival_registration_import(
                         d.requested_partner_name if existing_reg.member_id else None
                     ),
                     now_iso=now_iso,
+                    added=added,
                 )
                 if existing_reg.team_id is not None:
                     if (
@@ -4948,6 +4996,7 @@ def commit_festival_registration_import(
                     version=1,
                     field_updated_at=stamps,
                 )
+                added.entries.append(created_reg.id)
                 any_solo_reg_by_cat_member[(cat.id, member.id)] = created_reg
                 if created_reg.status in ACTIVE_STATUSES:
                     active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
@@ -4983,10 +5032,14 @@ def commit_festival_registration_import(
             festival.display_title,
             summary_meta,
         )
+        saved_import = added.save(
+            festival, actor=actor, file_name=str(getattr(file_obj, "name", "") or "")
+        )
 
         return {
             **payload,
             "saved": True,
+            "import_id": saved_import.id if saved_import is not None else None,
             "created_categories": created_categories,
         }
 

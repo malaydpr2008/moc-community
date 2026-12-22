@@ -25,6 +25,7 @@ from events.models import (
     BracketTemplate,
     CategoryModule,
     Draw,
+    EntryInvoice,
     EventCategory,
     EventRegistration,
     Festival,
@@ -54,8 +55,9 @@ STAFF_EXTRA_HEADERS = [
     "District",
     "Email",
     "Notes",
+    "Invoice No.",
 ]
-STAFF_EXTRA_WIDTHS = [12, 10, 14, 26, 18, 20, 28, 30]
+STAFF_EXTRA_WIDTHS = [12, 10, 14, 26, 18, 20, 28, 30, 16]
 
 CANONICAL_PUBLIC_REGISTRATION_HEADERS = list(PUBLIC_REGISTRATION_HEADERS)
 CANONICAL_PUBLIC_COLUMN_WIDTHS = list(PUBLIC_COLUMN_WIDTHS)
@@ -1277,9 +1279,11 @@ def _category_dimension_labels(
     return play_format, group_label, age_tier
 
 
-def _staff_extra_values(member: MemberProfile | None, notes: str) -> list[Any]:
+def _staff_extra_values(
+    member: MemberProfile | None, notes: str, numbers: dict[Any, str]
+) -> list[Any]:
     if member is None:
-        return ["", "", "", "", "", "", "", notes]
+        return ["", "", "", "", "", "", "", notes, ""]
     return [
         member.get_gender_display() if member.gender else "",
         member.approx_age if member.approx_age is not None else "",
@@ -1289,6 +1293,7 @@ def _staff_extra_values(member: MemberProfile | None, notes: str) -> list[Any]:
         member.district,
         member.email,
         notes,
+        numbers.get(member.id, ""),
     ]
 
 
@@ -1305,7 +1310,7 @@ def export_registrations_xlsx(
     ``mode="public"`` strictly exports the 9 canonical public columns with ZERO PII and NO
     ``notes`` (omits gender, age, DOB, father's/husband's name, phone, district, email,
     claim_code, requested_partner_name, and notes).
-    ``mode="staff"`` appends the 8 canonical staff columns (17 total) in a round-trip format.
+    ``mode="staff"`` appends the 9 canonical staff columns (18 total) in a round-trip format.
     When ``bilingual=True`` on ``public`` or ``staff``, inserts ``Player Name (HI)`` and
     ``Village / Unit (HI)`` alongside their English columns while keeping default headers
     100% unchanged when omitted.
@@ -1371,6 +1376,14 @@ def export_registrations_xlsx(
         CategoryModule.objects.filter(active=True).order_by("display_order", "name")
     )
     fallbacks = _build_module_fallbacks(active_modules)
+
+    numbers: dict[Any, str] = {}
+    if mode == "staff":
+        numbers = dict(
+            EntryInvoice.objects.filter(festival=festival, member__isnull=False).values_list(
+                "member_id", "number"
+            )
+        )
 
     book = Workbook()
     sheet = book.active
@@ -1446,7 +1459,7 @@ def export_registrations_xlsx(
                         member.village_unit,
                         member.village_unit_hi,
                         reg_status,
-                        *_staff_extra_values(member, notes),
+                        *_staff_extra_values(member, notes, numbers),
                     ]
                     if bilingual
                     else [
@@ -1459,7 +1472,7 @@ def export_registrations_xlsx(
                         partner_or_team,
                         member.village_unit,
                         reg_status,
-                        *_staff_extra_values(member, notes),
+                        *_staff_extra_values(member, notes, numbers),
                     ]
                 )
             _append_safe_row(sheet, row)
@@ -1517,7 +1530,7 @@ def export_registrations_xlsx(
                     "",
                     "",
                     reg_status,
-                    *_staff_extra_values(None, notes),
+                    *_staff_extra_values(None, notes, numbers),
                 ]
                 if bilingual
                 else [
@@ -1530,7 +1543,7 @@ def export_registrations_xlsx(
                     team_name,
                     "",
                     reg_status,
-                    *_staff_extra_values(None, notes),
+                    *_staff_extra_values(None, notes, numbers),
                 ]
             )
             _append_safe_row(sheet, empty_team_row)
@@ -1559,7 +1572,7 @@ def export_registrations_xlsx(
                     member.village_unit if member is not None else "",
                     member.village_unit_hi if member is not None else "",
                     reg_status,
-                    *_staff_extra_values(member, notes),
+                    *_staff_extra_values(member, notes, numbers),
                 ]
                 if bilingual
                 else [
@@ -1572,7 +1585,7 @@ def export_registrations_xlsx(
                     partner_or_team,
                     member.village_unit if member is not None else "",
                     reg_status,
-                    *_staff_extra_values(member, notes),
+                    *_staff_extra_values(member, notes, numbers),
                 ]
             )
             _append_safe_row(sheet, staff_team_row)

@@ -97,9 +97,12 @@ from events.views_invoice import (
     CashSheetView,
     CategoryBuildTeamView,
     FestivalInvoicesView,
+    FestivalPastImportsView,
     FestivalPeopleCardsView,
+    FestivalPeopleListFileView,
     FestivalPeopleView,
     FestivalReadinessView,
+    FestivalUndoImportView,
     HideEmptyGroupsView,
     InvoiceByTokenView,
     InvoicePaidUndoView,
@@ -498,6 +501,21 @@ urlpatterns = [
     # Spec 032: invoices, ready-to-open check, hiding empty groups and building teams
     path("invoices/<str:token>/", InvoiceByTokenView.as_view(), name="invoice-by-token"),
     path("invoices/<str:token>/photo/", InvoicePhotoView.as_view(), name="invoice-photo"),
+    path(
+        "festivals/<slug:slug>/people/list.xlsx",
+        FestivalPeopleListFileView.as_view(),
+        name="festival-people-list-file",
+    ),
+    path(
+        "festivals/<slug:slug>/registrations/imports/",
+        FestivalPastImportsView.as_view(),
+        name="festival-past-imports",
+    ),
+    path(
+        "festivals/<slug:slug>/registrations/imports/<uuid:import_id>/undo/",
+        FestivalUndoImportView.as_view(),
+        name="festival-undo-import",
+    ),
     path("festivals/<slug:slug>/people/", FestivalPeopleView.as_view(), name="festival-people"),
     path(
         "festivals/<slug:slug>/people/cards/",

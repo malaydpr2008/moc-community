@@ -15,6 +15,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { PastImports } from "@/components/domain/events/past-imports";
 import { Link } from "@/i18n/routing";
 import {
   fetchCategoryModules,
@@ -1560,6 +1561,8 @@ export function RegistrationExcelPanel({
           </button>
         </StepCard>
       )}
+
+      <PastImports slug={festivalSlug} refreshKey={savedResult} onUndone={onImported} />
     </div>
   );
 }

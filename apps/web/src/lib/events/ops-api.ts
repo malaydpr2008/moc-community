@@ -246,6 +246,14 @@ export function downloadLeftOutRows(slug: string, file: File, reasons: Record<st
   );
 }
 
+/** Spec 033 (FR-026): one row per person. Staff only: it holds phones and fathers' names. */
+export function downloadPeopleList(slug: string) {
+  return downloadExcelBlob(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/people/list.xlsx`,
+    `${slug}-people.xlsx`,
+  );
+}
+
 export function downloadRegistrationTemplate(slug: string, moduleId?: string) {
   const url = festivalRegistrationTemplateUrl(slug, moduleId);
   const fallback = moduleId

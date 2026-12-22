@@ -5,6 +5,7 @@ import {
   type CashSheet,
   type EventPeople,
   type HideEmptyGroups,
+  type ImportUndone,
   type Invoice,
   type InvoiceLink,
   type InvoicePhotoSent,
@@ -12,6 +13,7 @@ import {
   type MarkInvoicesPaid,
   type MoneyTotals,
   type PairDecision,
+  type PastImport,
   type Readiness,
   type StaffInvoiceList,
 } from "@moc-community/api-client";
@@ -118,4 +120,16 @@ export function buildTeam(categoryId: string, body: BuildTeam) {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+/** Spec 033 (FR-024): the last uploaded sheets, and taking a wrong one back. */
+export function fetchPastImports(slug: string) {
+  return apiFetch<PastImport[]>(`${event(slug)}/registrations/imports/`);
+}
+
+export function undoImport(slug: string, id: string) {
+  return apiFetch<ImportUndone>(
+    `${event(slug)}/registrations/imports/${encodeURIComponent(id)}/undo/`,
+    { method: "POST" },
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { EventPeople, EventPerson, MaybeSamePair } from "@moc-community/api-client";
-import { ArrowLeft, Phone, Printer } from "lucide-react";
+import { ArrowLeft, Download, Phone, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -9,6 +9,7 @@ import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/invoice-api";
 import { rupees } from "@/lib/events/invoice-labels";
+import { downloadPeopleList } from "@/lib/events/ops-api";
 import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -182,6 +183,14 @@ export function EventPeoplePage({ slug }: { slug: string }) {
     await load();
   };
 
+  const download = async () => {
+    setBusy(true);
+    setMessage(null);
+    const res = await downloadPeopleList(slug);
+    setBusy(false);
+    if (!res.ok) refused(res.status, "");
+  };
+
   if (problem === "denied") {
     return (
       <p className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-5 text-base">
@@ -311,6 +320,11 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                   <Printer className="h-5 w-5" aria-hidden="true" />
                   {t("print", { count: shown.length })}
                 </button>
+                <button type="button" disabled={busy} onClick={() => void download()} className={PLAIN_BUTTON}>
+                  <Download className="h-5 w-5" aria-hidden="true" />
+                  {t("download")}
+                </button>
+                <p className="w-full text-base text-muted-foreground">{t("downloadHint")}</p>
               </div>
               {shown.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border p-6 text-center text-base">

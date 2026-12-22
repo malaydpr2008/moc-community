@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -18,7 +19,7 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
-from events.models import EventCategory, Festival
+from events.models import EventCategory, Festival, RegistrationImport
 from events.permissions import can_enter_people, can_manage_festival, is_global_admin
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_invoice import (
@@ -28,6 +29,7 @@ from events.serializers_invoice import (
     EventPeopleSerializer,
     GiveInvoiceSerializer,
     HideEmptyGroupsSerializer,
+    ImportUndoneSerializer,
     InvoiceLinkSerializer,
     InvoicePhotoSentSerializer,
     InvoiceSerializer,
@@ -35,6 +37,7 @@ from events.serializers_invoice import (
     MarkInvoicesPaidSerializer,
     MoneyTotalsSerializer,
     PairDecisionSerializer,
+    PastImportSerializer,
     ReadinessSerializer,
     StaffInvoiceListSerializer,
     UndonePaidSerializer,
@@ -44,10 +47,13 @@ from events.services import cash_desk, payment_receipts, readiness
 from events.services import intake as intake_svc
 from events.services import invoices as svc
 from events.services import people as people_svc
+from events.services.import_undo import recent_imports, undo_import
+from events.services.people_list import people_list_xlsx
 from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
 
 FORBIDDEN = {"code": "forbidden", "detail": "forbidden"}
 NOT_FOUND = {"code": "not_found", "detail": "not_found"}
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _cash_error(exc: cash_desk.CashDeskError) -> Response:
@@ -436,3 +442,63 @@ class FestivalPeopleCardsView(APIView):
         if profile is None or not can_manage_festival(profile, festival.id):
             return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
         return _private({"made": people_svc.give_cards(festival, actor=profile)})
+
+
+class FestivalPeopleListFileView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="downloadFestivalPeopleList",
+        summary="One row per person with games, limit and fee, as an Excel sheet (staff only)",
+        tags=["Event people"],
+        responses={(200, XLSX_CONTENT_TYPE): OpenApiTypes.BINARY},
+    )
+    def get(self, request: Request, slug: str) -> HttpResponse:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        response = HttpResponse(people_list_xlsx(festival), content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = f'attachment; filename="{festival.slug}-people.xlsx"'
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class FestivalPastImportsView(APIView):
+    """Spec 033 FR-024: the last sheets uploaded, so a wrong one can be taken back."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listRegistrationImports",
+        summary="The last uploaded registration sheets of an event (organizers only)",
+        tags=["Events Operations"],
+        responses={200: PastImportSerializer(many=True)},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return _private(PastImportSerializer(recent_imports(festival), many=True).data)
+
+
+class FestivalUndoImportView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="undoRegistrationImport",
+        summary="Take back what an uploaded sheet added, except what is already in use",
+        tags=["Events Operations"],
+        request=None,
+        responses={200: ImportUndoneSerializer},
+    )
+    def post(self, request: Request, slug: str, import_id: UUID) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, festival.id):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        try:
+            result = undo_import(festival, import_id, actor=profile)
+        except RegistrationImport.DoesNotExist:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return _private(ImportUndoneSerializer(result).data)

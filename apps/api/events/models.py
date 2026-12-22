@@ -2347,3 +2347,37 @@ class DifferentPeople(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["one", "two"], name="unique_different_people_pair")
         ]
+
+
+class RegistrationImport(models.Model):
+    """Spec 033 FR-024: what one uploaded sheet added, so a wrong upload can be taken back.
+
+    Only ids and versions are kept here, no personal details. After an undo the lists hold what
+    could not be taken back, so staff can try again once the reason is gone.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival, on_delete=models.CASCADE, related_name="registration_imports"
+    )
+    file_name = models.CharField(max_length=120, blank=True, default="")
+    made_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    made_at = models.DateTimeField(auto_now_add=True)
+    # [{"id", "version"}] of new entries.
+    entries = models.JSONField(default=list, blank=True)
+    # [{"id", "version"}] of withdrawn entries the sheet made active again.
+    revived = models.JSONField(default=list, blank=True)
+    # [{"id", "version", "status", "pair"}] of single entries a new pair took the place of.
+    replaced = models.JSONField(default=list, blank=True)
+    # Places added to teams that were already there, and new people.
+    players = models.JSONField(default=list, blank=True)
+    people = models.JSONField(default=list, blank=True)
+    undone_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    undone_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-made_at"]

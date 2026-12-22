@@ -151,6 +151,7 @@ class RegistrationImportResultSerializer(serializers.Serializer):
     rows = RegistrationImportRowSerializer(many=True)
     saved = serializers.BooleanField(required=False)
     created_categories = RegistrationImportCreatedCategorySerializer(many=True, required=False)
+    import_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 # --- Parallel Dynamic Schedule ---------------------------------------------------------------

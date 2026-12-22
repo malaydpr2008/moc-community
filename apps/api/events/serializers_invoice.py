@@ -303,3 +303,36 @@ class PairDecisionSerializer(serializers.Serializer):
 
 class CardsMadeSerializer(serializers.Serializer):
     made = serializers.IntegerField()
+
+
+class PastImportSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    file_name = serializers.CharField()
+    made_at = serializers.DateTimeField()
+    made_by = serializers.CharField()
+    entries = serializers.IntegerField()
+    people = serializers.IntegerField()
+    undone_at = serializers.DateTimeField(allow_null=True)
+
+
+class ImportEntryKeptSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    game = serializers.CharField()
+    game_hi = serializers.CharField()
+    group = serializers.CharField()
+    group_hi = serializers.CharField()
+    reason = serializers.ChoiceField(
+        choices=[
+            ("paid", "Paid, or a payment photo is waiting"),
+            ("drawn", "In a draw or a match"),
+            ("placed", "In a running order or a result"),
+            ("changed", "Changed after the import"),
+        ]
+    )
+
+
+class ImportUndoneSerializer(serializers.Serializer):
+    removed = serializers.IntegerField()
+    people_removed = serializers.IntegerField()
+    restored = serializers.IntegerField()
+    kept = ImportEntryKeptSerializer(many=True)

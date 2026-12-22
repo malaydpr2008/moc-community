@@ -17,6 +17,20 @@ export function mayKeepAnswer(response: AnswerLike): boolean {
   return rules.includes("public") && !rules.includes("private") && !rules.includes("no-store");
 }
 
+/**
+ * How the service worker asks for the "you are offline" pages it saves. Without cookies, so saving the
+ * Hindi copy never changes the reader's language, and with the page's own language named, so the
+ * server doesn't send the other one. Any other request is left as it is.
+ */
+export function offlinePageRequest(request: Request): Request {
+  const { pathname } = new URL(request.url);
+  if (pathname !== "/offline" && pathname !== "/hi/offline") return request;
+  return new Request(request, {
+    credentials: "omit",
+    headers: { "Accept-Language": pathname.startsWith("/hi/") ? "hi" : "en" },
+  });
+}
+
 /** Remove the API answers that earlier versions of the app stored without asking the server. */
 export async function removeOldAnswers(store: CacheStoreLike): Promise<void> {
   for (const name of await store.keys()) {

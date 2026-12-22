@@ -1,8 +1,14 @@
+import { randomUUID } from "node:crypto";
+
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import withSerwistInit from "@serwist/next";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+
+// The "you are offline" pages, saved on the phone by the service worker. Each build gives them a new
+// version, because their HTML points at that build's files.
+const offlinePagesVersion = randomUUID();
 
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
@@ -10,6 +16,16 @@ const withSerwist = withSerwistInit({
   // On by default: it reloaded every page when the internet came back, which lost unsaved typing and
   // cut off the first sync. Screens that need fresh data then use `useBackOnline`.
   reloadOnOnline: false,
+  // Added here and not with `additionalPrecacheEntries`, which would replace the files from `public/`.
+  manifestTransforms: [
+    async (entries) => ({
+      manifest: [
+        ...entries,
+        ...["/offline", "/hi/offline"].map((url) => ({ url, revision: offlinePagesVersion, size: 0 })),
+      ],
+      warnings: [],
+    }),
+  ],
   disable: process.env.NODE_ENV === "development",
 });
 

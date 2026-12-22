@@ -233,7 +233,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const inWork = isActivePath(pathname, "/work");
   // The steps of the registration have their own buttons there.
   const registering = pathname.endsWith("/digitize");
-  const title = !inWork && shown?.title ? shown.title : siteName(site, locale);
+  // The community's name comes first. Only an event that is not the current one is named under it.
+  const otherEvent = !inWork && event && !event.isCurrent ? shown?.title : "";
   const width = inWork || pathname.includes("/bracket/") ? "max-w-7xl" : "max-w-6xl";
   const label = (item: NavItem) =>
     item.key === "me" && !session.authenticated ? tNav("signIn") : tNav(item.key);
@@ -260,7 +261,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:max-w-sm lg:flex-none"
           >
             <SiteLogo className={back ? "hidden lg:flex" : undefined} />
-            <span className="line-clamp-2 text-base font-bold leading-tight lg:text-lg">{title}</span>
+            <span className="min-w-0 leading-tight">
+              <span className={cn("text-base font-bold lg:text-lg", otherEvent ? "block truncate" : "line-clamp-2")}>
+                {siteName(site, locale)}
+              </span>
+              {otherEvent && <span className="block truncate text-base text-muted-foreground">{otherEvent}</span>}
+            </span>
           </Link>
 
           <nav aria-label={tNav("mainMenu")} className="ml-4 hidden flex-1 items-stretch lg:flex">

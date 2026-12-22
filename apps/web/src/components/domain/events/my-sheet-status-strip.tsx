@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   Lock,
-  ReceiptText,
   UserCheck,
 } from "lucide-react";
 import { useParams } from "next/navigation";
@@ -13,9 +12,7 @@ import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/routing";
 import { answerValue } from "@/lib/events/intake";
-import { invoicePath } from "@/lib/events/invoice-api";
 import { type MySheetStatusResponse } from "@/lib/events/sheet-api";
 import { pick } from "@/lib/pick";
 
@@ -229,20 +226,13 @@ export function MySheetStatusStrip({
               )}
             </div>
 
-            {/* Invoice, claims and edits */}
+            {/* Fee, claims and edits */}
             <div className="space-y-3">
               {status.my_entries.length > 0 && resolvedSlug ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
                   <p className="text-base font-bold text-foreground">
                     {status.no_fee ? t("noFee") : t("totalFee", { amount: status.total_fee })}
                   </p>
-                  <Link
-                    href={invoicePath(resolvedSlug)}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ReceiptText className="h-5 w-5" aria-hidden="true" />
-                    {t("openInvoice")}
-                  </Link>
                 </div>
               ) : null}
 

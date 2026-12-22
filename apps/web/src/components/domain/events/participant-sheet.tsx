@@ -24,7 +24,6 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { AdminDirectEditSheet } from "@/components/domain/events/admin-direct-edit-sheet";
 import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sheet";
 import { MySheetStatusStrip } from "@/components/domain/events/my-sheet-status-strip";
-import { SheetInvoiceLinks } from "@/components/domain/events/sheet-invoice-links";
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
@@ -921,13 +920,6 @@ export function ParticipantSheet({
                   </span>
                 </button>
 
-                <SheetInvoiceLinks
-                  slug={festivalSlug}
-                  row={row}
-                  all={expanded}
-                  className="px-4 pb-4"
-                />
-
                 {expanded ? (
                   <div className="space-y-4 border-t border-border bg-secondary/20 p-4">
                     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-base min-[420px]:grid-cols-2">
@@ -1307,9 +1299,6 @@ export function ParticipantSheet({
                     </>
                   ) : null}
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
-                    {t("invoice")}
-                  </th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-bold text-foreground">
                     {t("colAction")}
                   </th>
                 </tr>
@@ -1450,9 +1439,6 @@ export function ParticipantSheet({
                             </td>
                           </>
                         ) : null}
-                        <td className="px-4 py-3">
-                          <SheetInvoiceLinks slug={festivalSlug} row={row} className="flex-nowrap whitespace-nowrap" />
-                        </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <div className="flex items-center gap-2">
                             {canDirectEdit ? (

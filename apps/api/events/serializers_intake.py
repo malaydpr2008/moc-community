@@ -11,14 +11,12 @@ from rest_framework import serializers
 
 from accounts.models import MemberProfile
 from events.models import (
-    EntryInvoice,
     EventCategory,
     EventRegistration,
     Festival,
     RegistrationRequest,
 )
 from events.services.intake import SAME_PERSON, find_member_matches
-from events.services.invoices import amount_for_signup
 
 PARTNER_MODE_CHOICES = [
     ("NONE", "None"),
@@ -245,8 +243,7 @@ class IntakePersonSerializer(serializers.Serializer):
     entered_category_ids = serializers.ListField(child=serializers.UUIDField())
 
 
-class IntakeInvoiceSerializer(serializers.Serializer):
-    number = serializers.CharField()
+class IntakeFeeSerializer(serializers.Serializer):
     total = serializers.IntegerField()
     amount_open = serializers.BooleanField(help_text="The event organizer writes the amount.")
 
@@ -273,7 +270,7 @@ class IntakeReceiptSerializer(serializers.Serializer):
     has_warnings = serializers.BooleanField()
     review_note = serializers.CharField(required=False, allow_blank=True)
     is_late = serializers.BooleanField()
-    invoice = IntakeInvoiceSerializer(
+    fee = IntakeFeeSerializer(
         required=False,
         allow_null=True,
         help_text="Only in the answer to the phone that sent the form, never by reference code.",
@@ -284,7 +281,7 @@ def build_receipt_payload(
     req: RegistrationRequest,
     *,
     include_updated: bool = False,
-    invoice: EntryInvoice | None = None,
+    fee: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     raw_items = list(req.items or [])
     missing_cat_ids: set[uuid.UUID] = set()
@@ -337,8 +334,8 @@ def build_receipt_payload(
         "has_warnings": any(w.get("code") != SAME_PERSON for w in req.warnings or []),
         "is_late": req.is_late,
     }
-    if invoice is not None:
-        out["invoice"] = {"number": invoice.number, **amount_for_signup(invoice, req)}
+    if fee is not None:
+        out["fee"] = fee
     if include_updated:
         out["updated_at"] = req.updated_at
         out["review_note"] = (

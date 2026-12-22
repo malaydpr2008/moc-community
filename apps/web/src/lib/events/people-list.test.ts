@@ -9,7 +9,6 @@ const person = (name: string, extra: Partial<Parameters<typeof peopleShown>[0][n
   village_unit: "Example Unit",
   village_unit_hi: "",
   phone: "",
-  invoice_number: "",
   person_number: "",
   has_birth_date: true,
   games: [] as { name: string }[],

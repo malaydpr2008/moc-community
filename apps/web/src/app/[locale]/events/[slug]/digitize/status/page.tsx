@@ -133,7 +133,7 @@ function EventIntakeStatusContent() {
           )}
           {!["REJECTED", "UNDONE"].includes(receipt.status) && (
             <p className="text-base">
-              {t("statusInvoice")}{" "}
+              {t("statusOnList")}{" "}
               <Link
                 href={`/events/${slug}/participants`}
                 className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4"

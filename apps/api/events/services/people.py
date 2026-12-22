@@ -24,13 +24,13 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import is_cultural_module, is_fun_module, limit_problems
+from events.services.entry_book import EntryBook
 from events.services.fee_waivers import (
     WaiverError,
     give_waiver,
     reasons_by_member,
     take_back_waiver,
 )
-from events.services.invoices import _Book, _make_missing, _member_lines, _total
 from events.services.team_people import profile_for_team_member
 
 
@@ -67,16 +67,15 @@ def _in_order(a: MemberProfile, b: MemberProfile) -> tuple[MemberProfile, Member
     return (a, b) if str(a.pk) < str(b.pk) else (b, a)
 
 
-def _modules_of(book: _Book, member_id: UUID) -> list[ActivityModule]:
+def _modules_of(book: EntryBook, member_id: UUID) -> list[ActivityModule]:
     found = {r.category.module_id: r.category.module for r in book.of_member.get(member_id, [])}
     return list(found.values())
 
 
 def _person(
-    book: _Book,
+    book: EntryBook,
     festival: Festival,
     member: MemberProfile,
-    number: str,
     waivers: list[dict[str, Any]],
 ) -> dict[str, Any]:
     games: dict[str, list[dict[str, str]]] = {"games": [], "cultural": [], "fun": []}
@@ -104,7 +103,6 @@ def _person(
     return {
         "member_id": member.id,
         "person_number": person_number(member),
-        "invoice_number": number,
         "name": member.full_name,
         "name_hi": member.full_name_hi or "",
         "father_or_spouse_name": member.father_or_spouse_name,
@@ -115,7 +113,7 @@ def _person(
         "has_account": member.user_id is not None,
         **games,
         "over_limit": bool(limit_problems(festival, _modules_of(book, member.id))),
-        "total": _total(_member_lines(book, member.id)),
+        "total": book.total(member.id),
         "waivers": waivers,
     }
 
@@ -127,7 +125,7 @@ def games_of(person: dict[str, Any]) -> int:
     )
 
 
-def games_sharing_players(book: _Book) -> list[dict[str, Any]]:
+def games_sharing_players(book: EntryBook) -> list[dict[str, Any]]:
     """Spec 037 FR-012: which two games need the same people, so that they do not overlap."""
     modules: dict[UUID, ActivityModule] = {}
     shared: dict[tuple[UUID, UUID], list[UUID]] = {}
@@ -150,8 +148,7 @@ def games_sharing_players(book: _Book) -> list[dict[str, Any]]:
 
 def people_of(festival: Festival) -> dict[str, Any]:
     """Everyone entered, the pairs to look at, and partners known only by a typed name."""
-    book = _Book(festival)
-    invoices = _make_missing(festival, book)
+    book = EntryBook(festival)
     members = MemberProfile.objects.in_bulk(list(book.of_member))
     waivers = reasons_by_member(festival)
     rows = {
@@ -159,7 +156,6 @@ def people_of(festival: Festival) -> dict[str, Any]:
             book,
             festival,
             m,
-            invoices[mid].number if mid in invoices else "",
             waivers.get(mid, []),
         )
         for mid, m in members.items()

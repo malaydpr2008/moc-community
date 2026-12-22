@@ -206,7 +206,10 @@ def test_the_cash_sheet_has_a_line_for_everyone_with_a_fee(fest: Festival) -> No
     sheet = res.json()
     lines = {r["name"]: (r["amount"], [g["name"] for g in r["games"]]) for r in sheet["rows"]}
     assert lines == {"Asha": (200, ["Alpha", "Beta"]), "Only Name": (100, ["Alpha"])}
-    assert all(r["number"] for r in sheet["rows"])
+    assert {r["name"]: bool(r["person_number"]) for r in sheet["rows"]} == {
+        "Asha": True,
+        "Only Name": False,
+    }
     assert sheet["total"] == 300
     assert "9876512345" not in res.content.decode()
     assert "Hidden" not in res.content.decode()
@@ -226,7 +229,6 @@ def test_the_cash_sheet_is_for_money_staff_only(
         _enter(cat, f"P{i}")
     assert scorer.get(_url(fest, "cash-sheet/")).status_code == 403
     assert APIClient().get(_url(fest, "cash-sheet/")).status_code in (401, 403)
-    staff.get(_url(fest, "invoices/"))  # Old entries get their invoice numbers once.
     with django_assert_max_num_queries(20):
         assert staff.get(_url(fest, "cash-sheet/")).json()["total"] == 3000
 

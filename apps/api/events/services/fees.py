@@ -1,6 +1,6 @@
 """What people owe: the fee of a game, who owes it, and the total for one person.
 
-The site works out fees and shows them on invoices. It does not know who has paid (ADR 0002).
+The site works out fees and never records who has paid (ADR 0002). It gives no invoices (ADR 0012).
 People honored for studies or achievements owe nothing (ADR 0004); ``freed`` holds their ids.
 """
 
@@ -112,10 +112,18 @@ def entries_of(festival: Festival, member: MemberProfile) -> list[EventRegistrat
     )
 
 
-def total_fee(festival: Festival, member: MemberProfile, regs: Iterable[EventRegistration]) -> int:
+def owed_total(
+    festival: Festival,
+    member_id: UUID,
+    regs: Iterable[EventRegistration],
+    freed: Collection[UUID],
+) -> int:
     """Every fee of one person once, however many groups of a game they are in."""
-    freed = freed_people(festival)
     owed: dict[tuple[UUID, UUID | None], int] = {}
     for reg in regs:
-        owed.setdefault(fee_unit(festival, reg), fee_owed(festival, member.id, reg, freed))
+        owed.setdefault(fee_unit(festival, reg), fee_owed(festival, member_id, reg, freed))
     return sum(owed.values())
+
+
+def total_fee(festival: Festival, member: MemberProfile, regs: Iterable[EventRegistration]) -> int:
+    return owed_total(festival, member.id, regs, freed_people(festival))

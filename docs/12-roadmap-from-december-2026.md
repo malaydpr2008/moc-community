@@ -5,7 +5,7 @@ and entries close on 23 December at 23:59 (poetry on 25 December). Dates below a
 
 | Step | Specs | When | Done when |
 |---|---|---|---|
-| 1. Finish registration | [036](../specs/036-invoices-for-everyone/spec.md), [037](../specs/037-person-number-and-same-person/spec.md) | 22 to 24 December | Everyone can print an invoice, everyone has a number, birth dates come from a calendar |
+| 1. Finish registration | [036](../specs/036-invoices-for-everyone/spec.md), [037](../specs/037-person-number-and-same-person/spec.md) | 22 to 24 December | Everyone has a number, birth dates come from a calendar |
 | 2. Public site | [038](../specs/038-public-site-redesign/spec.md) | 24 to 27 December | The site opens on the event, and the owner approved the look |
 | 3. Workspace | [039](../specs/039-organizer-workspace-redesign/spec.md) | 26 to 29 December, place by place | Every tool has one home, and none is lost |
 | 4. Freeze and rehearsal | none | 30 December to 3 January | One full practice of draw, scoring and printing. Only repairs go live |
@@ -19,7 +19,7 @@ The owner shares the link of the site with everyone only after the redesign (ste
 the plan. Before it:
 
 - the owner has approved the pictures, and then the finished pages on a phone and a computer;
-- three people who do not know the site have found a name, a game and an invoice without help;
+- three people who do not know the site have found a name, a game and a time without help;
 - the site calls itself only a "Digital Event Simulation & Management Platform", and names the event organizer as the one
   who decides about the event;
 - no private detail is public, and every page works in both languages.

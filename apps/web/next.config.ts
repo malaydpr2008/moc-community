@@ -34,12 +34,26 @@ const withSerwist = withSerwistInit({
 const EVENT_SUB_PAGES =
   "participants|people|schedule|draws|results|winners|photos|news|info|activities|tv|digitize|register|invoice|nominations|receipts|bracket|matches";
 
-const MOVED: { source: string; destination: string }[] = [
+type Moved = {
+  source: string;
+  destination: string;
+  has?: { type: "query"; key: string; value: string }[];
+};
+
+const MOVED: Moved[] = [
   { source: "/directory", destination: "/members" },
   { source: "/casual", destination: "/stats" },
   { source: "/casual/new", destination: "/stats/log" },
   // Links shared before the page was renamed (ADR 0010).
   { source: "/events/:slug/register/:rest*", destination: "/events/:slug/digitize/:rest*" },
+  // The site gives no invoices any more (ADR 0012): old links lead to the person, or to the list.
+  {
+    source: "/events/:slug/invoice",
+    has: [{ type: "query", key: "person", value: "(?<number>P-\\d+)" }],
+    destination: "/events/:slug/people/:number",
+  },
+  { source: "/events/:slug/invoice", destination: "/events/:slug/participants" },
+  { source: "/work/events/:slug/invoices", destination: "/work/events/:slug/people" },
   {
     source: `/events/:slug/:activity((?!(?:${EVENT_SUB_PAGES})$)[^/]+)`,
     destination: "/events/:slug/activities/:activity",
@@ -49,9 +63,9 @@ const MOVED: { source: string; destination: string }[] = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async redirects() {
-    return MOVED.flatMap(({ source, destination }) => [
-      { source, destination, permanent: true },
-      { source: `/hi${source}`, destination: `/hi${destination}`, permanent: true },
+    return MOVED.flatMap(({ source, destination, has }) => [
+      { source, destination, has, permanent: true },
+      { source: `/hi${source}`, destination: `/hi${destination}`, has, permanent: true },
     ]);
   },
 };

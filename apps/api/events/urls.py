@@ -94,24 +94,6 @@ from events.views_intake import (
     RequestRejectView,
     RequestUndoView,
 )
-from events.views_invoice import (
-    CashSheetView,
-    CategoryBuildTeamView,
-    FestivalFeeWaiversView,
-    FestivalFeeWaiverView,
-    FestivalInvoicesView,
-    FestivalPastImportsView,
-    FestivalPeopleCardsView,
-    FestivalPeopleListFileView,
-    FestivalPeopleView,
-    FestivalReadinessView,
-    FestivalUndoImportView,
-    HideEmptyGroupsView,
-    MyChildView,
-    MyInvoicesView,
-    MyInvoiceView,
-    PublicInvoiceView,
-)
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
 from events.views_ops import (
     CategoryDrawImportCommitView,
@@ -137,6 +119,21 @@ from events.views_ops import (
     ScheduleTrackListCreateView,
 )
 from events.views_paperwork import FestivalPaperworkPackView
+from events.views_people import (
+    CashSheetView,
+    CategoryBuildTeamView,
+    FestivalFeeWaiversView,
+    FestivalFeeWaiverView,
+    FestivalPastImportsView,
+    FestivalPeopleCardsView,
+    FestivalPeopleListFileView,
+    FestivalPeopleView,
+    FestivalReadinessView,
+    FestivalUndoImportView,
+    HideEmptyGroupsView,
+    MyChildView,
+    MyFamilyView,
+)
 from events.views_sheet import (
     AdminDirectEditParticipantRowView,
     EditSuggestionApproveView,
@@ -494,7 +491,7 @@ urlpatterns = [
         IntakeSubmitView.as_view(),
         name="intake-submit",
     ),
-    # Spec 032: invoices, ready-to-open check, hiding empty groups and building teams
+    # Spec 032: ready-to-open check, hiding empty groups and building teams
     path(
         "festivals/<slug:slug>/people/list.xlsx",
         FestivalPeopleListFileView.as_view(),
@@ -526,20 +523,9 @@ urlpatterns = [
         FestivalPeopleCardsView.as_view(),
         name="festival-people-cards",
     ),
-    path(
-        "festivals/<slug:slug>/invoices/",
-        FestivalInvoicesView.as_view(),
-        name="festival-invoices",
-    ),
     path("festivals/<slug:slug>/cash-sheet/", CashSheetView.as_view(), name="festival-cash-sheet"),
-    path("me/invoices/", MyInvoicesView.as_view(), name="my-invoices"),
+    path("me/family/", MyFamilyView.as_view(), name="my-family"),
     path("me/children/<uuid:link_id>/", MyChildView.as_view(), name="my-child"),
-    path(
-        "festivals/<slug:slug>/invoice/",
-        PublicInvoiceView.as_view(),
-        name="public-invoice",
-    ),
-    path("festivals/<slug:slug>/my-invoice/", MyInvoiceView.as_view(), name="my-invoice"),
     path(
         "festivals/<slug:slug>/readiness/",
         FestivalReadinessView.as_view(),

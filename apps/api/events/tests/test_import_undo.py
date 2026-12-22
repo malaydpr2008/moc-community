@@ -1,4 +1,4 @@
-"""Spec 033: taking back a wrong sheet, the list by person, and invoice numbers in the sheet."""
+"""Spec 033: taking back a wrong sheet, and the list by person."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from events.models import (
 )
 from events.services import registration_excel as rx
 from events.services.excel_io import export_registrations_xlsx
-from events.services.invoices import invoice_for_member
 from events.tests.test_people_and_limits import (  # noqa: F401
     HEAD,
     _card,
@@ -197,45 +196,17 @@ def test_only_organizers_undo_and_nothing_private_is_kept(event: Festival, admin
     assert wrong.status_code == 404
 
 
-# --- The invoice number in the staff sheet ------------------------------------------------------
+# --- A sheet from before ------------------------------------------------------------------------
 
 
-def _numbered(number: str, game: str, name: str, **more: str) -> list[str]:
-    return [*_row(game, name, **more), number]
-
-
-def test_a_corrected_name_finds_the_same_person_by_number(event: Festival) -> None:  # noqa: F811
-    asha = _card("Asha Devi", phone="+919800000001")
-    _enter(event, asha, "Art 1")
-    number = invoice_for_member(event, asha).number
-    head = [*HEAD, "Invoice No."]
-    sheet = load_workbook(io.BytesIO(export_registrations_xlsx(event, mode="staff"))).active
-    cells = [[c.value for c in r] for r in sheet.iter_rows()]
-    assert cells[1][cells[0].index("Invoice No.")] == number
-    public = load_workbook(io.BytesIO(export_registrations_xlsx(event, mode="public"))).active
-    assert "Invoice No." not in [c.value for c in public[1]]
-
-    _bring_in(
-        event,
-        _numbered(number, "Art 1", "Asha Kumari", **{"Mobile No.": "9800000001"}),
-        head=head,
-    )
-    assert EventRegistration.objects.get().member_id == asha.pk
-    assert MemberProfile.objects.filter(full_name__startswith="Asha").count() == 1
-
-
-def test_a_number_copied_to_somebody_else_is_not_believed(event: Festival) -> None:  # noqa: F811
-    asha = _card("Asha Devi", phone="+919800000001")
-    _enter(event, asha, "Art 1")
-    number = invoice_for_member(event, asha).number
-    _bring_in(
-        event,
-        _numbered(number, "Art 1", "Meena Joshi", **{"Mobile No.": "9800000009"}),
-        head=[*HEAD, "Invoice No."],
-    )
-    asha.refresh_from_db()
-    assert asha.full_name == "Asha Devi"
-    assert MemberProfile.objects.filter(full_name="Meena Joshi").exists()
+def test_an_old_sheet_with_invoice_numbers_still_comes_in(event: Festival) -> None:  # noqa: F811
+    """Sheets saved before ADR 0012 have that column; it means nothing now."""
+    row = _row("Art 1", "Asha Devi", **{"Mobile No.": "9800000001"})
+    _bring_in(event, [*row, "INV-ABC234"], head=[*HEAD, "Invoice No."])
+    assert EventRegistration.objects.get().member.full_name == "Asha Devi"
+    for mode in ("staff", "public"):
+        sheet = load_workbook(io.BytesIO(export_registrations_xlsx(event, mode=mode))).active
+        assert not any("invoice" in str(c.value).lower() for c in sheet[1])
 
 
 # --- One row per person -------------------------------------------------------------------------
@@ -250,11 +221,11 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     assert reply["Cache-Control"] == "private, no-store"
     rows = list(load_workbook(io.BytesIO(reply.content)).active.iter_rows(values_only=True))
     assert len(rows) == 3
-    by_name = {str(r[2]).lstrip("'"): r for r in rows[1:]}
-    assert not str(by_name["=Asha"][2]).startswith("=")
-    assert (by_name["=Asha"][8], by_name["=Asha"][12]) == (3, 200)
-    assert not by_name["=Asha"][14]
-    assert by_name["Bela Ben"][14]
+    by_name = {str(r[1]).lstrip("'"): r for r in rows[1:]}
+    assert not str(by_name["=Asha"][1]).startswith("=")
+    assert (by_name["=Asha"][7], by_name["=Asha"][11]) == (3, 200)
+    assert not by_name["=Asha"][13]
+    assert by_name["Bela Ben"][13]
 
 
 def test_someone_freed_from_fees_keeps_their_card(event: Festival, admin: Admin) -> None:  # noqa: F811

@@ -13,7 +13,6 @@ from events.services.people import games_of, people_of
 
 COLUMNS = [
     ("Person No. / व्यक्ति नंबर", 18),
-    ("Invoice No. / बिल नंबर", 18),
     ("Name / नाम", 28),
     ("Name (HI) / नाम (हिंदी)", 28),
     ("Village / गाँव", 20),
@@ -90,7 +89,6 @@ def people_list_xlsx(festival: Festival) -> bytes:
             sheet,
             [
                 p["person_number"],
-                p["invoice_number"],
                 p["name"],
                 p["name_hi"],
                 p["village_unit"],

@@ -4,7 +4,7 @@ import { apiFetch, type FestivalList } from "@moc-community/api-client";
 import * as React from "react";
 
 import { useSite } from "@/components/domain/site-provider";
-import { inLang, type DocumentLang } from "@/lib/events/invoice-labels";
+import { inLang, type DocumentLang } from "@/lib/events/document-lang";
 import { cn } from "@/lib/utils";
 
 export interface OrganizerName {

@@ -1,6 +1,6 @@
 # 0007: Everyone can open and print any player's invoice
 
-**Status**: Accepted 2026-12-22 (owner). To be built by [spec 036](../../specs/036-invoices-for-everyone/spec.md).
+**Status**: Replaced by [0012](0012-no-invoices.md). Accepted 2026-12-22 (owner). Built by [spec 036](../../specs/036-invoices-for-everyone/spec.md).
 
 **Replaces**: [0003](0003-invoices-are-for-members.md), where an invoice was a benefit for members.
 

@@ -45,7 +45,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       <div className="space-y-8">
         <EventHome slug={current.slug} initial={detail} sections={sections} winners={winners ?? []} />
         <AdminStartHint hasEvents />
-        <InstallPwaBanner />
       </div>
     );
   }

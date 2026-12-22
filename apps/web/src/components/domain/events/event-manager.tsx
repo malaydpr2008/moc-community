@@ -24,7 +24,6 @@ import {
   ChevronUp,
   ExternalLink,
   FileSpreadsheet,
-  FileText,
   GitBranch,
   Globe,
   Info,
@@ -912,15 +911,6 @@ export function EventManager({ slug }: { slug: string }) {
             <ListChecks className="h-4 w-4 shrink-0" aria-hidden="true" />
             {t("gamesSetupLink")}
           </Link>
-          {canReviewIntake && (
-            <Link
-              href={`/work/events/${slug}/invoices`}
-              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
-            >
-              <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {t("invoicesLink")}
-            </Link>
-          )}
           {canReviewIntake && (
             <Link
               href={`/work/events/${slug}/people`}

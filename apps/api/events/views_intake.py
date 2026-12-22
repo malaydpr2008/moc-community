@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
+from accounts.services.family import people_of_account
 from accounts.services.phones import normalize_phone
 from events.models import EventCategory, EventRegistration, Festival, RegistrationRequest
 from events.permissions import can_enter_people, can_manage_festival, can_view_festival
@@ -39,7 +40,7 @@ from events.serializers_intake import (
 )
 from events.services import eligibility
 from events.services import intake as svc
-from events.services.invoices import invoice_for_request, people_of_account
+from events.services.entry_book import signup_fee
 
 
 def _request_profile(request: Request) -> MemberProfile | None:
@@ -168,9 +169,8 @@ class IntakeSubmitView(APIView):
             )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
-        # The private link goes only to the phone that sent this form (FR-005, FR-006).
         response = Response(
-            build_receipt_payload(req, invoice=invoice_for_request(req)),
+            build_receipt_payload(req, fee=signup_fee(req)),
             status=status.HTTP_200_OK if is_replay else status.HTTP_201_CREATED,
         )
         response["Cache-Control"] = "private, no-store"

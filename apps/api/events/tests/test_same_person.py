@@ -1,9 +1,8 @@
-"""Specs 036 and 037: invoices for everyone, and the same person noticed without staff."""
+"""Spec 037: one number for each person, and the same person noticed without staff."""
 
 from __future__ import annotations
 
 import io
-import json
 from datetime import date
 from typing import Any
 
@@ -16,16 +15,12 @@ from accounts.services.person_numbers import person_number
 from core.models import HistoryEntry
 from events.models import (
     EventRegistration,
-    FeeWaiver,
     Festival,
     IdentityClaimRequest,
     RegistrationRequest,
-    Team,
-    TeamMember,
 )
 from events.services import registration_excel as rx
 from events.services.excel_io import export_registrations_xlsx
-from events.services.invoices import my_invoice
 from events.services.people import people_of
 from events.services.people_list import people_list_xlsx
 from events.tests.test_people_and_limits import HEAD, _row, _sheet
@@ -64,108 +59,20 @@ def _known(name: str = "Asha Rao", **over: Any) -> MemberProfile:
     )
 
 
-def _open(fest: Festival, client: APIClient | None = None, **which: Any) -> Any:  # noqa: F811
-    return (client or APIClient()).get(f"/api/v1/festivals/{fest.slug}/invoice/", which)
-
-
 def _enter(member: MemberProfile, group: Any) -> EventRegistration:
     return EventRegistration.objects.create(category=group, member=member)
 
 
-# --- Everyone opens an invoice ----------------------------------------------------------------
+# --- The public sheet -------------------------------------------------------------------------
 
 
-def test_anyone_opens_the_invoice_of_someone_on_the_list(fest: Festival) -> None:  # noqa: F811
-    asha = _known()
-    for name in ("Alpha", "Beta"):
-        _enter(asha, _game(fest, name)[SOLO])
-    res = _open(fest, person=person_number(asha))
-    assert res.status_code == 200
-    assert (res["Cache-Control"], res["X-Robots-Tag"]) == ("private, no-store", "noindex")
-    page = res.json()
-    assert (page["name"], page["person_number"], page["total"]) == (
-        "Asha Rao",
-        person_number(asha),
-        200,
-    )
-    assert _open(fest, person=person_number(asha)).json()["number"] == page["number"]
-    text = res.content.decode()
-    for secret in (*PRIVATE.values(), "9876543210", "1990", str(asha.pk)):
-        assert secret not in text
-
-
-def test_a_team_invoice_is_open_too(fest: Festival) -> None:  # noqa: F811
-    group = _game(fest, "Alpha", types=(PAIR,))[PAIR]
-    asha, bela = _known(), _known("Bela Rao")
-    team = Team.objects.create(category=group, name="Pair One", captain_member=asha)
-    for m in (asha, bela):
-        TeamMember.objects.create(team=team, member=m)
-    reg = EventRegistration.objects.create(category=group, team=team)
-    page = _open(fest, registration_id=str(reg.pk)).json()
-    assert (page["kind"], page["total"]) == ("TEAM", 200)
-    assert [p["person_number"] for p in page["players"]] == [
-        person_number(asha),
-        person_number(bela),
-    ]
-    reg.status = EventRegistration.Status.WITHDRAWN
-    reg.save()
-    assert _open(fest, registration_id=str(reg.pk)).json()["state"] == "CANCELLED"
-
-
-def test_nothing_opens_for_strangers_hidden_events_or_waiting_people(fest: Festival) -> None:  # noqa: F811
-    asha = _known()
-    stranger = person_number(asha)
-    for which in ({"person": stranger}, {"person": "P-9999"}, {"person": "x"}, {}):
-        assert _open(fest, **which).status_code == 404
-    assert _open(fest, registration_id="not-an-id").status_code == 404
-
-    # A sign-up that staff have not approved is on no public list.
-    alpha, beta = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
-    client, me = _client("Waiting Rao", phone="+919876500009")
-    _enter(me, alpha)
-    RegistrationRequest.objects.create(
-        festival=fest,
-        reference_code="REG-AAAAAA",
-        request_type="NEW",
-        status="WAITING",
-        full_name=me.full_name,
-        matched_member=me,
-        items=[{"category_id": str(beta.pk)}],
-    )
-    assert len(_open(fest, person=person_number(me)).json()["lines"]) == 1
-    assert len(client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()["lines"]) == 2
-
-    Festival.objects.filter(pk=fest.pk).update(is_published=False)
-    assert _open(fest, person=person_number(me)).status_code == 404
-    org, _ = _client("Olga Org", "ORGANIZER")
-    assert _open(fest, org, person=person_number(me)).status_code == 200
-
-
-def test_a_freed_persons_amount_is_an_empty_space_without_a_word(fest: Festival) -> None:  # noqa: F811
-    asha = _known()
-    _enter(asha, _game(fest, "Alpha")[SOLO])
-    _enter(asha, _game(fest, "Free", fee=0)[SOLO])
-    FeeWaiver.objects.create(festival=fest, member=asha, reason="STUDIES", note="Board topper")
-    res = _open(fest, person=person_number(asha))
-    page = res.json()
-    assert (page["state"], page["total"]) == ("OPEN", 0)
-    assert [(line["amount_open"], line["state"]) for line in page["lines"]] == [
-        (True, "OPEN"),
-        (False, "FREE"),
-    ]
-    text = json.dumps(page).lower()
-    for word in ("waive", "studies", "topper", "no_fee", "no fee"):
-        assert word not in text
-
-
-def test_the_public_sheet_has_a_link_to_each_invoice(fest: Festival) -> None:  # noqa: F811
+def test_the_public_sheet_ends_with_the_person_number(fest: Festival) -> None:  # noqa: F811
     asha = _known()
     _enter(asha, _game(fest, "Alpha")[SOLO])
     sheet = load_workbook(io.BytesIO(export_registrations_xlsx(fest))).active
     row = list(sheet.iter_rows())[1]
-    assert [c.value for c in row[-2:]] == [person_number(asha), "Invoice"]
-    link = row[-1].hyperlink.target
-    assert link.endswith(f"/events/{fest.slug}/invoice?person={person_number(asha)}")
+    assert row[-1].value == person_number(asha)
+    assert not any(c.hyperlink for c in row)
     listed = APIClient().get(f"/api/v1/festivals/{fest.slug}/participants/")
     if listed.status_code == 200:
         assert listed.json()["rows"][0]["members"][0]["person_number"] == person_number(asha)
@@ -186,7 +93,7 @@ def test_a_sure_match_goes_to_the_person_without_staff(fest: Festival) -> None: 
         phone="98765 43210",
     )
     # The sender sees what everybody sees, and only the amount of what they sent.
-    assert (sent["status"], sent["has_warnings"], sent["invoice"]["total"]) == (
+    assert (sent["status"], sent["has_warnings"], sent["fee"]["total"]) == (
         "AUTO_ADDED",
         False,
         100,
@@ -295,7 +202,7 @@ def test_a_birth_date_can_approve_its_me(
     assert IdentityClaimRequest.objects.get().auto_approved is (status == "APPROVED")
     # The profile page never offers a card on a guessed birth date.
     if status == "PENDING":
-        assert client.get("/api/v1/me/invoices/").json()["cards"] == []
+        assert client.get("/api/v1/me/family/").json()["cards"] == []
 
 
 def _card(over: dict[str, Any]) -> MemberProfile:
@@ -403,10 +310,3 @@ def test_staff_are_asked_about_twins(fest: Festival, other: dict[str, Any], why:
     pairs = people_of(fest)["pairs"]
     assert [p["why"] for p in pairs] == why
     assert not any(p["sure"] for p in pairs)
-
-
-def test_my_own_invoice_has_the_number(fest: Festival) -> None:  # noqa: F811
-    _, me = _client("Asha Rao")
-    _enter(me, _game(fest, "Alpha")[SOLO])
-    page = my_invoice(fest, me)
-    assert page is not None and page["person_number"] == person_number(me)

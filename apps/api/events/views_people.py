@@ -1,4 +1,4 @@
-"""Spec 032: invoices of a person and for staff, the ready check and building teams."""
+"""Specs 032 to 037: people and their entries, the cash sheet, the ready check and teams."""
 
 from __future__ import annotations
 
@@ -10,10 +10,8 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import GuardianLink, MemberProfile
@@ -22,11 +20,10 @@ from events.models import EventCategory, Festival, RegistrationImport
 from events.permissions import (
     can_enter_people,
     can_manage_festival,
-    can_view_festival,
     is_global_admin,
 )
 from events.serializers import EventRegistrationWithWarningsSerializer
-from events.serializers_invoice import (
+from events.serializers_people import (
     BuildTeamSerializer,
     CardsMadeSerializer,
     CashSheetSerializer,
@@ -34,19 +31,17 @@ from events.serializers_invoice import (
     GiveWaiverSerializer,
     HideEmptyGroupsSerializer,
     ImportUndoneSerializer,
-    InvoiceSerializer,
-    MyInvoicesSerializer,
+    MyFamilySerializer,
     PairDecisionSerializer,
     PastImportSerializer,
     ReadinessSerializer,
-    StaffInvoiceListSerializer,
 )
 from events.services import cash_sheet as cash_svc
 from events.services import identity_claims as claim_svc
 from events.services import intake as intake_svc
-from events.services import invoices as svc
 from events.services import people as people_svc
 from events.services import readiness
+from events.services.family_entries import family_entries
 from events.services.import_undo import recent_imports, undo_import
 from events.services.people_list import people_list_xlsx
 from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
@@ -64,48 +59,13 @@ def _private(payload: Any, http_status: int = status.HTTP_200_OK) -> Response:
     return response
 
 
-class FestivalInvoicesView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="listFestivalInvoices",
-        summary="Invoices of an event for staff to print",
-        tags=["Invoices"],
-        parameters=[
-            OpenApiParameter(name="kind", type=str, enum=["PERSON", "TEAM"], required=False),
-            OpenApiParameter(name="module_id", type=str, required=False),
-            OpenApiParameter(
-                name="q", type=str, required=False, description="Name, village, phone or number"
-            ),
-        ],
-        responses={200: StaffInvoiceListSerializer},
-    )
-    def get(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        if not _can_review_intake(_request_profile(request), festival):
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        module_id = None
-        raw_module = request.query_params.get("module_id")
-        if raw_module:
-            module_id = get_object_or_404(festival.modules, pk=raw_module).pk
-        kind = "TEAM" if request.query_params.get("kind") == "TEAM" else "PERSON"
-        rows = svc.list_invoices(
-            festival,
-            kind=kind,
-            module_id=module_id,
-            words=str(request.query_params.get("q") or "")[:80],
-        )
-        payload = {"event": svc.event_payload(festival), "results": rows}
-        return _private(StaffInvoiceListSerializer(payload).data)
-
-
 class CashSheetView(APIView):
     permission_classes = [IsAuthenticatedMember]
 
     @extend_schema(
         operation_id="getCashSheet",
         summary="Everyone who has a fee, for the printed sheet at the cash counter",
-        tags=["Invoices"],
+        tags=["Event people"],
         parameters=[OpenApiParameter("module_id", OpenApiTypes.UUID, many=True)],
         responses={200: CashSheetSerializer},
     )
@@ -123,88 +83,22 @@ class CashSheetView(APIView):
         return _private(CashSheetSerializer(cash_svc.cash_sheet(festival, module_ids)).data)
 
 
-class MyInvoicesView(APIView):
-    """The profile page: my events and my children's with the amount, and cards that fit us."""
+class MyFamilyView(APIView):
+    """The profile page: what my children and I are entered in, and cards that fit us."""
 
     permission_classes = [IsAuthenticatedMember]
 
     @extend_schema(
-        operation_id="listMyInvoices",
-        summary="My invoices and those of my linked children, and cards that fit me",
-        tags=["Invoices"],
-        responses={200: MyInvoicesSerializer},
+        operation_id="getMyFamily",
+        summary="My entries, those of my linked children, and cards that fit me",
+        tags=["Event people"],
+        responses={200: MyFamilySerializer},
     )
     def get(self, request: Request) -> Response:
         profile = _request_profile(request)
         assert profile is not None
-        payload = {"people": svc.my_invoices(profile), "cards": claim_svc.cards_that_fit(profile)}
-        return _private(MyInvoicesSerializer(payload).data)
-
-
-class PublicInvoiceView(APIView):
-    """ADR 0007: anyone may open and print it. It holds what the public list shows, and amounts."""
-
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "public_invoice"
-
-    @extend_schema(
-        operation_id="getPublicInvoice",
-        summary="The invoice of a person or team on the public list of an event",
-        tags=["Invoices"],
-        parameters=[
-            OpenApiParameter("person", str, description="Person number, such as P-0427"),
-            OpenApiParameter("registration_id", OpenApiTypes.UUID, description="A team's entry"),
-        ],
-        responses={200: InvoiceSerializer},
-    )
-    def get(self, request: Request, slug: str) -> Response:
-        festival = Festival.objects.filter(slug=slug, is_casual_bucket=False).first()
-        payload = None
-        if festival is not None and can_view_festival(_request_profile(request), festival):
-            raw = request.query_params.get("registration_id")
-            try:
-                payload = svc.public_invoice(
-                    festival,
-                    person=str(request.query_params.get("person") or "")[:20],
-                    registration_id=UUID(raw) if raw else None,
-                )
-            except ValueError:
-                payload = None
-        if payload is None:
-            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
-        return _private(InvoiceSerializer(payload).data)
-
-
-class MyInvoiceView(APIView):
-    """Only the person and a parent linked to them; anyone else is told that it does not exist."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="getMyInvoice",
-        summary="My invoice for an event, my child's, or the one of a team we lead",
-        tags=["Invoices"],
-        parameters=[
-            OpenApiParameter("member_id", OpenApiTypes.UUID, description="A linked child"),
-            OpenApiParameter("registration_id", OpenApiTypes.UUID, description="A team's entry"),
-        ],
-        responses={200: InvoiceSerializer},
-    )
-    def get(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
-        profile = _request_profile(request)
-        try:
-            ids = {
-                name: UUID(raw) if (raw := request.query_params.get(name)) else None
-                for name in ("member_id", "registration_id")
-            }
-        except ValueError:
-            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
-        payload = svc.my_invoice(festival, profile, **ids) if profile is not None else None
-        if payload is None:
-            return _private(NOT_FOUND, status.HTTP_404_NOT_FOUND)
-        return _private(InvoiceSerializer(payload).data)
+        payload = {"people": family_entries(profile), "cards": claim_svc.cards_that_fit(profile)}
+        return _private(MyFamilySerializer(payload).data)
 
 
 class MyChildView(APIView):
@@ -213,7 +107,7 @@ class MyChildView(APIView):
     @extend_schema(
         operation_id="unlinkMyChild",
         summary="Remove a child from my profile; the child's entries stay",
-        tags=["Invoices"],
+        tags=["Event people"],
         responses={204: None},
     )
     def delete(self, request: Request, link_id: UUID) -> Response:

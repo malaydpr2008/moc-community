@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FileText, Printer, Search, SlidersHorizontal, WifiOff, X } from "lucide-react";
+import { Printer, Search, SlidersHorizontal, WifiOff, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -12,7 +12,6 @@ import { PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/s
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
-import { invoicePath } from "@/lib/events/invoice-api";
 import { findPeople, gameNames, sortPeople, villagesOf, type SheetPerson } from "@/lib/events/participant-people";
 import { pickField } from "@/lib/pick";
 
@@ -236,7 +235,7 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
           <table className="hidden w-full text-left text-[17px] lg:table">
             <thead className="border-b border-input text-base text-muted-foreground">
               <tr>
-                {(["name", "village", "playsIn", "number", "invoice"] as const).map((key) => (
+                {(["name", "village", "playsIn", "number"] as const).map((key) => (
                   <th key={key} scope="col" className="px-4 py-3 font-semibold first:pl-0">
                     {t(key)}
                   </th>
@@ -262,19 +261,6 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
                     <td className="px-4 py-0.5">{pickField(locale, p, "village")}</td>
                     <td className="px-4 py-0.5">{gameNames(p, locale).join(", ")}</td>
                     <td className="whitespace-nowrap px-4 py-0.5 tabular-nums">{p.number}</td>
-                    <td className="px-4 py-0.5">
-                      {p.number && (
-                        <Link
-                          href={invoicePath(slug, { personNumber: p.number })}
-                          prefetch={false}
-                          aria-label={t("invoiceOf", { name })}
-                          className="inline-flex min-h-12 items-center gap-1.5 text-primary underline underline-offset-4"
-                        >
-                          <FileText className="h-4 w-4" aria-hidden="true" />
-                          {t("open")}
-                        </Link>
-                      )}
-                    </td>
                   </tr>
                 );
               })}

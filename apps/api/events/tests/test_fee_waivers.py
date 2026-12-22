@@ -25,7 +25,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.cash_sheet import cash_sheet
-from events.services.invoices import list_invoices, my_invoice
+from events.services.entry_book import EntryBook
 from events.services.people import people_of
 from events.tests.test_registration_release_a import (  # noqa: F401
     PAIR,
@@ -80,9 +80,8 @@ def _waive(fest: Festival, *people: MemberProfile) -> None:  # noqa: F811
         FeeWaiver.objects.create(festival=fest, member=p, reason="STUDIES", note=NOTE)
 
 
-def _sheet_agrees_with_invoices(fest: Festival) -> int:  # noqa: F811
+def _sheet_agrees_with_people(fest: Festival) -> int:  # noqa: F811
     total = cash_sheet(fest)["total"]
-    assert total == sum(i["total"] for i in list_invoices(fest))
     assert total == sum(p["total"] for p in people_of(fest)["people"])
     return total
 
@@ -96,7 +95,7 @@ def test_an_organizer_frees_someone_from_every_fee_and_takes_it_back(fest: Festi
     _enter(me, *(_game(fest, n)[SOLO] for n in ("Alpha", "Beta", "Gamma")))
     other = _person("Bela Rao")
     _enter(other, *_game(fest, "Delta").values())
-    assert _sheet_agrees_with_invoices(fest) == 400
+    assert _sheet_agrees_with_people(fest) == 400
 
     res = _free(org, fest, me, "OTHER", NOTE)
     assert res.status_code == 200 and res["Cache-Control"] == "private, no-store"
@@ -106,15 +105,12 @@ def test_an_organizer_frees_someone_from_every_fee_and_takes_it_back(fest: Festi
 
     # A game joined later has no fee either.
     _enter(me, _game(fest, "Epsilon")[SOLO])
-    page = me_client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()
-    assert (page["total"], page["state"], len(page["lines"])) == (0, "OPEN", 4)
-    assert all(line["amount_open"] and line["amount"] == 0 for line in page["lines"])
     strip = me_client.get(f"/api/v1/festivals/{fest.slug}/my-sheet-status/").json()
     assert (strip["total_fee"], strip["no_fee"]) == (0, True)
-    assert _sheet_agrees_with_invoices(fest) == 100
+    assert _sheet_agrees_with_people(fest) == 100
 
     assert org.delete(_url(fest, me)).status_code == 200
-    assert _sheet_agrees_with_invoices(fest) == 500
+    assert _sheet_agrees_with_people(fest) == 500
     told = HistoryEntry.objects.filter(action__startswith="fee_waiver").order_by("created_at")
     assert [(h.action, h.actor_name) for h in told] == [
         ("fee_waiver.given", "Olga Org"),
@@ -161,26 +157,23 @@ def test_only_this_event_is_free(fest: Festival) -> None:  # noqa: F811
 
 def test_in_a_team_where_everyone_pays_only_their_share_is_zero(fest: Festival) -> None:  # noqa: F811
     a, b, c = (_person(n) for n in ("Asha Rao", "Bela Rao", "Chitra Rao"))
-    reg = _team(_game(fest, "Alpha", types=("TEAM",))["TEAM"], a, b, c, "Typed Only")
+    _team(_game(fest, "Alpha", types=("TEAM",))["TEAM"], a, b, c, "Typed Only")
     _waive(fest, b)
-    page = my_invoice(fest, a, registration_id=reg.pk)
-    assert page is not None
-    assert [(p["name"], p["amount"], p["amount_open"]) for p in page["players"]] == [
-        ("Asha Rao", 100, False),
-        ("Bela Rao", 0, True),
-        ("Chitra Rao", 100, False),
-        ("Typed Only", 100, False),
-    ]
-    # One empty space makes the total one too; the cash sheet still knows the sum.
-    assert (page["total"], page["state"], page["lines"][0]["amount_open"]) == (300, "OPEN", True)
-    assert cash_sheet(fest)["total"] == 300
+    sheet = cash_sheet(fest)
+    assert {r["name"]: r["amount"] for r in sheet["rows"]} == {
+        "Asha Rao": 100,
+        "Bela Rao": 0,
+        "Chitra Rao": 100,
+        "Typed Only": 100,
+    }
+    assert sheet["total"] == 300
 
 
 def test_a_free_game_is_free_for_everyone_and_not_a_waiver(fest: Festival) -> None:  # noqa: F811
     me = _person("Asha Rao")
     _enter(me, _game(fest, "Alpha", fee=0)[SOLO])
     _waive(fest, me)
-    assert list_invoices(fest)[0]["lines"][0]["amount_open"] is False
+    assert EntryBook(fest).leaves_open(me.pk) is False
     assert cash_sheet(fest)["rows"] == []
 
 
@@ -193,27 +186,23 @@ def _team_fee_game(fest: Festival) -> EventCategory:  # noqa: F811
 
 def test_a_freed_captain_passes_the_team_fee_on(fest: Festival) -> None:  # noqa: F811
     a, b, c = (_person(n) for n in ("Asha Rao", "Bela Rao", "Chitra Rao"))
-    reg = _team(_team_fee_game(fest), a, b, c)
+    _team(_team_fee_game(fest), a, b, c)
     _waive(fest, a)
     sheet = cash_sheet(fest)
     assert [(r["name"], r["amount"], r["waived"]) for r in sheet["rows"]] == [
         ("Asha Rao", 0, True),
         ("Bela Rao", 100, False),
     ]
-    assert _sheet_agrees_with_invoices(fest) == 100
-    page = my_invoice(fest, a, registration_id=reg.pk)
-    assert page is not None and (page["total"], page["state"]) == (100, "TO_PAY")
+    assert _sheet_agrees_with_people(fest) == 100
+    assert EntryBook(fest).leaves_open(a.pk) is False  # A teammate carries it.
 
     _waive(fest, b, c)
-    assert _sheet_agrees_with_invoices(fest) == 0
-    page = my_invoice(fest, a, registration_id=reg.pk)
-    assert page is not None
-    assert (page["total"], page["lines"][0]["amount_open"]) == (0, True)
+    assert _sheet_agrees_with_people(fest) == 0
+    assert EntryBook(fest).leaves_open(a.pk) is True
 
 
 def test_a_team_known_only_by_names_owes_its_one_fee_once(fest: Festival) -> None:  # noqa: F811
     _team(_team_fee_game(fest), "One Typed", "Two Typed", "Three Typed", captain=None)
-    assert [i["total"] for i in list_invoices(fest, kind="TEAM")] == [100]
     assert cash_sheet(fest)["total"] == 100
 
 
@@ -221,7 +210,6 @@ def test_a_typed_name_carries_the_team_fee_when_everyone_else_is_freed(fest: Fes
     a = _person("Asha Rao")
     _team(_team_fee_game(fest), a, "Typed Only")
     _waive(fest, a)
-    assert [i["total"] for i in list_invoices(fest, kind="TEAM")] == [100]
     assert cash_sheet(fest)["total"] == 100
 
 
@@ -233,13 +221,10 @@ def test_the_sign_up_total_of_a_freed_person_is_zero(fest: Festival) -> None:  #
     _waive(fest, me)
     sent = _send(fest, _game(fest, "Alpha")[SOLO], client=client, for_self=True)
     assert sent.status_code == 201, sent.content
-    assert sent.json()["invoice"]["total"] == 0
-    assert sent.json()["invoice"]["amount_open"] is True
-    page = client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()
-    assert page["total"] == 0 and all(line["amount_open"] for line in page["lines"])
+    assert sent.json()["fee"] == {"total": 0, "amount_open": True}
     # The same sign-up without signing in is not known to be theirs.
     anon = _send(fest, _game(fest, "Beta")[SOLO], full_name="Someone Else", phone="9876500009")
-    assert anon.json()["invoice"]["total"] == 100
+    assert anon.json()["fee"]["total"] == 100
 
 
 # --- Story 2: nominations ---------------------------------------------------------------------
@@ -274,7 +259,7 @@ def test_an_approved_nomination_frees_the_linked_person(fest: Festival) -> None:
     _review(org, nom, "APPROVED")
     _review(org, nom, "APPROVED")
     assert FeeWaiver.objects.get().member_id == a.pk
-    assert _sheet_agrees_with_invoices(fest) == 100
+    assert _sheet_agrees_with_people(fest) == 100
     # It cannot be taken back on the people page: the approval is the reason.
     assert org.delete(_url(fest, a)).json()["code"] == "waiver_from_nomination"
 
@@ -334,13 +319,13 @@ def test_the_reason_is_in_no_public_or_member_answer(fest: Festival) -> None:  #
     client, me = _client("Asha Rao", phone="+919876543210")
     mate = _person("Bela Rao")
     pair = _game(fest, "Alpha", types=(PAIR,))[PAIR]
-    reg = _team(pair, me, mate)
+    _team(pair, me, mate)
     _enter(me, _game(fest, "Beta", kind=ActivityModule.Kind.CULTURAL)[SOLO])
     FeeWaiver.objects.create(festival=fest, member=me, reason="OTHER", note=NOTE)
     FeeWaiver.objects.create(festival=fest, member=mate, reason="ACHIEVEMENT", note=NOTE)
     base = f"/api/v1/festivals/{fest.slug}/"
     pages = ["", "intake/options/", "participant-sheet/", "awards/"]
-    mine = ["my-invoice/", f"my-invoice/?team={reg.pk}", "my-sheet-status/", *pages]
+    mine = ["my-sheet-status/", *pages]
     seen = 0
     for who, paths in ((APIClient(), pages), (client, mine)):
         for path in paths:
@@ -354,8 +339,9 @@ def test_the_reason_is_in_no_public_or_member_answer(fest: Festival) -> None:  #
             if who is not client:
                 assert "waived" not in text and "no_fee" not in text
             seen += 1
-    assert seen >= 9
-    assert client.get("/api/v1/me/invoices/").status_code == 200
+    assert seen >= 7
+    family = client.get("/api/v1/me/family/")
+    assert family.status_code == 200 and "waive" not in family.content.decode()
     assert client.get(base + "people/").status_code == 403
 
 
@@ -382,7 +368,6 @@ def test_freeing_people_adds_no_question_per_person(
     for p in people:
         _enter(p, game)
     _waive(fest, *people[:15])
-    people_of(fest)  # makes the missing invoices
     with django_assert_max_num_queries(12):
         assert people_of(fest)["counts"]["no_fee"] == 15
     with django_assert_max_num_queries(12):

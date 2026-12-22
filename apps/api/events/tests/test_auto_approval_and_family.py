@@ -1,4 +1,4 @@
-"""Spec 034: what approves itself (ADR 0005), linked children, and who opens an invoice."""
+"""Spec 034: what approves itself (ADR 0005), and linked children."""
 
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def test_one_half_is_never_enough(
         "target_member_id",
         "created_at",
     }
-    assert client.get("/api/v1/me/invoices/").json()["cards"] == []
+    assert client.get("/api/v1/me/family/").json()["cards"] == []
 
 
 @pytest.mark.parametrize("phone", ["9876500001", "+91 98765 00001", "098765-00001"])
@@ -119,8 +119,8 @@ def test_this_is_me_joins_at_once_when_both_match(fest: Festival, phone: str) ->
     assert (claim.auto_approved, claim.reviewed_by) == (True, None)
     told = HistoryEntry.objects.get(action="event.identity_claim.approved")
     assert told.changes["automatic"] is True and told.actor_id is None
-    invoice = client.get(f"/api/v1/festivals/{fest.slug}/my-invoice/").json()
-    assert (invoice["name"], invoice["total"]) == ("Asha Rao", 100)
+    mine = client.get("/api/v1/me/family/").json()["people"][0]
+    assert (mine["name"], len(mine["events"][0]["games"])) == ("Asha Rao", 1)
 
 
 def test_a_childs_card_is_never_joined_to_the_parent(fest: Festival) -> None:  # noqa: F811
@@ -222,7 +222,7 @@ def test_joining_two_cards_drops_an_email_from_a_public_form(fest: Festival) -> 
     assert known.email == "given@example.test"
 
 
-def test_a_parent_who_signed_up_a_child_gets_the_invoice_with_a_tap(fest: Festival) -> None:  # noqa: F811
+def test_a_parent_who_signed_up_a_child_sees_the_entry_with_a_tap(fest: Festival) -> None:  # noqa: F811
     sent = _send(
         fest,
         _game(fest, "Alpha")[SOLO],
@@ -235,36 +235,39 @@ def test_a_parent_who_signed_up_a_child_gets_the_invoice_with_a_tap(fest: Festiv
     )
     assert sent.status_code == 201, sent.content
     client, _ = _parent()
-    page = client.get("/api/v1/me/invoices/").json()
+    page = client.get("/api/v1/me/family/").json()
     assert [(c["name"], c["maybe_me"]) for c in page["cards"]] == [("Rohan Rao", False)]
     assert "phone" not in page["cards"][0] and "email" not in page["cards"][0]
     child = MemberProfile.objects.get(full_name="Rohan Rao")
     assert _ask(client, fest, child, "CHILD").json()["status"] == "APPROVED"
-    page = client.get("/api/v1/me/invoices/").json()
+    page = client.get("/api/v1/me/family/").json()
     assert page["cards"] == []
     mine, theirs = page["people"]
     assert mine["events"] == [] and mine["link_id"] is None
-    assert (theirs["name"], theirs["events"][0]["total"]) == ("Rohan Rao", 100)
-    assert theirs["events"][0]["number"] == sent.json()["invoice"]["number"]
+    assert theirs["name"] == "Rohan Rao"
+    assert theirs["events"][0]["on_list"] is True
+    assert theirs["events"][0]["games"] == [
+        {"name": "Alpha", "name_hi": "Alpha हिंदी", "waiting": False}
+    ]
 
 
 # --- Linked children ----------------------------------------------------------------------------
 
 
-def test_a_link_opens_the_childs_invoice_until_it_is_removed(fest: Festival) -> None:  # noqa: F811
+def test_a_link_shows_the_child_until_it_is_removed(fest: Festival) -> None:  # noqa: F811
     client, me = _parent()
     child = _card(fest, "Rohan Rao")
     _ask(client, fest, child, "CHILD")
-    url = f"/api/v1/festivals/{fest.slug}/my-invoice/"
-    which = {"member_id": str(child.pk)}
-    assert client.get(url, which).json()["name"] == "Rohan Rao"
-    assert client.get(url).status_code == 404  # The parent has no entry of their own.
+    url = "/api/v1/me/family/"
+    mine, theirs = client.get(url).json()["people"]
+    assert mine["events"] == []  # The parent has no entry of their own.
+    assert (theirs["name"], len(theirs["events"])) == ("Rohan Rao", 1)
     other, _ = _client("Other Member")
-    assert other.get(url, which).status_code == 404
+    assert len(other.get(url).json()["people"]) == 1
     link = GuardianLink.objects.get(guardian=me)
     assert other.delete(f"/api/v1/me/children/{link.pk}/").status_code == 404
     assert client.delete(f"/api/v1/me/children/{link.pk}/").status_code == 204
-    assert client.get(url, which).status_code == 404
+    assert len(client.get(url).json()["people"]) == 1
     assert EventRegistration.objects.filter(member=child).exists()
     assert HistoryEntry.objects.filter(action="member.child_unlinked", actor=me).exists()
     # Linking it again is a new request.
@@ -310,25 +313,11 @@ def test_a_link_follows_the_child_when_two_cards_are_joined(fest: Festival) -> N
     _ask(client, fest, child, "CHILD")
     merge_guest_into_profile(child, copy, allow_guest_target=True)
     assert GuardianLink.objects.get(guardian=me).child_id == copy.pk
-    mine = client.get("/api/v1/me/invoices/").json()["people"]
-    assert mine[1]["events"][0]["total"] == 200
+    mine = client.get("/api/v1/me/family/").json()["people"]
+    assert len(mine[1]["events"][0]["games"]) == 2
 
 
-# --- Amounts agree, and nothing private -----------------------------------------------------------
-
-
-def test_the_cash_sheet_total_is_the_sum_of_the_invoices(fest: Festival) -> None:  # noqa: F811
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
-    game = _game(fest, "Net", types=(SOLO, PAIR))
-    a, b = _card(fest, "One Person"), _card(fest, "Two Person")
-    team = Team.objects.create(category=game[PAIR], name="Pair")
-    for who in (a, b):
-        TeamMember.objects.create(team=team, member=who)
-    EventRegistration.objects.create(category=game[PAIR], team=team)
-    EventRegistration.objects.create(category=game[SOLO], member=a)
-    base = f"/api/v1/festivals/{fest.slug}"
-    rows = staff.get(f"{base}/invoices/").json()["results"]
-    assert sum(r["total"] for r in rows) == staff.get(f"{base}/cash-sheet/").json()["total"] == 400
+# --- Nothing private ------------------------------------------------------------------------------
 
 
 def test_profile_and_cash_sheet_answers_hold_no_private_details(fest: Festival) -> None:  # noqa: F811
@@ -340,9 +329,7 @@ def test_profile_and_cash_sheet_answers_hold_no_private_details(fest: Festival) 
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     base = f"/api/v1/festivals/{fest.slug}"
     for res in (
-        client.get("/api/v1/me/invoices/"),
-        client.get(f"{base}/my-invoice/", {"member_id": str(child.pk)}),
-        staff.get(f"{base}/invoices/"),
+        client.get("/api/v1/me/family/"),
         staff.get(f"{base}/cash-sheet/"),
     ):
         assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
@@ -386,3 +373,28 @@ def test_removing_an_entry_needs_no_second_yes_and_ends_its_fee(fest: Festival) 
     assert staff.delete(f"/api/v1/registrations/{reg.pk}/").status_code == 204
     assert not EventRegistration.objects.filter(pk=reg.pk).exists()
     assert staff.get(sheet).json() == {"rows": [], "total": 0}
+
+
+def test_my_own_waiting_entry_is_shown_as_waiting(fest: Festival) -> None:  # noqa: F811
+    client, me = _parent()
+    alpha, beta = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
+    EventRegistration.objects.create(category=alpha, member=me)
+    RegistrationRequest.objects.create(
+        festival=fest,
+        reference_code="REG-AAAAAA",
+        request_type="NEW",
+        status="WAITING",
+        full_name=me.full_name,
+        matched_member=me,
+        items=[{"category_id": str(beta.pk)}],
+    )
+
+    def shown() -> list[Any]:
+        return client.get("/api/v1/me/family/").json()["people"][0]["events"]
+
+    assert [(g["name"], g["waiting"]) for g in shown()[0]["games"]] == [
+        ("Alpha", False),
+        ("Beta", True),
+    ]
+    Festival.objects.filter(pk=fest.pk).update(is_published=False)
+    assert shown() == []

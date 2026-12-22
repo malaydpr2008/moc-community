@@ -215,7 +215,7 @@ export function IdentityClaimSheet({
             <div className="flex flex-col gap-3 sm:flex-row">
               {linked ? (
                 <Button asChild variant="outline" className="min-h-12 flex-1 text-base">
-                  <Link href="/me#my-invoices">{t("openInvoices")}</Link>
+                  <Link href="/me#my-entries">{t("openMine")}</Link>
                 </Button>
               ) : (
                 <Button

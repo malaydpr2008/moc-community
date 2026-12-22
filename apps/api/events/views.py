@@ -675,7 +675,6 @@ class ModuleDetailUpdateDeleteView(APIView):
             stamps = dict(module.field_updated_at or {})
             new_fee = serializer.validated_data.get("entry_fee_amount", module.entry_fee_amount)
             if new_fee != module.entry_fee_amount:
-                # The invoice says that the fee changed after it was given out.
                 stamps["entry_fee_amount"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
             module = serializer.save(version=module.version + 1, field_updated_at=stamps)
             setup.ensure_fun_group(module)

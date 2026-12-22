@@ -40,7 +40,6 @@ from core.history import record
 from events.models import (
     ActivityModule,
     CategoryModule,
-    EntryInvoice,
     EventCategory,
     EventRegistration,
     Festival,
@@ -338,8 +337,6 @@ REGISTRATION_HEADERS: dict[str, list[str]] = {
         "पिता का नाम",
         "पति का नाम",
     ],
-    # Spec 033 FR-025: ties a row to a person, so a corrected name still finds them.
-    "invoice_number": ["invoice no", "invoice no.", "invoice number", "बिल नंबर", "बिल नं."],
     # Spec 037 FR-007: the person's own permanent number.
     "person_number": [
         "person no",
@@ -436,7 +433,6 @@ COLUMN_ORDER = [
     "email",
     "notes",
     "performance_title",
-    "invoice_number",
     "person_number",
 ]
 
@@ -1723,7 +1719,6 @@ def _analyze_registration_sheet(
     missing_categories: dict[str, dict[str, Any]] = {}
     used_row_keys: set[str] = set()
     title_by_row: dict[int, Any] = {}
-    number_by_row: dict[int, str] = {}
     person_no_by_row: dict[int, int] = {}
     drafts: list[_EntryDraft] = []
 
@@ -1757,7 +1752,6 @@ def _analyze_registration_sheet(
         raw_email = _cell_str(_get(cells, "email")).lower()
         raw_notes_full = _cell_str(_get(cells, "notes"))
         title_by_row[offset] = _get(cells, "performance_title")
-        number_by_row[offset] = _cell_str(_get(cells, "invoice_number")).upper()
         raw_person_no = _get(cells, "person_number")
         person_no = read_number(raw_person_no)
         if person_no is not None:
@@ -2359,16 +2353,6 @@ def _analyze_registration_sheet(
             by_name.setdefault(nk_hi_db, []).append(m)
 
     members_by_id = {m.id: m for m in existing_members}
-    wanted = {n for n in number_by_row.values() if n}
-    by_number: dict[str, MemberProfile] = {}
-    if wanted:
-        for bill in EntryInvoice.objects.filter(
-            festival=festival, number__in=wanted
-        ).select_related("merged_into"):
-            owner = members_by_id.get((bill.merged_into or bill).member_id)  # type: ignore[arg-type]
-            if owner is not None:
-                by_number[bill.number] = owner
-
     by_person_no = {
         no: members_by_id[member_id]
         for no, member_id in holders(set(person_no_by_row.values())).items()
@@ -2399,21 +2383,13 @@ def _analyze_registration_sheet(
 
         matched: MemberProfile | None = None
         matched_via = ""
-        # 0. The person number or the invoice number, as long as it can be the same person: a
-        #    number copied down by mistake must not rename somebody else.
+        # 0. The person number, as long as it can be the same person: a number copied down by
+        #    mistake must not rename somebody else.
         person_no = person_no_by_row.get(draft.source_row) if draft.split_from is None else None
-        for numbered in (
-            by_person_no.get(person_no) if person_no is not None else None,
-            by_number.get(number_by_row.get(draft.source_row, "")),
-        ):
-            if (
-                matched is None
-                and numbered is not None
-                and draft.split_from is None
-                and _can_be(draft, numbered)
-            ):
-                matched = numbered
-                matched_via = "number"
+        numbered = by_person_no.get(person_no) if person_no is not None else None
+        if numbered is not None and _can_be(draft, numbered):
+            matched = numbered
+            matched_via = "number"
         if person_no is not None and (
             person_no not in by_person_no or not _can_be(draft, by_person_no[person_no])
         ):

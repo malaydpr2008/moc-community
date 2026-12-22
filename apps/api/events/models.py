@@ -1456,78 +1456,6 @@ class RegistrationRequest(models.Model):
         return f"{self.reference_code} — {self.full_name} ({self.status})"
 
 
-class EntryInvoice(models.Model):
-    """The number of the invoice of one person or one team for an event.
-
-    It stores no amounts: they are worked out from entries and fees when it is opened
-    (``events/services/invoices.py``). The site does not know who has paid (ADR 0002).
-    """
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="invoices")
-    number = models.CharField(max_length=12, unique=True)
-    # Exactly one owner, unless this one was joined to another invoice.
-    member = models.ForeignKey(
-        "accounts.MemberProfile",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="entry_invoices",
-    )
-    registration = models.ForeignKey(
-        "events.EventRegistration",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="team_invoices",
-    )
-    request = models.ForeignKey(
-        RegistrationRequest,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="invoices",
-    )
-    # The person already had an invoice: this number leads to that one.
-    merged_into = models.ForeignKey(
-        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="merged_from"
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["festival", "member"],
-                condition=Q(member__isnull=False),
-                name="unique_invoice_per_festival_member",
-            ),
-            models.UniqueConstraint(
-                fields=["registration"],
-                condition=Q(registration__isnull=False),
-                name="unique_invoice_per_team_entry",
-            ),
-            models.UniqueConstraint(
-                fields=["request"],
-                condition=Q(request__isnull=False),
-                name="unique_invoice_per_request",
-            ),
-            models.CheckConstraint(
-                condition=(
-                    Q(member__isnull=False, registration=None, request=None, merged_into=None)
-                    | Q(member=None, registration__isnull=False, request=None, merged_into=None)
-                    | Q(member=None, registration=None, request__isnull=False, merged_into=None)
-                    | Q(member=None, registration=None, request=None, merged_into__isnull=False)
-                ),
-                name="invoice_has_one_owner",
-            ),
-        ]
-
-    def __str__(self) -> str:
-        return self.number
-
-
 class ScheduleBreak(models.Model):
     """Spec 024: shared event-wide break (e.g. Lunch Break) pausing parallel tracks."""
 
@@ -1947,7 +1875,7 @@ class IdentityClaimRequest(models.Model):
 
 
 def new_invoice_token() -> str:
-    """Only for old migrations: invoices had private links until spec 034."""
+    """Only for old migrations: invoices existed until ADR 0012."""
     return secrets.token_urlsafe(24)
 
 

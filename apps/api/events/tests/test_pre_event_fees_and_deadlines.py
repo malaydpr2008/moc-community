@@ -183,8 +183,6 @@ def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[st
     # Under PER_ACTIVITY default: Singles + Doubles in Game One count as 1 unit (₹100),
     # plus Game Two (₹100) => total_payable = 200 (NOT 300).
     assert p1_client.get(my_status_url).data["total_fee"] == 200
-    invoice_url = f"/api/v1/festivals/{fest.slug}/my-invoice/"
-    assert p1_client.get(invoice_url).data["total"] == 200
 
     # The partner owes for Game One only, and may see nobody else's amount.
     owed = {r["name"]: r["amount"] for r in cash_sheet(fest)["rows"]}
@@ -200,7 +198,6 @@ def test_per_activity_vs_per_entry_billing_and_module_override(seed_env: dict[st
     basis = {e["registration_id"]: e["effective_fee_billing_basis"] for e in after["my_entries"]}
     assert basis[str(reg_s.id)] == basis[str(reg_d.id)] == "PER_ENTRY"
     assert basis[str(reg_g2.id)] == "PER_ACTIVITY"
-    assert p1_client.get(invoice_url).data["total"] == 300
     assert cash_sheet(fest)["total"] == 400
 
 

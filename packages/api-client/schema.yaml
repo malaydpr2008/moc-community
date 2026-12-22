@@ -2636,7 +2636,7 @@ paths:
           type: string
         required: true
       tags:
-      - Invoices
+      - Event people
       security:
       - cookieAuth: []
       responses:
@@ -3256,78 +3256,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/IntakeReceipt'
           description: ''
-  /api/v1/festivals/{slug}/invoice/:
-    get:
-      operationId: getPublicInvoice
-      description: 'ADR 0007: anyone may open and print it. It holds what the public
-        list shows, and amounts.'
-      summary: The invoice of a person or team on the public list of an event
-      parameters:
-      - in: query
-        name: person
-        schema:
-          type: string
-        description: Person number, such as P-0427
-      - in: query
-        name: registration_id
-        schema:
-          type: string
-          format: uuid
-        description: A team's entry
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invoice'
-          description: ''
-  /api/v1/festivals/{slug}/invoices/:
-    get:
-      operationId: listFestivalInvoices
-      summary: Invoices of an event for staff to print
-      parameters:
-      - in: query
-        name: kind
-        schema:
-          type: string
-          enum:
-          - PERSON
-          - TEAM
-      - in: query
-        name: module_id
-        schema:
-          type: string
-      - in: query
-        name: q
-        schema:
-          type: string
-        description: Name, village, phone or number
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StaffInvoiceList'
-          description: ''
   /api/v1/festivals/{slug}/library-activities/:
     put:
       operationId: setEventActivities
@@ -3484,41 +3412,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
-          description: ''
-  /api/v1/festivals/{slug}/my-invoice/:
-    get:
-      operationId: getMyInvoice
-      description: Only the person and a parent linked to them; anyone else is told
-        that it does not exist.
-      summary: My invoice for an event, my child's, or the one of a team we lead
-      parameters:
-      - in: query
-        name: member_id
-        schema:
-          type: string
-          format: uuid
-        description: A linked child
-      - in: query
-        name: registration_id
-        schema:
-          type: string
-          format: uuid
-        description: A team's entry
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Invoices
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invoice'
           description: ''
   /api/v1/festivals/{slug}/my-sheet-status/:
     get:
@@ -5291,7 +5184,7 @@ paths:
           format: uuid
         required: true
       tags:
-      - Invoices
+      - Event people
       security:
       - cookieAuth: []
       responses:
@@ -5345,14 +5238,14 @@ paths:
                 items:
                   $ref: '#/components/schemas/MyEntry'
           description: ''
-  /api/v1/me/invoices/:
+  /api/v1/me/family/:
     get:
-      operationId: listMyInvoices
-      description: 'The profile page: my events and my children''s with the amount,
-        and cards that fit us.'
-      summary: My invoices and those of my linked children, and cards that fit me
+      operationId: getMyFamily
+      description: 'The profile page: what my children and I are entered in, and cards
+        that fit us.'
+      summary: My entries, those of my linked children, and cards that fit me
       tags:
-      - Invoices
+      - Event people
       security:
       - cookieAuth: []
       responses:
@@ -5360,7 +5253,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MyInvoices'
+                $ref: '#/components/schemas/MyFamily'
           description: ''
   /api/v1/members/:
     get:
@@ -8194,8 +8087,6 @@ components:
     CashSheetRow:
       type: object
       properties:
-        number:
-          type: string
         person_number:
           type: string
         name:
@@ -8211,7 +8102,7 @@ components:
         games:
           type: array
           items:
-            $ref: '#/components/schemas/InvoiceGroup'
+            $ref: '#/components/schemas/Named'
         amount:
           type: integer
         waived:
@@ -8222,7 +8113,6 @@ components:
       - games
       - name
       - name_hi
-      - number
       - person_number
       - team_name
       - village_unit
@@ -10298,8 +10188,6 @@ components:
           format: uuid
         person_number:
           type: string
-        invoice_number:
-          type: string
         name:
           type: string
         name_hi:
@@ -10343,7 +10231,6 @@ components:
       - games
       - has_account
       - has_birth_date
-      - invoice_number
       - member_id
       - name
       - name_hi
@@ -10795,6 +10682,75 @@ components:
       - id
       - slug
       - uses
+    FamilyEvent:
+      type: object
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        on_list:
+          type: boolean
+          description: Has a page on the public list of the event.
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/FamilyGame'
+      required:
+      - games
+      - on_list
+      - slug
+      - start_date
+      - title
+      - title_hi
+    FamilyGame:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        waiting:
+          type: boolean
+          description: Sent, and not yet approved by staff.
+      required:
+      - name
+      - name_hi
+      - waiting
+    FamilyPerson:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        person_number:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        link_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set for a linked child; empty for the person themselves.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/FamilyEvent'
+      required:
+      - events
+      - link_id
+      - member_id
+      - name
+      - name_hi
+      - person_number
     FeeBillingBasisEnum:
       enum:
       - PER_ACTIVITY
@@ -11322,7 +11278,7 @@ components:
         games:
           type: array
           items:
-            $ref: '#/components/schemas/InvoiceGroup'
+            $ref: '#/components/schemas/Named'
         maybe_me:
           type: boolean
           description: The name is like the person's own.
@@ -12344,6 +12300,17 @@ components:
       - name
       - name_hi
       - registration_open
+    IntakeFee:
+      type: object
+      properties:
+        total:
+          type: integer
+        amount_open:
+          type: boolean
+          description: The event organizer writes the amount.
+      required:
+      - amount_open
+      - total
     IntakeFestivalOption:
       type: object
       properties:
@@ -12420,20 +12387,6 @@ components:
       - title_hi
       - venue
       - venue_hi
-    IntakeInvoice:
-      type: object
-      properties:
-        number:
-          type: string
-        total:
-          type: integer
-        amount_open:
-          type: boolean
-          description: The event organizer writes the amount.
-      required:
-      - amount_open
-      - number
-      - total
     IntakeModuleOption:
       type: object
       properties:
@@ -12656,9 +12609,9 @@ components:
           type: string
         is_late:
           type: boolean
-        invoice:
+        fee:
           allOf:
-          - $ref: '#/components/schemas/IntakeInvoice'
+          - $ref: '#/components/schemas/IntakeFee'
           nullable: true
           description: Only in the answer to the phone that sent the form, never by
             reference code.
@@ -12840,243 +12793,6 @@ components:
           default: false
       required:
       - category_id
-    Invoice:
-      type: object
-      description: No phone, age, birth date, father's name or district (FR-005).
-      properties:
-        number:
-          type: string
-        kind:
-          $ref: '#/components/schemas/InvoiceKindEnum'
-        state:
-          $ref: '#/components/schemas/InvoiceStateEnum'
-        created_at:
-          type: string
-          format: date-time
-        name:
-          type: string
-        name_hi:
-          type: string
-        village_unit:
-          type: string
-        village_unit_hi:
-          type: string
-        person_number:
-          type: string
-          description: Empty for a team.
-        registration_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: The entry of a team; it opens the team's invoice.
-        captain_name:
-          type: string
-        lines:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceLine'
-        players:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoicePlayer'
-        teams:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceTeam'
-        total:
-          type: integer
-        event:
-          $ref: '#/components/schemas/InvoiceEvent'
-      required:
-      - captain_name
-      - created_at
-      - kind
-      - lines
-      - name
-      - name_hi
-      - number
-      - person_number
-      - players
-      - registration_id
-      - state
-      - teams
-      - total
-      - village_unit
-      - village_unit_hi
-    InvoiceEvent:
-      type: object
-      properties:
-        slug:
-          type: string
-        title:
-          type: string
-        title_hi:
-          type: string
-        start_date:
-          type: string
-          format: date
-          nullable: true
-        end_date:
-          type: string
-          format: date
-          nullable: true
-        venue:
-          type: string
-        venue_hi:
-          type: string
-        organizer_name:
-          type: string
-        organizer_name_hi:
-          type: string
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
-      required:
-      - end_date
-      - fee_instructions
-      - fee_instructions_hi
-      - organizer_name
-      - organizer_name_hi
-      - slug
-      - start_date
-      - title
-      - title_hi
-      - venue
-      - venue_hi
-    InvoiceGroup:
-      type: object
-      properties:
-        name:
-          type: string
-        name_hi:
-          type: string
-      required:
-      - name
-      - name_hi
-    InvoiceKindEnum:
-      enum:
-      - PERSON
-      - TEAM
-      type: string
-      description: |-
-        * `PERSON` - Person
-        * `TEAM` - Team
-    InvoiceLine:
-      type: object
-      properties:
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        groups:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceGroup'
-        team_name:
-          type: string
-        looking_for:
-          oneOf:
-          - $ref: '#/components/schemas/LookingForEnum'
-          - $ref: '#/components/schemas/BlankEnum'
-        amount:
-          type: integer
-        state:
-          $ref: '#/components/schemas/InvoiceStateEnum'
-        amount_open:
-          type: boolean
-          description: 'Print an empty space: the event organizer writes the amount.'
-        fee_changed:
-          type: boolean
-      required:
-      - amount
-      - amount_open
-      - fee_changed
-      - groups
-      - looking_for
-      - module_name
-      - module_name_hi
-      - state
-      - team_name
-    InvoicePlayer:
-      type: object
-      properties:
-        name:
-          type: string
-        name_hi:
-          type: string
-        person_number:
-          type: string
-        captain:
-          type: boolean
-        amount:
-          type: integer
-        state:
-          $ref: '#/components/schemas/InvoiceStateEnum'
-        amount_open:
-          type: boolean
-          description: 'Print an empty space: the event organizer writes the amount.'
-      required:
-      - amount
-      - amount_open
-      - captain
-      - name
-      - name_hi
-      - person_number
-      - state
-    InvoiceStateEnum:
-      enum:
-      - WAITING
-      - TO_PAY
-      - FREE
-      - OPEN
-      - CANCELLED
-      type: string
-      description: |-
-        * `WAITING` - Waiting for approval
-        * `TO_PAY` - To pay
-        * `FREE` - Free
-        * `OPEN` - The event organizer writes the amount
-        * `CANCELLED` - Cancelled
-    InvoiceTeam:
-      type: object
-      properties:
-        name:
-          type: string
-        name_hi:
-          type: string
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        group:
-          $ref: '#/components/schemas/InvoiceGroup'
-        players:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoicePlayer'
-        total:
-          type: integer
-        amount_open:
-          type: boolean
-          description: 'Print an empty space: the event organizer writes the amount.'
-        number:
-          type: string
-        registration_id:
-          type: string
-          format: uuid
-          description: Opens the team's own invoice.
-      required:
-      - amount_open
-      - group
-      - module_name
-      - module_name_hi
-      - name
-      - name_hi
-      - number
-      - players
-      - registration_id
-      - total
     JoinCheck:
       type: object
       description: 'Spec 011 Part B: what the Join button says for the person asking.'
@@ -13610,14 +13326,6 @@ components:
           description: The main site's sign-out page; the browser goes there next.
       required:
       - redirect
-    LookingForEnum:
-      enum:
-      - PARTNER
-      - TEAM
-      type: string
-      description: |-
-        * `PARTNER` - Partner
-        * `TEAM` - Team
     MakeCurrent:
       type: object
       properties:
@@ -14355,70 +14063,13 @@ components:
       - start_date
       - status
       - team_name
-    MyInvoiceEvent:
-      type: object
-      properties:
-        slug:
-          type: string
-        title:
-          type: string
-        title_hi:
-          type: string
-        start_date:
-          type: string
-          format: date
-          nullable: true
-        number:
-          type: string
-        state:
-          $ref: '#/components/schemas/InvoiceStateEnum'
-        total:
-          type: integer
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceGroup'
-      required:
-      - games
-      - number
-      - slug
-      - start_date
-      - state
-      - title
-      - title_hi
-      - total
-    MyInvoicePerson:
-      type: object
-      properties:
-        member_id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        name_hi:
-          type: string
-        link_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: Set for a linked child; empty for the person themselves.
-        events:
-          type: array
-          items:
-            $ref: '#/components/schemas/MyInvoiceEvent'
-      required:
-      - events
-      - link_id
-      - member_id
-      - name
-      - name_hi
-    MyInvoices:
+    MyFamily:
       type: object
       properties:
         people:
           type: array
           items:
-            $ref: '#/components/schemas/MyInvoicePerson'
+            $ref: '#/components/schemas/FamilyPerson'
         cards:
           type: array
           items:
@@ -14600,6 +14251,16 @@ components:
       - my_entries
       - no_fee
       - total_fee
+    Named:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
     NominationCategoryOption:
       type: object
       properties:
@@ -19118,9 +18779,9 @@ components:
       type: object
       properties:
         one:
-          $ref: '#/components/schemas/InvoiceGroup'
+          $ref: '#/components/schemas/Named'
         two:
-          $ref: '#/components/schemas/InvoiceGroup'
+          $ref: '#/components/schemas/Named'
         member_ids:
           type: array
           items:
@@ -19275,85 +18936,6 @@ components:
       - value
       - value_label
       - value_label_hi
-    StaffInvoice:
-      type: object
-      description: No phone, age, birth date, father's name or district (FR-005).
-      properties:
-        number:
-          type: string
-        kind:
-          $ref: '#/components/schemas/InvoiceKindEnum'
-        state:
-          $ref: '#/components/schemas/InvoiceStateEnum'
-        created_at:
-          type: string
-          format: date-time
-        name:
-          type: string
-        name_hi:
-          type: string
-        village_unit:
-          type: string
-        village_unit_hi:
-          type: string
-        person_number:
-          type: string
-          description: Empty for a team.
-        registration_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: The entry of a team; it opens the team's invoice.
-        captain_name:
-          type: string
-        lines:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceLine'
-        players:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoicePlayer'
-        teams:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvoiceTeam'
-        total:
-          type: integer
-        event:
-          $ref: '#/components/schemas/InvoiceEvent'
-        member_id:
-          type: string
-          format: uuid
-          nullable: true
-      required:
-      - captain_name
-      - created_at
-      - kind
-      - lines
-      - name
-      - name_hi
-      - number
-      - person_number
-      - players
-      - registration_id
-      - state
-      - teams
-      - total
-      - village_unit
-      - village_unit_hi
-    StaffInvoiceList:
-      type: object
-      properties:
-        event:
-          $ref: '#/components/schemas/InvoiceEvent'
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffInvoice'
-      required:
-      - event
-      - results
     StandingsRow:
       type: object
       properties:

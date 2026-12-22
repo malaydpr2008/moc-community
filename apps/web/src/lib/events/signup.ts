@@ -317,16 +317,17 @@ export function keepKnownChoices(
 }
 
 /** A sign-up made on this phone, so that its number is not lost. */
-export interface KeptInvoice {
+export interface KeptEntry {
   number: string;
   name: string;
 }
 
-export function keptInvoicesKey(slug: string): string {
+/** The old name of the key stays, so that numbers saved on phones before are not lost. */
+export function keptEntriesKey(slug: string): string {
   return `moc_invoices:${slug}`;
 }
 
-export function parseKeptInvoices(raw: string | null): KeptInvoice[] {
+export function parseKeptEntries(raw: string | null): KeptEntry[] {
   if (!raw) return [];
   try {
     const data: unknown = JSON.parse(raw);
@@ -343,6 +344,6 @@ export function parseKeptInvoices(raw: string | null): KeptInvoice[] {
   }
 }
 
-export function addKeptInvoice(list: KeptInvoice[], item: KeptInvoice): KeptInvoice[] {
+export function addKeptEntry(list: KeptEntry[], item: KeptEntry): KeptEntry[] {
   return [item, ...list.filter((i) => i.number !== item.number)].slice(0, 20);
 }

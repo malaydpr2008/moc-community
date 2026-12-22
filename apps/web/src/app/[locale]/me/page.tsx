@@ -9,12 +9,13 @@ import { Link, useRouter } from "@/i18n/routing";
 import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { FamilyCard } from "@/components/domain/events/family-card";
 import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
 import { MedalsList } from "@/components/domain/events/medals-list";
 import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
-import { MyInvoicesCard } from "@/components/domain/events/my-invoices-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
 import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
+import { normalizePhone } from "@/lib/members";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 export default function ProfilePage() {
   const t = useTranslations("profile");
   const tAuth = useTranslations("auth");
+  const tJoin = useTranslations("join");
   const tPeople = useTranslations("people");
   const tSync = useTranslations("sync");
   const tCultural = useTranslations("cultural");
@@ -49,6 +51,8 @@ export default function ProfilePage() {
   const [preferredLanguage, setPreferredLanguage] = React.useState<"en" | "hi">("en");
   const [directoryOptIn, setDirectoryOptIn] = React.useState(false);
 
+  /** A card joined to mine brings its entries into my own list. */
+  const [linked, setLinked] = React.useState(0);
   /** Saving a new phone number can bring up entries that carry it. */
   const [saves, setSaves] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
@@ -125,6 +129,14 @@ export default function ProfilePage() {
       setError(t("ageInvalid"));
       return;
     }
+    // The server knows numbers only with the country code; people type ten digits.
+    const number = normalizePhone(phone);
+    if (number === null) {
+      setMessage(null);
+      setError(tJoin("problem.phone"));
+      return;
+    }
+    setPhone(number);
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -136,7 +148,7 @@ export default function ProfilePage() {
 
     const payload = {
       full_name: fullName,
-      phone,
+      phone: number,
       date_of_birth: dob || null,
       approx_age: dob ? null : years,
       age_group: ageGroup,
@@ -215,11 +227,10 @@ export default function ProfilePage() {
         </Button>
       </div>
 
-      {/* Spec 034: invoices first, two taps from the profile. */}
-      <MyInvoicesCard key={saves} hasPhone={phone.trim() !== ""} />
-
       {/* Spec 011: what I joined, with withdraw before the draw. */}
-      <MyEntriesCard />
+      <MyEntriesCard key={`entries-${linked}`} />
+
+      <FamilyCard key={saves} hasPhone={phone.trim() !== ""} onLinked={() => setLinked((n) => n + 1)} />
 
       <section className="space-y-5 border-t border-border pt-6">
         <h2 className={SECTION_TITLE}>{t("details")}</h2>

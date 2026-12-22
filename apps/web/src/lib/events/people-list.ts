@@ -18,7 +18,6 @@ export interface PersonLike {
   village_unit: string;
   village_unit_hi: string;
   phone: string;
-  invoice_number: string;
   person_number: string;
   has_birth_date: boolean;
   games: readonly { name: string }[];
@@ -48,7 +47,7 @@ export function peopleShown<T extends PersonLike>(
     if (filter === "several" && gamesOf(p) < 2) return false;
     if (filter === "nodob" && p.has_birth_date) return false;
     if (filter === "nophone" && p.phone) return false;
-    const text = [p.name, p.name_hi, p.village_unit, p.village_unit_hi, p.phone, p.invoice_number, p.person_number]
+    const text = [p.name, p.name_hi, p.village_unit, p.village_unit_hi, p.phone, p.person_number]
       .join(" ")
       .toLowerCase();
     return words.every((w) => text.includes(w));

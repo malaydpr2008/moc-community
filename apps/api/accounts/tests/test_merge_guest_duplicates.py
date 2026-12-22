@@ -91,7 +91,6 @@ def _make_env() -> dict[str, Any]:
         slug="annual-meet-t062",
         start_date=date(2027, 2, 10),
         is_published=True,
-        fee_billing_basis=Festival.FeeBillingBasis.PER_ENTRY,
     )
     RoleAssignment.objects.create(
         member=organizer,
@@ -102,7 +101,6 @@ def _make_env() -> dict[str, Any]:
         festival=festival,
         name="Pair Game",
         slug="pair-game-t062",
-        entry_fee_amount=200,
         intake_prompts=[
             {
                 "key": "size",
@@ -135,7 +133,6 @@ def _make_env() -> dict[str, Any]:
         festival=festival,
         name="Group Game",
         slug="group-game-t062",
-        entry_fee_amount=150,
     )
     cat_team = EventCategory.objects.create(
         module=mod_team,

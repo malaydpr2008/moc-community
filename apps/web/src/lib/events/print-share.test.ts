@@ -35,8 +35,6 @@ function makeRow(overrides: Partial<ParticipantSheetRow> = {}): ParticipantSheet
     status: "REGISTERED",
     status_label: "Digitized",
     seed_number: null,
-    entry_fee_amount: 100,
-    effective_fee_billing_basis: "PER_ACTIVITY",
     needs_partner: false,
     is_locked_for_draw: false,
     pending_edits_count: 0,
@@ -93,7 +91,6 @@ test("groupRowsForPublicPrint strictly strips all private fields", () => {
   const pub = groups[0].categories[0].rows[0] as unknown as Record<string, unknown>;
   assert.equal(pub.serial_no, 1);
   assert.equal(pub.player_name, "Asha Verma");
-  assert.equal(pub.entry_fee_amount, 100);
 
   for (const forbidden of [
     "staff_fields",
@@ -124,7 +121,6 @@ test("groupRowsForStaffPrint keeps staff check-in details and filters by module/
   const filtered = groupRowsForStaffPrint(rows, { moduleFilter: "m2" });
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].categories[0].rows[0].phone, "9876543210");
-  assert.equal(filtered[0].categories[0].rows[0].entry_fee_amount, 100);
   assert.equal(filtered[0].categories[0].rows[0].father_or_spouse_name, "Ramesh Verma");
 });
 

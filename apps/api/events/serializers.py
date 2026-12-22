@@ -245,8 +245,6 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
             "template_config",
             "rules_summary",
             "rules_summary_hi",
-            "entry_fee_amount",
-            "fee_billing_basis_override",
             "entries_close_at",
             "counts_toward_cap",
             "on_entry_form",
@@ -281,8 +279,6 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
-            "entry_fee_amount": {"required": False, "min_value": 0},
-            "fee_billing_basis_override": {"required": False, "allow_blank": True},
             "counts_toward_cap": {"required": False},
             "on_entry_form": {"required": False},
             "intake_prompts": {"required": False},
@@ -513,9 +509,6 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "max_sports_per_person",
             "max_cultural_per_person",
             "max_total_per_person",
-            "fee_billing_basis",
-            "fee_instructions",
-            "fee_instructions_hi",
             "organizer_name",
             "organizer_name_hi",
             "nominations_open",

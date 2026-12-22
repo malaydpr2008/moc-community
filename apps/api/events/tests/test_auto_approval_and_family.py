@@ -320,21 +320,16 @@ def test_a_link_follows_the_child_when_two_cards_are_joined(fest: Festival) -> N
 # --- Nothing private ------------------------------------------------------------------------------
 
 
-def test_profile_and_cash_sheet_answers_hold_no_private_details(fest: Festival) -> None:  # noqa: F811
+def test_profile_answers_hold_no_private_details(fest: Festival) -> None:  # noqa: F811
     secrets = {"father_or_spouse_name": "Secret Father", "district": "Secret District"}
     client, _ = _parent()
     child = _card(fest, "Rohan Rao", **secrets)
     _card(fest, "Asha Rao", **secrets)
     _ask(client, fest, child, "CHILD")
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
-    base = f"/api/v1/festivals/{fest.slug}"
-    for res in (
-        client.get("/api/v1/me/family/"),
-        staff.get(f"{base}/cash-sheet/"),
-    ):
-        assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
-        for secret in (PHONE[3:], EMAIL, *secrets.values()):
-            assert secret not in json.dumps(res.json(), ensure_ascii=False)
+    res = client.get("/api/v1/me/family/")
+    assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
+    for secret in (PHONE[3:], EMAIL, *secrets.values()):
+        assert secret not in json.dumps(res.json(), ensure_ascii=False)
 
 
 def test_an_old_phone_may_still_send_a_payment_tick(fest: Festival) -> None:  # noqa: F811
@@ -364,15 +359,12 @@ def test_an_old_phone_may_still_send_a_payment_tick(fest: Festival) -> None:  # 
     assert not EventRegistration.objects.exists()
 
 
-def test_removing_an_entry_needs_no_second_yes_and_ends_its_fee(fest: Festival) -> None:  # noqa: F811
+def test_removing_an_entry_needs_no_second_yes(fest: Festival) -> None:  # noqa: F811
     staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
     card = _card(fest, "Rohan Rao")
-    sheet = f"/api/v1/festivals/{fest.slug}/cash-sheet/"
-    assert staff.get(sheet).json()["total"] == 100
     reg = EventRegistration.objects.get(member=card)
     assert staff.delete(f"/api/v1/registrations/{reg.pk}/").status_code == 204
     assert not EventRegistration.objects.filter(pk=reg.pk).exists()
-    assert staff.get(sheet).json() == {"rows": [], "total": 0}
 
 
 def test_my_own_waiting_entry_is_shown_as_waiting(fest: Festival) -> None:  # noqa: F811

@@ -23,7 +23,7 @@ Communities run regular sports tournaments, casual games, and cultural programs 
 - Real-time video broadcasting (cultural performances may link to external YouTube/photo URLs later). Ball-by-ball
   Cricket scoring with a live score on the match page was added later by spec 031; see
   `docs/runbooks/cricket-scoring.md`.
-- Online payment gateway integration or paid ticketing (community events are free or tracked offline).
+- Anything about money: fees, payments, receipts or tickets (`docs/adr/0013`).
 - Automated PDF certificate generation (can be added as a post-v1 slice).
 - Native iOS/Android App Store binaries (PWA covers mobile installation; TWA/Capacitor remains a future option if ever needed).
 

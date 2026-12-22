@@ -2618,34 +2618,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventAward'
           description: ''
-  /api/v1/festivals/{slug}/cash-sheet/:
-    get:
-      operationId: getCashSheet
-      summary: Everyone who has a fee, for the printed sheet at the cash counter
-      parameters:
-      - in: query
-        name: module_id
-        schema:
-          type: array
-          items:
-            type: string
-            format: uuid
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Event people
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CashSheet'
-          description: ''
   /api/v1/festivals/{slug}/dashboard/:
     get:
       operationId: getEventDashboard
@@ -3668,7 +3640,7 @@ paths:
       operationId: listFestivalPeople
       description: 'Spec 033: everyone entered, once each, and the people who may
         be one person.'
-      summary: Every person in an event with their games, limit and fee (staff only)
+      summary: Every person in an event with their games and limit (staff only)
       parameters:
       - in: path
         name: slug
@@ -3741,73 +3713,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/CardsMade'
           description: ''
-  /api/v1/festivals/{slug}/people/fee-waivers/:
-    post:
-      operationId: giveFeeWaiver
-      description: 'Spec 035: free someone honored for studies or achievements from
-        every fee of the event.'
-      summary: Free a person from all fees of an event (organizers only)
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Event people
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GiveWaiver'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GiveWaiver'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GiveWaiver'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EventPeople'
-          description: ''
-  /api/v1/festivals/{slug}/people/fee-waivers/{member_id}/:
-    delete:
-      operationId: takeBackFeeWaiver
-      summary: Take back a waiver that staff gave (organizers only)
-      parameters:
-      - in: path
-        name: member_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Event people
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EventPeople'
-          description: ''
   /api/v1/festivals/{slug}/people/list.xlsx:
     get:
       operationId: downloadFestivalPeopleList
-      summary: One row per person with games, limit and fee, as an Excel sheet (staff
-        only)
+      summary: One row per person with games and limit, as an Excel sheet (staff only)
       parameters:
       - in: path
         name: slug
@@ -7254,15 +7163,6 @@ components:
           type: string
         rules_summary_hi:
           type: string
-        entry_fee_amount:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        fee_billing_basis_override:
-          oneOf:
-          - $ref: '#/components/schemas/FeeBillingBasisEnum'
-          - $ref: '#/components/schemas/BlankEnum'
         entries_close_at:
           type: string
           format: date-time
@@ -8072,52 +7972,6 @@ components:
           type: integer
       required:
       - made
-    CashSheet:
-      type: object
-      properties:
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/CashSheetRow'
-        total:
-          type: integer
-      required:
-      - rows
-      - total
-    CashSheetRow:
-      type: object
-      properties:
-        person_number:
-          type: string
-        name:
-          type: string
-        name_hi:
-          type: string
-        village_unit:
-          type: string
-        village_unit_hi:
-          type: string
-        team_name:
-          type: string
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/Named'
-        amount:
-          type: integer
-        waived:
-          type: boolean
-          description: Shown as No fee; the reason is for staff only.
-      required:
-      - amount
-      - games
-      - name
-      - name_hi
-      - person_number
-      - team_name
-      - village_unit
-      - village_unit_hi
-      - waived
     CasualMatchCreate:
       type: object
       properties:
@@ -10168,11 +10022,7 @@ components:
             $ref: '#/components/schemas/TypedOnly'
         counts:
           $ref: '#/components/schemas/PeopleCounts'
-        can_free:
-          type: boolean
-          description: 'May free someone from fees: organizers only.'
       required:
-      - can_free
       - counts
       - pairs
       - people
@@ -10180,8 +10030,7 @@ components:
       - typed_only
     EventPerson:
       type: object
-      description: 'Staff only: it holds the phone, father''s name and why someone
-        owes no fee.'
+      description: 'Staff only: it holds the phone and the father''s name.'
       properties:
         member_id:
           type: string
@@ -10218,12 +10067,6 @@ components:
             $ref: '#/components/schemas/PersonGame'
         over_limit:
           type: boolean
-        total:
-          type: integer
-        waivers:
-          type: array
-          items:
-            $ref: '#/components/schemas/FeeWaiverReason'
       required:
       - cultural
       - father_or_spouse_name
@@ -10237,10 +10080,8 @@ components:
       - over_limit
       - person_number
       - phone
-      - total
       - village_unit
       - village_unit_hi
-      - waivers
     EventRegistrationCreate:
       type: object
       properties:
@@ -10751,48 +10592,6 @@ components:
       - name
       - name_hi
       - person_number
-    FeeBillingBasisEnum:
-      enum:
-      - PER_ACTIVITY
-      - PER_ENTRY
-      - PER_TEAM
-      type: string
-      description: |-
-        * `PER_ACTIVITY` - Per activity/game
-        * `PER_ENTRY` - Per category entry
-        * `PER_TEAM` - One fee per team entry
-    FeeWaiverReason:
-      type: object
-      properties:
-        reason:
-          $ref: '#/components/schemas/FeeWaiverReasonEnum'
-        note:
-          type: string
-      required:
-      - note
-      - reason
-    FeeWaiverReasonEnum:
-      enum:
-      - STUDIES
-      - ACHIEVEMENT
-      - OTHER
-      - NOMINATION
-      type: string
-      description: |-
-        * `STUDIES` - Good studies
-        * `ACHIEVEMENT` - Extraordinary achievement
-        * `OTHER` - Other
-        * `NOMINATION` - Approved nomination
-    FeeWaiverStaffReasonEnum:
-      enum:
-      - STUDIES
-      - ACHIEVEMENT
-      - OTHER
-      type: string
-      description: |-
-        * `STUDIES` - Good studies
-        * `ACHIEVEMENT` - Extraordinary achievement
-        * `OTHER` - Other
     FeedbackStatusEnum:
       enum:
       - VISIBLE
@@ -10925,12 +10724,6 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
-        fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
         organizer_name:
           type: string
           maxLength: 200
@@ -11100,12 +10893,6 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
-        fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
         organizer_name:
           type: string
           maxLength: 200
@@ -11407,21 +11194,6 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
-    GiveWaiver:
-      type: object
-      properties:
-        member_id:
-          type: string
-          format: uuid
-        reason:
-          $ref: '#/components/schemas/FeeWaiverStaffReasonEnum'
-        note:
-          type: string
-          default: ''
-          maxLength: 120
-      required:
-      - member_id
-      - reason
     GroupStandings:
       type: object
       properties:
@@ -11890,7 +11662,7 @@ components:
         group_hi:
           type: string
         reason:
-          $ref: '#/components/schemas/ImportEntryKeptReasonEnum'
+          $ref: '#/components/schemas/ReasonEnum'
       required:
       - game
       - game_hi
@@ -11898,16 +11670,6 @@ components:
       - group_hi
       - name
       - reason
-    ImportEntryKeptReasonEnum:
-      enum:
-      - drawn
-      - placed
-      - changed
-      type: string
-      description: |-
-        * `drawn` - In a draw or a match
-        * `placed` - In a running order or a result
-        * `changed` - Changed after the import
     ImportEntryStatusEnum:
       enum:
       - new
@@ -12300,17 +12062,6 @@ components:
       - name
       - name_hi
       - registration_open
-    IntakeFee:
-      type: object
-      properties:
-        total:
-          type: integer
-        amount_open:
-          type: boolean
-          description: The event organizer writes the amount.
-      required:
-      - amount_open
-      - total
     IntakeFestivalOption:
       type: object
       properties:
@@ -12346,12 +12097,6 @@ components:
         max_total_per_person:
           type: integer
           nullable: true
-        fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
         entries_open_at:
           type: string
           format: date-time
@@ -12370,9 +12115,6 @@ components:
       - end_date
       - entries_close_at
       - entries_open_at
-      - fee_billing_basis
-      - fee_instructions
-      - fee_instructions_hi
       - id
       - intake_state
       - max_cultural_per_person
@@ -12405,10 +12147,6 @@ components:
           type: boolean
         live_status:
           type: string
-        entry_fee_amount:
-          type: integer
-        effective_fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
         entries_close_at:
           type: string
           format: date-time
@@ -12441,9 +12179,7 @@ components:
       - categories
       - coordinators
       - counts_toward_cap
-      - effective_fee_billing_basis
       - entries_close_at
-      - entry_fee_amount
       - id
       - intake_prompts
       - intake_state
@@ -12512,8 +12248,6 @@ components:
           items:
             type: string
           description: 'Details the card lacks: only these are asked.'
-        no_fee:
-          type: boolean
         entered_category_ids:
           type: array
           items:
@@ -12528,7 +12262,6 @@ components:
       - is_me
       - member_id
       - missing
-      - no_fee
       - village_unit
       - village_unit_hi
     IntakePromptChoiceOption:
@@ -12609,12 +12342,6 @@ components:
           type: string
         is_late:
           type: boolean
-        fee:
-          allOf:
-          - $ref: '#/components/schemas/IntakeFee'
-          nullable: true
-          description: Only in the answer to the phone that sent the form, never by
-            reference code.
       required:
       - created_at
       - full_name
@@ -14166,10 +13893,6 @@ components:
           type: boolean
         is_locked_for_draw:
           type: boolean
-        entry_fee_amount:
-          type: integer
-        effective_fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
         custom_intake_responses:
           type: array
           items:
@@ -14205,8 +13928,6 @@ components:
       - category_name
       - category_name_hi
       - custom_intake_responses
-      - effective_fee_billing_basis
-      - entry_fee_amount
       - is_locked_for_draw
       - module_id
       - module_slug
@@ -14237,11 +13958,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MySheetEditSuggestion'
-        total_fee:
-          type: integer
-        no_fee:
-          type: boolean
-          description: Organizers freed this person from all fees.
       required:
       - display_name
       - display_name_hi
@@ -14249,8 +13965,6 @@ components:
       - my_claims
       - my_edit_suggestions
       - my_entries
-      - no_fee
-      - total_fee
     Named:
       type: object
       properties:
@@ -15122,12 +14836,6 @@ components:
           nullable: true
         public_intake_open:
           type: boolean
-        fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -15137,9 +14845,6 @@ components:
       required:
       - end_date
       - entries_close_at
-      - fee_billing_basis
-      - fee_instructions
-      - fee_instructions_hi
       - id
       - nominations_close_at
       - nominations_open
@@ -15286,10 +14991,6 @@ components:
         seed_number:
           type: integer
           nullable: true
-        entry_fee_amount:
-          type: integer
-        effective_fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
         public_intake_responses:
           type: array
           items:
@@ -15317,8 +15018,6 @@ components:
       - category_id
       - category_name
       - category_name_hi
-      - effective_fee_billing_basis
-      - entry_fee_amount
       - entry_type
       - group_label
       - is_locked_for_draw
@@ -15531,15 +15230,6 @@ components:
           type: string
         rules_summary_hi:
           type: string
-        entry_fee_amount:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-        fee_billing_basis_override:
-          oneOf:
-          - $ref: '#/components/schemas/FeeBillingBasisEnum'
-          - $ref: '#/components/schemas/BlankEnum'
         entries_close_at:
           type: string
           format: date-time
@@ -16277,12 +15967,6 @@ components:
           maximum: 50
           minimum: 1
           nullable: true
-        fee_billing_basis:
-          $ref: '#/components/schemas/FeeBillingBasisEnum'
-        fee_instructions:
-          type: string
-        fee_instructions_hi:
-          type: string
         organizer_name:
           type: string
           maxLength: 200
@@ -16699,10 +16383,6 @@ components:
           type: integer
         maybe_same:
           type: integer
-        with_fee:
-          type: integer
-        no_fee:
-          type: integer
         several:
           type: integer
         no_birth_date:
@@ -16712,12 +16392,10 @@ components:
       required:
       - maybe_same
       - no_birth_date
-      - no_fee
       - no_phone
       - over_limit
       - people
       - several
-      - with_fee
     PerformanceEntry:
       type: object
       description: Privacy-safe PerformanceEntry projection (zero PII, zero private
@@ -17351,6 +17029,16 @@ components:
       - module_slug
       - target
       - value
+    ReasonEnum:
+      enum:
+      - drawn
+      - placed
+      - changed
+      type: string
+      description: |-
+        * `drawn` - In a draw or a match
+        * `placed` - In a running order or a result
+        * `changed` - Changed after the import
     RegistrationEditSuggestionCreate:
       type: object
       properties:

@@ -1,6 +1,7 @@
 # 0012: The site gives no invoices
 
-**Status**: Accepted 2026-12-22 (owner). Built together with the front section of
+**Status**: Accepted 2026-12-22 (owner). Points 3 and 4 about the cash sheet and fees: replaced by
+[0013](0013-no-fees.md). Built together with the front section of
 [spec 038](../../specs/038-public-site-redesign/spec.md).
 
 **Replaces**: [0007](0007-invoices-for-everyone.md), and in [0002](0002-invoices-only-no-payment-tracking.md) the part

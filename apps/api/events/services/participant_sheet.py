@@ -43,7 +43,6 @@ from events.services.excel_io import (
     _team_village_summary,
     contains_devanagari,
 )
-from events.services.fees import effective_fee_billing_basis
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
 from events.services.pairing import carry_into_pair
 from events.services.team_people import profile_for_team_member
@@ -690,8 +689,6 @@ def build_festival_participant_sheet(
             "status": reg.status,
             "status_label": reg.get_status_display(),
             "seed_number": reg.seed_number,
-            "entry_fee_amount": int(mod.entry_fee_amount or 0),
-            "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
             "public_intake_responses": project_custom_intake_responses(
                 mod, reg.custom_intake_responses, public_only=True
             ),
@@ -747,9 +744,6 @@ def build_festival_participant_sheet(
             "venue_hi": festival.venue_hi,
             "entries_close_at": festival.entries_close_at,
             "public_intake_open": festival.public_intake_open,
-            "fee_billing_basis": festival.fee_billing_basis,
-            "fee_instructions": festival.fee_instructions,
-            "fee_instructions_hi": festival.fee_instructions_hi,
             "nominations_open": bool(festival.nominations_open),
             "nominations_close_at": (
                 festival.nominations_close_at.isoformat()

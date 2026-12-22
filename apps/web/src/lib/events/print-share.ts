@@ -34,7 +34,6 @@ export interface PublicPrintRow {
   village_unit_hi: string;
   needs_partner: boolean;
   seed_number: number | null;
-  entry_fee_amount: number;
   status: string;
   /** Spec 037: such as P-0427, one for each person of the entry. */
   person_numbers: string;
@@ -84,7 +83,6 @@ export function toPublicPrintRow(
     village_unit_hi: row.village_unit_hi ?? "",
     needs_partner: Boolean(row.needs_partner),
     seed_number: row.seed_number ?? null,
-    entry_fee_amount: Math.max(0, Math.trunc(row.entry_fee_amount ?? 0)),
     status: row.status,
     person_numbers: personNumbers(row),
     ...(Array.isArray(rawPublicPrompts) && rawPublicPrompts.length > 0

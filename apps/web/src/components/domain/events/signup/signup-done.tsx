@@ -12,12 +12,11 @@ import { EventInvite } from "@/components/domain/site/invite";
 import { TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import type { IntakeReceipt } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/document-lang";
 import type { SignupWho } from "@/lib/events/signup";
 import { pickField } from "@/lib/pick";
 
 /**
- * After sending: whether they are on the list, the number, the fee, and the one thing to do next. For
+ * After sending: whether they are on the list, the number, and the one thing to do next. For
  * oneself that is the profile, for somebody else the link to connect, for a guest an account.
  */
 export function SignupDone({
@@ -44,7 +43,6 @@ export function SignupDone({
   const findPath = `/events/${slug}/participants?q=${encodeURIComponent(name)}`;
   const own = who === "SELF" || isMyChild;
   const games = [...new Set(receipt.items.map((i) => pickField(locale, i, "module_label")))].filter(Boolean);
-  const fee = receipt.fee;
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -87,17 +85,7 @@ export function SignupDone({
           </span>
         </Fact>
         {games.length > 0 && <Fact label={t("step.events")}>{games.join(", ")}</Fact>}
-        {fee && (
-          <Fact label={t("total")}>
-            <span className="tabular-nums" data-testid="signup-total">
-              {fee.amount_open ? t("amountOpen") : fee.total > 0 ? rupees(fee.total) : t("free")}
-            </span>
-          </Fact>
-        )}
       </dl>
-      {fee && fee.total > 0 && (
-        <p className="text-muted-foreground">{t(isIn ? "payOrganizer" : "payAfterApproval")}</p>
-      )}
 
       <p className="text-muted-foreground">{t("purpose")}</p>
 

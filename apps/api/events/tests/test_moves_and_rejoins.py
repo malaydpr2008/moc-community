@@ -13,7 +13,6 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.guests import create_guest_profile
 from events.models import (
     EventRegistration,
-    Festival,
     RegistrationEditSuggestion,
 )
 from events.tests.test_registration_excel import (
@@ -21,8 +20,6 @@ from events.tests.test_registration_excel import (
     _user_client,
 )
 
-PER_ACTIVITY = Festival.FeeBillingBasis.PER_ACTIVITY
-PER_ENTRY = Festival.FeeBillingBasis.PER_ENTRY
 MOVES = ["direct", "site_form", "suggestion"]
 PROMPT = {
     "key": "size",
@@ -38,14 +35,8 @@ PROMPT = {
 }
 
 
-def _env(basis: str = PER_ENTRY) -> dict[str, Any]:
+def _env() -> dict[str, Any]:
     env = _setup_excel_festival(slug="move-meet")
-    fest = env["festival"]
-    fest.fee_billing_basis = basis
-    fest.save()
-    for name, fee in (("chess", 100), ("carrom", 250), ("badminton", 100)):
-        env[name].entry_fee_amount = fee
-        env[name].save()
     client, admin = _user_client("mover@samaj.test", "Move Admin", RoleAssignment.Role.ADMIN)
     env.update(client=client, admin=admin)
     return env

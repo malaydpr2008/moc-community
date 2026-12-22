@@ -22,7 +22,7 @@ import { pickField } from "@/lib/pick";
 
 const INPUT = "min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base";
 
-/** Every game of the event on one screen: kind, fee, last date, groups and places. */
+/** Every game of the event on one screen: kind, last date, groups and places. */
 export function GamesSetup({ slug }: { slug: string }) {
   const t = useTranslations("gamesSetup");
   const locale = useLocale();
@@ -87,8 +87,8 @@ export function GamesSetup({ slug }: { slug: string }) {
       if (!draft) continue;
       const name = pickField(locale, mod, "name");
       const changes = changesOf(mod, draft);
-      if (changes === "fee" || changes === "places") {
-        setError(`${name}: ${t(changes === "fee" ? "badFee" : "badPlaces")}`);
+      if (changes === "places") {
+        setError(`${name}: ${t("badPlaces")}`);
         document.getElementById(mod.slug ?? "")?.scrollIntoView({ block: "center" });
         return;
       }
@@ -229,7 +229,7 @@ export function GamesSetup({ slug }: { slug: string }) {
             className="scroll-mt-24 space-y-4 rounded-2xl border border-border bg-card p-4"
           >
             <h2 className="font-heading text-lg font-bold">{pickField(locale, mod, "name")}</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
                 <span className="text-base font-medium">{t("kind")}</span>
                 <select
@@ -242,17 +242,6 @@ export function GamesSetup({ slug }: { slug: string }) {
                   <option value="CULTURAL">{t("kinds.CULTURAL")}</option>
                   {draft.kind === "OTHER" && <option value="OTHER">{t("kinds.OTHER")}</option>}
                 </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-base font-medium">{t("fee")}</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={draft.fee}
-                  onChange={(e) => edit(mod.id, { fee: e.target.value })}
-                  className={INPUT}
-                />
               </label>
               <label className="block space-y-1">
                 <span className="text-base font-medium">{t("lastDate")}</span>

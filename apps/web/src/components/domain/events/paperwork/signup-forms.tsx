@@ -4,7 +4,6 @@
  */
 import type { FestivalDetail } from "@moc-community/api-client";
 
-import { rupees } from "@/lib/events/document-lang";
 import { formGames } from "@/lib/events/paper-kit";
 
 import { PaperHeader, PaperPage, Tick, WriteLine, type PaperCommon } from "./paper-frame";
@@ -19,8 +18,8 @@ export function SignupForm({ event, late = false, ...c }: PaperCommon & { event:
         <p className="border border-stone-700 p-1.5 text-xs font-semibold">
           {pl(
             lang,
-            "The last date has passed. This is a request, not an entry, until the organizers accept it. Pay only after that.",
-            "आखिरी तारीख निकल चुकी है। आयोजकों की मंज़ूरी तक यह केवल अनुरोध है, प्रविष्टि नहीं। मंज़ूरी के बाद ही भुगतान करें।",
+            "The last date has passed. This is a request, not an entry, until the organizers accept it.",
+            "आखिरी तारीख निकल चुकी है। आयोजकों की मंज़ूरी तक यह केवल अनुरोध है, प्रविष्टि नहीं।",
           )}
         </p>
       )}
@@ -53,9 +52,6 @@ export function SignupForm({ event, late = false, ...c }: PaperCommon & { event:
                 </span>
               )}
             </div>
-            <span className="shrink-0 tabular-nums">
-              {game.entry_fee_amount ? rupees(game.entry_fee_amount) : pl(lang, "Free", "निःशुल्क")}
-            </span>
           </div>
         ))}
       </div>

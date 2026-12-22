@@ -1,21 +1,26 @@
 # Roadmap from 22 December 2026
 
-The owner set the order: registration first, then the redesign, then calculations. The event is on 2 and 3 January 2027,
-and entries close on 23 December at 23:59 (poetry on 25 December). Dates below are a proposal.
+The owner set the order, and changed it on 22 December: the site must first let one person run the event. The idea is in
+[docs/13](13-running-an-event-alone.md). The event is on 2 and 3 January 2027. Dates below are a proposal.
 
 | Step | Specs | When | Done when |
 |---|---|---|---|
-| 1. Finish registration | [036](../specs/036-invoices-for-everyone/spec.md), [037](../specs/037-person-number-and-same-person/spec.md) | 22 to 24 December | Everyone has a number, birth dates come from a calendar |
-| 2. Public site | [038](../specs/038-public-site-redesign/spec.md) | 24 to 27 December | The site opens on the event, and the owner approved the look |
-| 3. Workspace | [039](../specs/039-organizer-workspace-redesign/spec.md) | 26 to 29 December, place by place | Every tool has one home, and none is lost |
-| 4. Freeze and rehearsal | none | 30 December to 3 January | One full practice of draw, scoring and printing. Only repairs go live |
-| 5. Calculations | [040](../specs/040-match-score-and-analysis/spec.md), [041](../specs/041-schedule-without-clashes/spec.md) | After the event | |
-| 6. Live schedule and TV | [042](../specs/042-live-schedule-and-controllers/spec.md) | After 5 | |
-| 7. Statistics and chances | [043](../specs/043-game-statistics-and-chances/spec.md) | After 6 | |
+| 1. Entries, public site, no invoices | 036, 037, 038 | Done on 22 December | Live |
+| 2. No fees | [045](../specs/045-no-fees/spec.md) | 23 December | No word about money on the site |
+| 3. Volunteers can sign up | [051](../specs/051-volunteers-and-duty/spec.md), stories 1 and 2 | 23 to 24 December | A member volunteers in 10 seconds, and is approved with one tap |
+| 4. Quick control | [046](../specs/046-quick-control/spec.md) | 24 to 25 December | 20 results by one person, each under 5 seconds |
+| 5. Helpers, leaders, silent places | [047](../specs/047-helpers/spec.md), rest of 051 (also "being played now" and trust) | 25 to 27 December | A silent match reaches somebody within 5 minutes |
+| 6. Plan, forecast, one line for each game | [052](../specs/052-one-line-for-each-game/spec.md) | 27 to 28 December | The plan of both days is made in 10 minutes |
+| 7. Alerts and "Start the event" | [048](../specs/048-alerts/spec.md) | 28 December | Three test phones get the alert within a minute |
+| 8. Cricket page | [050](../specs/050-cricket-pages/spec.md) | 28 to 29 December | Numbers equal a hand count |
+| 9. Monitor, then news | [049](../specs/049-monitor/spec.md), [013](../specs/013-news-feed-and-sharing/spec.md) | 29 December, if time is left | 8 places on one laptop screen |
+| 10. Freeze and rehearsal | none | 30 December to 3 January | One full practice day with volunteers. Only repairs go live |
+| 11. After the event | [039](../specs/039-organizer-workspace-redesign/spec.md), 040, 041 (automatic proposal), 042 (TV), 043, [044](../specs/044-community-pages/spec.md) | From 4 January | |
 
 ## Checkpoint: before the link is shared
 
-The owner shares the link of the site with everyone only after the redesign (steps 2 and 3). This is the largest check of
+The owner shares the link of the site with everyone only after the redesign (steps 2 to 4). The Volunteer link can go
+earlier to people the owner knows. This is the largest check of
 the plan. Before it:
 
 - the owner has approved the pictures, and then the finished pages on a phone and a computer;
@@ -26,14 +31,27 @@ the plan. Before it:
 
 ## If time gets short
 
-- Step 4 is not shortened. What is not ready on 29 December waits until after the event.
-- Of the workspace, "Today", "Entries" and "Papers" come first. The rest keeps its old pages.
-- One small part of spec 041 is worth having before the event: the list "Games sharing players" (spec 037, story 4). With
-  it, staff can avoid clashes by hand.
-- The live schedule and TV pages of today stay in use for this event.
+- Step 10 is not shortened. What is not ready on 29 December waits until after the event.
+- Steps 3 to 6 are worth more than all later ones together. They are finished before the next one begins.
+- News is dropped first, then the graphs of the cricket pages, then Monitor: the phone does the same work.
+- The papers and the existing screens for schedule, scoring and TV stay in use, so each step can fail without harm.
+
+## Dates for the plan of the event
+
+| By | What | Who |
+|---|---|---|
+| 26 December | Places and hours of both days, minutes for a match of each game | Owner |
+| 28 December | Entries are on the site. Until the owner says so, nobody creates them | Owner says when |
+| 29 December | Draws are made | Owner, with the site |
+| 30 December | "Does it fit?", the plan, clashes of players solved | Owner, with the site |
+| 31 December | "Show to everyone" with possible times | Owner |
+| 2 and 3 January | The forecast takes over | The site |
 
 ## Work that needs people, not code
 
 - Bring in the entries that are only in the sheets.
 - Collect mobile numbers and birth dates, village by village.
-- Decide the pairs that may be one person, and mark the honored people who pay no fee.
+- Decide the pairs that may be one person.
+- Find a deputy, 3 or 4 leaders, and one scorer and one second scorer for cricket. Share the Volunteer link for the others:
+  about 10 people at least, 24 for comfort.
+- Ask people to turn alerts on, best with the message that shares the site.

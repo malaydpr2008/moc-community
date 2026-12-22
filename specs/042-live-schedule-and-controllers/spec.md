@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-22
 
-**Status**: Recorded only, as the owner asked. To be built after the redesign
+**Status**: Split on 2026-12-22. Stories 1 and 2 are now [spec 046](../046-quick-control/spec.md), story 3 is
+[spec 047](../047-helpers/spec.md), and the organizer's screen is [spec 049](../049-monitor/spec.md). Only **story 4, the TV for the
+hall**, stays here, for after the event
 
 **Input**: Owner request of 2026-12-22: "build a schedule display and allow admin to mark them done , live while upcoming will keep flowing till all matches pass through live and done pipeline … always allow admin full control while put a controller for admin on same page to provide controls to others and they get controller for them selves. This feature will come after ui ux redesign so just record this. live tv feature will show live cricket and volleyball status."
 

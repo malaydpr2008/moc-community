@@ -5473,8 +5473,8 @@ def export_registration_template_xlsx(
 
     # Spec 033 FR-019: which groups belong to which game, ready to copy into the first sheet.
     groups_sheet = book.create_sheet("Games and groups")
-    groups_sheet.append(["Game / Activity", "Category", "Play Format", "Group", "Fee per person"])
-    _style_header(groups_sheet, [26, 30, 16, 14, 16])
+    groups_sheet.append(["Game / Activity", "Category", "Play Format", "Group"])
+    _style_header(groups_sheet, [26, 30, 16, 14])
     for cat in cat_qs.select_related("module"):
         if cat.registration_open:
             _append_safe(
@@ -5484,7 +5484,6 @@ def export_registration_template_xlsx(
                     cat.display_name,
                     _label_for(active_blocks, entry_type=cat.entry_type),
                     _label_for(active_blocks, gender=cat.gender_filter or ""),
-                    int(cat.module.entry_fee_amount or 0),
                 ],
             )
 

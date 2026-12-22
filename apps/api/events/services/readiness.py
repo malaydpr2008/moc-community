@@ -14,7 +14,6 @@ from django.utils import timezone
 from accounts.models import MemberProfile, community_today
 from core.history import record
 from events.models import ActivityModule, EventCategory, EventInfo, EventRegistration, Festival
-from events.services.caps import is_cultural_module, is_fun_module
 from events.services.people import open_questions
 
 BLOCK = "BLOCK"
@@ -55,16 +54,11 @@ def check(festival: Festival) -> dict[str, Any]:
     modules = list(festival.modules.filter(on_entry_form=True).prefetch_related("categories"))
     if not modules:
         items.append(_item("no_games", BLOCK, "games"))
-    paid_cultural = any(m.entry_fee_amount for m in modules if is_cultural_module(m))
     for module in modules:
         if module.live_status != ActivityModule.LiveStatus.UPCOMING:
             continue
         if not any(c.registration_open for c in module.categories.all()):
             items.append(_item("no_open_group", BLOCK, "games", module))
-        # Cultural events may all be free; one free among paid ones is probably forgotten.
-        needs_fee = not is_fun_module(module) and (paid_cultural or not is_cultural_module(module))
-        if needs_fee and not module.entry_fee_amount:
-            items.append(_item("no_fee", WARN, "games", module))
         if module.entries_close_at is not None:
             items.extend(_last_date_items(module.entries_close_at, module))
     if not festival.organizer_name and not festival.organizer_name_hi:

@@ -1204,23 +1204,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/cash-sheet/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Everyone who has a fee, for the printed sheet at the cash counter */
-        get: operations["getCashSheet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -1721,7 +1704,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every person in an event with their games, limit and fee (staff only)
+         * Every person in an event with their games and limit (staff only)
          * @description Spec 033: everyone entered, once each, and the people who may be one person.
          */
         get: operations["listFestivalPeople"];
@@ -1754,43 +1737,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/people/fee-waivers/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Free a person from all fees of an event (organizers only)
-         * @description Spec 035: free someone honored for studies or achievements from every fee of the event.
-         */
-        post: operations["giveFeeWaiver"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/people/fee-waivers/{member_id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Take back a waiver that staff gave (organizers only) */
-        delete: operations["takeBackFeeWaiver"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/people/list.xlsx": {
         parameters: {
             query?: never;
@@ -1798,7 +1744,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One row per person with games, limit and fee, as an Excel sheet (staff only) */
+        /** One row per person with games and limit, as an Excel sheet (staff only) */
         get: operations["downloadFestivalPeopleList"];
         put?: never;
         post?: never;
@@ -3544,9 +3490,6 @@ export interface components {
             template_config?: unknown;
             rules_summary?: string;
             rules_summary_hi?: string;
-            /** Format: int64 */
-            entry_fee_amount?: number;
-            fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
@@ -3858,22 +3801,6 @@ export interface components {
         };
         CardsMade: {
             made: number;
-        };
-        CashSheet: {
-            rows: components["schemas"]["CashSheetRow"][];
-            total: number;
-        };
-        CashSheetRow: {
-            person_number: string;
-            name: string;
-            name_hi: string;
-            village_unit: string;
-            village_unit_hi: string;
-            team_name: string;
-            games: components["schemas"]["Named"][];
-            amount: number;
-            /** @description Shown as No fee; the reason is for staff only. */
-            waived: boolean;
         };
         CasualMatchCreate: {
             game_preset: string;
@@ -4678,10 +4605,8 @@ export interface components {
             pairs: components["schemas"]["MaybeSamePair"][];
             typed_only: components["schemas"]["TypedOnly"][];
             counts: components["schemas"]["PeopleCounts"];
-            /** @description May free someone from fees: organizers only. */
-            can_free: boolean;
         };
-        /** @description Staff only: it holds the phone, father's name and why someone owes no fee. */
+        /** @description Staff only: it holds the phone and the father's name. */
         EventPerson: {
             /** Format: uuid */
             member_id: string;
@@ -4698,8 +4623,6 @@ export interface components {
             cultural: components["schemas"]["PersonGame"][];
             fun: components["schemas"]["PersonGame"][];
             over_limit: boolean;
-            total: number;
-            waivers: components["schemas"]["FeeWaiverReason"][];
         };
         EventRegistrationCreate: {
             /** Format: uuid */
@@ -4899,32 +4822,6 @@ export interface components {
             events: components["schemas"]["FamilyEvent"][];
         };
         /**
-         * @description * `PER_ACTIVITY` - Per activity/game
-         *     * `PER_ENTRY` - Per category entry
-         *     * `PER_TEAM` - One fee per team entry
-         * @enum {string}
-         */
-        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY" | "PER_TEAM";
-        FeeWaiverReason: {
-            reason: components["schemas"]["FeeWaiverReasonEnum"];
-            note: string;
-        };
-        /**
-         * @description * `STUDIES` - Good studies
-         *     * `ACHIEVEMENT` - Extraordinary achievement
-         *     * `OTHER` - Other
-         *     * `NOMINATION` - Approved nomination
-         * @enum {string}
-         */
-        FeeWaiverReasonEnum: "STUDIES" | "ACHIEVEMENT" | "OTHER" | "NOMINATION";
-        /**
-         * @description * `STUDIES` - Good studies
-         *     * `ACHIEVEMENT` - Extraordinary achievement
-         *     * `OTHER` - Other
-         * @enum {string}
-         */
-        FeeWaiverStaffReasonEnum: "STUDIES" | "ACHIEVEMENT" | "OTHER";
-        /**
          * @description * `VISIBLE` - Visible
          *     * `HIDDEN` - Hidden
          * @enum {string}
@@ -4979,9 +4876,6 @@ export interface components {
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
-            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
-            fee_instructions?: string;
-            fee_instructions_hi?: string;
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
@@ -5041,9 +4935,6 @@ export interface components {
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
-            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
-            fee_instructions?: string;
-            fee_instructions_hi?: string;
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
@@ -5164,13 +5055,6 @@ export interface components {
          * @enum {string}
          */
         GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
-        GiveWaiver: {
-            /** Format: uuid */
-            member_id: string;
-            reason: components["schemas"]["FeeWaiverStaffReasonEnum"];
-            /** @default  */
-            note: string;
-        };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
@@ -5363,15 +5247,8 @@ export interface components {
             game_hi: string;
             group: string;
             group_hi: string;
-            reason: components["schemas"]["ImportEntryKeptReasonEnum"];
+            reason: components["schemas"]["ReasonEnum"];
         };
-        /**
-         * @description * `drawn` - In a draw or a match
-         *     * `placed` - In a running order or a result
-         *     * `changed` - Changed after the import
-         * @enum {string}
-         */
-        ImportEntryKeptReasonEnum: "drawn" | "placed" | "changed";
         /**
          * @description * `new` - new
          *     * `already` - already
@@ -5528,11 +5405,6 @@ export interface components {
             max_participants: number | null;
             active_count: number;
         };
-        IntakeFee: {
-            total: number;
-            /** @description The event organizer writes the amount. */
-            amount_open: boolean;
-        };
         IntakeFestivalOption: {
             /** Format: uuid */
             id: string;
@@ -5549,9 +5421,6 @@ export interface components {
             max_sports_per_person: number | null;
             max_cultural_per_person: number | null;
             max_total_per_person: number | null;
-            fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
-            fee_instructions: string;
-            fee_instructions_hi: string;
             /** Format: date-time */
             entries_open_at: string | null;
             /** Format: date-time */
@@ -5569,8 +5438,6 @@ export interface components {
             template_type: string;
             is_cultural: boolean;
             live_status: string;
-            entry_fee_amount: number;
-            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             /** Format: date-time */
             entries_close_at: string | null;
             is_registration_closed: boolean;
@@ -5610,7 +5477,6 @@ export interface components {
             age: number | null;
             /** @description Details the card lacks: only these are asked. */
             missing: string[];
-            no_fee: boolean;
             entered_category_ids: string[];
         };
         IntakePromptChoiceOption: {
@@ -5649,8 +5515,6 @@ export interface components {
             has_warnings: boolean;
             review_note?: string;
             is_late: boolean;
-            /** @description Only in the answer to the phone that sent the form, never by reference code. */
-            fee?: components["schemas"]["IntakeFee"] | null;
         };
         IntakeReceiptItem: {
             module_label: string;
@@ -6301,8 +6165,6 @@ export interface components {
             partner_team_hi: string;
             needs_partner: boolean;
             is_locked_for_draw: boolean;
-            entry_fee_amount: number;
-            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
@@ -6324,9 +6186,6 @@ export interface components {
             my_entries: components["schemas"]["MySheetEntry"][];
             my_claims: components["schemas"]["MySheetClaim"][];
             my_edit_suggestions: components["schemas"]["MySheetEditSuggestion"][];
-            total_fee: number;
-            /** @description Organizers freed this person from all fees. */
-            no_fee: boolean;
         };
         Named: {
             name: string;
@@ -6669,9 +6528,6 @@ export interface components {
             /** Format: date-time */
             entries_close_at: string | null;
             public_intake_open: boolean;
-            fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
-            fee_instructions: string;
-            fee_instructions_hi: string;
             nominations_open: boolean;
             /** Format: date-time */
             nominations_close_at: string | null;
@@ -6729,8 +6585,6 @@ export interface components {
             status: components["schemas"]["RegistrationStatusEnum"];
             status_label: string;
             seed_number: number | null;
-            entry_fee_amount: number;
-            effective_fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             public_intake_responses: components["schemas"]["PublicIntakeResponse"][];
             needs_partner: boolean;
             is_locked_for_draw: boolean;
@@ -6811,9 +6665,6 @@ export interface components {
             template_config?: unknown;
             rules_summary?: string;
             rules_summary_hi?: string;
-            /** Format: int64 */
-            entry_fee_amount?: number;
-            fee_billing_basis_override?: components["schemas"]["FeeBillingBasisEnum"] | components["schemas"]["BlankEnum"];
             /** Format: date-time */
             entries_close_at?: string | null;
             counts_toward_cap?: boolean;
@@ -7109,9 +6960,6 @@ export interface components {
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
-            fee_billing_basis?: components["schemas"]["FeeBillingBasisEnum"];
-            fee_instructions?: string;
-            fee_instructions_hi?: string;
             organizer_name?: string;
             organizer_name_hi?: string;
             nominations_open?: boolean;
@@ -7281,8 +7129,6 @@ export interface components {
             people: number;
             over_limit: number;
             maybe_same: number;
-            with_fee: number;
-            no_fee: number;
             several: number;
             no_birth_date: number;
             no_phone: number;
@@ -7526,6 +7372,13 @@ export interface components {
             module_name_hi: string;
             value: string;
         };
+        /**
+         * @description * `drawn` - In a draw or a match
+         *     * `placed` - In a running order or a result
+         *     * `changed` - Changed after the import
+         * @enum {string}
+         */
+        ReasonEnum: "drawn" | "placed" | "changed";
         RegistrationEditSuggestionCreate: {
             /** Format: uuid */
             registration_id: string;
@@ -10980,29 +10833,6 @@ export interface operations {
             };
         };
     };
-    getCashSheet: {
-        parameters: {
-            query?: {
-                module_id?: string[];
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CashSheet"];
-                };
-            };
-        };
-    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -11865,55 +11695,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardsMade"];
-                };
-            };
-        };
-    };
-    giveFeeWaiver: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GiveWaiver"];
-                "application/x-www-form-urlencoded": components["schemas"]["GiveWaiver"];
-                "multipart/form-data": components["schemas"]["GiveWaiver"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventPeople"];
-                };
-            };
-        };
-    };
-    takeBackFeeWaiver: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                member_id: string;
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventPeople"];
                 };
             };
         };

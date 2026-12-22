@@ -19,7 +19,6 @@ from core.history import diff, record
 from core.private_images import PrivateImageError, sanitize_private_image
 from events.models import EventAward, Festival, TalentNomination
 from events.permissions import can_manage_festival
-from events.services.fee_waivers import follow_nomination
 
 VALID_NOMINATION_FILTERS = ("PENDING", "SHORTLISTED", "APPROVED", "REJECTED", "ALL")
 
@@ -409,7 +408,6 @@ def review_talent_nomination(
             "ceremony_order": nom.ceremony_order,
         },
     )
-    follow_nomination(nom, actor=actor)
     return _serialize_staff_nomination(nom)
 
 

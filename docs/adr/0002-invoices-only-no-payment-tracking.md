@@ -1,7 +1,7 @@
 # 0002: The site gives invoices and does not track payments
 
-**Status**: Invoices replaced by [0012](0012-no-invoices.md); the site still never records payments. Accepted 2026-12-22
-(owner). Built by [spec 034](../../specs/034-invoices-only/spec.md).
+**Status**: Invoices replaced by [0012](0012-no-invoices.md) and fees by [0013](0013-no-fees.md); the site still never
+records payments. Accepted 2026-12-22 (owner). Built by [spec 034](../../specs/034-invoices-only/spec.md).
 
 **Replaces**: receipt upload and approval (specs 027, 028, 029), paid marks and money totals (spec 032 FR-008, FR-032,
 FR-033), the screenshot on the invoice (spec 033 FR-002 to FR-006).

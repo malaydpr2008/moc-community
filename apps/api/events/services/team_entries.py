@@ -327,8 +327,8 @@ def card_for_team_name(
     category: EventCategory, member: MemberProfile | None, name: str
 ) -> tuple[MemberProfile | None, str]:
     """Spec 031 FR-005: in a team (or group) entry a name staff type becomes a guest card
-    (spec 010), so the player can be picked for the XI, pay and claim it later. Pairs keep the
-    name: their payment path makes the card when it is needed."""
+    (spec 010), so the player can be picked for the XI and claim it later. Pairs keep the name:
+    their card is made when it is needed."""
     name = (name or "").strip()
     if member is not None or not name:
         return member, "" if member is not None else name

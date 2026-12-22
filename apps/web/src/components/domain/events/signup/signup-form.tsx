@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
-import { FeeList } from "@/components/domain/events/signup/fee-list";
+import { ChosenGames } from "@/components/domain/events/signup/chosen-games";
 import { GameRow, NotFitting, type PickableGame } from "@/components/domain/events/signup/game-picker";
 import {
   Fact,
@@ -40,11 +40,9 @@ import {
   type IntakePerson,
   type IntakeReceipt,
 } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/document-lang";
 import {
   addKeptEntry,
   askedDetails,
-  commonFee,
   draftHasAnswers,
   draftKey,
   fittingGames,
@@ -54,7 +52,6 @@ import {
   missingDetails,
   parseDraft,
   parseKeptEntries,
-  signupFees,
   teamPlayerNames,
   type KeptEntry,
   type RequiredDetail,
@@ -290,20 +287,6 @@ export function SignupForm({ slug }: { slug: string }) {
     () => new Set(modules.filter((m) => m.categories.some((c) => entered.has(c.id))).map((m) => m.id)),
     [modules, entered],
   );
-  const fees = useMemo(
-    () =>
-      signupFees(
-        // One more group of a game the person is in already costs nothing more.
-        modules.map((m) =>
-          alreadyIn.has(m.id) && m.effective_fee_billing_basis !== "PER_ENTRY" ? { ...m, entry_fee_amount: 0 } : m,
-        ),
-        chosen,
-        name,
-        Boolean(known?.no_fee),
-      ),
-    [modules, alreadyIn, chosen, name, known],
-  );
-
   const formatTime = (iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
@@ -589,7 +572,7 @@ export function SignupForm({ slug }: { slug: string }) {
       writeStore(draftKey(slug), null);
       setReceipt(res.data);
       setRestored(false);
-      if (res.data.fee) {
+      if (res.data.request_type !== "CORRECTION") {
         const list = addKeptEntry(parseKeptEntries(readStore(keptEntriesKey(slug))), {
           // The number that opens the status page.
           number: res.data.reference_code,
@@ -928,7 +911,6 @@ export function SignupForm({ slug }: { slug: string }) {
 
   const gamesOf = (key: "main" | "fun" | "cultural"): PickableGame[] =>
     games.filter(({ mod }) => (mod.kind === "FUN" ? "fun" : mod.is_cultural ? "cultural" : "main") === key);
-  const saidFee = commonFee(modules);
   const enteredNames = modules
     .filter((m) => alreadyIn.has(m.id))
     .map((m) => pickField(locale, m, "name"))
@@ -940,7 +922,6 @@ export function SignupForm({ slug }: { slug: string }) {
     caps.culturalLimit !== null && (caps.totalLimit === null || caps.culturalLimit < caps.totalLimit)
       ? t("mostCultural", { limit: caps.culturalLimit })
       : "",
-    saidFee !== null ? t("feeEach", { amount: rupees(saidFee) }) : "",
   ].filter(Boolean);
 
   const section = (key: "main" | "fun" | "cultural") => {
@@ -975,7 +956,6 @@ export function SignupForm({ slug }: { slug: string }) {
                   setSelected((prev) => change(prev));
                 }}
                 full={!isCorrection && counts && !alreadyIn.has(mod.id) && (bucketFull || caps.totalFull)}
-                saidFee={saidFee}
                 extraClosing={
                   last && last !== options.festival.entries_close_at && !hasPassed(last) && !isCorrection
                     ? ti("closesAtLabel", { time: formatTime(last) })
@@ -1001,7 +981,7 @@ export function SignupForm({ slug }: { slug: string }) {
     );
   };
 
-  const feeList = <FeeList modules={modules} selected={chosen} fees={fees} alreadyIn={alreadyIn} />;
+  const chosenGames = <ChosenGames modules={modules} selected={chosen} />;
 
   if (step === "events") {
     const next = () => {
@@ -1067,7 +1047,7 @@ export function SignupForm({ slug }: { slug: string }) {
             <div className="hidden lg:block">
               <h2 className="font-heading text-xl font-bold">{t("yourRegistration")}</h2>
               <p className="break-words">{name}</p>
-              {fees.lines.length > 0 && feeList}
+              {chosenGames}
             </div>
             <StepButtons
               next={t("nextReview")}
@@ -1124,7 +1104,7 @@ export function SignupForm({ slug }: { slug: string }) {
               .join("; ") || t("noEventChosen")}
           </p>
         ) : (
-          feeList
+          chosenGames
         )}
       </section>
       {form.correctionNote.trim() && requestType !== "NEW" && (
@@ -1132,14 +1112,6 @@ export function SignupForm({ slug }: { slug: string }) {
           <h2 className="font-heading text-[19px] font-bold">{ti("correctionNote")}</h2>
           <p className="whitespace-pre-line break-words">{form.correctionNote.trim()}</p>
         </section>
-      )}
-      {!isCorrection && (
-        <div className="space-y-2 text-muted-foreground">
-          <p>{t("whoSetsFee")}</p>
-          {fees.total > 0 && options.festival.fee_instructions && (
-            <p className="whitespace-pre-line break-words">{pickField(locale, options.festival, "fee_instructions")}</p>
-          )}
-        </div>
       )}
       <StepButtons
         next={busy ? ti("submitting") : t(isCorrection ? "sendChange" : state === "LATE" ? "sendLate" : "submit")}

@@ -15,7 +15,6 @@ from core.models import HistoryEntry
 from events.models import (
     Draw,
     EventRegistration,
-    FeeWaiver,
     Festival,
     Match,
     RegistrationImport,
@@ -199,14 +198,15 @@ def test_only_organizers_undo_and_nothing_private_is_kept(event: Festival, admin
 # --- A sheet from before ------------------------------------------------------------------------
 
 
-def test_an_old_sheet_with_invoice_numbers_still_comes_in(event: Festival) -> None:  # noqa: F811
-    """Sheets saved before ADR 0012 have that column; it means nothing now."""
+def test_an_old_sheet_with_money_columns_still_comes_in(event: Festival) -> None:  # noqa: F811
+    """Sheets saved before ADR 0012 and 0013 have these columns; they mean nothing now."""
     row = _row("Art 1", "Asha Devi", **{"Mobile No.": "9800000001"})
-    _bring_in(event, [*row, "INV-ABC234"], head=[*HEAD, "Invoice No."])
+    old = {"Invoice No.": "INV-ABC234", "Fee per person": 100, "Fee ₹ / शुल्क": "100 paid"}
+    _bring_in(event, [*row, *old.values()], head=[*HEAD, *old])
     assert EventRegistration.objects.get().member.full_name == "Asha Devi"
     for mode in ("staff", "public"):
         sheet = load_workbook(io.BytesIO(export_registrations_xlsx(event, mode=mode))).active
-        assert not any("invoice" in str(c.value).lower() for c in sheet[1])
+        assert not any(w in str(c.value).lower() for c in sheet[1] for w in ("invoice", "fee"))
 
 
 # --- One row per person -------------------------------------------------------------------------
@@ -223,18 +223,6 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     assert len(rows) == 3
     by_name = {str(r[1]).lstrip("'"): r for r in rows[1:]}
     assert not str(by_name["=Asha"][1]).startswith("=")
-    assert (by_name["=Asha"][7], by_name["=Asha"][11]) == (3, 200)
-    assert not by_name["=Asha"][13]
-    assert by_name["Bela Ben"][13]
-
-
-def test_someone_freed_from_fees_keeps_their_card(event: Festival, admin: Admin) -> None:  # noqa: F811
-    """Spec 035: the waiver must still be there when the corrected sheet is uploaded."""
-    row = _row("Art 2", "Bela Ben", **{"Mobile No.": "9800000002"})
-    made = _bring_in(event, row)
-    bela = MemberProfile.objects.get(full_name="Bela Ben")
-    FeeWaiver.objects.create(festival=event, member=bela, reason="STUDIES")
-    out = _undo(admin[0], made)
-    assert (out["removed"], out["people_removed"]) == (1, 0)
-    _bring_in(event, row)
-    assert EventRegistration.objects.get(member__full_name="Bela Ben").member_id == bela.pk
+    assert by_name["=Asha"][7] == 3
+    assert not by_name["=Asha"][11]
+    assert by_name["Bela Ben"][11]

@@ -120,10 +120,7 @@ from events.views_ops import (
 )
 from events.views_paperwork import FestivalPaperworkPackView
 from events.views_people import (
-    CashSheetView,
     CategoryBuildTeamView,
-    FestivalFeeWaiversView,
-    FestivalFeeWaiverView,
     FestivalPastImportsView,
     FestivalPeopleCardsView,
     FestivalPeopleListFileView,
@@ -509,21 +506,10 @@ urlpatterns = [
     ),
     path("festivals/<slug:slug>/people/", FestivalPeopleView.as_view(), name="festival-people"),
     path(
-        "festivals/<slug:slug>/people/fee-waivers/",
-        FestivalFeeWaiversView.as_view(),
-        name="festival-fee-waivers",
-    ),
-    path(
-        "festivals/<slug:slug>/people/fee-waivers/<uuid:member_id>/",
-        FestivalFeeWaiverView.as_view(),
-        name="festival-fee-waiver",
-    ),
-    path(
         "festivals/<slug:slug>/people/cards/",
         FestivalPeopleCardsView.as_view(),
         name="festival-people-cards",
     ),
-    path("festivals/<slug:slug>/cash-sheet/", CashSheetView.as_view(), name="festival-cash-sheet"),
     path("me/family/", MyFamilyView.as_view(), name="my-family"),
     path("me/children/<uuid:link_id>/", MyChildView.as_view(), name="my-child"),
     path(
@@ -735,7 +721,7 @@ urlpatterns = [
         FeedbackModerateView.as_view(),
         name="feedback-moderate",
     ),
-    # Spec 027: My Entries Strip, Identity Claims, Payment Receipts & Site Admin Direct Edit
+    # Spec 027: My Entries Strip, Identity Claims, & Site Admin Direct Edit
     path(
         "festivals/<slug:slug>/my-sheet-status/",
         FestivalMySheetStatusView.as_view(),

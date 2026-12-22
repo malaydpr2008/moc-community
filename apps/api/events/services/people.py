@@ -25,12 +25,6 @@ from events.models import (
 )
 from events.services.caps import is_cultural_module, is_fun_module, limit_problems
 from events.services.entry_book import EntryBook
-from events.services.fee_waivers import (
-    WaiverError,
-    give_waiver,
-    reasons_by_member,
-    take_back_waiver,
-)
 from events.services.team_people import profile_for_team_member
 
 
@@ -72,12 +66,7 @@ def _modules_of(book: EntryBook, member_id: UUID) -> list[ActivityModule]:
     return list(found.values())
 
 
-def _person(
-    book: EntryBook,
-    festival: Festival,
-    member: MemberProfile,
-    waivers: list[dict[str, Any]],
-) -> dict[str, Any]:
+def _person(book: EntryBook, festival: Festival, member: MemberProfile) -> dict[str, Any]:
     games: dict[str, list[dict[str, str]]] = {"games": [], "cultural": [], "fun": []}
     seen: set[tuple[UUID, UUID]] = set()
     for reg in book.of_member.get(member.id, []):
@@ -113,8 +102,6 @@ def _person(
         "has_account": member.user_id is not None,
         **games,
         "over_limit": bool(limit_problems(festival, _modules_of(book, member.id))),
-        "total": book.total(member.id),
-        "waivers": waivers,
     }
 
 
@@ -150,16 +137,7 @@ def people_of(festival: Festival) -> dict[str, Any]:
     """Everyone entered, the pairs to look at, and partners known only by a typed name."""
     book = EntryBook(festival)
     members = MemberProfile.objects.in_bulk(list(book.of_member))
-    waivers = reasons_by_member(festival)
-    rows = {
-        mid: _person(
-            book,
-            festival,
-            m,
-            waivers.get(mid, []),
-        )
-        for mid, m in members.items()
-    }
+    rows = {mid: _person(book, festival, m) for mid, m in members.items()}
     settled = {
         (d.one_id, d.two_id): d.seen
         for d in DifferentPeople.objects.filter(one_id__in=members, two_id__in=members)
@@ -215,8 +193,6 @@ def people_of(festival: Festival) -> dict[str, Any]:
             "people": len(people),
             "over_limit": sum(1 for r in people if r["over_limit"]),
             "maybe_same": len(pairs),
-            "with_fee": sum(1 for r in people if r["total"] > 0),
-            "no_fee": sum(1 for r in people if r["waivers"]),
             "several": sum(1 for r in people if games_of(r) > 1),
             "no_birth_date": sum(1 for r in people if not r["has_birth_date"]),
             "no_phone": sum(1 for r in people if not r["phone"]),
@@ -239,25 +215,6 @@ def _entered_here(festival: Festival, member_id: UUID) -> MemberProfile:
     ):
         raise PeopleError("person_not_found", 404)
     return member
-
-
-def free_from_fees(
-    festival: Festival, member_id: UUID, *, actor: MemberProfile, reason: str, note: str
-) -> None:
-    """Spec 035: an organizer frees someone honored for studies or achievements."""
-    member = _entered_here(festival, member_id)
-    try:
-        give_waiver(festival, member, actor=actor, reason=reason, note=note)
-    except WaiverError as exc:
-        raise PeopleError(exc.code, exc.http_status) from exc
-
-
-def charge_again(festival: Festival, member_id: UUID, *, actor: MemberProfile) -> None:
-    member = _entered_here(festival, member_id)
-    try:
-        take_back_waiver(festival, member, actor=actor)
-    except WaiverError as exc:
-        raise PeopleError(exc.code, exc.http_status) from exc
 
 
 def say_different(festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID) -> None:

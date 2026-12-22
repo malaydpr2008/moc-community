@@ -26,12 +26,6 @@ class Festival(models.Model):
         COMPLETED = "COMPLETED", "Completed"
         ARCHIVED = "ARCHIVED", "Archived"
 
-    class FeeBillingBasis(models.TextChoices):
-        PER_ACTIVITY = "PER_ACTIVITY", "Per activity/game"
-        PER_ENTRY = "PER_ENTRY", "Per category entry"
-        # Spec 031: one fee for a whole team entry, paid by its captain (or first carded player).
-        PER_TEAM = "PER_TEAM", "One fee per team entry"
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Spec 020: each reader-facing text has an English field and a Hindi twin; one of the two is
     # required (checked by the serializers), and readers see their language, else the other one.
@@ -87,14 +81,6 @@ class Festival(models.Model):
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
-    # Spec 028: fee billing configuration & talent felicitation nomination settings.
-    fee_billing_basis = models.CharField(
-        max_length=16,
-        choices=FeeBillingBasis.choices,
-        default=FeeBillingBasis.PER_ACTIVITY,
-    )
-    fee_instructions = models.TextField(blank=True, default="")
-    fee_instructions_hi = models.TextField(blank=True, default="")
     # Spec 032 FR-016: who runs the event, at the top of every document. Data, never code.
     organizer_name = models.CharField(max_length=200, blank=True, default="")
     organizer_name_hi = models.CharField(max_length=200, blank=True, default="")
@@ -199,14 +185,7 @@ class ActivityModule(models.Model):
     rules_summary = models.TextField(blank=True)
     rules_summary_hi = models.TextField(blank=True, default="")
     display_order = models.PositiveIntegerField(default=0)
-    # Spec 028: per-activity fee, deadline, cap-exemption & custom intake declaration settings.
-    entry_fee_amount = models.PositiveIntegerField(default=0)
-    fee_billing_basis_override = models.CharField(
-        max_length=16,
-        choices=Festival.FeeBillingBasis.choices,
-        blank=True,
-        default="",
-    )
+    # Spec 028: per-activity deadline, cap exemption and the questions of the form.
     entries_close_at = models.DateTimeField(null=True, blank=True)
     counts_toward_cap = models.BooleanField(default=True)
     # Spec 032 FR-015: an organizer can keep a game off the public sign-up form.
@@ -2006,48 +1985,6 @@ class DifferentPeople(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["one", "two"], name="unique_different_people_pair")
-        ]
-
-
-class FeeWaiver(models.Model):
-    """Spec 035: this person owes no fee in this event. The reason is for staff only."""
-
-    class Reason(models.TextChoices):
-        STUDIES = "STUDIES", "Good studies"
-        ACHIEVEMENT = "ACHIEVEMENT", "Extraordinary achievement"
-        OTHER = "OTHER", "Other"
-        NOMINATION = "NOMINATION", "Approved nomination"
-
-    # What staff can choose. NOMINATION is only set by approving a nomination.
-    STAFF_REASONS = (Reason.STUDIES, Reason.ACHIEVEMENT, Reason.OTHER)
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="fee_waivers")
-    member = models.ForeignKey(
-        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="fee_waivers"
-    )
-    reason = models.CharField(max_length=12, choices=Reason.choices)
-    note = models.CharField(max_length=120, blank=True, default="")
-    # Set when an approved nomination frees the person; it ends with the approval.
-    nomination = models.OneToOneField(
-        TalentNomination,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="fee_waiver",
-    )
-    given_by = models.ForeignKey(
-        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["festival", "member"],
-                condition=models.Q(nomination__isnull=True),
-                name="unique_direct_fee_waiver",
-            )
         ]
 
 

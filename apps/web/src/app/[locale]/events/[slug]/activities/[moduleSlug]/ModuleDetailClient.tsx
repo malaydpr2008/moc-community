@@ -111,8 +111,6 @@ function ModuleDetailInner() {
   const [whoCanJoin, setWhoCanJoin] = useState<string>("STAFF");
   const [publicIntakeOpen, setPublicIntakeOpen] = useState(false);
   const [festivalInfo, setFestivalInfo] = useState<{
-    fee_instructions?: string;
-    fee_instructions_hi?: string;
     entries_close_at?: string | null;
   }>({});
   const [coordinators, setCoordinators] = useState<PublicCoordinatorOption[]>([]);
@@ -441,10 +439,8 @@ function ModuleDetailInner() {
   }
 
   const isCulturalModule = isCulturalModuleRecord(moduleData);
-  const entryFee = moduleData.entry_fee_amount;
   const closesAt = closingTime(moduleData, festivalInfo);
   const entriesClosed = hasPassed(closesAt);
-  const feeInstructions = pickField(locale, festivalInfo, "fee_instructions");
 
   // A tab without anything in it is not offered (spec 038, FR-006).
   const tabOrder: ModuleTabKey[] = isCulturalModule
@@ -463,19 +459,9 @@ function ModuleDetailInner() {
     <div className="space-y-6">
       <header className="space-y-3">
         <h1 className={PAGE_TITLE}>{pickField(locale, moduleData, "name")}</h1>
-        {entryFee !== undefined && (
-          <p className="text-[17px] font-semibold tabular-nums">
-            {entryFee > 0 ? t("entryFeeLine", { amount: entryFee }) : t("freeEntry")}
-          </p>
-        )}
         {pickField(locale, moduleData, "rules_summary") && (
           <p className="max-w-3xl whitespace-pre-line break-words">
             {pickField(locale, moduleData, "rules_summary")}
-          </p>
-        )}
-        {entryFee !== undefined && entryFee > 0 && feeInstructions && (
-          <p className="max-w-3xl whitespace-pre-line break-words text-muted-foreground">
-            {feeInstructions}
           </p>
         )}
         <RegistrationClosed closesAt={closesAt} />

@@ -12,7 +12,3 @@ export function inLang(
   if (lang === "en") return english || hindi;
   return english && hindi && english !== hindi ? `${hindi} / ${english}` : hindi || english;
 }
-
-export function rupees(amount: number): string {
-  return `₹${Math.max(0, Math.round(amount || 0)).toLocaleString("en-IN")}`;
-}

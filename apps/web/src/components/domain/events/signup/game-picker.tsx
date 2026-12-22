@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { Field, INPUT, Segments } from "@/components/domain/events/signup/parts";
 import type { IntakeCategoryOption, IntakeModuleOption } from "@/lib/events/intake-api";
-import { rupees } from "@/lib/events/document-lang";
 import {
   isTeamType,
   MAX_TEAM_PLAYERS,
@@ -152,7 +151,6 @@ export function GameRow({
   onOpen,
   onSelected,
   full,
-  saidFee,
   extraClosing,
   ownName,
   answers,
@@ -170,8 +168,6 @@ export function GameRow({
   onSelected: (change: (prev: Record<string, SignupChoice>) => Record<string, SignupChoice>) => void;
   /** The limit is reached, so no further game can be added. */
   full: boolean;
-  /** The fee said once above the list; other fees are said on the row. */
-  saidFee: number | null;
   extraClosing: string;
   ownName: string;
   answers: Record<string, string>;
@@ -186,7 +182,6 @@ export function GameRow({
   const chosen = groups.filter((c) => c.id in selected);
   const on = chosen.length > 0 || isOpen;
   const only = groups.length === 1 ? groups[0] : undefined;
-  const fee = Number(mod.entry_fee_amount ?? 0);
   const blocked = full && !on;
 
   const toggle = () => {
@@ -216,7 +211,6 @@ export function GameRow({
       : new Intl.ListFormat(locale === "hi" ? "hi" : "en-GB", { type: "disjunction" }).format(
           groups.map((c) => pickField(locale, c, "name")),
         ),
-    fee === 0 ? t("free") : fee === saidFee ? "" : rupees(fee),
     mod.intake_state === "LATE" ? ti("lateBadge") : extraClosing,
     only && isFull(only) ? ti("fullWaits") : "",
     blocked ? ti("limitReached") : "",

@@ -1,4 +1,4 @@
-/** Spec 033 (FR-015) and 035: which people the staff list shows. */
+/** Spec 033 (FR-015): which people the staff list shows. */
 
 /** Spec 037 (FR-012): "several" to "nophone" are for planning the schedule and filling gaps. */
 export type PeopleFilter =
@@ -8,9 +8,7 @@ export type PeopleFilter =
   | "several"
   | "sharing"
   | "nodob"
-  | "nophone"
-  | "fee"
-  | "nofee";
+  | "nophone";
 
 export interface PersonLike {
   name: string;
@@ -24,8 +22,6 @@ export interface PersonLike {
   cultural: readonly { name: string }[];
   fun: readonly { name: string }[];
   over_limit: boolean;
-  total: number;
-  waivers: readonly unknown[];
 }
 
 /** Different games: singles and doubles of one game are one, as on the server. */
@@ -42,8 +38,6 @@ export function peopleShown<T extends PersonLike>(
   const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = people.filter((p) => {
     if (filter === "over" && !p.over_limit) return false;
-    if (filter === "fee" && p.total <= 0) return false;
-    if (filter === "nofee" && p.waivers.length === 0) return false;
     if (filter === "several" && gamesOf(p) < 2) return false;
     if (filter === "nodob" && p.has_birth_date) return false;
     if (filter === "nophone" && p.phone) return false;

@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-22
 
-**Status**: Recorded. Planned last, after specs 040 to 042
+**Status**: Recorded. For cricket, stories 1 and 3 are built with [spec 050](../050-cricket-pages/spec.md). Chances of winning wait
+until after the event
 
 **Input**: Owner request of 2026-12-22: "we may need math engine and data collection separation for that. you decide the best architecture. we'll also use it for cricket math , win probabilities and statistics as well."
 

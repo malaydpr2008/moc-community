@@ -15,23 +15,18 @@ const person = (name: string, extra: Partial<Parameters<typeof peopleShown>[0][n
   cultural: [] as { name: string }[],
   fun: [] as { name: string }[],
   over_limit: false,
-  total: 0,
-  waivers: [],
   ...extra,
 });
 
 const people = [
   person("Example One", { over_limit: true, name_hi: "उदाहरण" }),
-  person("Example Two", { total: 100, phone: "+919800000001" }),
-  // Only a fun game that costs nothing is not the same as being freed.
-  person("Example Three", { waivers: [{ reason: "STUDIES", note: "" }] }),
+  person("Example Two", { phone: "+919800000001" }),
+  person("Example Three"),
 ];
 
 test("the filters show only who they name", () => {
   assert.equal(peopleShown(people, "all", "").length, 3);
   assert.deepEqual(peopleShown(people, "over", "").map((p) => p.name), ["Example One"]);
-  assert.deepEqual(peopleShown(people, "fee", "").map((p) => p.name), ["Example Two"]);
-  assert.deepEqual(peopleShown(people, "nofee", "").map((p) => p.name), ["Example Three"]);
 });
 
 test("search looks for every word, in either language, and in the phone", () => {

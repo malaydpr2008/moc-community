@@ -35,6 +35,7 @@ from events.models import (
     PerformanceEntry,
     RegistrationEditSuggestion,
     RegistrationRequest,
+    TalentNomination,
     Team,
     TeamMember,
 )
@@ -48,8 +49,6 @@ from events.services.caps import (
     is_cultural_module,
     place_limit,
 )
-from events.services.fee_waivers import move_waivers
-from events.services.fees import effective_fee_billing_basis, freed_people
 from events.services.pairing import carry_from_repeated, carry_into_pair
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -366,8 +365,6 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
                 "template_type": mod.template_type,
                 "is_cultural": is_cultural_module(mod),
                 "live_status": mod.live_status,
-                "entry_fee_amount": mod.entry_fee_amount,
-                "effective_fee_billing_basis": effective_fee_billing_basis(festival, mod),
                 "entries_close_at": mod.entries_close_at,
                 "is_registration_closed": module_is_registration_closed(festival, mod, now=now),
                 "intake_state": module_intake_state(festival, mod, now=now),
@@ -394,9 +391,6 @@ def build_intake_options(festival: Festival) -> dict[str, Any]:
             "max_sports_per_person": festival.max_sports_per_person,
             "max_cultural_per_person": festival.max_cultural_per_person,
             "max_total_per_person": festival.max_total_per_person,
-            "fee_billing_basis": festival.fee_billing_basis,
-            "fee_instructions": festival.fee_instructions,
-            "fee_instructions_hi": festival.fee_instructions_hi,
             "entries_open_at": festival.entries_open_at,
             "entries_close_at": festival.entries_close_at,
             "intake_state": intake_state(festival, now=now),
@@ -1111,7 +1105,7 @@ def _create_registration_for_item(
                 captain_member=member,
             )
             TeamMember.objects.create(team=team, member=member)
-            # Spec 033 FR-013: a partner gets a card, so their fee and limit are counted. The
+            # Spec 033 FR-013: a partner gets a card, so their limit is counted. The
             # phone they gave is on that card, which only staff see.
             TeamMember.objects.create(
                 team=team,
@@ -1234,7 +1228,6 @@ def people_to_register(festival: Festival, account: MemberProfile) -> list[dict[
     ):
         if pk in entered:
             entered[pk].add(category_id)
-    freed = freed_people(festival)
     day = festival.start_date or community_today()
     out = []
     for person in people:
@@ -1258,7 +1251,6 @@ def people_to_register(festival: Festival, account: MemberProfile) -> list[dict[
                 "gender": person.gender,
                 "age": age,
                 "missing": [field for field, empty in lacks.items() if empty],
-                "no_fee": person.pk in freed,
                 "entered_category_ids": sorted(entered[person.pk], key=str),
             }
         )
@@ -1909,7 +1901,6 @@ def merge_request(
                 reg.team.save(update_fields=update_team_fields)
         if removed_ids:
             created_ids = [cid for cid in created_ids if cid not in removed_ids]
-        move_waivers(old_guest, target)
         RegistrationEditSuggestion.objects.filter(
             target_member=old_guest, registration__in=[*created_ids, *kept_ids]
         ).update(target_member=target)
@@ -1918,6 +1909,7 @@ def merge_request(
             or TeamMember.objects.filter(member=old_guest).exists()
         )
         if not has_other_activity and old_guest.is_guest_profile and old_guest.user_id is None:
+            TalentNomination.objects.filter(linked_member=old_guest).update(linked_member=target)
             old_guest.deleted_at = timezone.now()
             old_guest.claim_code = None
             old_guest.version += 1
@@ -2268,8 +2260,8 @@ def build_team(
 ) -> EventRegistration:
     """Spec 032 FR-014: players looking for a team become one team, or join an existing one.
 
-    They were checked against the limits when they signed up for this game, and their fee stays
-    their own, so nothing about limits or payments changes here.
+    They were checked against the limits when they signed up for this game, so nothing about
+    limits changes here.
     """
     if category.entry_type not in TEAM_ENTRY_TYPES:
         raise IntakeError("not_team_category")

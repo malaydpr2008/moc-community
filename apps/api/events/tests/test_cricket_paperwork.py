@@ -44,7 +44,6 @@ def _event(overs: int = 8) -> dict[str, Any]:
         name="Bat and Ball",
         template_type="CRICKET_INNINGS",
         template_config={"overs_per_side": overs, "players_per_team": 11},
-        entry_fee_amount=500,
     )
     other = ActivityModule.objects.create(festival=fest, name="Board Game", template_type="GENERIC")
     group = EventCategory.objects.create(

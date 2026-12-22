@@ -6,7 +6,6 @@ import {
   Lock,
   UserCheck,
 } from "lucide-react";
-import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -18,20 +17,12 @@ import { pick } from "@/lib/pick";
 
 export function MySheetStatusStrip({
   status,
-  festivalSlug,
-  feeInstructions = "",
-  feeInstructionsHi = "",
 }: {
   status: MySheetStatusResponse | null;
-  festivalSlug?: string;
-  feeInstructions?: string;
-  feeInstructionsHi?: string;
 }) {
   const t = useTranslations("mySheetStatus");
   const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
-  const routeParams = useParams<{ slug?: string }>();
-  const resolvedSlug = festivalSlug || String(routeParams?.slug ?? "");
   const [expanded, setExpanded] = React.useState(true);
 
   if (!status) return null;
@@ -39,12 +30,9 @@ export function MySheetStatusStrip({
   const hasContent =
     status.my_entries.length > 0 ||
     status.my_claims.length > 0 ||
-    status.my_edit_suggestions.length > 0 ||
-    status.total_fee > 0;
+    status.my_edit_suggestions.length > 0;
 
   if (!hasContent) return null;
-
-  const feeInstructionsText = pick(locale, feeInstructions, feeInstructionsHi);
 
   return (
     <section
@@ -82,15 +70,6 @@ export function MySheetStatusStrip({
 
       {expanded ? (
         <div className="space-y-4 border-t border-primary/20 bg-card/80 p-4">
-          {feeInstructionsText ? (
-            <div className="space-y-1 rounded-xl border border-border bg-secondary/40 p-3 text-base text-foreground">
-              <p className="font-bold">{t("feeInstructionsHeading")}</p>
-              <p className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground">
-                {feeInstructionsText}
-              </p>
-            </div>
-          ) : null}
-
           <div className="grid gap-4 md:grid-cols-2">
             {/* My Entries */}
             <div className="space-y-2">
@@ -105,7 +84,6 @@ export function MySheetStatusStrip({
                     const act = pick(locale, entry.activity_name, entry.activity_name_hi);
                     const cat = pick(locale, entry.category_name, entry.category_name_hi);
                     const partner = pick(locale, entry.partner_team, entry.partner_team_hi);
-                    const isFree = (entry.entry_fee_amount ?? 0) <= 0;
                     return (
                       <li
                         key={entry.registration_id}
@@ -116,13 +94,6 @@ export function MySheetStatusStrip({
                             {act} · {cat}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {status.total_fee > 0 ? (
-                              <Badge variant="outline" className="text-base">
-                                {isFree
-                                  ? t("entryFeeFree")
-                                  : `₹${entry.entry_fee_amount}`}
-                              </Badge>
-                            ) : null}
                             {entry.is_locked_for_draw ? (
                               <Badge variant="secondary" className="text-base">
                                 <Lock className="h-4 w-4" aria-hidden="true" />
@@ -226,16 +197,8 @@ export function MySheetStatusStrip({
               )}
             </div>
 
-            {/* Fee, claims and edits */}
+            {/* Claims and edits */}
             <div className="space-y-3">
-              {status.my_entries.length > 0 && resolvedSlug ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
-                  <p className="text-base font-bold text-foreground">
-                    {status.no_fee ? t("noFee") : t("totalFee", { amount: status.total_fee })}
-                  </p>
-                </div>
-              ) : null}
-
               {status.my_claims.length > 0 ? (
                 <div className="space-y-2">
                   <p className="text-base font-bold text-foreground">

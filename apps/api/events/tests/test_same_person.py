@@ -92,12 +92,8 @@ def test_a_sure_match_goes_to_the_person_without_staff(fest: Festival) -> None: 
         email="stranger@example.test",
         phone="98765 43210",
     )
-    # The sender sees what everybody sees, and only the amount of what they sent.
-    assert (sent["status"], sent["has_warnings"], sent["fee"]["total"]) == (
-        "AUTO_ADDED",
-        False,
-        100,
-    )
+    # The sender sees what everybody sees.
+    assert (sent["status"], sent["has_warnings"]) == ("AUTO_ADDED", False)
     assert MemberProfile.objects.count() == 1
     before = {f: getattr(asha, f) for f in (*PRIVATE, "full_name", "version")}
     asha.refresh_from_db()

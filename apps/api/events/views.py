@@ -212,11 +212,10 @@ from events.services.winners import (
 )
 from events.services.winners import _place as _podium_place
 
-# Spec 032 FR-040: changes to fees, limits and dates say who made them and when.
+# Spec 032 FR-040: changes to limits and dates say who made them and when.
 FESTIVAL_RULE_FIELDS = (
     "organizer_name",
     "organizer_name_hi",
-    "fee_billing_basis",
     "max_sports_per_person",
     "max_cultural_per_person",
     "max_total_per_person",
@@ -226,8 +225,6 @@ FESTIVAL_RULE_FIELDS = (
 )
 MODULE_RULE_FIELDS = (
     "kind",
-    "entry_fee_amount",
-    "fee_billing_basis_override",
     "entries_close_at",
     "counts_toward_cap",
     "on_entry_form",
@@ -672,11 +669,7 @@ class ModuleDetailUpdateDeleteView(APIView):
         serializer.validated_data.pop("activity_type_id", None)
         with transaction.atomic():
             before = {f: getattr(module, f) for f in MODULE_RULE_FIELDS}
-            stamps = dict(module.field_updated_at or {})
-            new_fee = serializer.validated_data.get("entry_fee_amount", module.entry_fee_amount)
-            if new_fee != module.entry_fee_amount:
-                stamps["entry_fee_amount"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-            module = serializer.save(version=module.version + 1, field_updated_at=stamps)
+            module = serializer.save(version=module.version + 1)
             setup.ensure_fun_group(module)
             _record_rule_changes(
                 profile,
@@ -1183,7 +1176,7 @@ class CategoryRegistrationListCreateView(APIView):
                     for tm_member, tm_guest_name, tm_role in resolved_teammates:
                         if is_staff_scorer:
                             # Spec 031: a name staff type becomes a guest card, so the player
-                            # can be picked for the XI and pay or be paid for.
+                            # can be picked for the XI.
                             tm_member, tm_guest_name = card_for_team_name(
                                 category, tm_member, tm_guest_name
                             )

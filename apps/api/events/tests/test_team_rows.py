@@ -1,4 +1,4 @@
-"""Spec 031 Part E: one fee per team entry, paid by the team's captain. Made-up people only."""
+"""Spec 031 FR-013: a team is one row in the lists. Made-up people only."""
 
 from __future__ import annotations
 
@@ -16,13 +16,9 @@ from events.models import (
     Team,
     TeamMember,
 )
-from events.services.cash_sheet import cash_sheet
-from events.services.fees import entries_of, team_payer, total_fee
-
-FEE = 1100
 
 
-def _setup(basis: str = "PER_TEAM") -> dict[str, Any]:
+def _setup() -> dict[str, Any]:
     fest = Festival.objects.create(
         title="Winter Meet", slug="winter-meet", is_published=True, start_date=date(2027, 1, 2)
     )
@@ -30,8 +26,6 @@ def _setup(basis: str = "PER_TEAM") -> dict[str, Any]:
         festival=fest,
         name="Bat and Ball",
         template_type="CRICKET_INNINGS",
-        entry_fee_amount=FEE,
-        fee_billing_basis_override=basis,
     )
     group = EventCategory.objects.create(module=game, name="Open", entry_type="TEAM")
     players = [
@@ -57,49 +51,9 @@ def _setup(basis: str = "PER_TEAM") -> dict[str, Any]:
     }
 
 
-def _reg(env: dict[str, Any]) -> EventRegistration:
-    return EventRegistration.objects.prefetch_related("team__members__member").get(pk=env["reg"].pk)
-
-
-def _payer(reg: EventRegistration) -> Any:
-    place = team_payer(reg)
-    assert place is not None
-    return place.member_id
-
-
-def _owes(env: dict[str, Any], member: MemberProfile) -> int:
-    return total_fee(env["fest"], member, entries_of(env["fest"], member))
-
-
-@pytest.mark.django_db
-def test_a_team_of_eleven_owes_one_fee_owed_by_its_captain() -> None:
-    env = _setup()
-    assert _payer(_reg(env)) == env["captain"].id
-    assert _owes(env, env["captain"]) == FEE
-    assert all(_owes(env, p) == 0 for p in env["players"] if p != env["captain"])
-    sheet = cash_sheet(env["fest"])
-    assert [(r["name"], r["amount"]) for r in sheet["rows"]] == [(env["captain"].full_name, FEE)]
-
-
-@pytest.mark.django_db
-def test_without_a_captain_the_first_player_by_name_pays():
-    env = _setup()
-    env["team"].captain_member = None
-    env["team"].save()
-    reg = EventRegistration.objects.prefetch_related("team__members__member").get(pk=env["reg"].pk)
-    assert _payer(reg) == env["players"][0].id
-
-
-@pytest.mark.django_db
-def test_per_player_fees_are_unchanged() -> None:
-    env = _setup(basis="PER_ACTIVITY")
-    assert _owes(env, env["players"][0]) == FEE
-    assert cash_sheet(env["fest"])["total"] == 11 * FEE
-
-
 @pytest.mark.django_db
 def test_lists_show_one_row_per_team_with_its_players_under_the_team_name() -> None:
-    """FR-013 (T022): the check-in sheet, verification list and receipt picker use these rows."""
+    """FR-013 (T022): the check-in sheet uses these rows."""
     from events.services.participant_sheet import build_festival_participant_sheet
 
     env = _setup()

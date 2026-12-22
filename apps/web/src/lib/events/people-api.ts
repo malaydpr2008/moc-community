@@ -2,9 +2,7 @@ import {
   apiFetch,
   type BuildTeam,
   type CardsMade,
-  type CashSheet,
   type EventPeople,
-  type GiveWaiver,
   type HideEmptyGroups,
   type ImportUndone,
   type MyFamily,
@@ -36,29 +34,8 @@ export function decidePair(slug: string, body: PairDecision) {
   });
 }
 
-export function giveFeeWaiver(slug: string, body: GiveWaiver) {
-  return apiFetch<EventPeople>(`${event(slug)}/people/fee-waivers/`, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
-export function takeBackFeeWaiver(slug: string, memberId: string) {
-  return apiFetch<EventPeople>(
-    `${event(slug)}/people/fee-waivers/${encodeURIComponent(memberId)}/`,
-    { method: "DELETE" },
-  );
-}
-
 export function makePeopleCards(slug: string) {
   return apiFetch<CardsMade>(`${event(slug)}/people/cards/`, { method: "POST" });
-}
-
-export function fetchCashSheet(slug: string, moduleIds: readonly string[] = []) {
-  const qs = new URLSearchParams(moduleIds.map((id) => ["module_id", id]));
-  return apiFetch<CashSheet>(`${event(slug)}/cash-sheet/${moduleIds.length > 0 ? `?${qs}` : ""}`, {
-    cache: "no-store",
-  });
 }
 
 export function fetchReadiness(slug: string) {

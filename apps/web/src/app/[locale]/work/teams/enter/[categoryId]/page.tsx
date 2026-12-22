@@ -1,7 +1,7 @@
 "use client";
 
-import type { EntryTeam, TeamEntryState } from "@moc-community/api-client";
-import { AlertTriangle, ArrowLeft, Check, Plus } from "lucide-react";
+import type { EntryTeam, TeamEntryState, TeamGame } from "@moc-community/api-client";
+import { AlertTriangle, ArrowLeft, Check, Link2, Plus, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +13,15 @@ import { Face } from "@/components/domain/teams/person-picker";
 import { btn, input, primary, TeamBadge } from "@/components/domain/teams/team-bits";
 import { Link, useRouter } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { enterTeam, fetchTeamEntries, setEntrySquad, updateCategory } from "@/lib/events/api";
+import {
+  addEntryPlayer,
+  enterTeam,
+  fetchTeamEntries,
+  fetchTeamGames,
+  linkImportedTeams,
+  setEntrySquad,
+  updateCategory,
+} from "@/lib/events/api";
 import { asIntakePrompts, intakeExtrasProblem, type IntakeAnswers } from "@/lib/events/intake";
 import { sideName } from "@/lib/draw";
 import { pickField } from "@/lib/pick";
@@ -27,11 +35,15 @@ export default function TeamEntryPage() {
   const params = useParams<{ categoryId: string }>();
   const categoryId = String(params?.categoryId ?? "");
   const router = useRouter();
+  const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [state, setState] = useState<TeamEntryState | null>(null);
   const [limits, setLimits] = useState({ squad_min: "", squad_max: "", playing: "" });
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [games, setGames] = useState<TeamGame[]>([]);
+  const [gameId, setGameId] = useState("");
+  const [linking, setLinking] = useState(false);
 
   const load = useCallback(async () => {
     const res = await orOffline(fetchTeamEntries(categoryId));
@@ -45,6 +57,32 @@ export default function TeamEntryPage() {
       });
     }
   }, [categoryId, te]);
+
+  const unlinked = state?.runs_event ? state.unlinked_entries : 0;
+  useEffect(() => {
+    if (!unlinked || games.length > 0) return;
+    void orOffline(fetchTeamGames()).then((res) => {
+      if (!res.ok || !res.data) return;
+      const active = res.data.filter((g) => g.active);
+      setGames(active);
+      setGameId((cur) => cur || state?.suggested_game_id || (active.length === 1 ? active[0].id : ""));
+    });
+  }, [unlinked, games.length, state?.suggested_game_id]);
+
+  const linkTeams = async () => {
+    if (!gameId) return;
+    setLinking(true);
+    setError(null);
+    const res = await orOffline(linkImportedTeams(categoryId, gameId));
+    setLinking(false);
+    if (res.ok && res.data) {
+      setState(res.data);
+      setNotice(te("linked", { count: unlinked }));
+    } else {
+      const key = `problem.${res.error ?? ""}`;
+      setError(te.has(key) ? te(key) : t.has(key) ? t(key) : te("problem.other"));
+    }
+  };
 
   useEffect(() => {
     if (!isLoading && !session.authenticated) router.replace(`/auth/login?next=/work/teams/enter/${categoryId}`);
@@ -128,6 +166,33 @@ export default function TeamEntryPage() {
         </section>
       )}
 
+      {unlinked > 0 && (
+        <section className="space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 dark:bg-amber-950/40">
+          <h2 className="text-lg font-bold">{te("unlinkedTitle", { count: unlinked })}</h2>
+          <p className="text-base">{te("unlinkedHint")}</p>
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">{te("unlinkedGame")}</span>
+            <select className={input} value={gameId} onChange={(e) => setGameId(e.target.value)}>
+              <option value="">{te("unlinkedPickGame")}</option>
+              {games.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {pickField(locale, g, "name")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={cn(primary, "w-full")}
+            disabled={!gameId || linking}
+            onClick={() => void linkTeams()}
+          >
+            <Link2 className="h-5 w-5" />
+            {te("unlinkedButton", { count: unlinked })}
+          </button>
+        </section>
+      )}
+
       {state && state.teams.length === 0 && (
         <section className="space-y-3 rounded-xl border border-dashed border-border p-5">
           <p className="text-base">{te("noTeams")}</p>
@@ -186,6 +251,8 @@ function TeamCard({
   const [answers, setAnswers] = useState<IntakeAnswers>({});
   const [rulesAccepted, setRulesAccepted] = useState(false);
   const [extrasError, setExtrasError] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
   // Organizers may enter a team without the answers, so nothing is marked as required for them.
   const prompts = asIntakePrompts(activity.intake_prompts).map((p) =>
     activity.runs_event ? { ...p, required: false } : p,
@@ -206,6 +273,19 @@ function TeamCard({
     if (code === "squad_too_big") return te("problem.squad_too_big", { n: max ?? 0 });
     if (code === "squad_too_small") return te("problem.squad_too_small", { n: min ?? 1 });
     return te.has(key) ? te(key) : t.has(key) ? t(key) : te("problem.other");
+  };
+
+  const addPlayer = async () => {
+    const name = newName.trim();
+    if (!name || !team.registration_id) return;
+    setAdding(true);
+    setExtrasError(null);
+    const res = await orOffline(addEntryPlayer(team.registration_id, { name }));
+    setAdding(false);
+    if (res.ok && res.data) {
+      setNewName("");
+      onDone(res.data, te("playerAdded", { name }));
+    } else setExtrasError(problem(res.error));
   };
 
   const toggle = (id: string) =>
@@ -313,6 +393,30 @@ function TeamCard({
           );
         })}
       </ul>
+      {canAct && entered && (
+        <form
+          className="flex flex-wrap gap-2 border-t border-border pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addPlayer();
+          }}
+        >
+          <label className="min-w-0 flex-1 basis-56">
+            <span className="sr-only">{te("addPlayerLabel")}</span>
+            <input
+              className={input}
+              value={newName}
+              maxLength={150}
+              placeholder={te("addPlayerLabel")}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          </label>
+          <button type="submit" className={btn} disabled={adding || !newName.trim()}>
+            <UserPlus className="h-5 w-5" />
+            {te("addPlayer")}
+          </button>
+        </form>
+      )}
       {team.matches.length > 0 && (
         <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-bold">{tl("matchesTitle")}</p>

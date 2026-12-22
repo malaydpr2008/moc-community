@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   forgetAnswers,
   mayKeepAnswer,
+  offlinePageRequest,
   PUBLIC_ANSWERS_CACHE,
   removeOldAnswers,
 } from "./offline-copies.ts";
@@ -35,6 +36,18 @@ test("only an answer the server marks public is kept", () => {
 });
 
 const site = "https://example.test";
+
+test("the offline pages are asked for without cookies, each in its own language", () => {
+  for (const [path, language] of [["/offline", "en"], ["/hi/offline", "hi"]]) {
+    const asked = offlinePageRequest(new Request(site + path, { credentials: "same-origin" }));
+    assert.equal(asked.url, site + path);
+    assert.equal(asked.credentials, "omit");
+    assert.equal(asked.headers.get("Accept-Language"), language);
+  }
+  const other = new Request(`${site}/icons/icon-192.png`);
+  assert.equal(offlinePageRequest(other), other);
+});
+
 const stored = () =>
   fakeStore({
     apis: [`${site}/api/v1/payment-receipts/1/image/`],

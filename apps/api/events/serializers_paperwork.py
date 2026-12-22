@@ -25,6 +25,17 @@ class PaperworkPackFestivalSerializer(serializers.Serializer):
     venue_hi = serializers.CharField(allow_blank=True)
 
 
+class PaperworkPackTeamPlayerSerializer(serializers.Serializer):
+    """Spec 031: one squad player on a team sheet: names, village and team role only."""
+
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    village = serializers.CharField(allow_blank=True)
+    village_hi = serializers.CharField(allow_blank=True)
+    role_label = serializers.CharField(allow_blank=True)
+    is_captain = serializers.BooleanField()
+
+
 class PaperworkPackParticipantSerializer(serializers.Serializer):
     serial_no = serializers.IntegerField()
     registration_id = serializers.UUIDField()
@@ -34,6 +45,7 @@ class PaperworkPackParticipantSerializer(serializers.Serializer):
     village_unit_hi = serializers.CharField(allow_blank=True)
     seed_number = serializers.IntegerField(allow_null=True)
     team_member_names = serializers.ListField(child=serializers.CharField())
+    team_players = PaperworkPackTeamPlayerSerializer(many=True)
     performance_title = serializers.CharField(allow_blank=True)
 
 
@@ -59,6 +71,9 @@ class PaperworkPackMatchSerializer(serializers.Serializer):
     side_b_seed = serializers.IntegerField(allow_null=True)
     is_bye = serializers.BooleanField()
     status = serializers.ChoiceField(choices=Match.Status.choices)
+    side_a_registration_id = serializers.UUIDField(allow_null=True)
+    side_b_registration_id = serializers.UUIDField(allow_null=True)
+    overs = serializers.IntegerField(allow_null=True)
 
 
 class PaperworkPackHeatSerializer(serializers.Serializer):
@@ -106,6 +121,8 @@ class PaperworkPackCategorySerializer(serializers.Serializer):
     calling_slot_duration_minutes = serializers.IntegerField(allow_null=True)
     calling_stage_label = serializers.CharField(allow_blank=True)
     calling_stage_label_hi = serializers.CharField(allow_blank=True)
+    playing = serializers.IntegerField(allow_null=True)
+    squad_max = serializers.IntegerField(allow_null=True)
     participants = PaperworkPackParticipantSerializer(many=True)
     matches = PaperworkPackMatchSerializer(many=True)
     heats = PaperworkPackHeatSerializer(many=True)

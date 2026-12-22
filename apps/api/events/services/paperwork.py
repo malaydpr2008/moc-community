@@ -31,6 +31,7 @@ VALID_DOC_TYPES = (
     "rubrics",
     "heats",
     "stage_queue",
+    "innings",
 )
 
 PAPERWORK_DOC_TYPE_CHOICES = [
@@ -40,6 +41,7 @@ PAPERWORK_DOC_TYPE_CHOICES = [
     ("rubrics", "Judge Rubrics"),
     ("heats", "Mass-Start Heats"),
     ("stage_queue", "Stage Calling Queue"),
+    ("innings", "Innings game sheets"),
 ]
 
 PAPERWORK_SCOPE_CHOICES = [
@@ -83,6 +85,18 @@ class PaperworkError(Exception):
         return {"code": self.code, "detail": self.detail}
 
 
+def _team_player(tm: TeamMember, captain_id: Any) -> dict[str, Any]:
+    m = tm.member
+    return {
+        "name": m.full_name if m is not None else tm.guest_name,
+        "name_hi": (m.full_name_hi or "") if m is not None else "",
+        "village": (m.village_unit or "") if m is not None else "",
+        "village_hi": (m.village_unit_hi or "") if m is not None else "",
+        "role_label": tm.role_label or "",
+        "is_captain": tm.member_id is not None and tm.member_id == captain_id,
+    }
+
+
 def _reg_identity(reg: EventRegistration | None) -> dict[str, Any]:
     """Extract strictly competition-safe identity fields from an EventRegistration."""
     if reg is None:
@@ -116,6 +130,12 @@ def _reg_identity(reg: EventRegistration | None) -> dict[str, Any]:
             "village_unit_hi": village_unit_hi,
             "seed_number": reg.seed_number,
             "team_member_names": team_member_names,
+            # Spec 031: the squad for team sheets: names, village and team role only.
+            "team_players": [
+                _team_player(tm, reg.team.captain_member_id)
+                for tm in members
+                if (tm.member is not None and tm.member.full_name.strip()) or tm.guest_name.strip()
+            ],
         }
 
     if reg.member is not None:
@@ -170,6 +190,22 @@ def _match_side_fields(
     }
 
 
+def _match_overs(module: ActivityModule, match: Match) -> int | None:
+    """Overs per side for an innings game's sheet: the match's reduced overs, else the game's."""
+    if module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS:
+        return None
+    for raw in (
+        (match.score_payload or {}).get("reduced_overs"),
+        (module.template_config or {}).get("overs_per_side"),
+    ):
+        try:
+            if raw not in (None, "") and int(raw) > 0:
+                return int(raw)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def _category_matches_doc_type(
     module: ActivityModule,
     category: EventCategory,
@@ -194,6 +230,9 @@ def _category_matches_doc_type(
         )
     if doc_type == "scorecards":
         return module.template_type in MATCH_TEMPLATE_TYPES
+    if doc_type == "innings":
+        # Spec 031: fixtures, team sheets, innings scoresheets and squad forms.
+        return module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS
     if doc_type == "rubrics":
         return module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC
     if doc_type == "heats":
@@ -409,7 +448,7 @@ def build_festival_paperwork_pack(
         .order_by("display_order", "name")
     )
 
-    include_matches = normalized_doc_type in ("all", "brackets", "scorecards")
+    include_matches = normalized_doc_type in ("all", "brackets", "scorecards", "innings")
     include_heats_and_podium = normalized_doc_type in ("all", "heats")
     include_performances = normalized_doc_type in ("all", "rubrics", "stage_queue")
 
@@ -453,6 +492,7 @@ def build_festival_paperwork_pack(
                         "village_unit_hi": ident["village_unit_hi"],
                         "seed_number": ident["seed_number"],
                         "team_member_names": ident["team_member_names"],
+                        "team_players": ident.get("team_players", []),
                         "performance_title": reg.performance_title or "",
                     }
                 )
@@ -494,6 +534,9 @@ def build_festival_paperwork_pack(
                             "side_b_seed": side_b["seed"],
                             "is_bye": is_bye,
                             "status": match.status,
+                            "side_a_registration_id": match.side_a_registration_id,
+                            "side_b_registration_id": match.side_b_registration_id,
+                            "overs": _match_overs(module, match),
                         }
                     )
 
@@ -562,6 +605,8 @@ def build_festival_paperwork_pack(
                     "calling_slot_duration_minutes": cat.calling_slot_duration_minutes,
                     "calling_stage_label": cat.calling_stage_label or "",
                     "calling_stage_label_hi": cat.calling_stage_label_hi or "",
+                    "playing": cat.playing,
+                    "squad_max": cat.squad_max,
                     "participants": participants_payload,
                     "matches": matches_payload,
                     "heats": heats_payload,

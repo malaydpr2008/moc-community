@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import secrets
 from datetime import UTC, datetime
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -35,7 +36,9 @@ def create_guest_profile(
     phone: str = "",
     age_group: str = "",
     gender: str = "",
+    card_id: UUID | None = None,
 ) -> MemberProfile:
+    """Make a guest card. ``card_id`` is the id a phone gave the card while offline (spec 031)."""
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     field_timestamps = {"full_name": now_iso}
     if phone:
@@ -57,8 +60,10 @@ def create_guest_profile(
         version=1,
         field_updated_at=field_timestamps,
     )
+    if card_id is not None:
+        profile.pk = card_id
     profile.full_clean()
-    profile.save()
+    profile.save(force_insert=True)
     return profile
 
 

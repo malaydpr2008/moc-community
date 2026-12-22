@@ -195,6 +195,87 @@ def check_innings(
     return problems
 
 
+# Spec 031: how a tied or unfinished knockout match was decided. A super over is worked out from
+# its two innings; the others are an Organizer's call.
+DECIDED_BY = ("SUPER_OVER", "BOWL_OUT", "TOSS", "ORGANIZER")
+ORGANIZER_DECISIONS = ("BOWL_OUT", "TOSS", "ORGANIZER")
+SUPER_OVER_WICKETS = 2
+
+
+def clean_decision(payload: dict[str, Any]) -> dict[str, str] | None:
+    by = str(payload.get("decided_by") or "").upper()
+    if not by:
+        return None
+    if by not in ORGANIZER_DECISIONS:
+        raise ValidationError("decided_by must be BOWL_OUT, TOSS or ORGANIZER.")
+    winner = str(payload.get("decided_winner") or "").upper()
+    if winner not in ("A", "B"):
+        raise ValidationError("decided_winner must be 'A' or 'B'.")
+    return {"by": by, "winner": winner, "reason": str(payload.get("decided_reason") or "")[:200]}
+
+
+def _decision_key(payload: Any) -> tuple[str, str, str] | None:
+    p = payload if isinstance(payload, dict) else {}
+    by = str(p.get("decided_by") or "").upper()
+    if by not in ORGANIZER_DECISIONS:
+        return None
+    winner = str(p.get("decided_winner") or "").upper()
+    return by, winner, str(p.get("decided_reason") or "")[:200]
+
+
+def decision_changed(old_payload: Any, new_payload: Any) -> bool:
+    """True when a save sets, changes or clears an Organizer's decision (Organizers only)."""
+    return _decision_key(old_payload) != _decision_key(new_payload)
+
+
+def clean_super_over(raw: Any) -> list[dict[str, Any]]:
+    """Quick super over totals: up to two ``{side, runs, wickets}`` (one over each)."""
+    if raw in (None, "", []):
+        return []
+    if not isinstance(raw, list) or len(raw) > 2:
+        raise ValidationError("super_over must be a list of up to 2 innings.")
+    out: list[dict[str, Any]] = []
+    for inn in raw:
+        if not isinstance(inn, dict):
+            raise ValidationError("Each super over innings must be an object.")
+        side = str(inn.get("side") or "").upper()
+        if side not in ("A", "B") or any(o["side"] == side for o in out):
+            raise ValidationError("Super over side must be 'A' or 'B', once each.")
+        overs = str(inn.get("overs", "1.0")).strip() or "1.0"
+        if not OVERS.match(overs) or balls(overs) > 6:
+            raise ValidationError("A super over is one over.")
+        card_keys = ("batting", "bowling", "extras", "fall_of_wickets")
+        kept = {k: v for k, v in inn.items() if k in card_keys}
+        out.append(
+            {
+                **kept,
+                "side": side,
+                "runs": _int(inn.get("runs"), "Runs", high=200),
+                "wickets": _int(inn.get("wickets"), "Wickets", high=SUPER_OVER_WICKETS),
+                "overs": overs,
+            }
+        )
+    return out
+
+
+def _super_over_winner(super_over: list[dict[str, Any]], status: str) -> tuple[str, bool]:
+    """(winner side, finished) of a super over; level after both innings means still tied."""
+    if len(super_over) < 2:
+        return "", False
+    first, second = super_over
+    need = first["runs"] + 1
+    if second["runs"] >= need:
+        return second["side"], True
+    done = (
+        status == "COMPLETED"
+        or second["wickets"] >= SUPER_OVER_WICKETS
+        or balls(second["overs"]) >= 6
+    )
+    if not done:
+        return "", False
+    return ("", True) if second["runs"] == first["runs"] else (first["side"], True)
+
+
 def derive_result(
     innings: list[dict[str, Any]],
     *,
@@ -203,8 +284,45 @@ def derive_result(
     target: int | None,
     no_result: bool,
     status: str,
+    super_over: list[dict[str, Any]] | None = None,
+    decision: dict[str, str] | None = None,
 ) -> tuple[str, bool, str]:
-    """(winner side, tie, result line) from the two innings (FR-003)."""
+    """(winner side, tie, result line) from the innings (FR-003), then the super over or an
+    Organizer's decision when the match is tied or could not finish (spec 031)."""
+    winner, tie, line = _main_result(
+        innings, names=names, all_out=all_out, target=target, no_result=no_result, status=status
+    )
+    if winner:
+        return winner, tie, line
+    if tie and super_over:
+        so_winner, so_done = _super_over_winner(super_over, status)
+        if so_winner:
+            return so_winner, False, f"Match tied; {names[so_winner]} won the super over"
+        if so_done:
+            line = "Match tied; super over tied"
+    if decision is not None and (tie or no_result or status == "COMPLETED"):
+        who = names[decision["winner"]]
+        reason = f": {decision['reason']}" if decision["reason"] else ""
+        how = {
+            "BOWL_OUT": f"{who} won the bowl-out",
+            "TOSS": f"{who} won the toss",
+            "ORGANIZER": f"{who} go through (Organizer's decision{reason})",
+        }[decision["by"]]
+        if decision["by"] != "ORGANIZER" and reason:
+            how += f" ({decision['reason']})"
+        return decision["winner"], False, f"{line}; {how}" if line else how
+    return winner, tie, line
+
+
+def _main_result(
+    innings: list[dict[str, Any]],
+    *,
+    names: dict[str, str],
+    all_out: dict[str, int],
+    target: int | None,
+    no_result: bool,
+    status: str,
+) -> tuple[str, bool, str]:
     if no_result:
         return "", False, "No result"
     if len(innings) < 2:
@@ -223,6 +341,11 @@ def derive_result(
     margin = need - 1 - second["runs"]
     word = "run" if margin == 1 else "runs"
     return first["side"], False, f"{names[first['side']]} won by {margin} {word}"
+
+
+def _one_of(value: Any, allowed: tuple[str, ...]) -> str:
+    text = str(value or "").upper()
+    return text if text in allowed else ""
 
 
 def normalize(
@@ -248,6 +371,27 @@ def normalize(
     target = _int(raw_target, "Target", 1, 2000) if raw_target not in (None, "") else None
     no_result = bool(payload.get("no_result"))
     limit = reduced_overs or over_limit
+
+    # Spec 031: with balls, the innings are worked out from them (the phone does the same).
+    from events.services.balls import clean_balls, clean_setup, replay
+
+    if payload.get("balls_omitted") and not payload.get("balls"):
+        # A copy from a match list (spec 031 T040): saving it would drop the balls.
+        raise ValidationError("balls_left_out")
+    ball_rows = clean_balls(payload.get("balls"))
+    ball_setup = clean_setup(payload.get("ball_setup"))
+    live: dict[str, Any] | None = None
+    if ball_rows:
+        replayed = replay(ball_rows, ball_setup, over_limit=limit, all_out=all_out, target=target)
+        payload = {
+            **payload,
+            "mode": "FULL",
+            "innings": replayed["innings"],
+            "super_over": replayed["super_over"],
+        }
+        live = replayed["live"]
+    super_over = clean_super_over(payload.get("super_over"))
+    decision = clean_decision(payload)
 
     raw_innings = payload.get("innings") or []
     if not isinstance(raw_innings, list) or len(raw_innings) > 2:
@@ -297,7 +441,14 @@ def normalize(
 
     names = {"A": side_a_name, "B": side_b_name}
     winner, tie, line = derive_result(
-        innings, names=names, all_out=all_out, target=target, no_result=no_result, status=status
+        innings,
+        names=names,
+        all_out=all_out,
+        target=target,
+        no_result=no_result,
+        status=status,
+        super_over=super_over,
+        decision=decision,
     )
     result_text = str(payload.get("result_text") or "").strip()[:200] or line
     summary_parts = [
@@ -305,8 +456,8 @@ def normalize(
     ]
     out = {
         "mode": "FULL" if full else "QUICK",
-        "toss_winner": payload.get("toss_winner", ""),
-        "toss_decision": payload.get("toss_decision", ""),
+        "toss_winner": _one_of(payload.get("toss_winner"), ("A", "B")),
+        "toss_decision": _one_of(payload.get("toss_decision"), ("BAT", "BOWL")),
         "innings": innings,
         "reduced_overs": reduced_overs,
         "target": target,
@@ -316,7 +467,30 @@ def normalize(
         "top_performers": list(payload.get("top_performers") or [])[:6],
         "summary": result_text or " vs ".join(summary_parts),
     }
+    if super_over:
+        out["super_over"] = super_over  # Not in "innings": it counts in no player figures.
+    if decision is not None:
+        out.update(
+            decided_by=decision["by"],
+            decided_winner=decision["winner"],
+            decided_reason=decision["reason"],
+        )
+    elif winner and super_over and not tie:
+        out["decided_by"] = "SUPER_OVER"
+    if ball_rows:
+        out.update(balls=ball_rows, ball_setup=ball_setup, live=live)
     return out, winner, tie
+
+
+def slim_score(payload: Any) -> Any:
+    """Spec 031 T040: a match's score without its ball list, for lists and the live feed. The
+    card, super over and ``live`` block stay; the match detail and the sync pull keep the balls."""
+    if not isinstance(payload, dict) or not payload.get("balls"):
+        return payload
+    out = {k: v for k, v in payload.items() if k != "balls"}
+    # Phones must not keep this copy as the match's score: they fetch the match itself.
+    out["balls_omitted"] = len(payload["balls"])
+    return out
 
 
 def lineups_of(match: Any) -> dict[str, list[str]]:
@@ -349,6 +523,23 @@ def take_scoring(match: Any, member: Any, take_over: bool = False) -> dict[str, 
     match.scoring_at = now
     match.save(update_fields=["scoring_by", "scoring_at", "updated_at"])
     return {"ok": True, "holder_name": member.full_name, "since": now}
+
+
+def balls_held_by_other(match: Any, member: Any, new_payload: Any) -> bool:
+    """Spec 031: balls are one list per match, so only the phone holding the scorecard may change
+    them. A late save from a phone whose hold was taken over is refused, not merged."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    new_balls = new_payload.get("balls") if isinstance(new_payload, dict) else None
+    if new_balls is None or new_balls == (match.score_payload or {}).get("balls"):
+        return False
+    holder = match.scoring_by_id
+    fresh = match.scoring_at is not None and timezone.now() - match.scoring_at < timedelta(
+        minutes=HOLD_MINUTES
+    )
+    return holder is not None and holder != member.pk and fresh
 
 
 def let_go(match: Any, member: Any) -> None:

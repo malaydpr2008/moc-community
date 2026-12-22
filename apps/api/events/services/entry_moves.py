@@ -17,13 +17,12 @@ from events.models import (
     ActivityModule,
     EntryPaymentStatus,
     EventRegistration,
-    Festival,
     PaymentReceiptTarget,
     TeamMember,
 )
 from events.services.caps import ACTIVE_STATUSES
 from events.services.pairing import answer_text, move_payments
-from events.services.payment_receipts import effective_fee_billing_basis
+from events.services.payment_receipts import ENTRY_UNIT_BASES, effective_fee_billing_basis
 
 NOTE_MAX = 300
 
@@ -87,12 +86,8 @@ def _restart_payments(
     PaymentReceiptTarget.objects.filter(registration=registration, module__isnull=True).update(
         module=old
     )
-    per_activity = effective_fee_billing_basis(festival, old) != Festival.FeeBillingBasis.PER_ENTRY
-    unit = (
-        registration
-        if effective_fee_billing_basis(festival, new) == Festival.FeeBillingBasis.PER_ENTRY
-        else None
-    )
+    per_activity = effective_fee_billing_basis(festival, old) not in ENTRY_UNIT_BASES
+    unit = registration if effective_fee_billing_basis(festival, new) in ENTRY_UNIT_BASES else None
     for member_id in _linked_member_ids(registration):
         rows = EntryPaymentStatus.objects.select_for_update().filter(
             festival=festival, member_id=member_id

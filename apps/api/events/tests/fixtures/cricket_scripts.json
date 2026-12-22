@@ -1,0 +1,1257 @@
+{
+ "_about": "Spec 031: scripted cricket matches, counted by hand. Server tests/test_balls.py and web lib/balls.test.ts replay the same balls and must get these numbers. Batting rows: [member, runs, balls, fours, sixes, how_out, fielder, bowler]; bowling rows: [member, overs, maidens, runs, wickets, wides, no_balls]; falls: [score, over, batter].",
+ "scripts": [
+  {
+   "name": "every extra, three ways out, a maiden and a chase",
+   "setup": {
+    "first": "A",
+    "closed": []
+   },
+   "over_limit": 2,
+   "all_out": {
+    "A": 10,
+    "B": 10
+   },
+   "balls": [
+    {
+     "id": "x1",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x2",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 1,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x3",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x4",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "wide",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x5",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "wide",
+     "extra_runs": 1,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x6",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 2,
+     "extra": "no_ball",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x7",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "bye",
+     "extra_runs": 1,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x8",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a2",
+     "how": "bowled",
+     "fielder": ""
+    },
+    {
+     "id": "x9",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a3",
+     "how": "caught",
+     "fielder": "b5"
+    },
+    {
+     "id": "x10",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "leg_bye",
+     "extra_runs": 2,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x11",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x12",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 1,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a4",
+     "how": "run_out",
+     "fielder": "b7"
+    },
+    {
+     "id": "x13",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a5",
+     "non_striker": "a1",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x14",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a5",
+     "non_striker": "a1",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x15",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a5",
+     "non_striker": "a1",
+     "bowler": "b2",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x16",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x17",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x18",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x19",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x20",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x21",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a6",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x22",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x23",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x24",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x25",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x26",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    }
+   ],
+   "expect": {
+    "innings": [
+     {
+      "side": "A",
+      "runs": 25,
+      "wickets": 3,
+      "overs": "2.0",
+      "extras": {
+       "byes": 1,
+       "leg_byes": 2,
+       "wides": 3,
+       "no_balls": 1,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "a1",
+        10,
+        7,
+        0,
+        1,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "a2",
+        4,
+        2,
+        1,
+        0,
+        "bowled",
+        "",
+        "b1"
+       ],
+       [
+        "a3",
+        0,
+        1,
+        0,
+        0,
+        "caught",
+        "b5",
+        "b1"
+       ],
+       [
+        "a4",
+        0,
+        0,
+        0,
+        0,
+        "run_out",
+        "b7",
+        ""
+       ],
+       [
+        "a5",
+        4,
+        3,
+        1,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "b1",
+        "1.0",
+        0,
+        11,
+        2,
+        2,
+        1
+       ],
+       [
+        "b2",
+        "1.0",
+        0,
+        11,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": [
+       [
+        12,
+        "0.5",
+        "a2"
+       ],
+       [
+        12,
+        "1.0",
+        "a3"
+       ],
+       [
+        21,
+        "1.3",
+        "a4"
+       ]
+      ]
+     },
+     {
+      "side": "B",
+      "runs": 26,
+      "wickets": 0,
+      "overs": "1.5",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "b1",
+        0,
+        6,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "b2",
+        26,
+        5,
+        2,
+        3,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "a6",
+        "1.0",
+        1,
+        0,
+        0,
+        0,
+        0
+       ],
+       [
+        "a7",
+        "0.5",
+        0,
+        26,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": []
+     }
+    ],
+    "live": {
+     "innings": 2,
+     "batting_side": "B",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a7",
+     "this_over": [
+      "6",
+      "6",
+      "6",
+      "4",
+      "4"
+     ],
+     "legal_balls": 11,
+     "complete": true,
+     "target": 26,
+     "need_runs": 0,
+     "balls_left": 1,
+     "match_over": true
+    }
+   }
+  },
+  {
+   "name": "retired hurt comes back, a short side is all out",
+   "setup": {
+    "first": "A",
+    "closed": []
+   },
+   "over_limit": 1,
+   "all_out": {
+    "A": 2,
+    "B": 10
+   },
+   "balls": [
+    {
+     "id": "x1",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 1,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x2",
+     "inn": 1,
+     "kind": "retire",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a2",
+     "how": "retired_hurt",
+     "fielder": ""
+    },
+    {
+     "id": "x3",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a3",
+     "how": "bowled",
+     "fielder": ""
+    },
+    {
+     "id": "x4",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 2,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x5",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a2",
+     "how": "lbw",
+     "fielder": ""
+    }
+   ],
+   "expect": {
+    "innings": [
+     {
+      "side": "A",
+      "runs": 3,
+      "wickets": 2,
+      "overs": "0.4",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "a1",
+        1,
+        1,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "a2",
+        2,
+        2,
+        0,
+        0,
+        "lbw",
+        "",
+        "b1"
+       ],
+       [
+        "a3",
+        0,
+        1,
+        0,
+        0,
+        "bowled",
+        "",
+        "b1"
+       ]
+      ],
+      "bowling": [
+       [
+        "b1",
+        "0.4",
+        0,
+        3,
+        2,
+        0,
+        0
+       ]
+      ],
+      "falls": [
+       [
+        1,
+        "0.2",
+        "a3"
+       ],
+       [
+        3,
+        "0.4",
+        "a2"
+       ]
+      ]
+     }
+    ],
+    "live": {
+     "innings": 2,
+     "batting_side": "B",
+     "striker": "",
+     "non_striker": "",
+     "bowler": "",
+     "this_over": [],
+     "legal_balls": 0,
+     "complete": false,
+     "target": 4,
+     "need_runs": 4,
+     "balls_left": 6,
+     "match_over": false
+    }
+   }
+  },
+  {
+   "name": "a tie, then a super over the side batting second in it wins",
+   "setup": {
+    "first": "A",
+    "closed": [],
+    "super_over": true
+   },
+   "over_limit": 1,
+   "all_out": {
+    "A": 3,
+    "B": 3
+   },
+   "balls": [
+    {
+     "id": "x1",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x2",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x3",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x4",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x5",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "x6",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y1",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 4,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y2",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y3",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y4",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y5",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y6",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "z1",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "z2",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "b1",
+     "how": "bowled",
+     "fielder": ""
+    },
+    {
+     "id": "z3",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b3",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "z4",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b3",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "z5",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b3",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "z6",
+     "inn": 3,
+     "kind": "ball",
+     "striker": "b3",
+     "non_striker": "b2",
+     "bowler": "a2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "w1",
+     "inn": 4,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b2",
+     "runs": 6,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "w2",
+     "inn": 4,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b2",
+     "runs": 1,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    }
+   ],
+   "expect": {
+    "innings": [
+     {
+      "side": "A",
+      "runs": 4,
+      "wickets": 0,
+      "overs": "1.0",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "a1",
+        4,
+        6,
+        1,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "a2",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "b1",
+        "1.0",
+        0,
+        4,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": []
+     },
+     {
+      "side": "B",
+      "runs": 4,
+      "wickets": 0,
+      "overs": "1.0",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "b1",
+        4,
+        6,
+        1,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "b2",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "a1",
+        "1.0",
+        0,
+        4,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": []
+     }
+    ],
+    "super_over": [
+     {
+      "side": "B",
+      "runs": 6,
+      "wickets": 1,
+      "overs": "1.0",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "b1",
+        6,
+        2,
+        0,
+        1,
+        "bowled",
+        "",
+        "a2"
+       ],
+       [
+        "b2",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "b3",
+        0,
+        4,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "a2",
+        "1.0",
+        0,
+        6,
+        1,
+        0,
+        0
+       ]
+      ],
+      "falls": [
+       [
+        6,
+        "0.2",
+        "b1"
+       ]
+      ]
+     },
+     {
+      "side": "A",
+      "runs": 7,
+      "wickets": 0,
+      "overs": "0.2",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "a1",
+        7,
+        2,
+        0,
+        1,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "a2",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "b2",
+        "0.2",
+        0,
+        7,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": []
+     }
+    ],
+    "live": {
+     "innings": 4,
+     "batting_side": "A",
+     "striker": "a2",
+     "non_striker": "a1",
+     "bowler": "b2",
+     "this_over": [
+      "6",
+      "1"
+     ],
+     "legal_balls": 2,
+     "complete": true,
+     "target": 7,
+     "need_runs": 0,
+     "balls_left": 4,
+     "match_over": true
+    }
+   }
+  }
+ ]
+}

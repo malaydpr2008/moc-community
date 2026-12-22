@@ -736,6 +736,22 @@ class TeamEntryStateSerializer(serializers.Serializer):
     rules_declaration_text = serializers.CharField(allow_blank=True)
     rules_declaration_text_hi = serializers.CharField(allow_blank=True)
     teams = EntryTeamSerializer(many=True)
+    unlinked_entries = serializers.IntegerField(
+        help_text="Team entries in this group with no team page yet (imported or added by hand)."
+    )
+    suggested_game_id = serializers.UUIDField(
+        allow_null=True, help_text="The one active team game named like this activity."
+    )
+
+
+class LinkTeamsInputSerializer(serializers.Serializer):
+    game_id = serializers.UUIDField()
+
+
+class EntryPlayerAddInputSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(required=False, allow_null=True)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    override_cap = serializers.BooleanField(required=False, default=False)
 
 
 class TeamEntryInputSerializer(serializers.Serializer):
@@ -881,6 +897,10 @@ class CategoryTeamEntryView(APIView):
                 "rules_declaration_text": module.rules_declaration_text,
                 "rules_declaration_text_hi": module.rules_declaration_text_hi,
                 "teams": [_entry_team(category, t) for t in teams],
+                "unlinked_entries": te.unlinked_entries(category) if runs else 0,
+                "suggested_game_id": getattr(te.suggested_game(category), "pk", None)
+                if runs
+                else None,
             }
         )
 
@@ -963,6 +983,87 @@ class RegistrationSquadView(APIView):
             return _problem(exc)
         lasting = registration.team.lasting_team
         return Response(_entry_team(registration.category, lasting))
+
+
+class CategoryTeamLinkView(APIView):
+    """Spec 031: give the group's imported team entries team pages, so players can be added."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="linkImportedTeams",
+        summary="Make team pages for this group's team entries that have none (Organizers)",
+        tags=["Teams"],
+        request=LinkTeamsInputSerializer,
+        responses={
+            200: TeamEntryStateSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        s = LinkTeamsInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        game = get_object_or_404(TeamGame, pk=s.validated_data["game_id"])
+        try:
+            te.link_imported_teams(member, category, game)
+        except TeamError as exc:
+            return _problem(exc)
+        return CategoryTeamEntryView().get(request, category_id)
+
+
+class RegistrationSquadAddView(APIView):
+    """Spec 031: add one player to a team entry (and its squad); a new name gets a card."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="addEntryPlayer",
+        summary="Add a player to a team entry by name or member card",
+        tags=["Teams"],
+        request=EntryPlayerAddInputSerializer,
+        responses={
+            200: EntryTeamSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+            409: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request, registration_id: str) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        registration = get_object_or_404(
+            EventRegistration.objects.select_related(
+                "category__module__festival", "team__lasting_team__game"
+            ),
+            pk=registration_id,
+        )
+        s = EntryPlayerAddInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        override_cap = bool(s.validated_data.get("override_cap", False))
+        if override_cap and not te.runs_event(member, registration.category):
+            return _problem(TeamError("override_cap_forbidden"))
+        who = None
+        if s.validated_data.get("member_id"):
+            who = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+        try:
+            te.add_entry_player(
+                member,
+                registration,
+                member=who,
+                name=s.validated_data.get("name") or "",
+                override_cap=override_cap,
+            )
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(_entry_team(registration.category, registration.team.lasting_team))
 
 
 # --- Part D: the public team page -------------------------------------------------------------

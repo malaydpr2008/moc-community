@@ -2,7 +2,12 @@ import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
 
-import { mayKeepAnswer, PUBLIC_ANSWERS_CACHE, removeOldAnswers } from "../lib/offline-copies";
+import {
+  mayKeepAnswer,
+  offlinePageRequest,
+  PUBLIC_ANSWERS_CACHE,
+  removeOldAnswers,
+} from "../lib/offline-copies";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -14,6 +19,9 @@ declare const self: ServiceWorkerGlobalScope;
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
+  precacheOptions: {
+    plugins: [{ requestWillFetch: async ({ request }) => offlinePageRequest(request) }],
+  },
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,

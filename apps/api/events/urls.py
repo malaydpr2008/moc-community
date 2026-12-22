@@ -45,6 +45,7 @@ from events.views import (
     HomeView,
     InningsStatsView,
     MatchDetailUpdateView,
+    MatchLiveView,
     MatchScorecardView,
     MatchScoringView,
     MemberInningsFiguresView,
@@ -148,7 +149,9 @@ from events.views_sheet import (
 )
 from events.views_teams import (
     CategoryTeamEntryView,
+    CategoryTeamLinkView,
     PublicTeamView,
+    RegistrationSquadAddView,
     RegistrationSquadView,
     TeamDetailView,
     TeamGameDetailView,
@@ -262,6 +265,7 @@ urlpatterns = [
     path("festivals/<slug:slug>/awards/", FestivalAwardsView.as_view(), name="festival-awards"),
     path("awards/<uuid:award_id>/", EventAwardDetailView.as_view(), name="award-detail"),
     path("matches/<uuid:match_id>/scoring/", MatchScoringView.as_view(), name="match-scoring"),
+    path("matches/<uuid:match_id>/live/", MatchLiveView.as_view(), name="match-live"),
     path(
         "matches/<uuid:match_id>/scorecard/",
         MatchScorecardView.as_view(),
@@ -406,6 +410,16 @@ urlpatterns = [
         "registrations/<uuid:registration_id>/squad/",
         RegistrationSquadView.as_view(),
         name="registration-squad",
+    ),
+    path(
+        "registrations/<uuid:registration_id>/squad/add/",
+        RegistrationSquadAddView.as_view(),
+        name="registration-squad-add",
+    ),
+    path(
+        "categories/<uuid:category_id>/team-entry/link/",
+        CategoryTeamLinkView.as_view(),
+        name="team-entry-link",
     ),
     path("team-games/<uuid:game_id>/", TeamGameDetailView.as_view(), name="team-game-detail"),
     path("teams/", TeamListView.as_view(), name="teams"),

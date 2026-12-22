@@ -132,3 +132,9 @@ For cultural, literary, and evening showcase sessions (such as an evening poetry
 - **Clean separation from payment workflows**: Payment tracking and verified payment receipts live in **Spec 028** (`specs/028-pre-event-fees-lists-nominations/spec.md`) and **Spec 029** (`specs/029-verified-payment-receipts/spec.md`); Spec 030 focuses exclusively on competition/stage paperwork, mass-start direct podium scoring, and stage calling queues.
 - Existing offline-first synchronization and conflict-review infrastructure (Specs 003, 010, 023) is reused for offline Direct Podium placements, heat progression, and Stage Calling Queue updates.
 - Existing scoped RBAC roles (Organizers, Admins, Scorers) govern Direct Podium scoring and Stage Calling Queue operations.
+
+## Related
+
+- Innings game paperwork (fixtures, team sheets, score sheets with a super over sheet, squad forms) was added to this
+  hub by spec 031 Part C (`specs/031-cricket-ball-by-ball/`); match-day steps are in
+  `docs/runbooks/cricket-scoring.md`.

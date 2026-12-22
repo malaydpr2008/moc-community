@@ -31,7 +31,14 @@ def size_limit(match: Match, side: str) -> int | None:
         return match.category.playing
     reg = side_registration(match, side)
     lasting = reg.team.lasting_team if reg is not None and reg.team_id else None
-    return lasting.game.playing if lasting is not None else None
+    if lasting is not None and lasting.game.playing:
+        return lasting.game.playing
+    # Spec 031: else the game's players per side. A side may start with fewer and grow.
+    per_side = (match.category.module.template_config or {}).get("players_per_team")
+    try:
+        return int(per_side) if per_side else None
+    except (TypeError, ValueError):
+        return None
 
 
 def can_edit_lineup(actor: MemberProfile | None, match: Match, side: str) -> bool:

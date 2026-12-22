@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -297,7 +297,23 @@ def process_push_batch(
 ) -> list[dict[str, Any]]:
     results = []
     for mut in mutations:
-        results.append(_apply_single_mutation(actor, mut))
+        try:
+            results.append(_apply_single_mutation(actor, mut))
+        except IntegrityError:
+            # On a weak signal a phone sends again before the first try has finished. The first
+            # one won and this one was rolled back, so it is simply already applied.
+            if not SyncMutationLog.objects.filter(mutation_id=mut["mutation_id"]).exists():
+                raise
+            results.append(
+                {
+                    "mutation_id": str(mut["mutation_id"]),
+                    "status": "ALREADY_APPLIED",
+                    "entity_id": str(mut["entity_id"]),
+                    "server_version": None,
+                    "conflict_id": None,
+                    "detail": "",
+                }
+            )
     return results
 
 
@@ -636,7 +652,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             context={"member": actor, "scorable_module_ids": scorable_mod_ids},
         ).data,
         "registrations": serialized_registrations,
-        "matches": MatchPublicSerializer(match_qs, many=True).data,
+        "matches": MatchPublicSerializer(match_qs, many=True, context={"full_score": True}).data,
         "performances": PerformanceEntrySerializer(perf_qs, many=True).data,
         "judge_scores": JudgeScoreSerializer(judge_score_qs, many=True).data,
         "lineups": MatchLineupSerializer(lineup_qs, many=True).data,

@@ -18,7 +18,8 @@ export type PaperworkDocType =
   | "scorecards"
   | "rubrics"
   | "heats"
-  | "stage_queue";
+  | "stage_queue"
+  | "innings";
 
 export type PaperworkScope = "FULL_FESTIVAL" | "ASSIGNED_ACTIVITIES";
 
@@ -42,7 +43,18 @@ export interface PaperworkParticipant {
   village_unit_hi?: string | null;
   seed_number?: number | null;
   team_member_names?: string[];
+  /** Spec 031: the squad for team sheets (names, village and team role only). */
+  team_players?: PaperworkTeamPlayer[];
   performance_title?: string | null;
+}
+
+export interface PaperworkTeamPlayer {
+  name: string;
+  name_hi?: string | null;
+  village?: string | null;
+  village_hi?: string | null;
+  role_label?: string | null;
+  is_captain?: boolean;
 }
 
 export interface PaperworkMatch {
@@ -67,6 +79,10 @@ export interface PaperworkMatch {
   side_b_seed?: number | null;
   is_bye?: boolean;
   status?: string | null;
+  side_a_registration_id?: string | null;
+  side_b_registration_id?: string | null;
+  /** Innings games: overs per side for this match (reduced overs, else the game's). */
+  overs?: number | null;
 }
 
 export interface PaperworkHeat {
@@ -118,6 +134,8 @@ export interface PaperworkCategory {
   calling_slot_duration_minutes?: number | null;
   calling_stage_label?: string | null;
   calling_stage_label_hi?: string | null;
+  playing?: number | null;
+  squad_max?: number | null;
   participants: PaperworkParticipant[];
   matches: PaperworkMatch[];
   heats: PaperworkHeat[];

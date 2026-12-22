@@ -4,10 +4,11 @@ import { apiFetch, type AuthSession, type ScoringHold } from "@moc-community/api
 import { ArrowLeft, ChevronDown, ChevronUp, CloudOff, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
@@ -21,6 +22,7 @@ import {
   cardRuns,
   cardWickets,
   checkInnings,
+  decisionFrom,
   deriveResult,
   hasCard,
   inningsFrom,
@@ -36,6 +38,8 @@ import {
   type Problem,
   type Side,
 } from "@/lib/innings";
+import { MatchDecisionCard, type SuperOverTotals } from "@/components/domain/events/match-decision-card";
+import { ballsLeftOut } from "@/lib/balls";
 import {
   localDb,
   type LocalLineupRecord,
@@ -45,6 +49,7 @@ import {
 import {
   dismissRejectedMutation,
   enqueueMatchMutation,
+  localRegistration,
   pullDeltaFromServer,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -73,6 +78,7 @@ export default function ScorecardPage() {
   const t = useTranslations("scorecard");
   const tLive = useTranslations("live");
   const tReq = useTranslations("requests");
+  const tBalls = useTranslations("balls");
   const locale = useLocale();
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
@@ -96,9 +102,18 @@ export default function ScorecardPage() {
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [overridePrompt, setOverridePrompt] = useState<OverridePrompt | null>(null);
   const [saving, setSaving] = useState(false);
+  const [paperAsk, setPaperAsk] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  // What the form held when it was filled from the match, to know if something was typed since.
+  const typed = JSON.stringify([cards, reduced, target, noResult, finished]);
+  const typedNow = useRef(typed);
+  const filledWith = useRef<string | null>(null);
+  useEffect(() => {
+    typedNow.current = typed;
+  }, [typed]);
+
+  const load = useCallback(async (mayReplace?: () => boolean) => {
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
       if (!m) await pullDeltaFromServer().catch(() => null);
@@ -113,11 +128,12 @@ export default function ScorecardPage() {
       }
       m = m ?? (await localDb.matches.get(matchId));
     }
+    if (mayReplace && (!m || !mayReplace())) return;
     setMatch(m ?? null);
     if (m) {
       const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localDb.registrations.get(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localDb.registrations.get(m.side_b_registration_id) : undefined,
+        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
       ]);
       setRegs({ A: a, B: b });
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
@@ -126,15 +142,23 @@ export default function ScorecardPage() {
       const p = (m.score_payload ?? {}) as Record<string, unknown>;
       const saved = Array.isArray(p.innings) ? (p.innings as Record<string, unknown>[]) : [];
       const bySide = (s: Side) => saved.find((i) => String(i.side) === s);
-      setCards({
-        A: inningsFrom(bySide("A"), "A", lu.A?.players ?? []),
-        B: inningsFrom(bySide("B"), "B", lu.B?.players ?? []),
-      });
+      const filled = {
+        cards: {
+          A: inningsFrom(bySide("A"), "A", lu.A?.players ?? []),
+          B: inningsFrom(bySide("B"), "B", lu.B?.players ?? []),
+        },
+        reduced: p.reduced_overs ? String(p.reduced_overs) : "",
+        target: p.target ? String(p.target) : "",
+        noResult: Boolean(p.no_result),
+        finished: m.status === "COMPLETED",
+      };
+      filledWith.current = JSON.stringify(Object.values(filled));
+      setCards(filled.cards);
       setFirst(saved[0]?.side === "B" ? "B" : "A");
-      setReduced(p.reduced_overs ? String(p.reduced_overs) : "");
-      setTarget(p.target ? String(p.target) : "");
-      setNoResult(Boolean(p.no_result));
-      setFinished(m.status === "COMPLETED");
+      setReduced(filled.reduced);
+      setTarget(filled.target);
+      setNoResult(filled.noResult);
+      setFinished(filled.finished);
       if (m.is_casual) {
         setIsCasual(true);
         setModuleLiveStatus("LIVE");
@@ -207,6 +231,16 @@ export default function ScorecardPage() {
     };
   }, [haveMatch, matchId, take]);
 
+  // The internet is back: send what waits, hold the scorecard again, and show the newest copy,
+  // but never over figures typed and not saved yet.
+  useBackOnline(async () => {
+    if (!session.authenticated) return;
+    await syncNow().catch(() => null);
+    if (!haveMatch) return load();
+    await take(false);
+    await load(() => typedNow.current === filledWith.current);
+  });
+
   const names = useMemo(() => {
     const map = new Map<string, string>();
     for (const s of ["A", "B"] as Side[]) {
@@ -234,11 +268,24 @@ export default function ScorecardPage() {
   const problems: Problem[] = playing.flatMap((s) =>
     checkInnings(cards[s], { overLimit, battingSide: lineups[s]?.players, fieldingSide: lineups[other(s)]?.players }),
   );
+  const savedPayload = (match.score_payload ?? {}) as Record<string, unknown>;
+  const superOver = (Array.isArray(savedPayload.super_over) ? savedPayload.super_over : []) as SuperOverTotals[];
+  const decision = decisionFrom(savedPayload);
   const result = deriveResult(
     playing.map((s) => ({ side: s, ...totals(cards[s]) })),
-    { allOut, target: num(target) || null, noResult, completed: finished },
+    { allOut, target: num(target) || null, noResult, completed: finished, superOver, decision },
   );
+  const mainTied =
+    deriveResult(playing.map((s) => ({ side: s, ...totals(cards[s]) })), {
+      allOut,
+      target: num(target) || null,
+      noResult,
+      completed: true,
+    }).kind === "tie";
   const noLineup = !lineups.A?.players.length || !lineups.B?.players.length;
+  const hasBalls =
+    (Array.isArray(match.score_payload?.balls) && (match.score_payload.balls as unknown[]).length > 0) ||
+    ballsLeftOut(match.score_payload as Record<string, unknown> | null);
 
   const update = (s: Side, fn: (inn: Innings) => Innings) => setCards((c) => (c ? { ...c, [s]: fn(c[s]) } : c));
 
@@ -252,6 +299,10 @@ export default function ScorecardPage() {
         return t("result.byWickets", { side: sideLabel(result.winner), count: result.by });
       case "runs":
         return t("result.byRuns", { side: sideLabel(result.winner), count: result.by });
+      case "super_over":
+        return tBalls("result.superOver", { side: sideLabel(result.winner) });
+      case "decided":
+        return tBalls(`result.decided.${result.by}`, { side: sideLabel(result.winner) });
       default:
         return t("result.none");
     }
@@ -339,7 +390,7 @@ export default function ScorecardPage() {
       no_result: noResult,
       result_text: "",
     };
-    const winner = result.kind === "wickets" || result.kind === "runs" ? result.winner : "";
+    const winner = "winner" in result ? result.winner : "";
     const payload: Record<string, unknown> = {
       score_payload,
       status: finished ? "COMPLETED" : "IN_PROGRESS",
@@ -348,6 +399,74 @@ export default function ScorecardPage() {
       notes: match.notes ?? "",
     };
     await persist(payload, match, false);
+  };
+
+  /** Spec 031 T012: an Organizer stops ball by ball; the card so far becomes the hand card. */
+  const finishOnPaper = async () => {
+    setPaperAsk(false);
+    const base = { ...((match.score_payload ?? {}) as Record<string, unknown>) };
+    if (ballsLeftOut(base)) return;
+    delete base.balls;
+    delete base.ball_setup;
+    delete base.live;
+    await persist(
+      {
+        score_payload: { ...base, mode: "FULL", result_text: "" },
+        status: match.status,
+        winner_side: match.winner_side ?? "",
+        is_draw: Boolean(match.is_draw),
+        notes: match.notes ?? "",
+      },
+      match,
+      false,
+    );
+  };
+
+  /** Spec 031: super over totals (anyone scoring) or an Organizer's decision. */
+  const saveDecision = async (change: { superOver?: SuperOverTotals[]; decision?: typeof decision }) => {
+    if (lockedForUser) {
+      setLockNotice(nonLiveMessage);
+      return;
+    }
+    const base = { ...((match.score_payload ?? {}) as Record<string, unknown>) };
+    if (ballsLeftOut(base)) {
+      setLockNotice(tBalls("ballsNotOnPhone"));
+      return;
+    }
+    if (change.superOver) base.super_over = change.superOver;
+    if (change.decision !== undefined) {
+      delete base.decided_by;
+      delete base.decided_winner;
+      delete base.decided_reason;
+      if (change.decision) {
+        base.decided_by = change.decision.by;
+        base.decided_winner = change.decision.winner;
+        base.decided_reason = change.decision.reason ?? "";
+      }
+    }
+    const next = deriveResult(
+      playing.map((s) => ({ side: s, ...totals(cards[s]) })),
+      {
+        allOut,
+        target: num(target) || null,
+        noResult,
+        completed: true,
+        superOver: (base.super_over ?? []) as SuperOverTotals[],
+        decision: decisionFrom(base),
+      },
+    );
+    const decided = "winner" in next;
+    await persist(
+      {
+        score_payload: { ...base, result_text: "" },
+        status: decided || finished ? "COMPLETED" : match.status,
+        winner_side: decided ? next.winner : "",
+        is_draw: next.kind === "tie",
+        notes: match.notes ?? "",
+      },
+      match,
+      false,
+    );
   };
 
   const confirmOverride = async () => {
@@ -415,6 +534,37 @@ export default function ScorecardPage() {
             <p className="font-bold">{tLive("overrideBadge")}</p>
             <p className="text-sm">{nonLiveMessage}</p>
           </div>
+        </div>
+      )}
+      {/* Spec 031: ball by ball; once a match has balls, its card is made from them. */}
+      <Link
+        href={`/work/score/${match.id}/balls`}
+        className="flex min-h-14 items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+      >
+        {tBalls("open")}
+      </Link>
+      {hasBalls && (
+        <div className="space-y-2 rounded-lg border-2 border-primary/40 bg-primary/5 px-3 py-2 text-base">
+          <p>{tBalls("onCard")}</p>
+          {canOverride && !ballsLeftOut(match.score_payload as Record<string, unknown> | null) && (
+            paperAsk ? (
+              <div className="space-y-2">
+                <p className="font-semibold">{tBalls("paperConfirm")}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={primary} disabled={saving} onClick={() => void finishOnPaper()}>
+                    {tBalls("paperYes")}
+                  </button>
+                  <button type="button" className={btn} onClick={() => setPaperAsk(false)}>
+                    {tBalls("paperNo")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className={btn} disabled={saving} onClick={() => setPaperAsk(true)}>
+                {tBalls("paper")}
+              </button>
+            )
+          )}
         </div>
       )}
       {hold.state === "other" && (
@@ -544,6 +694,19 @@ export default function ScorecardPage() {
         )}
       </section>
 
+      {(mainTied || noResult || decision || (finished && !("winner" in result))) && playing.length > 0 && (
+        <MatchDecisionCard
+          sideLabel={sideLabel}
+          battedSecond={other(first)}
+          tied={mainTied && !hasBalls}
+          superOver={superOver}
+          decision={decision}
+          canDecide={canOverride}
+          saving={saving}
+          onSave={(change) => void saveDecision(change)}
+        />
+      )}
+
       {match.festival_slug && (
         <Link href={`/events/${match.festival_slug}/matches/${match.id}`} className={btn}>
           {t("viewPublic")}
@@ -561,7 +724,9 @@ export default function ScorecardPage() {
           <button
             type="button"
             className={cn(primary, "flex-1")}
-            disabled={saving || lockedForUser || problems.length > 0 || hold.state === "other" || playing.length === 0}
+            disabled={
+              saving || hasBalls || lockedForUser || problems.length > 0 || hold.state === "other" || playing.length === 0
+            }
             onClick={() => void save()}
           >
             {saving ? t("saving") : problems.length > 0 ? t("fixFirst", { count: problems.length }) : t("save")}

@@ -732,8 +732,8 @@ def remove_registration(
     once confirmed, withdraws the entry instead of hard-deleting it so the payment stays
     traceable and is reclaimed if the person is added again.
     """
-    from events.models import EntryPaymentStatus, Festival, PaymentReceipt, PaymentReceiptTarget
-    from events.services.payment_receipts import effective_fee_billing_basis
+    from events.models import EntryPaymentStatus, PaymentReceipt, PaymentReceiptTarget
+    from events.services.payment_receipts import ENTRY_UNIT_BASES, effective_fee_billing_basis
 
     reg_id = str(registration.pk)
     match_ids = [
@@ -757,7 +757,7 @@ def remove_registration(
     festival = module.festival
     has_verified = False
     has_pending = False
-    if effective_fee_billing_basis(festival, module) == Festival.FeeBillingBasis.PER_ENTRY:
+    if effective_fee_billing_basis(festival, module) in ENTRY_UNIT_BASES:
         eps_statuses = set(
             EntryPaymentStatus.objects.filter(
                 registration=registration,

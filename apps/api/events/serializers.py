@@ -632,6 +632,9 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     lineup_size = serializers.SerializerMethodField(
         help_text="Spec 017: how many play in a match (the group's number, else the team game's)."
     )
+    squad_max = serializers.SerializerMethodField(
+        help_text="Spec 031: most players in the squad, so a phone can check it offline."
+    )
     performance_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -650,6 +653,7 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
             "team_members",
             "team_roles",
             "lineup_size",
+            "squad_max",
             "lasting_team_id",
             "status",
             "seed_number",
@@ -699,7 +703,20 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
         if obj.category.playing:
             return obj.category.playing
         game = self._game(obj)
-        return game.playing if game else None
+        if game is not None and game.playing:
+            return game.playing
+        # Spec 031: else the game's players per side (the XI may start smaller and grow).
+        per_side = (obj.category.module.template_config or {}).get("players_per_team")
+        try:
+            return int(per_side) if per_side else None
+        except (TypeError, ValueError):
+            return None
+
+    def get_squad_max(self, obj: EventRegistration) -> int | None:
+        if obj.team is None:
+            return None
+        game = self._game(obj)
+        return obj.category.squad_max or (game.squad_max if game is not None else None)
 
     def get_performance_summary(self, obj: EventRegistration) -> dict[str, Any] | None:
         perf = obj.performance_entries.select_related("category").first()
@@ -814,7 +831,19 @@ class EventRegistrationUpdateSerializer(serializers.Serializer):
 
 
 class MatchPublicSerializer(serializers.ModelSerializer):
-    """Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer."""
+    """Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.
+
+    In a list (``many=True``) the ball-by-ball list is left out of ``score_payload`` (spec 031),
+    unless the context asks for ``full_score`` (the offline sync pull does).
+    """
+
+    def to_representation(self, instance: Any) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        if self.parent is not None and not self.context.get("full_score"):
+            from events.services.innings import slim_score
+
+            data["score_payload"] = slim_score(data.get("score_payload"))
+        return data
 
     category_id = serializers.UUIDField(read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
@@ -1951,6 +1980,47 @@ class EventDashboardSerializer(serializers.Serializer):
     activities = serializers.IntegerField()
     jobs = DashboardJobSerializer(many=True)
     groups = DashboardGroupSerializer(many=True)
+
+
+class MatchLiveBatterSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    runs = serializers.IntegerField()
+    balls = serializers.IntegerField()
+
+
+class MatchLiveBowlerSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    overs = serializers.CharField()
+    runs = serializers.IntegerField()
+    wickets = serializers.IntegerField()
+
+
+class MatchLiveSerializer(serializers.Serializer):
+    """Spec 031 Part D: a live match's score for the match page (names only). With
+    ``unchanged`` true only ``version`` is sent."""
+
+    version = serializers.CharField()
+    unchanged = serializers.BooleanField()
+    status = serializers.CharField(required=False)
+    has_balls = serializers.BooleanField(required=False)
+    innings = serializers.IntegerField(required=False)
+    super_over = serializers.BooleanField(required=False)
+    batting_side = serializers.CharField(required=False, allow_blank=True)
+    runs = serializers.IntegerField(required=False)
+    wickets = serializers.IntegerField(required=False)
+    overs = serializers.CharField(required=False)
+    run_rate = serializers.FloatField(required=False, allow_null=True)
+    target = serializers.IntegerField(required=False, allow_null=True)
+    need_runs = serializers.IntegerField(required=False, allow_null=True)
+    balls_left = serializers.IntegerField(required=False, allow_null=True)
+    striker = MatchLiveBatterSerializer(required=False, allow_null=True)
+    non_striker = MatchLiveBatterSerializer(required=False, allow_null=True)
+    bowler = MatchLiveBowlerSerializer(required=False, allow_null=True)
+    this_over = serializers.ListField(child=serializers.CharField(), required=False)
+    recent_balls = serializers.ListField(child=serializers.CharField(), required=False)
+    match_over = serializers.BooleanField(required=False)
+    result_text = serializers.CharField(required=False, allow_blank=True)
+    summary = serializers.CharField(required=False, allow_blank=True)
 
 
 class MatchScorecardSerializer(serializers.Serializer):

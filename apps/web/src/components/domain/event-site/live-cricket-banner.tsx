@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { fetchLiveFeed } from "@/lib/events/api";
+import { chaseFrom } from "@/lib/events/live-score";
 import { pickField } from "@/lib/pick";
 
 const POLL_MS = 20_000;
@@ -68,6 +69,7 @@ export function LiveCricketBanner({
       {liveMatches.map((m) => {
         const a = sideName(m.side_a_name, locale);
         const b = sideName(m.side_b_name, locale);
+        const chase = chaseFrom(m.score_payload);
         return (
           <Link
             key={m.id}
@@ -92,6 +94,7 @@ export function LiveCricketBanner({
                   {m.score_summary}
                 </p>
               )}
+              {chase && <p className="text-sm font-semibold">{t("need", { runs: chase.need, balls: chase.balls })}</p>}
             </div>
             <span className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-red-600 px-4 text-sm font-bold text-white">
               {t("openScorecard")}

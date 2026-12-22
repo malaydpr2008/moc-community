@@ -73,3 +73,15 @@ test("a partner known only by name can be chosen or left out", () => {
   assert.deepEqual(receiptEntryPeople([named], { r5: "VERIFIED" }, {}), { r5: ["place-2"] });
   assert.deepEqual(receiptEntryPeople([named], {}, { r5: ["place-2"] }), { r5: ["me"] });
 });
+
+test("spec 031: a team with one fee counts once, and not at all once the team has paid", () => {
+  const team = {
+    ...row("r6", "game-d", [member("me", true), member("p2"), member("p3"), member(null, false, "p4")]),
+    effective_fee_billing_basis: "PER_TEAM" as const,
+  };
+  assert.deepEqual(computeExpectedFeeForRows([team]), { expectedTotal: 100, unitCount: 1 });
+  assert.deepEqual(computeExpectedFeeForRows([team], "PER_ACTIVITY", { r6: "VERIFIED" }), {
+    expectedTotal: 0,
+    unitCount: 0,
+  });
+});

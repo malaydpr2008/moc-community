@@ -21,6 +21,45 @@ cricket paper set prints from spec 030's Paperwork Pack.
 Each part is its own pull request and goes live only on the owner's yes. The dates assume a yes on 22 December, the
 build order below, and the home server up for each deploy.
 
+## Changes on 2026-12-22 (team registration first, a trial on 23 December, per-team fee)
+
+| Part | What | State |
+|---|---|---|
+| 0 | Import into the game's only team group; two-team and short-team warnings; "make team pages" for imported teams; "add player" on an entered team | Built |
+| B (first cut) | Ball-by-ball screen, balls saved in the match's score, card and result worked out on phone and server | Built |
+| E | One fee per team entry, one receipt from the team | Planned |
+| A rest, C, D | Knockout decision and super over, cricket sheets, live view | As before |
+
+Decisions changed:
+
+- **Where the balls live (changes "One record per ball")**: for the trial the balls are a list in the match's
+  `score_payload` (`balls`, `ball_setup`), saved through the existing match outbox. Reason: no new model, sync
+  handler or offline store in one day, and the one-Scorer hold already stops two phones writing at once. A new ball
+  save replaces a save still waiting for the same match (`coalesce_key` on the outbox item), so a long offline spell
+  sends one save, not one per ball, and logs no conflicts. The server cleans the list (`services/balls.py`), works out
+  the innings from it and checks them with the spec 018 checks, so a wrong phone can't save a card that doesn't add
+  up. Cost: a 10-over match is about 30 KB in the match's score, sent with match lists; Part D's live endpoint and a
+  slimmer list reply fix that. Moving to one `CricketBall` row per ball stays possible later: the ball shape is
+  the same.
+- **Undo** removes the last ball from the list; the match's history keeps every saved version.
+- **Shared scripted matches**: `apps/api/events/tests/fixtures/cricket_scripts.json`, counted by hand, replayed by
+  `tests/test_balls.py` and web `lib/balls.test.ts`.
+- **Imported teams become team pages** (was "waits until after the event", problem 4): one Organizer action per
+  group, `link_imported_teams` in `services/team_entries.py`; it reuses a team page of the same name in the chosen team
+  game, turns name-only players into guest cards, and gives the entry's captain the game's captain role. Adding a
+  player later is `add_entry_player`: the same squad, clash and cap checks as entering a team.
+- **Decision 7: one fee per team (Part E)**: a new billing basis `PER_TEAM` next to `PER_ACTIVITY` and `PER_ENTRY`
+  (activity override or event default). One payable unit per team entry, owed by the team's payer (the entry's captain,
+  else its first player with a card); the `EntryPaymentStatus` row is the payer's with `registration` set, so the
+  model needs no new field, only the new choice (migration: next free number). Other team members show "paid with the
+  team" and owe 0 for that game. Touch points: `_payable_unit_key`, `resolve_entry_payment_display`,
+  `compute_member_fee_summary`, `compute_expected_receipt_fee`, `_shares_of_entry` (a team receipt covers the
+  team), the fee register and reconciliation (one line per team), `participant_sheet.py`, `draws.py` and
+  `entry_moves.py` where they test for `PER_ENTRY`. Volleyball and any team game use the same basis.
+- **One team pipeline for every team game**: registration, team page, squad, XI and team fee know nothing about
+  cricket. A team game adds only a scoring screen for its result style (`CRICKET_INNINGS` now; sets and points for
+  volleyball next), linked from the scorer panel by `template_type`.
+
 ## How specs 028, 029 and 030 changed this plan
 
 - **Printable sheets moved into spec 030.** The earlier draft had one cricket print page of its own. Now the cricket
@@ -122,8 +161,8 @@ the network off for three overs (SC-005), with one innings also kept on paper an
    paper sheet as backup.]
 6. **Two-sports limit**: does cricket count toward it? [Untick "Counts toward participation cap" for cricket once 028
    is built; until then staff can go past the limit at import.]
-7. **Cricket fee**: per player, like other games, or once per team? [Per player, because 028 already works that way;
-   the captain can pay for the team in one receipt.]
+7. **Cricket fee**: per player, like other games, or once per team? **Answered 2026-12-22: per team, one receipt
+   from the team** (Part E).
 8. **Build order**: cricket first, then the Paperwork Pack, then fees and receipts? [Yes, as in "Build order".]
 
 The sheet itself: put "Team Event" in the Category column, and get a contact name for the team that has only a phone

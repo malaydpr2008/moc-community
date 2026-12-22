@@ -24,6 +24,8 @@ import {
   type LocalScheduleBreakRecord,
   type LocalScheduleTrackRecord,
 } from "./db";
+import { withLocalBalls } from "../balls";
+import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
 
@@ -145,6 +147,15 @@ async function rollbackRejectedEntity(
     .count();
   if (remainingPending > 0) {
     // Preserve newer queued optimistic edits; unsyncedFields protects them during pull.
+    return true;
+  }
+  if (sent.entity_type === ENTRY_PLAYER) {
+    // Take back only this player: others added to the same squad meanwhile stay.
+    const reg = await localDb.registrations.get(String(sent.payload.registration_id ?? ""));
+    if (reg) {
+      const team_members = (reg.team_members ?? []).filter((m) => m.member_id !== sent.entity_id);
+      await localDb.registrations.put({ ...reg, team_members });
+    }
     return true;
   }
   if (forceFullPullOnConflict) {
@@ -284,6 +295,60 @@ export async function enqueueMatchMutation(params: {
   return item;
 }
 
+/**
+ * Spec 031: save a match's balls. Each save carries the whole ball list, so a save that is still
+ * waiting for this match is replaced instead of piling up (and logging a conflict per ball). The
+ * first waiting save's snapshot is kept, so a refusal rolls back to before all of them.
+ */
+export async function enqueueMatchBallsMutation(params: {
+  entityId: string;
+  payload: Record<string, unknown>;
+  localRecord: LocalMatchRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const key = `balls:${params.entityId}`;
+  const fieldTimestamps: Record<string, string> = {};
+  for (const field of Object.keys(params.payload)) fieldTimestamps[field] = nowIso;
+  let item: LocalOutboxItem | null = null;
+  await localDb.transaction("rw", localDb.matches, localDb.sync_outbox, localDb.sync_meta, async () => {
+    const existing = await localDb.matches.get(params.entityId);
+    const waiting = (
+      await localDb.sync_outbox.where("entity_id").equals(params.entityId).toArray()
+    )
+      .filter((i) => i.coalesce_key === key && (i.status === "QUEUED" || i.status === "RETRYING"))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    item = {
+      mutation_id: generateUuidV4(),
+      entity_type: "Match",
+      entity_id: params.entityId,
+      operation: "UPSERT",
+      base_version: existing?.version ?? params.localRecord.version ?? 1,
+      payload: params.payload,
+      field_timestamps: fieldTimestamps,
+      summary: params.summary,
+      created_at: waiting[0]?.created_at ?? nowIso,
+      retry_count: 0,
+      status: "QUEUED",
+      coalesce_key: key,
+    };
+    if (waiting.length > 0) {
+      const first = await localDb.sync_meta.get(outboxPrevKey(waiting[0].mutation_id));
+      await localDb.sync_meta.put({ key: outboxPrevKey(item.mutation_id), value: first?.value ?? { existed: false } });
+      item.base_version = waiting[0].base_version;
+      for (const w of waiting) {
+        await localDb.sync_outbox.delete(w.mutation_id);
+        await localDb.sync_meta.delete(outboxPrevKey(w.mutation_id));
+      }
+    } else {
+      await saveOutboxSnapshot(item.mutation_id, existing);
+    }
+    await localDb.matches.put({ ...params.localRecord, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+  return item as unknown as LocalOutboxItem;
+}
+
 export async function enqueueRegistrationMutation(params: {
   entityId: string;
   baseVersion: number;
@@ -325,6 +390,54 @@ export async function enqueueRegistrationMutation(params: {
   );
 
   return item;
+}
+
+/**
+ * Spec 031 FR-005: add a player to an entered team by name, on this phone first. The new card's
+ * id is made here, so the player can be picked and scored before the phone is online again.
+ */
+export async function enqueueEntryPlayer(params: {
+  registration: LocalRegistrationRecord;
+  name: string;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const payload = { registration_id: params.registration.id, name: params.name.trim() };
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: ENTRY_PLAYER,
+    entity_id: generateUuidV4(),
+    operation: "UPSERT",
+    base_version: 0,
+    payload,
+    field_timestamps: { registration_id: nowIso, name: nowIso },
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.transaction("rw", localDb.registrations, localDb.sync_outbox, async () => {
+    const reg = (await localDb.registrations.get(params.registration.id)) ?? params.registration;
+    await localDb.registrations.put({
+      ...reg,
+      team_members: withWaitingPlayers(reg.id, reg.team_members, [item]),
+    });
+    await localDb.sync_outbox.put(item);
+  });
+  return item;
+}
+
+/** An entry as this phone knows it, with the players added here that still wait to sync (another
+ * screen may have stored a newer copy from the server without them). */
+export async function localRegistration(id: string): Promise<LocalRegistrationRecord | undefined> {
+  const reg = await localDb.registrations.get(id);
+  if (!reg) return undefined;
+  const waiting = await localDb.sync_outbox
+    .where("status")
+    .anyOf("QUEUED", "RETRYING")
+    .filter((i) => i.entity_type === ENTRY_PLAYER && i.payload.registration_id === id)
+    .toArray();
+  return waiting.length > 0 ? { ...reg, team_members: withWaitingPlayers(id, reg.team_members, waiting) } : reg;
 }
 
 /** Spec 024: queue an offline Festival lifecycle or participation-cap update. */
@@ -1236,6 +1349,11 @@ export async function pullDeltaFromServer(options?: {
     return pullDeltaFromServer({ fullPull: true });
   }
   const unsyncedLineups = await getUnsyncedLineupFields();
+  const waitingPlayers = await localDb.sync_outbox
+    .where("status")
+    .anyOf("QUEUED", "RETRYING")
+    .filter((i) => i.entity_type === ENTRY_PLAYER)
+    .toArray();
   const rejectedEntityErrors = await getRejectedEntityErrors();
   const pendingTrackIds = new Set<string>();
   const pendingBlockIds = new Set<string>();
@@ -1377,7 +1495,11 @@ export async function pullDeltaFromServer(options?: {
             if (f in existing) merged[f] = (existing as unknown as Record<string, unknown>)[f];
           }
         }
-        await localDb.registrations.put(merged as unknown as LocalRegistrationRecord);
+        const reg = merged as unknown as LocalRegistrationRecord;
+        if (waitingPlayers.some((i) => i.payload.registration_id === id)) {
+          reg.team_members = withWaitingPlayers(id, reg.team_members, waitingPlayers);
+        }
+        await localDb.registrations.put(reg);
       }
       for (const mt of data.matches || []) {
         const id = String(mt.id || "");
@@ -1600,10 +1722,9 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
   const rejected: SyncRejectedItem[] = [];
 
   while (true) {
-    const pending = await localDb.sync_outbox
-      .where("status")
-      .anyOf("QUEUED", "RETRYING")
-      .sortBy("created_at");
+    const pending = pushOrder(
+      await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray(),
+    );
 
     if (pending.length === 0) break;
 
@@ -1894,4 +2015,14 @@ export async function clearOfflineCacheOnLogout(): Promise<void> {
   } catch {
     // Never block logout on IndexedDB errors in restricted contexts
   }
+}
+
+/**
+ * Store matches that came from a list reply. Lists leave a match's balls out (spec 031): this
+ * keeps the phone's own balls, so a list never shrinks the score the Scorer is working from.
+ */
+export async function putListedMatches(list: LocalMatchRecord[]): Promise<void> {
+  if (!list.length) return;
+  const locals = await localDb.matches.bulkGet(list.map((m) => m.id));
+  await localDb.matches.bulkPut(list.map((m, i) => withLocalBalls(m, locals[i] ?? undefined)));
 }

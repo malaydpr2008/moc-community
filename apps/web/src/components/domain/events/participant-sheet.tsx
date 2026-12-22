@@ -861,7 +861,9 @@ export function ParticipantSheet({
             <p className="text-base text-muted-foreground">
               {data.festival.fee_billing_basis === "PER_ENTRY"
                 ? t("billingBasisPerEntry")
-                : t("billingBasisPerActivity")}
+                : data.festival.fee_billing_basis === "PER_TEAM"
+                  ? t("billingBasisPerTeam")
+                  : t("billingBasisPerActivity")}
             </p>
           ) : null}
         </div>

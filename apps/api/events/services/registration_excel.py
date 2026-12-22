@@ -1621,8 +1621,14 @@ def _analyze_registration_sheet(
             raw_cat_matched = False
 
             if not raw_name:
+                # Spec 031: a row with only a team name (say a captain's phone) says so plainly.
+                named_team = normalize_text_key(raw_partner) not in NEGATIVE_TICK_KEYS and (
+                    raw_partner or raw_partner_hi
+                )
                 entry_problems.append(
-                    {"code": "missing_name", "detail": "Player name is required."}
+                    {"code": "missing_name_team", "detail": "This team row has no player name."}
+                    if named_team
+                    else {"code": "missing_name", "detail": "Player name is required."}
                 )
 
             if activity_mod is not None:
@@ -1781,6 +1787,29 @@ def _analyze_registration_sheet(
                                 ]
                                 if len(legacy_cands) == 1:
                                     existing_match = legacy_cands[0]
+                            if existing_match is None:
+                                # Spec 031: a game with one group of this kind (say one team
+                                # group named "Team Event") takes the rows, with a warning.
+                                same_kind = [
+                                    c for c in mod_cats if c.entry_type == resolved_fmt.entry_type
+                                ]
+                                if len(same_kind) == 1:
+                                    existing_match = same_kind[0]
+                                    entry_warnings.append(
+                                        {
+                                            "code": "matched_only_group",
+                                            "detail": (
+                                                f"No group '{cat_name}' on "
+                                                f"{activity_mod.display_name}; using its only "
+                                                f"group of this kind, "
+                                                f"'{existing_match.display_name}'."
+                                            ),
+                                            "meta": {
+                                                "proposed_name": prop_en,
+                                                "matched_category": existing_match.display_name,
+                                            },
+                                        }
+                                    )
                             if existing_match is not None:
                                 resolved_cat = existing_match
                                 cat_name = existing_match.display_name
@@ -1992,6 +2021,8 @@ def _analyze_registration_sheet(
                     is_team_entry=is_team_entry,
                 )
             )
+
+    _warn_team_sheet_shape(drafts)
 
     # Family-safe batched MemberProfile loading & matching (zero N+1).
     existing_members = list(MemberProfile.objects.filter(deleted_at__isnull=True))
@@ -5018,3 +5049,58 @@ def export_registration_template_xlsx(
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+def _warn_team_sheet_shape(drafts: list[Any]) -> None:
+    """Spec 031: one name in two teams of the same group, and teams shorter than a side."""
+    teams: dict[tuple[str, str], list[Any]] = {}
+    for d in drafts:
+        if d.problems or not d.is_team_entry or d.split_from is not None:
+            continue
+        group_key = str(d.category.pk) if d.category is not None else (d.missing_category_key or "")
+        team_key = normalize_text_key(d.team_name or d.team_name_hi)
+        if not group_key or not team_key:
+            continue
+        teams.setdefault((group_key, team_key), []).append(d)
+    by_name: dict[tuple[str, str], set[str]] = {}
+    for (group_key, team_key), rows in teams.items():
+        for d in rows:
+            nk = normalize_text_key(d.player_name or d.player_name_hi)
+            if nk:
+                by_name.setdefault((group_key, nk), set()).add(team_key)
+    names_of = {key: rows[0].team_name or rows[0].team_name_hi for key, rows in teams.items()}
+    for (group_key, team_key), rows in teams.items():
+        for d in rows:
+            nk = normalize_text_key(d.player_name or d.player_name_hi)
+            others = sorted(by_name.get((group_key, nk), set()) - {team_key})
+            if not others:
+                continue
+            other_names = ", ".join(names_of[(group_key, o)] for o in others)[:120]
+            d.warnings.append(
+                {
+                    "code": "player_in_two_teams",
+                    "detail": f"{d.player_name} is also listed in {other_names}.",
+                    "meta": {"other_teams": other_names},
+                }
+            )
+        module = rows[0].activity
+        config = (module.template_config or {}) if module is not None else {}
+        cat = rows[0].category
+        side = (cat.playing if cat is not None and cat.playing else None) or config.get(
+            "players_per_team"
+        )
+        try:
+            side = int(side) if side else 0
+        except (TypeError, ValueError):
+            side = 0
+        if side and len(rows) < side:
+            rows[0].warnings.append(
+                {
+                    "code": "team_short",
+                    "detail": (
+                        f"{names_of[(group_key, team_key)]} has {len(rows)} of {side} players; "
+                        "players can be added later."
+                    ),
+                    "meta": {"count": len(rows), "side": side},
+                }
+            )

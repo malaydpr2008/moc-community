@@ -921,6 +921,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/team-entry/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make team pages for this group's team entries that have none (Organizers)
+         * @description Spec 031: give the group's imported team entries team pages, so players can be added.
+         */
+        post: operations["linkImportedTeams"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/unpublish-winners/": {
         parameters: {
             query?: never;
@@ -2194,6 +2214,26 @@ export interface paths {
         patch: operations["updateMatchScore"];
         trace?: never;
     };
+    "/api/v1/matches/{match_id}/live/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A live match's score; just 'unchanged' when ?v= is the current version
+         * @description Spec 031 Part D: the live score of a match scored ball by ball, for polling.
+         */
+        get: operations["getMatchLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/{match_id}/scorecard/": {
         parameters: {
             query?: never;
@@ -2734,6 +2774,26 @@ export interface paths {
         /** Change who is in a team's entry, and their roles (the team's squad stays) */
         put: operations["setEntrySquad"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registrations/{registration_id}/squad/add/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a player to a team entry by name or member card
+         * @description Spec 031: add one player to a team entry (and its squad); a new name gets a card.
+         */
+        post: operations["addEntryPlayer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4159,6 +4219,13 @@ export interface components {
             /** @description Already in this team entry of the same activity. */
             other_team: string | null;
         };
+        EntryPlayerAddInput: {
+            /** Format: uuid */
+            member_id?: string | null;
+            name?: string;
+            /** @default false */
+            override_cap: boolean;
+        };
         EntrySquadInput: {
             players: components["schemas"]["EntrySquadRow"][];
             /** @default false */
@@ -4443,6 +4510,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
@@ -4482,6 +4551,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
@@ -4525,6 +4596,8 @@ export interface components {
             }[];
             /** @description Spec 017: how many play in a match (the group's number, else the team game's). */
             readonly lineup_size: number | null;
+            /** @description Spec 031: most players in the squad, so a phone can check it offline. */
+            readonly squad_max: number | null;
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
@@ -4558,9 +4631,10 @@ export interface components {
         /**
          * @description * `PER_ACTIVITY` - Per activity/game
          *     * `PER_ENTRY` - Per category entry
+         *     * `PER_TEAM` - One fee per team entry
          * @enum {string}
          */
-        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY";
+        FeeBillingBasisEnum: "PER_ACTIVITY" | "PER_ENTRY" | "PER_TEAM";
         FeeRegisterGame: {
             /** Format: uuid */
             module_id: string;
@@ -5431,6 +5505,10 @@ export interface components {
             detail: string;
             message?: string;
         };
+        LinkTeamsInput: {
+            /** Format: uuid */
+            game_id: string;
+        };
         LiveCounts: {
             matches_live: number;
             performances_live: number;
@@ -5526,7 +5604,52 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
-        /** @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer. */
+        /**
+         * @description Spec 031 Part D: a live match's score for the match page (names only). With
+         *     ``unchanged`` true only ``version`` is sent.
+         */
+        MatchLive: {
+            version: string;
+            unchanged: boolean;
+            status?: string;
+            has_balls?: boolean;
+            innings?: number;
+            super_over?: boolean;
+            batting_side?: string;
+            runs?: number;
+            wickets?: number;
+            overs?: string;
+            /** Format: double */
+            run_rate?: number | null;
+            target?: number | null;
+            need_runs?: number | null;
+            balls_left?: number | null;
+            striker?: components["schemas"]["MatchLiveBatter"] | null;
+            non_striker?: components["schemas"]["MatchLiveBatter"] | null;
+            bowler?: components["schemas"]["MatchLiveBowler"] | null;
+            this_over?: string[];
+            recent_balls?: string[];
+            match_over?: boolean;
+            result_text?: string;
+            summary?: string;
+        };
+        MatchLiveBatter: {
+            name: string;
+            runs: number;
+            balls: number;
+        };
+        MatchLiveBowler: {
+            name: string;
+            overs: string;
+            runs: number;
+            wickets: number;
+        };
+        /**
+         * @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.
+         *
+         *     In a list (``many=True``) the ball-by-ball list is left out of ``score_payload`` (spec 031),
+         *     unless the context asks for ``full_score`` (the offline sync pull does).
+         */
         MatchPublic: {
             /** Format: uuid */
             readonly id: string;
@@ -5945,9 +6068,10 @@ export interface components {
          *     * `rubrics` - Judge Rubrics
          *     * `heats` - Mass-Start Heats
          *     * `stage_queue` - Stage Calling Queue
+         *     * `innings` - Innings game sheets
          * @enum {string}
          */
-        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue";
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings";
         PaperworkPackCategory: {
             /** Format: uuid */
             id: string;
@@ -5962,6 +6086,8 @@ export interface components {
             calling_slot_duration_minutes: number | null;
             calling_stage_label: string;
             calling_stage_label_hi: string;
+            playing: number | null;
+            squad_max: number | null;
             participants: components["schemas"]["PaperworkPackParticipant"][];
             matches: components["schemas"]["PaperworkPackMatch"][];
             heats: components["schemas"]["PaperworkPackHeat"][];
@@ -6015,6 +6141,11 @@ export interface components {
             side_b_seed: number | null;
             is_bye: boolean;
             status: components["schemas"]["MatchStatusEnum"];
+            /** Format: uuid */
+            side_a_registration_id: string | null;
+            /** Format: uuid */
+            side_b_registration_id: string | null;
+            overs: number | null;
         };
         PaperworkPackModule: {
             /** Format: uuid */
@@ -6039,6 +6170,7 @@ export interface components {
             village_unit_hi: string;
             seed_number: number | null;
             team_member_names: string[];
+            team_players: components["schemas"]["PaperworkPackTeamPlayer"][];
             performance_title: string;
         };
         PaperworkPackPerformance: {
@@ -6073,6 +6205,15 @@ export interface components {
             blank_count: number;
             judge_copies: number;
             modules: components["schemas"]["PaperworkPackModule"][];
+        };
+        /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
+        PaperworkPackTeamPlayer: {
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            role_label: string;
+            is_captain: boolean;
         };
         /**
          * @description * `FULL_FESTIVAL` - Full Festival
@@ -7986,6 +8127,13 @@ export interface components {
             rules_declaration_text: string;
             rules_declaration_text_hi: string;
             teams: components["schemas"]["EntryTeam"][];
+            /** @description Team entries in this group with no team page yet (imported or added by hand). */
+            unlinked_entries: number;
+            /**
+             * Format: uuid
+             * @description The one active team game named like this activity.
+             */
+            suggested_game_id: string | null;
         };
         TeamGame: {
             /** Format: uuid */
@@ -9947,6 +10095,49 @@ export interface operations {
             };
         };
     };
+    linkImportedTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTeamsInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["LinkTeamsInput"];
+                "multipart/form-data": components["schemas"]["LinkTeamsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamEntryState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
     unpublishCategoryWinners: {
         parameters: {
             query?: never;
@@ -11039,7 +11230,7 @@ export interface operations {
                 /** @description Optional repeatable category UUID filter. */
                 category_id?: string[];
                 /** @description Document section filter (default: 'all'). */
-                doc_type?: "all" | "brackets" | "heats" | "rubrics" | "scorecards" | "stage_queue";
+                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "scorecards" | "stage_queue";
                 /** @description Number of judge rubric sheet copies (1..10). */
                 judge_copies?: number;
                 /** @description Optional repeatable activity module UUID filter. */
@@ -12084,6 +12275,29 @@ export interface operations {
             };
         };
     };
+    getMatchLive: {
+        parameters: {
+            query?: {
+                v?: string;
+            };
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchLive"];
+                };
+            };
+        };
+    };
     getMatchScorecard: {
         parameters: {
             query?: never;
@@ -12953,6 +13167,57 @@ export interface operations {
                 "application/json": components["schemas"]["EntrySquadInput"];
                 "application/x-www-form-urlencoded": components["schemas"]["EntrySquadInput"];
                 "multipart/form-data": components["schemas"]["EntrySquadInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    addEntryPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EntryPlayerAddInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["EntryPlayerAddInput"];
+                "multipart/form-data": components["schemas"]["EntryPlayerAddInput"];
             };
         };
         responses: {

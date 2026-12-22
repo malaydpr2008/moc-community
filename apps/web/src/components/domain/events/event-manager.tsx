@@ -2105,6 +2105,11 @@ function FestivalFeeSettingsSection({
                 label: tFees("billingBasisPerEntry"),
                 hint: tFees("billingBasisPerEntryHint"),
               },
+              {
+                value: "PER_TEAM" as FeeBillingBasisEnum,
+                label: tFees("billingBasisPerTeam"),
+                hint: tFees("billingBasisPerTeamHint"),
+              },
             ] as const
           ).map((option) => (
             <label
@@ -2282,6 +2287,9 @@ function FestivalFeeSettingsSection({
                         </option>
                         <option value="PER_ENTRY">
                           {tFees("billingBasisPerEntry")}
+                        </option>
+                        <option value="PER_TEAM">
+                          {tFees("billingBasisPerTeam")}
                         </option>
                       </select>
                     </label>

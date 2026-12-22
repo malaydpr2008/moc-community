@@ -194,6 +194,14 @@ export function PaymentReceiptSheet({
     [selectedRows, festivalBillingBasis, ownStatuses, leftOut],
   );
 
+  const usesPerTeamBasis = React.useMemo(
+    () =>
+      selectedRows.some(
+        (r) => (r.effective_fee_billing_basis ?? festivalBillingBasis) === "PER_TEAM",
+      ),
+    [selectedRows, festivalBillingBasis],
+  );
+
   const usesPerEntryBasis = React.useMemo(
     () =>
       selectedRows.some(
@@ -734,9 +742,11 @@ export function PaymentReceiptSheet({
                     })}
                   </p>
                   <p className="text-base text-muted-foreground">
-                    {usesPerEntryBasis
-                      ? t("billingBasisPerEntryNote")
-                      : t("billingBasisPerActivityNote")}
+                    {usesPerTeamBasis
+                      ? t("billingBasisPerTeamNote")
+                      : usesPerEntryBasis
+                        ? t("billingBasisPerEntryNote")
+                        : t("billingBasisPerActivityNote")}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-2">

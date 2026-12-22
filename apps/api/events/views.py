@@ -105,6 +105,7 @@ from events.serializers import (
     LiveFeedSerializer,
     MakeCurrentSerializer,
     ManualMatchCreateSerializer,
+    MatchLiveSerializer,
     MatchPublicSerializer,
     MatchScorecardSerializer,
     MatchUpdateSerializer,
@@ -186,11 +187,13 @@ from events.services.entry_moves import reclaim_withdrawn_payments
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
+from events.services.live_score import live_summary
 from events.services.participant_sheet import has_active_registration_conflict
 from events.services.schedule import mark_linked_blocks_completed
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
+from events.services.team_entries import card_for_team_name
 from events.services.templates import (
     validate_and_normalize_score_payload,
     validate_criterion_scores,
@@ -1156,6 +1159,12 @@ class CategoryRegistrationListCreateView(APIView):
                         captain_member=profile,
                     )
                     for tm_member, tm_guest_name, tm_role in resolved_teammates:
+                        if is_staff_scorer:
+                            # Spec 031: a name staff type becomes a guest card, so the player
+                            # can be picked for the XI and pay or be paid for.
+                            tm_member, tm_guest_name = card_for_team_name(
+                                category, tm_member, tm_guest_name
+                            )
                         TeamMember.objects.create(
                             team=team,
                             member=tm_member,
@@ -1400,6 +1409,9 @@ class RegistrationUpdateView(APIView):
                     for tm_member, tm_guest, tm_role in resolved_teammates:
                         if tm_member is None and not tm_guest:
                             continue
+                        tm_member, tm_guest = card_for_team_name(
+                            registration.category, tm_member, tm_guest
+                        )
                         TeamMember.objects.create(
                             team=registration.team,
                             member=tm_member,
@@ -1991,6 +2003,26 @@ class MatchDetailUpdateView(APIView):
         raw_payload = data.get("score_payload", match.score_payload)
         explicit_winner = data.get("winner_side", match.winner_side)
         explicit_draw = data.get("is_draw", match.is_draw)
+
+        # Spec 031: a bowl-out, toss or other decision of a tied match is an Organizer's call.
+        if innings_svc.decision_changed(match.score_payload, raw_payload) and not (
+            can_manage_festival(profile, match.category.module.festival_id)
+        ):
+            return Response(
+                {
+                    "code": "organizer_decision_only",
+                    "detail": "Only an Organizer can decide a tied or unfinished match.",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if innings_svc.balls_held_by_other(match, profile, raw_payload):
+            return Response(
+                {
+                    "code": "scoring_taken_over",
+                    "detail": "Another Scorer is scoring this match now.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         if (
             new_status == Match.Status.IN_PROGRESS
@@ -4367,6 +4399,39 @@ class MatchScorecardView(APIView):
             "festival_title_hi": festival.title_hi,
         }
         return Response(MatchScorecardSerializer(data, context={"request": request}).data)
+
+
+class MatchLiveView(APIView):
+    """Spec 031 Part D: the live score of a match scored ball by ball, for polling."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getMatchLive",
+        summary="A live match's score; just 'unchanged' when ?v= is the current version",
+        tags=["Events"],
+        parameters=[OpenApiParameter("v", str, required=False)],
+        responses={200: MatchLiveSerializer},
+    )
+    def get(self, request: Request, match_id: str) -> Response:
+        match = get_object_or_404(
+            Match.objects.select_related(
+                "category__module__festival",
+                "side_a_registration__team",
+                "side_b_registration__team",
+            ),
+            pk=match_id,
+        )
+        if not can_view_festival(_request_profile(request), match.category.module.festival):
+            return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
+        version = str(match.version)
+        if request.query_params.get("v") == version:
+            response = Response({"version": version, "unchanged": True})
+        else:
+            body = live_summary(match, innings_svc.player_names(match))
+            response = Response(MatchLiveSerializer(body).data)
+        response["Cache-Control"] = "no-cache"
+        return response
 
 
 class MatchScoringView(APIView):

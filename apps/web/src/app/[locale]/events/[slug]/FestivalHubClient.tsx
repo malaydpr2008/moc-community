@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Award, Calendar, CalendarClock, ClipboardList, MapPin, Radio, Sparkles, Trophy } from "lucide-react";
+import { ArrowLeft, Award, Calendar, CalendarClock, ClipboardList, MapPin, PartyPopper, Radio, Sparkles, Trophy } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -77,8 +77,13 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
     );
   }
 
+  // After closing, the form still takes late requests (spec 032, FR-029).
+  const lateOnly = !festival.public_intake_open && festival.status === "REGISTRATION_CLOSED";
+  const formOpen = festival.public_intake_open || lateOnly;
+  const funModules = modules.filter((m) => m.kind === "FUN");
   const sportsModules = modules.filter(
     (m) =>
+      m.kind !== "FUN" &&
       m.kind !== "CULTURAL" &&
       m.kind !== "OTHER" &&
       m.template_type !== "JUDGE_RUBRIC" &&
@@ -86,10 +91,11 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
   );
   const culturalModules = modules.filter(
     (m) =>
-      m.kind === "CULTURAL" ||
-      m.kind === "OTHER" ||
-      m.template_type === "JUDGE_RUBRIC" ||
-      m.template_type === "PARTICIPATION",
+      m.kind !== "FUN" &&
+      (m.kind === "CULTURAL" ||
+        m.kind === "OTHER" ||
+        m.template_type === "JUDGE_RUBRIC" ||
+        m.template_type === "PARTICIPATION"),
   );
 
   const hasInnings = modules.some((m) => m.template_type === "CRICKET_INNINGS");
@@ -166,12 +172,12 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               {tLive("openSchedule")}
             </Link>
             {nominateLink}
-            {festival.public_intake_open && (
+            {formOpen && (
               <Link
                 href={`/events/${festival.slug}/register`}
                 className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
               >
-                {t("registerOrFix")}
+                {t(lateOnly ? "lateOrFix" : "registerOrFix")}
               </Link>
             )}
           </div>
@@ -193,12 +199,12 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
             {tLive("openSchedule")}
           </Link>
           {nominateLink}
-          {festival.public_intake_open && (
+          {formOpen && (
             <Link
               href={`/events/${festival.slug}/register`}
               className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground hover:opacity-95"
             >
-              {t("registerOrFix")}
+              {t(lateOnly ? "lateOrFix" : "registerOrFix")}
             </Link>
           )}
         </div>
@@ -279,6 +285,36 @@ export function FestivalHubClient({ withHeader = true }: { withHeader?: boolean 
               </h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {sportsModules.map((mod) =>
+                  mod.live_status === "LIVE" ? (
+                    <div
+                      key={mod.id}
+                      className="flex flex-col overflow-hidden rounded-xl ring-2 ring-red-500/80"
+                    >
+                      <div className="flex items-center gap-1.5 bg-red-600 px-3 py-1.5 text-xs font-bold text-white">
+                        <Radio className="h-3.5 w-3.5 animate-pulse" />
+                        {tLive("liveNowBadge")}
+                      </div>
+                      <ModuleCard festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
+                    </div>
+                  ) : (
+                    <ModuleCard key={mod.id} festivalSlug={festival.slug} module={mod} closesAt={closingTime(mod, festival)} />
+                  ),
+                )}
+              </div>
+            </section>
+          )}
+
+          {funModules.length > 0 && (
+            <section>
+              <h2 className="mb-4 flex items-center gap-2 font-heading text-xl font-bold text-foreground">
+                <PartyPopper className="h-5 w-5 text-primary" />
+                {t("funGames")}
+                <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+                  ({funModules.length})
+                </span>
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {funModules.map((mod) =>
                   mod.live_status === "LIVE" ? (
                     <div
                       key={mod.id}

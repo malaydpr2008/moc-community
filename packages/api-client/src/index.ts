@@ -105,6 +105,23 @@ export type QuickPodiumResponse = components["schemas"]["QuickPodiumResponse"];
 // Spec 023: event pre-registration intake, review, pairing & verification summary
 export type IntakeOptions = components["schemas"]["IntakeOptions"];
 export type IntakeReceipt = components["schemas"]["IntakeReceipt"];
+// Spec 032: invoices, the ready-to-open check and building teams
+export type Invoice = components["schemas"]["Invoice"];
+export type InvoiceEvent = components["schemas"]["InvoiceEvent"];
+export type InvoiceLine = components["schemas"]["InvoiceLine"];
+export type InvoicePlayer = components["schemas"]["InvoicePlayer"];
+export type InvoiceTeam = components["schemas"]["InvoiceTeam"];
+export type InvoiceLink = components["schemas"]["InvoiceLink"];
+export type InvoiceStateEnum = components["schemas"]["InvoiceStateEnum"];
+export type StaffInvoice = components["schemas"]["StaffInvoice"];
+export type StaffInvoiceList = components["schemas"]["StaffInvoiceList"];
+export type Readiness = components["schemas"]["Readiness"];
+export type ReadinessItem = components["schemas"]["ReadinessItem"];
+export type HideEmptyGroups = components["schemas"]["HideEmptyGroups"];
+export type BuildTeam = components["schemas"]["BuildTeam"];
+export type TeamPlayerMatch = components["schemas"]["TeamPlayerMatch"];
+export type PaymentModeEnum = components["schemas"]["PaymentModeEnum"];
+export type IntakeStateEnum = components["schemas"]["IntakeStateEnum"];
 export type RegistrationRequestStaff = components["schemas"]["RegistrationRequestStaff"];
 export type FestivalRequestsResponse = components["schemas"]["FestivalRequestsResponse"];
 export type VerificationSummary = components["schemas"]["VerificationSummary"];

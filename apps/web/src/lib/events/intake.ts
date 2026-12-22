@@ -253,6 +253,7 @@ export function isCulturalModule(mod: {
     return mod.is_cultural;
   }
   const kind = (mod.kind ?? "").toUpperCase();
+  if (kind === "FUN") return false;
   const template = (mod.template_type ?? "").toUpperCase();
   return (
     kind === "CULTURAL" ||
@@ -277,6 +278,8 @@ export function computeCapCounts(
 
   for (const mod of modules) {
     if (!mod.categories.some((cat) => selected.has(cat.id))) continue;
+    // Fun games never count toward a limit (spec 032, FR-012).
+    if ((mod.kind ?? "").toUpperCase() === "FUN") continue;
     if (isCulturalModule(mod)) {
       culturalIds.add(mod.id);
     } else {

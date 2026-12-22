@@ -5,6 +5,7 @@
  *
  * Privacy: names, village and team role only (no phone, dates, family names, notes or fees).
  */
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   BALL_BOXES,
   SUPER_OVER,
@@ -54,6 +55,7 @@ function Header({
 }: Common & { category?: PaperworkCategory; title: string; sub?: string }) {
   return (
     <div className="border-b-2 border-stone-900 pb-1.5">
+      <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
       <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600">{title}</div>
       <div className="text-base font-extrabold">{paperworkText(lang, festival.title, festival.title_hi)}</div>
       <div className="text-xs text-stone-700">

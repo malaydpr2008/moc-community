@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   apiFetch,
   type TalentNominationListResponse,
@@ -118,6 +119,7 @@ export default function PrintHonorsCallingSheetPage() {
       </div>
 
       <header className="space-y-1 border-b border-border pb-4">
+        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} />
         <h1 className="font-heading text-2xl font-extrabold text-foreground">
           {t("callingSheetTitle")}
         </h1>

@@ -36,6 +36,7 @@ class ParticipantSheetFestivalSerializer(serializers.Serializer):
     fee_billing_basis = serializers.ChoiceField(choices=Festival.FeeBillingBasis.choices)
     fee_instructions = serializers.CharField(allow_blank=True)
     fee_instructions_hi = serializers.CharField(allow_blank=True)
+    payment_mode = serializers.ChoiceField(choices=Festival.PaymentMode.choices)
     nominations_open = serializers.BooleanField()
     nominations_close_at = serializers.DateTimeField(allow_null=True)
 

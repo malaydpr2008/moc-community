@@ -1,3 +1,4 @@
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { Calendar, MapPin, ShieldAlert } from "lucide-react";
 
 import { COMMUNITY_TIME_ZONE, formatDateRange } from "@/lib/events/dates";
@@ -483,6 +484,7 @@ export function FeeVerificationRegisterView({
     >
       {/* Header */}
       <header className="space-y-2 border-b-2 border-foreground pb-3 print:border-stone-900 print:pb-2">
+        <DocumentHeader slug={data.festival.slug} lang={langMode} />
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <p className="text-base font-semibold uppercase tracking-wide text-muted-foreground print:text-xs print:text-stone-700">

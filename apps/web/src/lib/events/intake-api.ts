@@ -28,9 +28,16 @@ export type IntakeRequestItem = {
   partner_name?: string;
   partner_phone?: string;
   partner_phone_raw?: string;
+  module_label_hi?: string;
+  category_label_hi?: string;
+  team_mode?: string;
+  team_name?: string;
+  team_players?: string[];
   performance_title?: string;
   warnings?: string[];
 };
+/** Which saved person each named player of a team is: group, then place in the list. */
+export type PlayerLinks = Record<string, Record<string, string>>;
 
 export function fetchIntakeOptions(slug: string) {
   return apiFetch<IntakeOptions>(`/api/v1/festivals/${encodeURIComponent(slug)}/intake/options/`);
@@ -66,6 +73,8 @@ export function submitIntake(
     district?: string;
     phone?: string;
     is_on_behalf?: boolean;
+    /** Signed-in people only: enter my own profile (FR-023). */
+    for_self?: boolean;
     submitted_by_name?: string;
     submitted_by_phone?: string;
     correction_note?: string;
@@ -75,6 +84,11 @@ export function submitIntake(
       partner_name?: string;
       partner_phone?: string;
       performance_title?: string;
+      team_mode?: "NONE" | "HAVE_TEAM" | "FIND_TEAM";
+      team_name?: string;
+      team_players?: string[];
+      custom_responses?: Record<string, string>;
+      rules_declaration_accepted?: boolean;
     }>;
   },
 ) {
@@ -111,6 +125,8 @@ export function approveRequest(
     review_note?: string;
     category_ids?: string[];
     partner_links?: Record<string, string>;
+    player_links?: PlayerLinks;
+    confirm_draw_made?: boolean;
     allow_non_new?: boolean;
     override_cap?: boolean;
   },
@@ -128,6 +144,7 @@ export function mergeRequest(
     target_member_id: string;
     field_choices?: Record<string, "existing" | "incoming">;
     add_items?: boolean;
+    confirm_draw_made?: boolean;
     review_note?: string;
     confirm_payment?: boolean;
     override_cap?: boolean;
@@ -147,6 +164,7 @@ export function applyCorrectionRequest(
     field_choices?: Record<string, "existing" | "incoming">;
     add_category_ids?: string[];
     remove_registration_ids?: string[];
+    confirm_draw_made?: boolean;
     review_note?: string;
     confirm_payment?: boolean;
     override_cap?: boolean;

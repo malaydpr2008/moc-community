@@ -1,0 +1,61 @@
+import {
+  apiFetch,
+  type BuildTeam,
+  type HideEmptyGroups,
+  type Invoice,
+  type InvoiceLink,
+  type Readiness,
+  type StaffInvoiceList,
+} from "@moc-community/api-client";
+
+const event = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}`;
+
+/** The page address of an invoice. The secret is after `#`, so it is never sent for the page. */
+export function invoicePath(slug: string, token: string): string {
+  return `/events/${encodeURIComponent(slug)}/invoice#${token}`;
+}
+
+export function invoiceUrl(locale: string, slug: string, token: string): string {
+  const path = `${locale === "hi" ? "/hi" : ""}${invoicePath(slug, token)}`;
+  return typeof window === "undefined" ? path : `${window.location.origin}${path}`;
+}
+
+export function fetchInvoice(token: string) {
+  return apiFetch<Invoice>(`/api/v1/invoices/${encodeURIComponent(token)}/`, { cache: "no-store" });
+}
+
+export function fetchMyInvoice(slug: string) {
+  return apiFetch<InvoiceLink>(`${event(slug)}/my-invoice/`, { cache: "no-store" });
+}
+
+export function fetchStaffInvoices(
+  slug: string,
+  params: { kind: "PERSON" | "TEAM"; moduleId?: string; q?: string },
+) {
+  const qs = new URLSearchParams({ kind: params.kind });
+  if (params.moduleId) qs.set("module_id", params.moduleId);
+  if (params.q) qs.set("q", params.q);
+  return apiFetch<StaffInvoiceList>(`${event(slug)}/invoices/?${qs}`, { cache: "no-store" });
+}
+
+export function giveInvoiceAgain(slug: string, who: { member_id?: string; number?: string }) {
+  return apiFetch<InvoiceLink>(`${event(slug)}/invoices/`, {
+    method: "POST",
+    body: JSON.stringify(who),
+  });
+}
+
+export function fetchReadiness(slug: string) {
+  return apiFetch<Readiness>(`${event(slug)}/readiness/`);
+}
+
+export function hideEmptyGroups(slug: string) {
+  return apiFetch<HideEmptyGroups>(`${event(slug)}/hide-empty-groups/`, { method: "POST" });
+}
+
+export function buildTeam(categoryId: string, body: BuildTeam) {
+  return apiFetch(`/api/v1/categories/${encodeURIComponent(categoryId)}/build-team/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

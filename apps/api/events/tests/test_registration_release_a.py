@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import uuid
 from typing import Any
 
 import pytest
@@ -572,6 +573,19 @@ def test_a_team_needs_a_name_and_players_and_linked_players_keep_the_limit(fest:
 # --- Story 4: nobody lost or doubled ---------------------------------------------------------
 
 
+def test_a_captain_who_lists_their_own_name_is_charged_once(fest: Festival) -> None:
+    cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
+    item = {
+        "category_id": str(cat.id),
+        "team_mode": "HAVE_TEAM",
+        "team_name": "Reds",
+        "team_players": ["asha  RAO", "Two"],
+    }
+    page = _open(_signed(fest, item)["invoice"]["token"])
+    assert [p["name"] for p in page["teams"][0]["players"]] == ["Asha Rao", "Two"]
+    assert page["teams"][0]["total"] == 200
+
+
 def test_sending_again_gives_the_same_sign_up(fest: Festival) -> None:
     cat = _game(fest, "Alpha")[SOLO]
     first = _send(fest, cat, idempotency_key="one-form")
@@ -816,3 +830,41 @@ def test_empty_groups_are_hidden_in_one_step(fest: Festival) -> None:
     untouched[SOLO].refresh_from_db()
     assert (game[PAIR].registration_open, untouched[SOLO].registration_open) == (False, True)
     assert HistoryEntry.objects.filter(action="festival.empty_groups_hidden").count() == 1
+
+
+def test_an_approval_made_offline_keeps_the_answer_about_the_draw(fest: Festival) -> None:
+    from events.models import Match
+
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    cat = _game(fest, "Alpha")[SOLO]
+    fest.entries_close_at = timezone.now() - datetime.timedelta(hours=1)
+    fest.save()
+    _signed(fest, cat)
+    Match.objects.create(category=cat)
+    req = RegistrationRequest.objects.get()
+
+    def push(**extra: Any) -> str:
+        res = staff.post(
+            "/api/v1/sync/push/",
+            {
+                "mutations": [
+                    {
+                        "mutation_id": str(uuid.uuid4()),
+                        "entity_type": "RegistrationRequest",
+                        "entity_id": str(req.id),
+                        "operation": "UPSERT",
+                        "base_version": req.version,
+                        "payload": {"action": "approve", **extra},
+                        "field_timestamps": {},
+                    }
+                ]
+            },
+            format="json",
+        )
+        assert res.status_code == 200
+        return str(res.json()["results"][0]["status"])
+
+    assert push() != "APPLIED"
+    assert not EventRegistration.objects.exists()
+    assert push(confirm_draw_made=True) == "APPLIED"
+    assert EventRegistration.objects.filter(category=cat).count() == 1

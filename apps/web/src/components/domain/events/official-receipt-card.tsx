@@ -1,3 +1,4 @@
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   Ban,
   Calendar,
@@ -286,6 +287,12 @@ export function OfficialPaymentReceiptCard({
         {/* Header: Festival details + Reference Code + Status Stamp */}
         <header className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between print:flex-row print:items-start print:justify-between print:border-stone-400 print:pb-3">
           <div className="min-w-0 space-y-1.5">
+            <DocumentHeader
+              slug={receipt.festival.slug}
+              lang={langMode}
+              variant="line"
+              className="text-base print:text-stone-950"
+            />
             <p className="text-base font-semibold uppercase tracking-wide text-muted-foreground print:text-xs print:text-stone-600">
               {labels.title}
             </p>

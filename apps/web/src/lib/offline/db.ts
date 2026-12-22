@@ -314,9 +314,14 @@ export interface LocalRegistrationRequestRecord {
     partner_name?: string;
     partner_phone?: string;
     partner_phone_raw?: string;
+    team_mode?: string;
+    team_name?: string;
+    team_players?: string[];
     performance_title?: string;
     warnings?: string[];
   }>;
+  is_late?: boolean;
+  team_player_matches?: Array<Record<string, unknown>>;
   correction_note?: string;
   warnings?: Array<Record<string, unknown>>;
   matched_member_id?: string | null;

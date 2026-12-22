@@ -6576,6 +6576,7 @@ export interface components {
             fee_billing_basis: components["schemas"]["FeeBillingBasisEnum"];
             fee_instructions: string;
             fee_instructions_hi: string;
+            payment_mode: components["schemas"]["PaymentModeEnum"];
             nominations_open: boolean;
             /** Format: date-time */
             nominations_close_at: string | null;

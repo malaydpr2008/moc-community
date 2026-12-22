@@ -33,6 +33,7 @@ import {
   type FestivalRequestsResponse,
   type IntakeRequestItem,
   type IntakeStaffRequest,
+  type PlayerLinks,
 } from "@/lib/events/intake-api";
 import { localDb, type LocalRegistrationRequestRecord } from "@/lib/offline/db";
 import { enqueueRequestAction } from "@/lib/offline/sync-client";
@@ -220,6 +221,8 @@ function toLocalRequest(
     submitted_by_phone: r.submitted_by_phone,
     submitted_by_phone_raw: r.submitted_by_phone_raw,
     items: asItems(r.items),
+    is_late: r.is_late,
+    team_player_matches: r.team_player_matches,
     correction_note: r.correction_note,
     warnings: asWarnings(r.warnings),
     matched_member_id: r.matched_member_id,
@@ -269,6 +272,9 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
         partner_name: item.partner_name ?? "",
         partner_phone: item.partner_phone ?? "",
         partner_phone_raw: item.partner_phone_raw ?? "",
+        team_mode: item.team_mode ?? "NONE",
+        team_name: item.team_name ?? "",
+        team_players: item.team_players ?? [],
         performance_title: item.performance_title ?? "",
         custom_responses: extra.custom_responses ?? {},
         rules_declaration_accepted: Boolean(extra.rules_declaration_accepted),
@@ -276,6 +282,9 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
         warnings: item.warnings,
       };
     }),
+    is_late: Boolean(r.is_late),
+    team_player_matches: (r.team_player_matches ??
+      []) as unknown as IntakeStaffRequest["team_player_matches"],
     correction_note: r.correction_note ?? "",
     warnings: r.warnings ?? [],
     matched_member_id: r.matched_member_id ?? null,
@@ -293,6 +302,16 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** An ordinary case is approved with one tap; these need a choice first. */
+function needsChoices(req: IntakeStaffRequest): boolean {
+  return (
+    req.request_type !== "NEW" ||
+    (req.team_player_matches ?? []).length > 0 ||
+    asItems(req.items).some((i) => i.partner_mode === "NAMED") ||
+    getCapWarning(asWarnings(req.warnings)) !== null
+  );
+}
 
 export function IntakeRequestsTab({
   festivalId,
@@ -445,6 +464,7 @@ export function IntakeRequestsTab({
   const [approvePanelId, setApprovePanelId] = useState<string | null>(null);
   const [approveCatIds, setApproveCatIds] = useState<string[]>([]);
   const [approvePartnerLinks, setApprovePartnerLinks] = useState<Record<string, string>>({});
+  const [approvePlayerLinks, setApprovePlayerLinks] = useState<PlayerLinks>({});
   const [approveNote, setApproveNote] = useState("");
   const [approveAllowNonNew, setApproveAllowNonNew] = useState(false);
   const [approveOverrideCap, setApproveOverrideCap] = useState(false);
@@ -462,6 +482,8 @@ export function IntakeRequestsTab({
   const [rejectNote, setRejectNote] = useState("");
   const [undoTarget, setUndoTarget] = useState<IntakeStaffRequest | null>(null);
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
+  /** Adds the person although the draw is made; staff then place them in it by hand (FR-029). */
+  const [addAfterDraw, setAddAfterDraw] = useState<(() => void) | null>(null);
   const [pendingLocalIds, setPendingLocalIds] = useState<Set<string>>(new Set());
   const [localSyncErrors, setLocalSyncErrors] = useState<Map<string, string>>(new Map());
   // Set when an action would remove an entry that has a payment: staff say yes first.
@@ -720,6 +742,12 @@ export function IntakeRequestsTab({
           }
           return false;
         })
+        // Waiting cases oldest first, like the server; the rest newest first.
+        .sort(
+          (a, b) =>
+            (a.created_at ?? "").localeCompare(b.created_at ?? "") *
+            (statusFilter === "WAITING" ? 1 : -1),
+        )
         .map(toStaffRequest),
     );
     setLoading(false);
@@ -797,6 +825,7 @@ export function IntakeRequestsTab({
     setApprovePanelId(req.id);
     setApproveCatIds(items.map((i) => i.category_id).filter((id): id is string => Boolean(id)));
     setApprovePartnerLinks({});
+    setApprovePlayerLinks({});
     setApproveNote("");
     setApproveAllowNonNew(req.request_type !== "NEW");
     setApproveOverrideCap(false);
@@ -942,6 +971,8 @@ export function IntakeRequestsTab({
       allowNonNew?: boolean;
       overrideCap?: boolean;
       confirmPayment?: boolean;
+      playerLinks?: PlayerLinks;
+      confirmDrawMade?: boolean;
     },
   ) => {
     const note = opts?.note ?? "";
@@ -973,6 +1004,8 @@ export function IntakeRequestsTab({
           review_note: note,
           ...(action === "approve" && opts?.categoryIds ? { category_ids: opts.categoryIds } : {}),
           ...(action === "approve" && opts?.partnerLinks ? { partner_links: opts.partnerLinks } : {}),
+          ...(action === "approve" && opts?.playerLinks ? { player_links: opts.playerLinks } : {}),
+          ...(action === "approve" && opts?.confirmDrawMade ? { confirm_draw_made: true } : {}),
           ...(action === "approve" && opts?.allowNonNew ? { allow_non_new: true } : {}),
           ...(action === "approve" && opts?.overrideCap ? { override_cap: true } : {}),
           ...(opts?.confirmPayment ? { confirm_payment: true } : {}),
@@ -1001,6 +1034,8 @@ export function IntakeRequestsTab({
             ...(opts?.partnerLinks && Object.keys(opts.partnerLinks).length
               ? { partner_links: opts.partnerLinks }
               : {}),
+            ...(opts?.playerLinks ? { player_links: opts.playerLinks } : {}),
+            ...(opts?.confirmDrawMade ? { confirm_draw_made: true } : {}),
             ...(opts?.allowNonNew ? { allow_non_new: true } : {}),
             ...(opts?.overrideCap ? { override_cap: true } : {}),
           })
@@ -1024,6 +1059,11 @@ export function IntakeRequestsTab({
         return;
       }
       setError(formatConflictError(res.status, res.error, res.errorBody));
+      if (action === "approve" && res.error === "bracket_locked") {
+        const again = () => void runAction(req, action, { ...opts, confirmDrawMade: true });
+        setAddAfterDraw(() => again);
+        return;
+      }
       await load();
       return;
     }
@@ -1051,11 +1091,11 @@ export function IntakeRequestsTab({
       })
     : [];
 
-  const submitMerge = async (confirmPayment = false) => {
+  const submitMerge = async (confirmPayment = false, confirmDrawMade = false) => {
     if (!mergeTarget || unresolvedConflicts.length > 0) return;
     const { req, member, mode } = mergeTarget;
     const askAboutPayment = (name: string) =>
-      setPaymentGuard({ name, confirm: () => void submitMerge(true) });
+      setPaymentGuard({ name, confirm: () => void submitMerge(true, confirmDrawMade) });
     setPaymentGuard(null);
     if (!isOnline && !confirmPayment && localSyncErrors.get(req.id) === "payment_exists") {
       askAboutPayment(req.full_name);
@@ -1107,6 +1147,7 @@ export function IntakeRequestsTab({
             add_category_ids: mergeAddCatIds,
             remove_registration_ids: mergeRemoveRegIds,
             review_note: mergeNote.trim(),
+            ...(confirmDrawMade ? { confirm_draw_made: true } : {}),
             ...(mergeOverrideCap ? { override_cap: true } : {}),
             ...(confirmPayment ? { confirm_payment: true } : {}),
           })
@@ -1116,6 +1157,7 @@ export function IntakeRequestsTab({
             field_choices: fieldChoices,
             add_items: mergeAddItems,
             review_note: mergeNote.trim(),
+            ...(confirmDrawMade ? { confirm_draw_made: true } : {}),
             ...(mergeOverrideCap ? { override_cap: true } : {}),
             ...(confirmPayment ? { confirm_payment: true } : {}),
           });
@@ -1131,6 +1173,10 @@ export function IntakeRequestsTab({
         return;
       }
       setError(formatConflictError(res.status, res.error, res.errorBody));
+      if (res.error === "bracket_locked") {
+        setAddAfterDraw(() => () => void submitMerge(confirmPayment, true));
+        return;
+      }
       if (res.status === 409) {
         setMergeTarget(null);
         await load();
@@ -1523,7 +1569,9 @@ export function IntakeRequestsTab({
                       return (
                         <li key={idx} className="space-y-1 rounded-lg bg-muted/40 px-3 py-2">
                           <div>
-                            <strong>{item.module_label}</strong> — {item.category_label}
+                            <strong>{pickField(locale, item, "module_label")}</strong> —{" "}
+                            {pickField(locale, item, "category_label")}
+                            {item.team_mode === "FIND_TEAM" ? ` (${t("lookingForTeam")})` : ""}
                             {item.partner_mode === "LOOKING"
                               ? ` (${t("lookingForPartner")})`
                               : ""}
@@ -1533,6 +1581,15 @@ export function IntakeRequestsTab({
                                 })`
                               : ""}
                           </div>
+                          {item.team_mode === "HAVE_TEAM" && (
+                            <p className="break-words text-base">
+                              {t("teamPlayers", {
+                                team: item.team_name || "—",
+                                count: (item.team_players ?? []).length + 1,
+                              })}{" "}
+                              {(item.team_players ?? []).join(", ")}
+                            </p>
+                          )}
                           {item.performance_title && (
                             <p className="text-sm text-muted-foreground">
                               {t("performanceTitle")}: “{item.performance_title}”
@@ -1691,9 +1748,47 @@ export function IntakeRequestsTab({
                                   className="h-5 w-5"
                                 />
                                 <span>
-                                  <strong>{item.module_label}</strong> — {item.category_label}
+                                  <strong>{pickField(locale, item, "module_label")}</strong> —{" "}
+                                  {pickField(locale, item, "category_label")}
                                 </span>
                               </label>
+                              {checked &&
+                                (req.team_player_matches ?? [])
+                                  .filter((m) => m.category_id === catId)
+                                  .map((m) => m.index)
+                                  .filter((n, i, all) => all.indexOf(n) === i)
+                                  .map((playerIdx) => (
+                                    <label key={playerIdx} className="block space-y-1 sm:pl-8">
+                                      <span className="text-base text-muted-foreground">
+                                        {t("partnerLinkOptional", {
+                                          name: item.team_players?.[playerIdx] || "—",
+                                        })}
+                                      </span>
+                                      <select
+                                        value={approvePlayerLinks[catId]?.[playerIdx] ?? ""}
+                                        onChange={(e) =>
+                                          setApprovePlayerLinks((prev) => ({
+                                            ...prev,
+                                            [catId]: { ...prev[catId], [playerIdx]: e.target.value },
+                                          }))
+                                        }
+                                        className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                                      >
+                                        <option value="">{t("partnerKeepAsName")}</option>
+                                        {(req.team_player_matches ?? [])
+                                          .filter(
+                                            (m) => m.category_id === catId && m.index === playerIdx,
+                                          )
+                                          .map((m) => (
+                                            <option key={m.id} value={m.id}>
+                                              {[m.full_name, m.village_unit, m.father_or_spouse_name]
+                                                .filter(Boolean)
+                                                .join(" · ")}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </label>
+                                  ))}
                               {checked && item.partner_mode === "NAMED" && (
                                 <label className="block space-y-1 pl-8">
                                   <span className="text-sm text-muted-foreground">
@@ -1806,6 +1901,12 @@ export function IntakeRequestsTab({
                             partnerLinks: Object.fromEntries(
                               Object.entries(approvePartnerLinks).filter(([, v]) => Boolean(v)),
                             ),
+                            playerLinks: Object.fromEntries(
+                              Object.entries(approvePlayerLinks).map(([cat, links]) => [
+                                cat,
+                                Object.fromEntries(Object.entries(links).filter(([, v]) => v)),
+                              ]),
+                            ),
                             allowNonNew: approveAllowNonNew,
                             overrideCap: approveOverrideCap,
                           })
@@ -1893,7 +1994,9 @@ export function IntakeRequestsTab({
                       <button
                         type="button"
                         disabled={busyId === req.id}
-                        onClick={() => openApprovePanel(req)}
+                        onClick={() =>
+                          needsChoices(req) ? openApprovePanel(req) : void runAction(req, "approve")
+                        }
                         className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-base font-semibold text-white disabled:opacity-60"
                       >
                         <Check className="h-4 w-4" />
@@ -2370,8 +2473,23 @@ export function IntakeRequestsTab({
             <h3 id="locked-modal-title" className="font-heading text-lg font-bold">
               {t("lockedGuideTitle")}
             </h3>
-            <p className="text-base text-muted-foreground">{t("lockedGuideBody")}</p>
+            <p className="text-base text-muted-foreground">
+              {t(addAfterDraw ? "drawMadeBody" : "lockedGuideBody")}
+            </p>
             <div className="flex flex-col gap-2 sm:flex-row">
+              {addAfterDraw && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLockedModalOpen(false);
+                    setAddAfterDraw(null);
+                    addAfterDraw();
+                  }}
+                  className="min-h-12 flex-1 rounded-lg bg-amber-600 px-4 text-base font-semibold text-white"
+                >
+                  {t("addAnyway")}
+                </button>
+              )}
               <Link
                 href={`/work/events/${slug}?tab=brackets`}
                 className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
@@ -2380,7 +2498,10 @@ export function IntakeRequestsTab({
               </Link>
               <button
                 type="button"
-                onClick={() => setLockedModalOpen(false)}
+                onClick={() => {
+                  setLockedModalOpen(false);
+                  setAddAfterDraw(null);
+                }}
                 className="min-h-12 flex-1 rounded-lg border border-border px-4 text-base font-semibold"
               >
                 {t("cancel")}

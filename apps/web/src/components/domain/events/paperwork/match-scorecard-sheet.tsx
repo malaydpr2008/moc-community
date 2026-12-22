@@ -1,3 +1,4 @@
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
   formatPaperworkDateRange,
@@ -69,6 +70,7 @@ function CardHeader({
     <div className="mb-3 border-b-2 border-stone-900 pb-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
+          <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
           <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
             {title}
           </div>

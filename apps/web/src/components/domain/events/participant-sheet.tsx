@@ -82,6 +82,7 @@ function toPublicOfflineSnapshot(
       fee_billing_basis: response.festival.fee_billing_basis,
       fee_instructions: response.festival.fee_instructions,
       fee_instructions_hi: response.festival.fee_instructions_hi,
+      payment_mode: response.festival.payment_mode,
       nominations_open: Boolean(response.festival.nominations_open),
       nominations_close_at: response.festival.nominations_close_at ?? null,
     },
@@ -316,6 +317,7 @@ async function loadPublicOfflineSheet(
       fee_billing_basis: "PER_ACTIVITY",
       fee_instructions: "",
       fee_instructions_hi: "",
+      payment_mode: "CASH_AT_VENUE",
       nominations_open: false,
       nominations_close_at: null,
     },
@@ -723,6 +725,8 @@ export function ParticipantSheet({
 
   const isStaffView = Boolean(data?.is_staff_view && !isOfflineData);
   const canDirectEdit = Boolean(data?.can_direct_edit && !isOfflineData);
+  // Spec 032 FR-008: cash at the venue needs no photo.
+  const asksForPhotos = data?.festival.payment_mode === "PAYMENT_PHOTO";
   const hasAnyPaidFee = Boolean(
     data?.rows.some((r) => (r.entry_fee_amount ?? 0) > 0),
   );
@@ -875,6 +879,7 @@ export function ParticipantSheet({
           status={myStatus}
           feeInstructions={data.festival.fee_instructions}
           feeInstructionsHi={data.festival.fee_instructions_hi}
+          asksForPhotos={asksForPhotos}
           onUploadReceipt={() => {
             const firstMyRegId = myStatus?.my_entries[0]?.registration_id;
             const matchedRow = firstMyRegId
@@ -1586,7 +1591,8 @@ export function ParticipantSheet({
 
                         {(row.status === "REGISTERED" ||
                           row.status === "CHECKED_IN") &&
-                        !isOfflineData ? (
+                        !isOfflineData &&
+                        asksForPhotos ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -1911,7 +1917,8 @@ export function ParticipantSheet({
 
                             {(row.status === "REGISTERED" ||
                               row.status === "CHECKED_IN") &&
-                            !isOfflineData ? (
+                            !isOfflineData &&
+                        asksForPhotos ? (
                               <Button
                                 type="button"
                                 variant="outline"

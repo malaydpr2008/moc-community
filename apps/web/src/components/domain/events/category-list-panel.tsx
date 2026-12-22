@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
+import { TeamBuilder } from "@/components/domain/events/team-builder";
+import { isTeamType } from "@/lib/events/signup";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import type { EntryGroup, EntryPerson } from "@/lib/entries";
@@ -658,6 +660,18 @@ export function CategoryListPanel({
         </p>
       )}
 
+      {isTeamType(entryType) && unpaired.length > 0 && (
+        <TeamBuilder
+          categoryId={category.id}
+          singles={unpaired}
+          teams={registrations.filter((r) => !r.needs_partner && !r.member_id)}
+          onDone={async (message) => {
+            setNotice(message);
+            await refreshAll();
+          }}
+        />
+      )}
+
       {entryType === "DOUBLES" && unpaired.length > 0 && (
         <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 dark:bg-amber-950/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -746,7 +760,7 @@ export function CategoryListPanel({
                     )}
                     {reg.needs_partner && (
                       <span className="mt-0.5 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                        {t("lookingForPartner")}
+                        {t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}
                       </span>
                     )}
                     {reg.team_members && reg.team_members.length > 0 && (

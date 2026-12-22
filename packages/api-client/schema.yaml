@@ -14973,6 +14973,8 @@ components:
           type: string
         fee_instructions_hi:
           type: string
+        payment_mode:
+          $ref: '#/components/schemas/PaymentModeEnum'
         nominations_open:
           type: boolean
         nominations_close_at:
@@ -14988,6 +14990,7 @@ components:
       - id
       - nominations_close_at
       - nominations_open
+      - payment_mode
       - public_intake_open
       - slug
       - start_date

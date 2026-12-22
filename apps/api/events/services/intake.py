@@ -686,7 +686,9 @@ def _check_required_details(
         raise IntakeError("details_required", http_status=400, fields=missing)
 
 
-def _team_of_item(raw_item: dict[str, Any], category: EventCategory) -> dict[str, Any]:
+def _team_of_item(
+    raw_item: dict[str, Any], category: EventCategory, *, own_name: str
+) -> dict[str, Any]:
     """FR-014: "I have a team" (its name and players) or "Find me a team"."""
     if category.entry_type not in TEAM_ENTRY_TYPES:
         return {"team_mode": "NONE", "team_name": "", "team_players": []}
@@ -695,7 +697,8 @@ def _team_of_item(raw_item: dict[str, Any], category: EventCategory) -> dict[str
         return {"team_mode": "FIND_TEAM", "team_name": "", "team_players": []}
     name = str(raw_item.get("team_name") or "").strip()[:120]
     players: list[str] = []
-    seen: set[str] = set()
+    # The person signing up is the captain already; listed again they would be charged twice.
+    seen: set[str] = {normalize_text_key(own_name)}
     for raw in raw_item.get("team_players") or []:
         player = str(raw or "").strip()[:150]
         key = normalize_text_key(player)
@@ -875,7 +878,7 @@ def evaluate_intake(
             p_phone_raw = ""
             p_phone_ok = True
 
-        team = _team_of_item(raw_item, category)
+        team = _team_of_item(raw_item, category, own_name=full_name)
 
         item_warnings: list[str] = []
         if not category.registration_open:

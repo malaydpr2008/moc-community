@@ -329,7 +329,10 @@
       "title": "Official Participant Sheet & Suggest Edits",
       "subtitle": "Check every name across all activities in one place, filter by village or unit, and send a correction if anything needs updating before draws are locked.",
       "cta": "Open Participant Sheet"
-    }
+    },
+    "funGames": "Fun Games for Everyone",
+    "funGame": "Fun game",
+    "lateOrFix": "Late request / Fix details"
   },
   "scorer": {
     "back": "Back",
@@ -1671,7 +1674,8 @@
       "bad_dimension": "Invalid list type. Please try again.",
       "in_use": "It is used by events, so it can't be deleted. Switch it off instead.",
       "other": "That didn't work. Please try again."
-    }
+    },
+    "gameKind": "Kind of game"
   },
   "join": {
     "closedOn": "Entries closed on {when}.",
@@ -1733,8 +1737,8 @@
     "whoStaff": "Only staff enter people",
     "whoStaffHint": "Members see that the organisers will enter them.",
     "opensLabel": "Entries open (optional)",
-    "closesLabel": "Entries close (optional)",
-    "datesHint": "Leave empty for no limit. Staff can always enter people.",
+    "closesLabel": "Last date, whole day (optional)",
+    "datesHint": "The last date includes that whole day. After it, people can only send a late request. Staff can always add people.",
     "saveSettings": "Save entries",
     "settingsSaved": "Entries saved.",
     "ruleLabel": "Who can join this group",
@@ -1742,9 +1746,9 @@
     "ruleHint": "Groups come from Workspace → Library. Age is counted on the event's first day.",
     "ruleSaved": "Who can join is saved.",
     "staffWarn": "{name} does not fit this group: {why} You may still enter them.",
-    "maxSportsLabel": "Max sports per person",
+    "maxSportsLabel": "Max main games per person",
     "maxCulturalLabel": "Max cultural events per person",
-    "capsHint": "Leave blank for no limit. Multiple groups in the same sport count as 1 sport.",
+    "capsHint": "Leave blank for no limit. Multiple groups in the same sport count as 1 sport. Fun games never count.",
     "capsInvalid": "Enter a whole number from 1 to 50, or leave blank for no limit.",
     "advancedTitle": "Advanced entry settings",
     "advancedHint": "Optional rules for signed-in self-join and automatic opening or closing dates."
@@ -2205,7 +2209,8 @@
     "unpairedWarning": "{count} players still need a partner. Pair them before building the draw (unpaired entries are left out of the draw).",
     "pairTheseTwo": "Pair these two",
     "pairCombined": "Pair created!",
-    "combineFailed": "Could not combine these two entries."
+    "combineFailed": "Could not combine these two entries.",
+    "lookingForTeam": "Looking for a team"
   },
   "quickResult": {
     "title": "Match result",
@@ -2395,13 +2400,25 @@
       "billingBasisConfirmCancel": "Keep current rule",
       "freeLabel": "Free",
       "billingBasisPerTeam": "One fee per team",
-      "billingBasisPerTeamHint": "A team entry pays one fee, on one receipt from the team. Its captain owes it; the other players owe nothing for this game."
+      "billingBasisPerTeamHint": "A team entry pays one fee, on one receipt from the team. Its captain owes it; the other players owe nothing for this game.",
+      "organizerEnLabel": "Organizer's name in English",
+      "organizerHiLabel": "Organizer's name in Hindi",
+      "organizerHint": "Printed at the top of every invoice and paper. If empty, the site's name is used.",
+      "paymentModeLabel": "How people pay",
+      "paymentMode": {
+        "CASH_AT_VENUE": "Cash at the venue",
+        "PAYMENT_PHOTO": "Online, with a payment photo"
+      },
+      "paymentModeHint": {
+        "CASH_AT_VENUE": "People get an invoice. Nobody is asked for a photo.",
+        "PAYMENT_PHOTO": "People send a photo and staff check it."
+      }
     },
     "activitySettings": {
       "heading": "Deadlines, cap & custom questions",
       "description": "Set an optional closing time, choose whether this activity counts toward the event limit, and ask extra questions or rules confirmation.",
-      "entriesCloseAtLabel": "Registration closes at (optional)",
-      "entriesCloseAtHint": "Leave blank to use the event-wide closing time.",
+      "entriesCloseAtLabel": "Last date, whole day (optional)",
+      "entriesCloseAtHint": "Leave empty to use the event's last date.",
       "countsTowardCapLabel": "Count toward event participation limit",
       "countsTowardCapHint": "Turn off for non-competitive showcases so they do not block competitive entries.",
       "capExemptBadge": "Does not count toward limit",
@@ -2442,7 +2459,10 @@
       "printCheckInSheet": "Print Check-In Sheet",
       "printFeeVerificationRegister": "Print Fee Verification Register",
       "printPaperworkPack": "Print Paperwork Pack"
-    }
+    },
+    "gamesSetupLink": "Games, fees and dates",
+    "invoicesLink": "Invoices",
+    "notReady": "Not opened: something is missing. See the list below."
   },
   "intake": {
     "feeInstructionsHeading": "How to pay the entry fee",
@@ -2490,7 +2510,7 @@
     "bracketLockedHint": "Draw locked — organizer will review",
     "lookingForPartner": "Looking for a partner",
     "havePartner": "I have a partner",
-    "partnerName": "Partner name *",
+    "partnerName": "Partner's name *",
     "partnerPhoneOptional": "Partner mobile (optional, private)",
     "performanceTitlePlaceholder": "Song / poem / topic title (optional)",
     "activityClosedBadge": "Registration closed",
@@ -2552,7 +2572,12 @@
       "category_not_found": "One selected activity could not be found.",
       "entry_limit_exceeded": "You reached the limit for this event. Unselect one activity to choose another.",
       "entryLimitSports": "You can pick at most {limit} sports. You picked {selected}.",
-      "entryLimitCultural": "You can pick at most {limit} cultural events. You picked {selected}."
+      "entryLimitCultural": "You can pick at most {limit} cultural events. You picked {selected}.",
+      "team_name_required": "Please write the team's name.",
+      "team_players_required": "Please write the other players' names, one on each line.",
+      "team_too_big": "A team can have at most {limit} other players.",
+      "already_entered": "You are already in these games. Nothing more is needed.",
+      "intake_not_open_yet": "Registration has not opened yet."
     },
     "genderPreferNotToSay": "Prefer not to say",
     "categoryClosed": "Closed",
@@ -2576,7 +2601,28 @@
     "limitReachedHint": "You can still pick another group inside an activity you already chose.",
     "bucketSports": "sports",
     "bucketCultural": "cultural events",
-    "closedDescription": "New registrations are closed. If you already registered, you can still check your status."
+    "closedDescription": "New registrations are closed. If you already registered, you can still check your status.",
+    "lateBadge": "Late request",
+    "fullWaits": "Full: you go on the waiting list",
+    "team": {
+      "have": "I have a team",
+      "find": "Find me a team",
+      "findHint": "You go on the list of players looking for a team. The organizers will put you in one.",
+      "name": "Team name",
+      "players": "Other players",
+      "playersHint": "One name on each line. You are the captain and already counted.",
+      "count": "{count, plural, one {# player with you} other {# players with you}}"
+    },
+    "statusInvoice": "Open the invoice of {name}",
+    "statusNext": {
+      "WAITING": "An organizer will look at this request. Nothing more is needed from you now.",
+      "LATE": "This came after the last date. An organizer will decide whether you can play.",
+      "AUTO_ADDED": "The name is on the list.",
+      "APPROVED": "The name is on the list.",
+      "MERGED": "This was joined with the entry you already had.",
+      "REJECTED": "You can fill the form again, or ask the organizers.",
+      "UNDONE": "Please ask the organizers if you think this is a mistake."
+    }
   },
   "requests": {
     "status": {
@@ -2606,7 +2652,10 @@
       "request_type_needs_review": "Needs review",
       "category_full": "List full",
       "missing_gender": "Missing gender",
-      "entry_limit_exceeded": "Over limit"
+      "entry_limit_exceeded": "Over limit",
+      "already_waiting": "Another request for this person is waiting",
+      "late_request": "Sent after the last date",
+      "robot_check": "May be an automatic form. Check that this is a real person"
     },
     "field": {
       "full_name": "Full name",
@@ -2722,7 +2771,11 @@
     "bucketCultural": "cultural",
     "overrideCapToggle": "Allow above limit",
     "overrideCapHint": "Allow this person above the usual limit. This will be noted in the event history.",
-    "overrideCapConfirm": "Are you sure you want to allow this entry above the limit?"
+    "overrideCapConfirm": "Are you sure you want to allow this entry above the limit?",
+    "lookingForTeam": "Looking for a team",
+    "teamPlayers": "Team {team}, {count} players. Others:",
+    "drawMadeBody": "The draw for this game is already made. You can still add this person, but you must place them in the draw yourself.",
+    "addAnyway": "Add anyway"
   },
   "verification": {
     "approvedEntries": "Approved entries",
@@ -2735,7 +2788,7 @@
     "copied": "Copied!",
     "print": "Print list",
     "unpairedCount": "{count} unpaired",
-    "lookingForPartner": "Looking for a partner",
+    "lookingForPartner": "Looking for partner or team",
     "unspecifiedVillage": "Unspecified village / unit",
     "autoAdded": "Auto-added",
     "missingPhone": "Missing phone",
@@ -2774,7 +2827,9 @@
     "cancel": "Cancel",
     "nextStepTitle": "Next step: Create Draws",
     "nextStepBody": "Registration is closed. You can now review final lists and build the draws.",
-    "nextStepAction": "Create Draws"
+    "nextStepAction": "Create Draws",
+    "notReady": "Not opened: something is missing. See the list below.",
+    "notReadyGames": "Not opened: these games have no open group: {games}."
   },
   "bracketExcel": {
     "button": "Import / Export Draw",
@@ -3192,7 +3247,7 @@
     "openBadge": "Open",
     "lockedBadge": "Locked",
     "pendingReviewBadge": "Pending review",
-    "lookingForPartnerBadge": "Looking for a partner",
+    "lookingForPartnerBadge": "Looking for partner or team",
     "statusRegistered": "Registered",
     "statusCheckedIn": "Checked in",
     "statusWaitlisted": "Waitlisted",
@@ -3451,7 +3506,7 @@
     "myClaims": "My \"It's Me\" claims",
     "myEdits": "My edit suggestions",
     "myPayments": "My payment status",
-    "lookingForPartner": "Looking for a partner",
+    "lookingForPartner": "Looking for partner or team",
     "locked": "Locked for draw",
     "noPartner": "No partner yet",
     "paymentFree": "Free",
@@ -3740,7 +3795,7 @@
     "colCashReceipt": "Cash Receipt No.",
     "colPresent": "Present",
     "colSignature": "Signature",
-    "lookingForPartner": "Looking for partner",
+    "lookingForPartner": "Looking for partner or team",
     "freeLabel": "Free",
     "feeAmount": "₹{amount}",
     "dueAmount": "₹{amount} due",
@@ -4523,6 +4578,194 @@
         "BAT": "{side} won the toss and chose to bat.",
         "BOWL": "{side} won the toss and chose to bowl."
       }
+    }
+  },
+  "invoice": {
+    "langLabel": "Language on paper",
+    "lang": {
+      "hi": "हिन्दी",
+      "en": "English",
+      "both": "Both"
+    },
+    "share": "Share",
+    "copied": "Copied",
+    "copyFailed": "Could not copy. Please take a screenshot instead.",
+    "print": "Print or save as PDF",
+    "shareText": "{event}\n{name}, number {number}\nTo pay: {amount}\n{link}",
+    "backToEvent": "Back to event",
+    "keepNote": "Keep this page. Share it to your own WhatsApp or print it, and show it at the venue.",
+    "openTeam": "Open the team invoice",
+    "tryAgain": "Try again",
+    "problem": {
+      "noLink": "This page opens only from your own invoice link. Lost it? Ask an organizer to give it to you again.",
+      "notFound": "This invoice link does not work. Check that you copied all of it, or ask an organizer to give it to you again.",
+      "busy": "Too many people are opening invoices right now. Please wait a minute.",
+      "offline": "The invoice needs internet to open. Please connect and try again."
+    },
+    "mine": "My invoice",
+    "mineFor": "My invoice: {event}",
+    "mineFailed": "Could not open your invoice. Please check your internet and try again."
+  },
+  "signup": {
+    "title": "Sign up",
+    "whyDetails": "We need these to know who you are and to call you about your games. Only the name and village are shown to others.",
+    "fatherHint": "Tells apart people with the same name. Never shown publicly.",
+    "phone": "Mobile number",
+    "phoneHint": "Your own or a relative's. Never shown publicly.",
+    "orAge": "Or age in years",
+    "forMe": "For me ({name})",
+    "forOther": "For someone else",
+    "missing": "Please fill in: {list}.",
+    "detail": {
+      "father_or_spouse_name": "father's or husband's name",
+      "village_unit": "village",
+      "phone": "mobile number",
+      "age": "date of birth or age",
+      "gender": "gender (the group you chose needs it)"
+    },
+    "section": {
+      "main": "Main games",
+      "fun": "Fun games",
+      "cultural": "Cultural events"
+    },
+    "upTo": "Choose up to {limit}. Chosen: {count}.",
+    "noLimit": "Choose as many as you like.",
+    "feeHeading": "Your games and fee",
+    "free": "Free",
+    "teamFee": "Whole team or pair: {players} players, {amount}. Each player pays once.",
+    "yourTotal": "Your total",
+    "cashNote": "Pay in cash at the venue. Nothing to pay now.",
+    "send": "Send my sign-up",
+    "sendLate": "Send a late request",
+    "needsInternet": "Sending needs internet. Your answers stay on this phone until they are sent.",
+    "offlineBanner": "No internet. You can fill in the form now and send it when you are connected.",
+    "offlineSend": "Not sent: there is no internet. Your answers are kept on this phone. Connect and press the button again.",
+    "lostReply": "The internet broke while sending. Your answers are kept. Press the button again: you will not be entered twice.",
+    "lateBanner": "The last date has passed. You can still send a late request. The organizers decide whether you can play.",
+    "notYet": "Registration opens on {time}.",
+    "restored": "We kept the answers you typed earlier.",
+    "clear": "Clear and start again",
+    "clearYes": "Yes, clear",
+    "clearNo": "No, keep them",
+    "loadFailed": "Could not open the form. Please check your internet.",
+    "tryAgain": "Try again",
+    "keptHeading": "Sign-ups made on this phone",
+    "keptRemove": "Remove this list from the phone",
+    "doneIn": "You are registered",
+    "doneInHint": "The name is on the list.",
+    "doneWaiting": "Your request is saved",
+    "doneWaitingHint": "An organizer will check it. The name is not on the list yet.",
+    "doneLateHint": "This is a late request. An organizer will decide. The name is not on the list yet.",
+    "keepIt": "Before you leave, share this invoice to your own WhatsApp or save it. Show it at the venue.",
+    "invoiceLater": "You are saved, but the invoice did not open.",
+    "openInvoice": "Open the invoice"
+  },
+  "teamBuilder": {
+    "title": "{count, plural, one {# player is} other {# players are}} looking for a team",
+    "hint": "Tap the players, then make a new team or add them to one.",
+    "newTeam": "New team",
+    "into": "Put them in",
+    "name": "Team name",
+    "captain": "Captain",
+    "make": "Make the team ({count})",
+    "add": "Add to the team ({count})",
+    "done": "The team is saved.",
+    "offline": "This needs internet.",
+    "error": {
+      "team_name_required": "Please write the team's name.",
+      "team_too_big": "The team would have too many players (at most {limit}).",
+      "unpaired_entry_not_found": "One of these players is already in a team. The list is refreshed.",
+      "failed": "Could not save the team. Please try again."
+    }
+  },
+  "staffInvoices": {
+    "state": {
+      "WAITING": "Waiting",
+      "NOT_PAID": "Not paid",
+      "PAID": "Paid",
+      "FREE": "Free",
+      "CANCELLED": "Cancelled"
+    },
+    "title": "Invoices",
+    "hint": "Find anyone, print their invoice, or give them their link again.",
+    "back": "Back to the event",
+    "people": "People",
+    "teams": "Teams",
+    "search": "Search",
+    "searchHint": "Name, village, phone or number",
+    "game": "Game",
+    "allGames": "All games",
+    "onlyOwing": "Only those who still have to pay",
+    "printAll": "Print these ({count})",
+    "dueTotal": "Still to pay: {amount}",
+    "printOne": "Print",
+    "give": "Give the link again",
+    "giveHint": "Send this only to the person themselves or their family.",
+    "giveFailed": "Could not get the link. Please check your internet and try again.",
+    "whatsapp": "Send on WhatsApp",
+    "copy": "Copy",
+    "copied": "Copied.",
+    "empty": "Nobody found.",
+    "denied": "Only organizers and member managers can see invoices.",
+    "loadFailed": "Could not load the invoices. Please check your internet."
+  },
+  "gamesSetup": {
+    "title": "Games, fees and dates",
+    "back": "Back to the event",
+    "kind": "Kind",
+    "kinds": {
+      "GAME": "Main game",
+      "FUN": "Fun game",
+      "CULTURAL": "Cultural event",
+      "OTHER": "Other"
+    },
+    "fee": "Fee per player (₹)",
+    "lastDate": "Last date (whole day)",
+    "mainHint": "Counts toward the limit of main games. Without a last date, the event's date is used.",
+    "funHint": "Never counts toward a limit and never gets full. It may have a fee.",
+    "culturalHint": "Does not use up a main game. Without a last date, the event's date is used.",
+    "onForm": "Show this game on the sign-up form",
+    "noGroups": "This game has no groups, so nobody can join it.",
+    "addGroups": "Add groups",
+    "entries": "{count, plural, =0 {no entries} one {# entry} other {# entries}}",
+    "places": "Places",
+    "noLimit": "No limit",
+    "noGames": "No games yet. Add games on the event page.",
+    "hideHint": "Hide every group that nobody has joined, so people see only what is being played. You can turn a group on again below.",
+    "hideEmpty": "Hide empty groups",
+    "hideYes": "Yes, hide them",
+    "hidden": "{count, plural, =0 {There was nothing to hide.} one {# group is hidden.} other {# groups are hidden.}}",
+    "hiddenSome": "{count, plural, =0 {No groups were hidden.} one {# group is hidden.} other {# groups are hidden.}} Nobody has joined these games yet, so their groups stay open: {games}.",
+    "hideFailed": "Could not hide the groups. Please try again.",
+    "cancel": "Cancel",
+    "save": "Save all changes",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "nothingChanged": "Nothing has changed.",
+    "notSaved": "Not saved: {games}. Your changes are still here. Please try again.",
+    "badFee": "write the fee as a whole number, or 0 for free.",
+    "badPlaces": "write the places as a whole number, or leave it empty for no limit.",
+    "loadFailed": "Could not load the event. Please check your internet."
+  },
+  "ready": {
+    "allGood": "Everything is ready for registration.",
+    "toCheck": "{count, plural, one {# thing to check before opening} other {# things to check before opening}}",
+    "cannotOpen": "Registration cannot open yet. To fix: {count}",
+    "mustFix": "Must be fixed:",
+    "fix": "Fix",
+    "code": {
+      "no_games": "The event has no games on the sign-up form.",
+      "no_open_group": "{game} has no open group, so nobody can join it. Add a group, or take the game off the form.",
+      "no_fee": "{game} has no fee.",
+      "last_date_past": "{game} The last date has passed: {value}.",
+      "last_date_part_day": "{game} Entries close in the middle of the day on {value}. Save the last date again to include the whole day.",
+      "no_organizer_name": "The organizer's name is empty. It is printed on every paper.",
+      "no_last_date": "No last date is set.",
+      "no_event_date": "The event has no date.",
+      "event_date_past": "The event's date has passed.",
+      "no_venue": "The venue is empty.",
+      "cultural_limit": "One person can join at most {value} cultural events. Leave it empty for no limit.",
+      "no_contact": "No contact number is shown to people."
     }
   }
 }

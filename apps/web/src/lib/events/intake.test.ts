@@ -125,6 +125,7 @@ test("isCulturalModule classifies explicit flags and kind/template fallbacks", (
   assert.equal(isCulturalModule({ kind: "OTHER", template_type: "WIN_DRAW_LOSS" }), true);
   assert.equal(isCulturalModule({ kind: "GAME", template_type: "JUDGE_RUBRIC" }), true);
   assert.equal(isCulturalModule({ kind: "GAME", template_type: "PARTICIPATION" }), true);
+  assert.equal(isCulturalModule({ kind: "FUN", template_type: "PARTICIPATION" }), false);
   assert.equal(
     isCulturalModule({ kind: "GAME", template_type: "SETS_POINTS", is_cultural: true }),
     true,
@@ -298,4 +299,18 @@ test("answerValue shows the chosen option's name in the reader's language, else 
   assert.equal(answerValue("en", { value: "typed", value_label: "", value_label_hi: "" }), "typed");
   // A list saved on the phone before labels were sent.
   assert.equal(answerValue("en", { value: "l" }), "l");
+});
+
+test("fun games never count toward a limit", () => {
+  const counts = computeCapCounts(
+    [
+      { id: "a", kind: "GAME", template_type: "SETS_POINTS", categories: [{ id: "a1" }] },
+      { id: "b", kind: "FUN", template_type: "PARTICIPATION", categories: [{ id: "b1" }] },
+      { id: "c", kind: "FUN", template_type: "GENERIC_SCORE", categories: [{ id: "c1" }] },
+    ],
+    ["a1", "b1", "c1"],
+    { max_sports_per_person: 2, max_cultural_per_person: 1 },
+  );
+  assert.equal(counts.sportsCount, 1);
+  assert.equal(counts.culturalCount, 0);
 });

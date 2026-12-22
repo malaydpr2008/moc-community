@@ -923,6 +923,7 @@ def build_festival_participant_sheet(
             "fee_billing_basis": festival.fee_billing_basis,
             "fee_instructions": festival.fee_instructions,
             "fee_instructions_hi": festival.fee_instructions_hi,
+            "payment_mode": festival.payment_mode,
             "nominations_open": bool(festival.nominations_open),
             "nominations_close_at": (
                 festival.nominations_close_at.isoformat()

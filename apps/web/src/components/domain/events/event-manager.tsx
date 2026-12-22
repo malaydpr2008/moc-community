@@ -13,6 +13,7 @@ import {
   type IntakePromptChoiceOption,
   type IntakePromptOption,
   type NominationCategoryOption,
+  type PaymentModeEnum,
   type TalentNominationListResponse,
 } from "@moc-community/api-client";
 import {
@@ -24,6 +25,7 @@ import {
   ChevronUp,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
   GitBranch,
   Globe,
   Info,
@@ -53,6 +55,7 @@ import { PaymentReconciliationPanel } from "@/components/domain/events/payment-r
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
+import { ReadyPanel } from "@/components/domain/events/ready-panel";
 import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
@@ -85,6 +88,7 @@ import {
   updateCategory,
   updateFestival,
 } from "@/lib/events/api";
+import { lastDay } from "@/lib/events/games-setup";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -798,7 +802,9 @@ export function EventManager({ slug }: { slug: string }) {
     });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || t("saveError"));
+      setError(
+        res.errorBody?.code === "not_ready_to_open" ? t("notReady") : res.error || t("saveError"),
+      );
       return;
     }
     setNotice(nextPub ? t("publishedNote") : t("unpublishedNote"));
@@ -933,6 +939,22 @@ export function EventManager({ slug }: { slug: string }) {
             <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
             {tAct("printPaperworkPack")}
           </Link>
+          <Link
+            href={`/work/events/${slug}/games`}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+          >
+            <ListChecks className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t("gamesSetupLink")}
+          </Link>
+          {canReviewIntake && (
+            <Link
+              href={`/work/events/${slug}/invoices`}
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
+            >
+              <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t("invoicesLink")}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setVerifyOpen((v) => !v)}
@@ -976,6 +998,10 @@ export function EventManager({ slug }: { slug: string }) {
         }}
         onJumpTab={(next) => switchTab(next)}
       />
+
+      {!["LIVE", "COMPLETED", "ARCHIVED"].includes(festival.status ?? "") && (
+        <ReadyPanel slug={slug} refreshKey={festival} />
+      )}
 
       {/* Spec 025 (T026): Collapsible Registration Excel Import & Export Panel */}
       <section
@@ -1870,6 +1896,11 @@ function FestivalFeeSettingsSection({
   const [instructionsHi, setInstructionsHi] = useState(
     festival.fee_instructions_hi ?? "",
   );
+  const [organizerEn, setOrganizerEn] = useState(festival.organizer_name ?? "");
+  const [organizerHi, setOrganizerHi] = useState(festival.organizer_name_hi ?? "");
+  const [paymentMode, setPaymentMode] = useState<PaymentModeEnum>(
+    festival.payment_mode ?? "CASH_AT_VENUE",
+  );
   const [savingFestival, setSavingFestival] = useState(false);
   const [festivalError, setFestivalError] = useState<string | null>(null);
   const [festivalNotice, setFestivalNotice] = useState<string | null>(null);
@@ -1904,11 +1935,17 @@ function FestivalFeeSettingsSection({
     setBillingBasis(festival.fee_billing_basis ?? "PER_ACTIVITY");
     setInstructionsEn(festival.fee_instructions ?? "");
     setInstructionsHi(festival.fee_instructions_hi ?? "");
+    setOrganizerEn(festival.organizer_name ?? "");
+    setOrganizerHi(festival.organizer_name_hi ?? "");
+    setPaymentMode(festival.payment_mode ?? "CASH_AT_VENUE");
   }, [
     festival.id,
     festival.fee_billing_basis,
     festival.fee_instructions,
     festival.fee_instructions_hi,
+    festival.organizer_name,
+    festival.organizer_name_hi,
+    festival.payment_mode,
   ]);
 
   useEffect(() => {
@@ -1984,6 +2021,9 @@ function FestivalFeeSettingsSection({
         fee_billing_basis: billingBasis,
         fee_instructions: instructionsEn,
         fee_instructions_hi: instructionsHi,
+        organizer_name: organizerEn.trim(),
+        organizer_name_hi: organizerHi.trim(),
+        payment_mode: paymentMode,
       };
       if (confirmBasisChange) {
         body.confirm_billing_basis_change = true;
@@ -2086,6 +2126,60 @@ function FestivalFeeSettingsSection({
         </h3>
         <p className="text-base text-muted-foreground">{tFees("description")}</p>
       </div>
+
+      {/* Spec 032: whose event it is, for every paper, and how the fee is paid */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block space-y-1.5">
+          <span className="text-base font-semibold">{tFees("organizerHiLabel")}</span>
+          <input
+            type="text"
+            lang="hi"
+            maxLength={200}
+            value={organizerHi}
+            onChange={(e) => setOrganizerHi(e.target.value)}
+            className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+          />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-base font-semibold">{tFees("organizerEnLabel")}</span>
+          <input
+            type="text"
+            maxLength={200}
+            value={organizerEn}
+            onChange={(e) => setOrganizerEn(e.target.value)}
+            className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base"
+          />
+        </label>
+        <p className="text-base text-muted-foreground sm:col-span-2">{tFees("organizerHint")}</p>
+      </div>
+      <fieldset className="space-y-2.5">
+        <legend className="text-base font-semibold">{tFees("paymentModeLabel")}</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["CASH_AT_VENUE", "PAYMENT_PHOTO"] as const).map((mode) => (
+            <label
+              key={mode}
+              className={cn(
+                "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5",
+                paymentMode === mode ? "border-primary bg-primary/5" : "border-border bg-background",
+              )}
+            >
+              <input
+                type="radio"
+                name={`payment-mode-${festival.id}`}
+                checked={paymentMode === mode}
+                onChange={() => setPaymentMode(mode)}
+                className="mt-1 h-5 w-5 shrink-0"
+              />
+              <span className="min-w-0 space-y-0.5 text-base">
+                <span className="block font-semibold">{tFees(`paymentMode.${mode}`)}</span>
+                <span className="block text-muted-foreground">
+                  {tFees(`paymentModeHint.${mode}`)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       {/* Festival billing basis */}
       <fieldset className="space-y-2.5">
@@ -2430,7 +2524,7 @@ function ActivityPreEventSettingsEditor({
 }) {
   const tAct = useTranslations("eventManager.activitySettings");
 
-  const [closesAt, setClosesAt] = useState(toLocalInput(mod.entries_close_at));
+  const [closesAt, setClosesAt] = useState(lastDay(mod.entries_close_at));
   const [countsTowardCap, setCountsTowardCap] = useState(mod.counts_toward_cap !== false);
   const [prompts, setPrompts] = useState<IntakePromptOption[]>(() =>
     parsePromptsFromModule(mod.intake_prompts),
@@ -2443,7 +2537,7 @@ function ActivityPreEventSettingsEditor({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setClosesAt(toLocalInput(mod.entries_close_at));
+    setClosesAt(lastDay(mod.entries_close_at));
     setCountsTowardCap(mod.counts_toward_cap !== false);
     setPrompts(parsePromptsFromModule(mod.intake_prompts));
     setRulesRequired(Boolean(mod.rules_declaration_required));
@@ -2585,7 +2679,7 @@ function ActivityPreEventSettingsEditor({
         {
           method: "PATCH",
           body: JSON.stringify({
-            entries_close_at: closesAt ? new Date(closesAt).toISOString() : null,
+            entries_close_at: closesAt || null,
             counts_toward_cap: countsTowardCap,
             intake_prompts: cleanedPrompts,
             rules_declaration_required: rulesRequired,
@@ -2633,7 +2727,7 @@ function ActivityPreEventSettingsEditor({
               {tAct("entriesCloseAtLabel")}
             </span>
             <input
-              type="datetime-local"
+              type="date"
               value={closesAt}
               onChange={(e) => setClosesAt(e.target.value)}
               className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground"

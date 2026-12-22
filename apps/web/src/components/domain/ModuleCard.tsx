@@ -23,7 +23,9 @@ export function ModuleCard({ festivalSlug, module, closesAt }: ModuleCardProps) 
   const isCultural = module.kind === "CULTURAL" || module.kind === "OTHER";
 
   const badgeLabel =
-    module.template_type === "JUDGE_RUBRIC"
+    module.kind === "FUN"
+      ? t("funGame")
+      : module.template_type === "JUDGE_RUBRIC"
       ? tCultural("rubricBadge")
       : module.template_type === "PARTICIPATION"
         ? tCultural("participationBadge")

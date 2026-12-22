@@ -1,5 +1,6 @@
 "use client";
 
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   ArrowLeft,
   Check,
@@ -56,6 +57,7 @@ function stripOfflineSheet(
       fee_billing_basis: response.festival.fee_billing_basis,
       fee_instructions: response.festival.fee_instructions,
       fee_instructions_hi: response.festival.fee_instructions_hi,
+      payment_mode: response.festival.payment_mode,
       nominations_open: Boolean(response.festival.nominations_open),
       nominations_close_at: response.festival.nominations_close_at ?? null,
     },
@@ -511,6 +513,7 @@ export function ParticipantPrintView({
 
       {/* Printable Header */}
       <header className="space-y-1 border-b-2 border-foreground pb-3 text-foreground print:pb-2">
+        <DocumentHeader slug={festivalSlug} lang={langMode} />
         <h1 className="text-2xl font-extrabold print:text-xl">
           {festivalTitle} —{" "}
           {mode === "staff" ? p("staffTitle") : p("publicTitle")}

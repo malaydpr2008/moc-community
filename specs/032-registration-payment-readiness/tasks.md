@@ -76,14 +76,14 @@ Every task with a screen or an address also needs: Hindi and English texts (FR-0
 - [x] T033 Totals from paid lines: expected, cash, online earlier, due; FR-033. Closes 029 FR-005
 - [x] T034 Players known only by name on the paid and unpaid list and in all totals, with a test for a pair and a team;
   FR-030, FR-033. Closes 029 FR-008
-- [ ] T035 [P] Blank sign-up form and late request form; FR-030
-- [ ] T036 [P] Cash sheet with page totals, and day total sheet; FR-030
-- [ ] T037 [P] Team sheet for every team game, from the cricket squad form; FR-030
-- [ ] T038 [P] Day schedule by ground and time; FR-030
-- [ ] T039 [P] Volleyball score sheet; FR-030
-- [ ] T040 [P] Winners sheet, blank or filled; FR-030
-- [ ] T041 All papers on one print page, grouped as in FR-030, with "print everything"; privacy test for each paper; FR-031
-- [ ] T042 Runbook "run the event on paper": what to print, how many, who holds it, how to type it in later
+- [x] T035 [P] Blank sign-up form and late request form; FR-030
+- [x] T036 [P] Cash sheet with page totals, and day total sheet; FR-030
+- [x] T037 [P] Team sheet for every team game, from the cricket squad form; FR-030
+- [x] T038 [P] Day schedule by ground and time; FR-030
+- [x] T039 [P] Volleyball score sheet; FR-030
+- [x] T040 [P] Winners sheet, blank or filled; FR-030
+- [x] T041 All papers on one print page, grouped as in FR-030, with "print everything"; privacy test for each paper; FR-031
+- [x] T042 Runbook "run the event on paper": what to print, how many, who holds it, how to type it in later
 - [ ] T043 `just ci`, pull request, owner's yes, deploy; print the full set on A4 and check it
 
 ## Release C: live volleyball (Story 7)

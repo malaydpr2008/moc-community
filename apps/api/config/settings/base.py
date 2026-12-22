@@ -293,7 +293,12 @@ SPECTACULAR_SETTINGS = {
             ("heats", "Mass-Start Heats"),
             ("stage_queue", "Stage Calling Queue"),
             ("innings", "Innings game sheets"),
+            ("set_points", "Point-by-point set sheets"),
+            ("team_sheets", "Team sheets"),
+            ("schedule", "Day schedule"),
+            ("winners", "Winners sheet"),
         ],
+        "PaperworkScheduleKindEnum": [("MATCH", "Match"), ("SESSION", "Session")],
         "PaperworkScopeEnum": [
             ("FULL_FESTIVAL", "Full Festival"),
             ("ASSIGNED_ACTIVITIES", "Assigned Activities"),

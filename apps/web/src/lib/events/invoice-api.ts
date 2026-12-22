@@ -1,6 +1,7 @@
 import {
   apiFetch,
   type BuildTeam,
+  type CashSheet,
   type HideEmptyGroups,
   type Invoice,
   type InvoiceLink,
@@ -50,6 +51,13 @@ export function giveInvoiceAgain(slug: string, who: { member_id?: string; number
 
 export function fetchMoney(slug: string) {
   return apiFetch<MoneyTotals>(`${event(slug)}/money/`, { cache: "no-store" });
+}
+
+export function fetchCashSheet(slug: string, moduleIds: readonly string[] = []) {
+  const qs = new URLSearchParams(moduleIds.map((id) => ["module_id", id]));
+  return apiFetch<CashSheet>(`${event(slug)}/cash-sheet/${moduleIds.length > 0 ? `?${qs}` : ""}`, {
+    cache: "no-store",
+  });
 }
 
 export function markInvoicesPaid(slug: string, body: MarkInvoicesPaid) {

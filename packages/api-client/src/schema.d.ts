@@ -1186,6 +1186,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/cash-sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone who still has to pay, for the printed sheet at the cash counter */
+        get: operations["getCashSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -3879,6 +3896,20 @@ export interface components {
             category_version: number;
             performances: components["schemas"]["PerformanceEntry"][];
         };
+        CashSheet: {
+            rows: components["schemas"]["CashSheetRow"][];
+            total: number;
+        };
+        CashSheetRow: {
+            number: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            team_name: string;
+            games: components["schemas"]["InvoiceGroup"][];
+            amount: number;
+        };
         CasualMatchCreate: {
             game_preset: string;
             /** Format: uuid */
@@ -6486,9 +6517,13 @@ export interface components {
          *     * `heats` - Mass-Start Heats
          *     * `stage_queue` - Stage Calling Queue
          *     * `innings` - Innings game sheets
+         *     * `set_points` - Point-by-point set sheets
+         *     * `team_sheets` - Team sheets
+         *     * `schedule` - Day schedule
+         *     * `winners` - Winners sheet
          * @enum {string}
          */
-        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings";
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings" | "set_points" | "team_sheets" | "schedule" | "winners";
         PaperworkPackCategory: {
             /** Format: uuid */
             id: string;
@@ -6510,6 +6545,7 @@ export interface components {
             heats: components["schemas"]["PaperworkPackHeat"][];
             podium: components["schemas"]["PaperworkPackPodiumPlace"][];
             performances: components["schemas"]["PaperworkPackPerformance"][];
+            winners: components["schemas"]["PaperworkPackPodiumPlace"][];
         };
         PaperworkPackFestival: {
             /** Format: uuid */
@@ -6622,6 +6658,29 @@ export interface components {
             blank_count: number;
             judge_copies: number;
             modules: components["schemas"]["PaperworkPackModule"][];
+            schedule: components["schemas"]["PaperworkPackScheduleRow"][];
+        };
+        PaperworkPackScheduleRow: {
+            kind: components["schemas"]["PaperworkScheduleKindEnum"];
+            /** Format: date-time */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            place: string;
+            place_hi: string;
+            title: string;
+            title_hi: string;
+            module_name: string;
+            module_name_hi: string;
+            group_name: string;
+            group_name_hi: string;
+            round_label: string;
+            round_label_hi: string;
+            match_number: number | null;
+            side_a: string;
+            side_a_hi: string;
+            side_b: string;
+            side_b_hi: string;
         };
         /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
         PaperworkPackTeamPlayer: {
@@ -6632,6 +6691,12 @@ export interface components {
             role_label: string;
             is_captain: boolean;
         };
+        /**
+         * @description * `MATCH` - Match
+         *     * `SESSION` - Session
+         * @enum {string}
+         */
+        PaperworkScheduleKindEnum: "MATCH" | "SESSION";
         /**
          * @description * `FULL_FESTIVAL` - Full Festival
          *     * `ASSIGNED_ACTIVITIES` - Assigned Activities
@@ -11060,6 +11125,29 @@ export interface operations {
             };
         };
     };
+    getCashSheet: {
+        parameters: {
+            query?: {
+                module_id?: string[];
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSheet"];
+                };
+            };
+        };
+    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -11934,7 +12022,7 @@ export interface operations {
                 /** @description Optional repeatable category UUID filter. */
                 category_id?: string[];
                 /** @description Document section filter (default: 'all'). */
-                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "scorecards" | "stage_queue";
+                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "schedule" | "scorecards" | "set_points" | "stage_queue" | "team_sheets" | "winners";
                 /** @description Number of judge rubric sheet copies (1..10). */
                 judge_copies?: number;
                 /** @description Optional repeatable activity module UUID filter. */

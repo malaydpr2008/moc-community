@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -20,6 +22,7 @@ from events.permissions import can_enter_people, can_manage_festival
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_invoice import (
     BuildTeamSerializer,
+    CashSheetSerializer,
     GiveInvoiceSerializer,
     HideEmptyGroupsSerializer,
     InvoiceLinkSerializer,
@@ -195,6 +198,30 @@ class MoneyTotalsView(APIView):
         if not _can_review_intake(_request_profile(request), festival):
             return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
         return _private(MoneyTotalsSerializer(cash_desk.money_totals(festival)).data)
+
+
+class CashSheetView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getCashSheet",
+        summary="Everyone who still has to pay, for the printed sheet at the cash counter",
+        tags=["Invoices"],
+        parameters=[OpenApiParameter("module_id", OpenApiTypes.UUID, many=True)],
+        responses={200: CashSheetSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not _can_review_intake(_request_profile(request), festival):
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        try:
+            module_ids = {UUID(v) for v in request.query_params.getlist("module_id") if v}
+        except ValueError:
+            return Response(
+                {"code": "invalid_module_id", "detail": "invalid_module_id"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return _private(CashSheetSerializer(cash_desk.cash_sheet(festival, module_ids)).data)
 
 
 class MyInvoiceView(APIView):

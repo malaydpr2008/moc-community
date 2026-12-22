@@ -6,7 +6,8 @@ money came, how, and the number of that paper receipt (FR-032, FR-033).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -19,7 +20,7 @@ from django.utils import timezone
 from accounts.models import MemberProfile
 from core.history import record
 from events.models import EntryInvoice, EntryPaymentStatus, EventRegistration, Festival
-from events.services.invoices import ACTIVE, _Book
+from events.services.invoices import ACTIVE, _Book, _make_missing, _make_missing_teams
 from events.services.member_payments import profile_for_team_member
 from events.services.payment_receipts import (
     ENTRY_UNIT_BASES,
@@ -215,32 +216,30 @@ def _bucket() -> dict[str, int]:
     return {"expected": 0, "cash": 0, "online": 0, "other": 0, "due": 0, "payers": 0, "unpaid": 0}
 
 
-def money_totals(festival: Festival) -> dict[str, Any]:
-    """What is expected, came in and is still due. Everyone who owes counts, cards or not."""
-    book = _Book(festival)
-    games: dict[UUID, dict[str, Any]] = {}
-    days: dict[tuple[str, str], dict[str, Any]] = {}
-    whole = _bucket()
+@dataclass(frozen=True)
+class _Due:
+    reg: EventRegistration
+    kind: str  # "member", "name" for a player without a card, "team" for one fee per team
+    who: Any
+    amount: int
+    paid: EntryPaymentStatus | None
+
+
+def _dues(festival: Festival, book: _Book) -> Iterator[_Due]:
+    """Every fee of the event once: who owes it, for which entry, and how it was paid."""
     seen: set[tuple[Any, ...]] = set()
-    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
-    staff = MemberProfile.objects.in_bulk(
-        {
-            r.updated_by_id
-            for r in [*book.by_module.values(), *book.by_reg.values()]
-            if r.updated_by_id
-        }
-    )
     for reg in sorted(
         book.regs, key=lambda r: (r.category.module.display_order, r.category.module.name)
     ):
         module = reg.category.module
         if not module.entry_fee_amount:
             continue
-        team_fee = is_team_fee(effective_fee_billing_basis(festival, module), reg)
         people: list[tuple[str, Any]] = []
         if reg.member_id is not None:
             people = [("member", reg.member_id)]
-        elif reg.team is not None and team_fee:
+        elif reg.team is not None and is_team_fee(
+            effective_fee_billing_basis(festival, module), reg
+        ):
             payer = team_payer_id(reg)
             people = [("member", payer) if payer else ("team", reg.team_id)]
         elif reg.team is not None:
@@ -253,16 +252,6 @@ def money_totals(festival: Festival) -> dict[str, Any]:
             if unit in seen:
                 continue
             seen.add(unit)
-            game = games.setdefault(
-                module.id,
-                {
-                    "module_id": module.id,
-                    "module_name": module.name,
-                    "module_name_hi": module.name_hi,
-                    "fee": int(module.entry_fee_amount),
-                    **_bucket(),
-                },
-            )
             row = None
             if kind == "member":
                 per_entry = book.unit(reg)[1] is not None
@@ -275,31 +264,124 @@ def money_totals(festival: Festival) -> dict[str, Any]:
             amount = int(module.entry_fee_amount)
             if row is not None and paid:
                 amount = int(row.fee_amount_snapshot or 0) or amount
-                if row.verified_receipt_id is not None or row.paid_by == PaidBy.ONLINE:
-                    how = "online"
-                else:
-                    how = "cash" if row.paid_by == PaidBy.CASH else "other"
-                if how == "cash" and row.paid_at is not None:
-                    day = row.paid_at.astimezone(zone).date().isoformat()
-                    by = staff.get(row.updated_by_id) if row.updated_by_id else None
-                    line = days.setdefault(
-                        (day, str(row.updated_by_id or "")),
-                        {
-                            "date": day,
-                            "staff_name": by.full_name if by else "",
-                            "amount": 0,
-                            "games": 0,
-                        },
-                    )
-                    line["amount"] += amount
-                    line["games"] += 1
+            yield _Due(reg, kind, who, amount, row if paid else None)
+
+
+def cash_sheet(festival: Festival, module_ids: Collection[UUID] = ()) -> dict[str, Any]:
+    """FR-030: a line for each person who still has to pay, cards or not. Its total is the
+    ``due`` of the money totals."""
+    book = _Book(festival)
+    lines: dict[tuple[str, Any], dict[str, Any]] = {}
+    first: dict[tuple[str, Any], EventRegistration] = {}
+    for due in _dues(festival, book):
+        module = due.reg.category.module
+        if due.paid is not None or (module_ids and module.id not in module_ids):
+            continue
+        key = (due.kind, due.who)
+        first.setdefault(key, due.reg)
+        line = lines.setdefault(
+            key,
+            {
+                "number": "",
+                "name": "",
+                "name_hi": "",
+                "village_unit": "",
+                "village_unit_hi": "",
+                "team_name": "",
+                "games": [],
+                "amount": 0,
+            },
+        )
+        line["amount"] += due.amount
+        line["games"].append({"name": module.name, "name_hi": module.name_hi or ""})
+
+    people = MemberProfile.objects.in_bulk([who for kind, who in lines if kind == "member"])
+    numbers = _make_missing(festival, book)
+    by_team = [first[key] for key in lines if key[0] != "member"]
+    team_numbers = _make_missing_teams(festival, by_team)
+    for key, line in lines.items():
+        kind, who = key
+        reg = first[key]
+        if kind == "member":
+            member = people[who]
+            line.update(
+                number=numbers[who].number if who in numbers else "",
+                name=member.full_name,
+                name_hi=member.full_name_hi or "",
+                village_unit=member.village_unit or "",
+                village_unit_hi=member.village_unit_hi or "",
+            )
+            continue
+        assert reg.team is not None
+        invoice = team_numbers.get(reg.id)
+        line.update(number=invoice.number if invoice else "", team_name=reg.team.name)
+        if kind == "team":
+            line["name"], line["name_hi"] = reg.team.name, reg.team.name_hi or ""
+            continue
+        line["name"] = next(p.display_name for p in reg.team.members.all() if p.id == who)
+        captain = reg.team.captain_member
+        if captain is not None:
+            line["village_unit"] = captain.village_unit or ""
+            line["village_unit_hi"] = captain.village_unit_hi or ""
+    rows = sorted(
+        lines.values(),
+        key=lambda r: (r["village_unit"].casefold(), r["name"].casefold(), r["number"]),
+    )
+    return {"rows": rows, "total": sum(r["amount"] for r in rows)}
+
+
+def money_totals(festival: Festival) -> dict[str, Any]:
+    """What is expected, came in and is still due. Everyone who owes counts, cards or not."""
+    book = _Book(festival)
+    games: dict[UUID, dict[str, Any]] = {}
+    days: dict[tuple[str, str], dict[str, Any]] = {}
+    whole = _bucket()
+    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
+    staff = MemberProfile.objects.in_bulk(
+        {
+            r.updated_by_id
+            for r in [*book.by_module.values(), *book.by_reg.values()]
+            if r.updated_by_id
+        }
+    )
+    for due in _dues(festival, book):
+        module, row, amount = due.reg.category.module, due.paid, due.amount
+        game = games.setdefault(
+            module.id,
+            {
+                "module_id": module.id,
+                "module_name": module.name,
+                "module_name_hi": module.name_hi,
+                "fee": int(module.entry_fee_amount),
+                **_bucket(),
+            },
+        )
+        if row is not None:
+            if row.verified_receipt_id is not None or row.paid_by == PaidBy.ONLINE:
+                how = "online"
             else:
-                how = "due"
-            for total in (whole, game):
-                total["expected"] += amount
-                total[how] += amount
-                total["payers"] += 1
-                total["unpaid"] += 0 if paid else 1
+                how = "cash" if row.paid_by == PaidBy.CASH else "other"
+            if how == "cash" and row.paid_at is not None:
+                day = row.paid_at.astimezone(zone).date().isoformat()
+                by = staff.get(row.updated_by_id) if row.updated_by_id else None
+                line = days.setdefault(
+                    (day, str(row.updated_by_id or "")),
+                    {
+                        "date": day,
+                        "staff_name": by.full_name if by else "",
+                        "amount": 0,
+                        "games": 0,
+                    },
+                )
+                line["amount"] += amount
+                line["games"] += 1
+        else:
+            how = "due"
+        for total in (whole, game):
+            total["expected"] += amount
+            total[how] += amount
+            total["payers"] += 1
+            total["unpaid"] += 0 if row is not None else 1
     return {
         "total": whole,
         "games": list(games.values()),

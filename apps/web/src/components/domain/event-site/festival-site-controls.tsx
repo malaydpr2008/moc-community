@@ -121,7 +121,7 @@ export function FestivalSiteControls({
           type="button"
           disabled={busy || (!festival.is_published && !festival.is_current)}
           onClick={() => void toggleCurrent()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-secondary disabled:opacity-50"
+          className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:bg-secondary disabled:opacity-50"
         >
           <Star className={festival.is_current ? "h-4 w-4 fill-amber-400 text-amber-500" : "h-4 w-4"} />
           {festival.is_current ? t("removeCurrent") : t("makeCurrent")}
@@ -208,7 +208,7 @@ export function FestivalSiteControls({
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground disabled:opacity-50"
           >
             {t("save")}
           </button>

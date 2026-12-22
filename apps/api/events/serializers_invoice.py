@@ -167,6 +167,22 @@ class MoneyTotalsSerializer(serializers.Serializer):
     days = MoneyDaySerializer(many=True)
 
 
+class CashSheetRowSerializer(serializers.Serializer):
+    number = serializers.CharField(allow_blank=True)
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    team_name = serializers.CharField(allow_blank=True)
+    games = InvoiceGroupSerializer(many=True)
+    amount = serializers.IntegerField()
+
+
+class CashSheetSerializer(serializers.Serializer):
+    rows = CashSheetRowSerializer(many=True)
+    total = serializers.IntegerField()
+
+
 class ReadinessItemSerializer(serializers.Serializer):
     code = serializers.CharField()
     level = serializers.ChoiceField(choices=[("BLOCK", "Blocks opening"), ("WARN", "Warning")])

@@ -5,7 +5,6 @@
  *
  * Privacy: names, village and team role only (no phone, dates, family names, notes or fees).
  */
-import { DocumentHeader } from "@/components/domain/events/document-header";
 import {
   BALL_BOXES,
   SUPER_OVER,
@@ -15,9 +14,9 @@ import {
   teamSheetLines,
 } from "@/lib/events/innings-sheet";
 
+import { BOX, PAGE, PaperHeader, Signatures, TD, TH } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
-  formatPaperworkDateRange,
   formatPaperworkDateTime,
   paperworkText,
   pl,
@@ -36,52 +35,6 @@ interface Common {
   module: PaperworkModule;
   lang: PaperworkLang;
   generatedAt: string;
-}
-
-const PAGE =
-  "mx-auto w-full max-w-[210mm] space-y-3 rounded-xl border border-stone-300 bg-white p-4 text-stone-950 shadow-sm sm:p-6 print:max-w-none print:break-after-page print:space-y-2 print:rounded-none print:border-0 print:p-0 print:shadow-none";
-const TH = "border border-stone-800 px-1 py-0.5 text-left text-[10px] font-bold uppercase";
-const TD = "border border-stone-700 px-1 py-1 text-xs";
-const BOX = "h-6 border border-stone-700";
-
-function Header({
-  festival,
-  module,
-  category,
-  title,
-  sub,
-  lang,
-  generatedAt,
-}: Common & { category?: PaperworkCategory; title: string; sub?: string }) {
-  return (
-    <div className="border-b-2 border-stone-900 pb-1.5">
-      <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
-      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600">{title}</div>
-      <div className="text-base font-extrabold">{paperworkText(lang, festival.title, festival.title_hi)}</div>
-      <div className="text-xs text-stone-700">
-        <span className="font-bold">{paperworkText(lang, module.name, module.name_hi)}</span>
-        {category ? ` · ${paperworkText(lang, category.name, category.name_hi)}` : ""}
-        {sub ? ` · ${sub}` : ""}
-        {" · "}
-        {formatPaperworkDateRange(lang, festival.start_date, festival.end_date)}
-      </div>
-      <div className="text-[10px] text-stone-500">
-        {pl(lang, "Printed", "छपा")}: {formatPaperworkDateTime(lang, generatedAt)}
-      </div>
-    </div>
-  );
-}
-
-function Signatures({ lang, who }: { lang: PaperworkLang; who: Array<[string, string]> }) {
-  return (
-    <div className="grid grid-cols-2 gap-4 pt-3 text-xs sm:grid-cols-3 print:grid-cols-3">
-      {who.map(([en, hi]) => (
-        <div key={en} className="border-t border-stone-800 pt-1">
-          {pl(lang, en, hi)}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function sideName(lang: PaperworkLang, m: PaperworkMatch | undefined, side: "a" | "b"): string {
@@ -105,7 +58,7 @@ export function InningsFixturesSheet({
   const { overs } = inningsGameSettings(c.module.template_config);
   return (
     <section style={PAPERWORK_PRINT_EXACT_STYLE} className={PAGE}>
-      <Header {...c} category={category} title={pl(c.lang, "Fixtures", "मैच सूची")} />
+      <PaperHeader {...c} category={category} title={pl(c.lang, "Fixtures", "मैच सूची")} />
       <table className="w-full border-collapse">
         <thead>
           <tr>
@@ -167,7 +120,7 @@ export function InningsTeamSheet({
   const teamName = team ? paperworkText(c.lang, team.display_name, team.display_name_hi) : "";
   return (
     <section style={PAPERWORK_PRINT_EXACT_STYLE} className={PAGE}>
-      <Header
+      <PaperHeader
         {...c}
         category={category}
         title={pl(c.lang, "Team sheet", "टीम शीट")}
@@ -245,7 +198,7 @@ export function InningsScoreSheet({
   const vs = match ? `${sideName(c.lang, match, "a")} v ${sideName(c.lang, match, "b")}` : "";
   return (
     <section style={PAPERWORK_PRINT_EXACT_STYLE} className={PAGE}>
-      <Header
+      <PaperHeader
         {...c}
         category={category}
         title={title}
@@ -385,7 +338,7 @@ export function InningsSquadForm({ category, ...c }: Common & { category?: Paper
   const lines = teamSheetLines(0, category?.squad_max, xi);
   return (
     <section style={PAPERWORK_PRINT_EXACT_STYLE} className={PAGE}>
-      <Header {...c} category={category} title={pl(c.lang, "Squad form", "टीम फ़ॉर्म")} />
+      <PaperHeader {...c} category={category} title={pl(c.lang, "Squad form", "टीम फ़ॉर्म")} />
       <p className="text-sm">
         {pl(
           c.lang,

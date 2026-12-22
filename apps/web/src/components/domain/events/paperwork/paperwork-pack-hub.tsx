@@ -1,12 +1,15 @@
 "use client";
 
 import type {
+  CashSheet,
+  FestivalDetail,
   PaperworkDocTypeEnum,
   PaperworkPackResponse,
 } from "@moc-community/api-client";
 import {
   AlertCircle,
   ArrowLeft,
+  ExternalLink,
   Lock,
   Printer,
   RefreshCw,
@@ -24,6 +27,12 @@ import {
   InningsGameSheets,
   type InningsSheetPart,
 } from "@/components/domain/events/paperwork/innings-game-sheets";
+import { CashSheets, DayTotalSheet } from "@/components/domain/events/paperwork/cash-sheets";
+import { ScheduleSheet } from "@/components/domain/events/paperwork/schedule-sheet";
+import { SetPointsSheet } from "@/components/domain/events/paperwork/set-points-sheet";
+import { SignupForm } from "@/components/domain/events/paperwork/signup-forms";
+import { TeamSheet } from "@/components/domain/events/paperwork/team-sheet";
+import { WinnersSheet } from "@/components/domain/events/paperwork/winners-sheet";
 import { StageCallingSheet } from "@/components/domain/events/paperwork/stage-calling-sheet";
 import type {
   PaperworkCategory,
@@ -34,7 +43,9 @@ import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { useSync } from "@/components/domain/sync-provider";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
-import { fetchFestivalPaperworkPack } from "@/lib/events/api";
+import { orOffline } from "@/lib/connection";
+import { fetchFestivalDetail, fetchFestivalPaperworkPack } from "@/lib/events/api";
+import { fetchCashSheet } from "@/lib/events/invoice-api";
 import { printableMatches } from "@/lib/events/innings-sheet";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -45,6 +56,36 @@ const MATCH_TEMPLATES = new Set([
   "CRICKET_INNINGS",
   "GENERIC_SCORE",
 ]);
+
+/** Papers made here from other data; the API's paper list never holds fees or private details. */
+type OwnPaper = "signup_form" | "late_form" | "cash_sheet" | "day_total";
+type Paper = PaperworkDocTypeEnum | OwnPaper;
+
+const OWN_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["signup_form", "late_form", "cash_sheet", "day_total"]);
+const MONEY_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["cash_sheet", "day_total"]);
+
+/** FR-030: the papers in the order they are used. `links` print from their own page. */
+const PAPER_GROUPS: Array<{
+  key: "signup" | "money" | "teams" | "matches" | "scoring" | "cultural" | "results";
+  papers: Paper[];
+  links?: Array<"names" | "checkin" | "invoices" | "feeList" | "honors">;
+}> = [
+  { key: "signup", papers: ["signup_form", "late_form"], links: ["names", "checkin"] },
+  { key: "money", papers: ["cash_sheet", "day_total"], links: ["invoices", "feeList"] },
+  { key: "teams", papers: ["team_sheets"] },
+  { key: "matches", papers: ["brackets", "schedule"] },
+  { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
+  { key: "cultural", papers: ["rubrics", "stage_queue"] },
+  { key: "results", papers: ["winners"], links: ["honors"] },
+];
+
+const LINK_PATHS = {
+  names: (slug: string) => `/events/${slug}/participants/print`,
+  checkin: (slug: string) => `/work/events/${slug}/print-checkin`,
+  invoices: (slug: string) => `/work/events/${slug}/invoices`,
+  feeList: (slug: string) => `/work/events/${slug}/print-fee-register`,
+  honors: (slug: string) => `/work/events/${slug}/print-honors`,
+};
 
 interface ModuleOption {
   id: string;
@@ -139,7 +180,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const locale = useLocale();
   const { isOnline } = useSync();
 
-  const [docType, setDocType] = React.useState<PaperworkDocTypeEnum>("all");
+  const [docType, setDocType] = React.useState<Paper>("all");
   // Spec 031: which innings game sheets to print (the super over only when asked).
   const [inningsParts, setInningsParts] = React.useState<ReadonlySet<InningsSheetPart>>(
     () => new Set<InningsSheetPart>(["fixtures", "team_sheet", "innings", "squad_form"]),
@@ -161,6 +202,13 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const [offlineEmpty, setOfflineEmpty] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const reqSeqRef = React.useRef(0);
+  const [event, setEvent] = React.useState<FestivalDetail | null>(null);
+  const [cash, setCash] = React.useState<CashSheet | null>(null);
+  const [moneyDenied, setMoneyDenied] = React.useState(false);
+  const [ownFailed, setOwnFailed] = React.useState(false);
+  const ownSeqRef = React.useRef(0);
+  const [ownReady, setOwnReady] = React.useState(false);
+  const wholeEvent = data?.scope === "FULL_FESTIVAL";
 
   const parsedBlankCount = parseBoundedInt(blankCountInput, 0, 50);
   const parsedJudgeCopies = parseBoundedInt(judgeCopiesInput, 1, 10);
@@ -172,6 +220,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const loadPack = React.useCallback(async () => {
     if (!slug) return;
     if (!optionsValid) return;
+    const apiPaper = OWN_PAPERS.has(docType) ? "all" : (docType as PaperworkDocTypeEnum);
 
     const seq = ++reqSeqRef.current;
     setLoading(true);
@@ -191,7 +240,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
 
     try {
       const res = await fetchFestivalPaperworkPack(slug, {
-        doc_type: docType,
+        doc_type: apiPaper,
         module_id: selectedModuleIds.length > 0 ? selectedModuleIds : undefined,
         category_id: selectedCategoryIds.length > 0 ? selectedCategoryIds : undefined,
         blank_count: effectiveBlankCount,
@@ -257,6 +306,28 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     }, 150);
     return () => window.clearTimeout(timer);
   }, [loadPack]);
+
+  // The sign-up form needs the games and fees, the cash sheet needs who still owes.
+  const loadOwn = React.useCallback(async () => {
+    if (!wholeEvent || !isOnline) return;
+    const seq = ++ownSeqRef.current;
+    setOwnReady(false);
+    const [detail, sheet] = await Promise.all([
+      orOffline(fetchFestivalDetail(slug)),
+      orOffline(fetchCashSheet(slug, selectedModuleIds)),
+    ]);
+    if (seq !== ownSeqRef.current) return;
+    const denied = sheet.status === 401 || sheet.status === 403;
+    if (detail.ok) setEvent(detail.data);
+    setCash(sheet.ok ? sheet.data : null);
+    setMoneyDenied(denied);
+    setOwnFailed(!detail.ok || (!sheet.ok && !denied));
+    setOwnReady(true);
+  }, [slug, wholeEvent, isOnline, selectedModuleIds]);
+
+  React.useEffect(() => {
+    void loadOwn();
+  }, [loadOwn]);
 
   const availableCategories = React.useMemo(() => {
     const activeMods =
@@ -324,6 +395,33 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     if (!data) return [];
     const nodes: React.ReactNode[] = [];
     const wantAll = docType === "all";
+    const common = { festival: data.festival, lang: langMode, generatedAt: data.generated_at };
+    const copies = Array.from({ length: Math.max(1, effectiveBlankCount) }, (_, i) => i);
+
+    if (event && wholeEvent) {
+      for (const [paper, late] of [["signup_form", false], ["late_form", true]] as const) {
+        if (docType !== paper && !wantAll) continue;
+        for (const i of copies) {
+          nodes.push(<SignupForm key={`${paper}-${i}`} {...common} event={event} late={late} />);
+        }
+      }
+    }
+    const moneyPapers = () => {
+      if (!wholeEvent || moneyDenied) return;
+      if (cash && (wantAll || docType === "cash_sheet")) {
+        nodes.push(<CashSheets key="cash" {...common} sheet={cash} blankCount={effectiveBlankCount} />);
+      }
+      if (wantAll || docType === "day_total") {
+        for (const i of copies) nodes.push(<DayTotalSheet key={`day-${i}`} {...common} />);
+      }
+    };
+    if (OWN_PAPERS.has(docType)) {
+      moneyPapers();
+      return nodes;
+    }
+    if (docType === "schedule" || (wantAll && data.schedule.length > 0)) {
+      nodes.push(<ScheduleSheet key="schedule" {...common} rows={data.schedule} blankCount={effectiveBlankCount} />);
+    }
 
     for (const rawMod of data.modules) {
       const mod = toPaperworkModule(rawMod);
@@ -346,8 +444,31 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
       const isMatchTemplate = MATCH_TEMPLATES.has(mod.template_type) && !isInningsGame;
 
       // Module-level blank scorecard pack (per selected game module).
+      const isSetGame = mod.template_type === "SETS_POINTS";
+      // Team games in sets get the big point-by-point sheet instead of the small card.
+      const bigSetSheet = (cat: PaperworkCategory) =>
+        isSetGame && (docType === "set_points" || (wantAll && cat.entry_type === "TEAM"));
+      const teamGroups = mod.categories.filter((cat) => cat.entry_type === "TEAM");
+      const hasBlankSetSheets =
+        isSetGame &&
+        (docType === "set_points" || (wantAll && teamGroups.length > 0 && effectiveBlankCount > 0));
+
+      if (!isInningsGame && teamGroups.length > 0 && (wantAll || docType === "team_sheets")) {
+        for (const cat of teamGroups) {
+          for (const team of cat.participants) {
+            nodes.push(<TeamSheet key={`team-${team.registration_id}`} {...common} module={mod} category={cat} team={team} />);
+          }
+        }
+        for (const i of copies) {
+          nodes.push(
+            <TeamSheet key={`team-blank-${mod.id}-${i}`} {...common} module={mod} category={teamGroups.length === 1 ? teamGroups[0] : undefined} />,
+          );
+        }
+      }
+
       const hasBlankScorecards =
         isMatchTemplate &&
+        !(wantAll && isSetGame && teamGroups.length === mod.categories.length) &&
         (wantAll || docType === "scorecards") &&
         effectiveBlankCount > 0;
 
@@ -372,7 +493,11 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           }
         }
 
-        if ((wantAll || docType === "scorecards") && isMatchTemplate) {
+        if (bigSetSheet(cat)) {
+          for (const m of cat.matches.filter((x) => !x.is_bye)) {
+            nodes.push(<SetPointsSheet key={`sets-${cat.id}-${m.match_number}`} {...common} module={mod} category={cat} match={m} />);
+          }
+        } else if ((wantAll || docType === "scorecards") && isMatchTemplate) {
           const nonByeMatches = cat.matches.filter((m) => !m.is_bye);
           if (nonByeMatches.length > 0) {
             nodes.push(
@@ -457,20 +582,44 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           />,
         );
       }
+      if (hasBlankSetSheets) {
+        for (const i of copies) {
+          nodes.push(<SetPointsSheet key={`sets-blank-${mod.id}-${i}`} {...common} module={mod} category={teamGroups[0]} />);
+        }
+      }
     }
+    if (data.modules.length > 0 && (wantAll || docType === "winners")) {
+      const winners = new Map(data.modules.flatMap((m) => m.categories.map((cat) => [cat.id, cat.winners])));
+      nodes.push(<WinnersSheet key="winners" {...common} modules={data.modules.map(toPaperworkModule)} winners={winners} />);
+    }
+    if (wantAll) moneyPapers();
 
     return nodes;
-  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey]);
+  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey, event, wholeEvent, cash, moneyDenied]);
 
-  const docTypeOptions: Array<{ key: PaperworkDocTypeEnum; label: string }> = [
-    { key: "all", label: t("docTypeAll") },
-    { key: "brackets", label: t("docTypeBrackets") },
-    { key: "scorecards", label: t("docTypeScorecards") },
-    { key: "rubrics", label: t("docTypeRubrics") },
-    { key: "heats", label: t("docTypeHeats") },
-    { key: "stage_queue", label: t("docTypeStageQueue") },
-    { key: "innings", label: t("docTypeInnings") },
-  ];
+  const paperGroups = PAPER_GROUPS.filter(
+    (g) => wholeEvent || (g.key !== "signup" && g.key !== "money"),
+  ).filter((g) => g.key !== "money" || !moneyDenied);
+  // Printing before these arrive would leave out the forms and the cash sheet without a word.
+  const ownPending =
+    wholeEvent && isOnline && !ownReady && (docType === "all" || OWN_PAPERS.has(docType));
+  const showsMoney = wholeEvent && !moneyDenied && (docType === "all" || MONEY_PAPERS.has(docType));
+  const paperButton = (paper: Paper) => (
+    <button
+      key={paper}
+      type="button"
+      aria-pressed={docType === paper}
+      onClick={() => setDocType(paper)}
+      className={cn(
+        "min-h-12 rounded-xl border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        docType === paper
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-background text-foreground hover:bg-secondary",
+      )}
+    >
+      {t(`paper.${paper}`)}
+    </button>
+  );
 
   const langOptions: Array<{ key: PaperworkLang; label: string }> = [
     { key: "en", label: t("langEn") },
@@ -533,7 +682,10 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
               type="button"
               variant="outline"
               disabled={loading || !optionsValid}
-              onClick={() => void loadPack()}
+              onClick={() => {
+                void loadPack();
+                void loadOwn();
+              }}
               className="min-h-12 text-base"
             >
               <RefreshCw
@@ -545,12 +697,12 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
 
             <Button
               type="button"
-              disabled={loading || renderedSheets.length === 0}
+              disabled={loading || ownPending || renderedSheets.length === 0}
               onClick={() => window.print()}
               className="min-h-12 px-5 text-base font-bold"
             >
               <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>{t("printButton")}</span>
+              <span>{t(docType === "all" ? "printEverything" : "printButton")}</span>
             </Button>
           </div>
         </div>
@@ -588,31 +740,32 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
 
         {/* Controls card */}
         <section className="space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
-          {/* Document type filter */}
-          <div className="space-y-2">
+          {/* The papers, grouped by when they are used */}
+          <div role="group" aria-label={t("docTypeLabel")} className="space-y-4">
             <p className="text-base font-semibold text-foreground">{t("docTypeLabel")}</p>
-            <div
-              role="group"
-              aria-label={t("docTypeLabel")}
-              className="flex flex-wrap gap-2"
-            >
-              {docTypeOptions.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-pressed={docType === opt.key}
-                  onClick={() => setDocType(opt.key)}
-                  className={cn(
-                    "min-h-12 rounded-xl border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    docType === opt.key
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background text-foreground hover:bg-secondary",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="space-y-1">
+              {paperButton("all")}
+              <p className="text-base text-muted-foreground">{t("everythingHint")}</p>
             </div>
+            {paperGroups.map((group) => (
+              <div key={group.key} className="space-y-2">
+                <h2 className="text-base font-bold text-foreground">{t(`group.${group.key}`)}</h2>
+                <div className="flex flex-wrap gap-2">
+                  {group.papers.map(paperButton)}
+                  {wholeEvent &&
+                    group.links?.map((link) => (
+                      <Link
+                        key={link}
+                        href={LINK_PATHS[link](slug)}
+                        className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-dashed border-border px-4 text-base font-semibold text-foreground hover:bg-secondary"
+                      >
+                        {t(`link.${link}`)}
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </Link>
+                    ))}
+                </div>
+              </div>
+            ))}
           </div>
 
           {docType === "innings" && matchOptions.length > 0 && (
@@ -879,6 +1032,19 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           )}
         </div>
 
+        {showsMoney && (
+          <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-medium text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <Lock className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{t(docType === "all" ? "moneyInAll" : "moneyOnly")}</span>
+          </p>
+        )}
+
+        {ownFailed && (docType === "all" || OWN_PAPERS.has(docType)) && (
+          <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-base text-destructive">
+            {t("someMissing")}
+          </p>
+        )}
+
         {!isOnline && data && (
           <div
             role="status"
@@ -910,7 +1076,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           <h2 className="font-heading text-xl font-bold">{t("offlineTitle")}</h2>
           <p className="mx-auto max-w-lg text-base leading-relaxed">{t("offlineBody")}</p>
         </section>
-      ) : loading && !data ? (
+      ) : (loading && !data) || (ownPending && renderedSheets.length === 0) ? (
         <div
           role="status"
           aria-live="polite"
@@ -932,7 +1098,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           </p>
         </section>
       ) : data ? (
-        <div className="w-full min-w-0 space-y-6 overflow-x-auto pb-4 print:space-y-0 print:overflow-visible print:pb-0">
+        <div className="w-full min-w-0 space-y-6 overflow-x-auto pb-4 print:space-y-0 print:overflow-visible print:pb-0 print:[&>*:not(:last-child)]:break-after-page print:[&>*:last-child]:break-after-auto">
           {renderedSheets}
         </div>
       ) : null}

@@ -114,6 +114,7 @@ export type InvoiceTeam = components["schemas"]["InvoiceTeam"];
 export type InvoiceLink = components["schemas"]["InvoiceLink"];
 export type MarkedPaid = components["schemas"]["MarkedPaid"];
 export type MarkInvoicesPaid = components["schemas"]["MarkInvoicesPaid"];
+export type CashSheet = components["schemas"]["CashSheet"];
 export type MoneyTotals = components["schemas"]["MoneyTotals"];
 export type InvoiceStateEnum = components["schemas"]["InvoiceStateEnum"];
 export type StaffInvoice = components["schemas"]["StaffInvoice"];

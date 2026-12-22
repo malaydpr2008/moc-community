@@ -32,6 +32,19 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 19 | During the event the front page has one line about the channel instead of the large box | People look for their match then | Our choice | 053 FR-005 |
 | 20 | The phone notes only that a link was opened. We never say that somebody follows or joined | The site cannot know it | Our choice | 053 FR-006 |
 | 21 | Both links from WhatsApp | The owner creates the channel and the group | Open | 053 T009 |
+| 22 | Pictures of the rest of the public site are drawn before any page is built: Home, who we are, members, events, winners, photos, Me, writing news | The owner asked for pictures first | Decided | [Design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8) |
+| 23 | The pictures are right. The page for writing news is built first, and does not go on the live site yet | The owner said yes on 2026-12-23 | Decided | 044 FR-007, 013 story 7 |
+| 24 | The first page and the bottom bar change by themselves with the date: before and during the event, for 30 days after it, and between two events. Addresses stay the same | Each time people look for something else | Our choice | [044](../specs/044-community-pages/spec.md) |
+| 25 | During the event the bottom bar is Event, Schedule, News, People, Me. Winners is reached from the event page, News and the menu, and loses its own place in the bar | At most five places fit, and news brings the winners to people | Our choice | 044 FR-002 |
+| 26 | Between events the bar is Home, Events, News, Members, Me | The same five places as in the plan | Our choice | 044 FR-002 |
+| 27 | Photo albums are drawn for members only. Everyone sees the cover photo the organizer chose | Children are in many photos | Our choice | 044 FR-006 |
+| 28 | May everyone see the one photo in a news post, also when a child is in it? | News is made for sharing, albums are not | Open | 013, 044 FR-006 |
+| 29 | A member is in the members' list only after switching it on under "Me". The list shows name, village and games | Nobody should be surprised to find themselves there | Our choice | 044 story 3 |
+| 30 | The page for new members says that others never see phone number, birth date or address, and that only the organizers do | "Nobody sees it" would not be true | Our choice | 044 story 3 |
+| 31 | "Me" begins with the person's next match, then entries, family and settings | It is the question people open the page with | Our choice | 044 |
+| 32 | News is written on one page: what happened, photo, punch line, own words, and below them the news as readers will see it. Send works once there is a photo | Four small steps without changing the page | Our choice | 013 story 7 |
+| 33 | Readers see an own heading large, with the punch line small above it. Without an own heading the punch line is the heading | A post looks complete in both cases | Our choice | 013 story 7 |
+| 34 | Punch lines are changed on their own staff page. A line can be used only when it is written in both languages | News is read in both languages | Our choice | 013 FR-013 |
 
 ## 2026-12-22, made while building volunteers
 

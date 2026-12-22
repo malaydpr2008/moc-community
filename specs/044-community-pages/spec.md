@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-22
 
-**Status**: Plan only, as the owner asked. Nothing here is built. The owner sees pictures before any page is started
+**Status**: Plan only, as the owner asked. Nothing here is built. Pictures were drawn on 2026-12-23 and were approved the same day:
+the upper rows on the [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Input**: Owner request of 2026-12-22: "we can start planning future pages like home and others but do not implement pages yet."
 

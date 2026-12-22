@@ -232,6 +232,8 @@ export interface LocalOutboxItem {
   retry_count: number;
   status: "QUEUED" | "RETRYING" | "REJECTED";
   error_message?: string;
+  /** Spec 031: a later save with the same key replaces this one while it waits (not indexed). */
+  coalesce_key?: string;
 }
 
 export interface LocalSyncMeta {

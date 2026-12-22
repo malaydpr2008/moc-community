@@ -1453,8 +1453,21 @@
         "not_in_squad": "Someone ticked is not in the team's squad.",
         "one_role_twice": "Two players have a role only one may hold.",
         "bad_players": "The same player is ticked twice.",
-        "other": "Something went wrong. Please try again."
-      }
+        "other": "Something went wrong. Please try again.",
+        "not_team_entry": "Make a team page for this team first.",
+        "already_in": "This person is already in the team.",
+        "forbidden": "Only the event's Organizers or the team's manager can do this.",
+        "entry_limit_exceeded": "This player is already at the event's limit of games."
+      },
+      "unlinkedTitle": "{count, plural, one {# team has no team page yet} other {# teams have no team page yet}}",
+      "unlinkedHint": "These teams came from the sheet import or were added by hand. Make team pages for them so you can add players, choose captains and pick each match's playing XI.",
+      "unlinkedGame": "Team game",
+      "unlinkedPickGame": "Choose the game",
+      "unlinkedButton": "{count, plural, one {Make a team page} other {Make # team pages}}",
+      "linked": "{count, plural, one {Team page made. You can add players now.} other {# team pages made. You can add players now.}}",
+      "addPlayerLabel": "New player's full name",
+      "addPlayer": "Add player",
+      "playerAdded": "{name} is added to the team."
     },
     "enterTeams": "Team entries",
     "enterTeamsHint": "Enter teams with their squads",
@@ -2989,7 +3002,10 @@
       "notes_truncated": "Staff notes were longer than 500 characters and will be shortened to fit.",
       "incomplete_pair": "One player in this pair was skipped or matched the same person — the remaining player is kept as looking for a partner.",
       "missing_category": "This category does not exist yet.",
-      "generic": "Please double-check this row."
+      "generic": "Please double-check this row.",
+      "matched_only_group": "No group with this name; the game's only group of this kind is used.",
+      "player_in_two_teams": "The same name is also in another team of this game — please check it's not one person in two teams.",
+      "team_short": "This team has fewer players than a side; players can be added later."
     },
     "problem": {
       "missing_name": "Player name is missing.",
@@ -4314,5 +4330,81 @@
     "autoCompleteLabel": "Auto-mark current performer as Done when calling someone On Stage",
     "statusUpdateError": "Could not update performer status.",
     "statusUpdated": "Status updated."
+  },
+  "balls": {
+    "title": "Ball by ball",
+    "back": "Back to the scorecard",
+    "open": "Score ball by ball",
+    "notFound": "This match was not found on this phone.",
+    "unknownPlayer": "Player",
+    "heldBy": "{name} is scoring this match now.",
+    "takeOver": "Take over scoring",
+    "offlineHold": "No internet: balls are saved on this phone and sent when the internet is back.",
+    "needLineups": "Pick both playing XIs first. A side may start with fewer players and add more later.",
+    "openLineups": "Pick the playing XI",
+    "whoBatsFirst": "Who bats first?",
+    "pickStriker": "{side}: who faces the first ball?",
+    "pickNonStriker": "Who is at the other end?",
+    "pickBowler": "{side}: who bowls?",
+    "newBatter": "Who comes in to bat?",
+    "nextBowler": "Who bowls the next over?",
+    "bowledLastOver": "Bowled the last over",
+    "noOneLeft": "No one is left in the playing XI. Add players on the XI page, or end the innings.",
+    "oversOf": "Overs {overs} of {limit}",
+    "need": "Need {runs} from {balls} balls (target {target})",
+    "thisOver": "This over",
+    "bowling": "Bowling",
+    "swapStrike": "Swap strike",
+    "changeBowler": "Change bowler",
+    "extras": "Extras",
+    "extra": {
+      "wide": "Wide",
+      "no_ball": "No-ball",
+      "bye": "Bye",
+      "leg_bye": "Leg bye"
+    },
+    "extraHint": {
+      "wide": "Wide: tap the runs they ran (0 if none). The wide's own run is added.",
+      "no_ball": "No-ball: tap the runs off the bat (0 if none). The no-ball's own run is added.",
+      "bye": "Bye: tap the runs they ran.",
+      "leg_bye": "Leg bye: tap the runs they ran."
+    },
+    "out": "Out",
+    "undo": "Undo last ball",
+    "retire": "Retire",
+    "retireTitle": "Who retires?",
+    "endInnings": "End innings",
+    "howOut": "How out?",
+    "how": {
+      "bowled": "Bowled",
+      "caught": "Caught",
+      "lbw": "LBW",
+      "run_out": "Run out",
+      "stumped": "Stumped",
+      "hit_wicket": "Hit wicket",
+      "retired_hurt": "Retired hurt (may come back)",
+      "retired_out": "Retired out"
+    },
+    "whoIsOut": "Who is out?",
+    "runsCompleted": "Runs completed before the run out",
+    "fielder": "Fielder",
+    "fielderUnknown": "Not sure / leave empty",
+    "recordWicket": "{name} is out",
+    "cancel": "Cancel",
+    "yes": "Yes",
+    "inningsOver": "Innings over. Pick the openers and bowler to start the next innings.",
+    "finish": "Finish the match",
+    "finishEarly": "End the match now",
+    "finished": "This match is finished. An Organizer can still correct it on the scorecard.",
+    "confirmEnd": "End this innings now? Use this when no one is left to bat or the side gives up the rest of its overs.",
+    "confirmFinish": "Finish the match and save the result?",
+    "savedOffline": "Saved on this phone. It will be sent when the internet is back.",
+    "refused": "The server did not accept this ball. Check the playing XIs and try again.",
+    "result": {
+      "tie": "Match tied",
+      "byWickets": "{side} won by {count, plural, one {# wicket} other {# wickets}}",
+      "byRuns": "{side} won by {count, plural, one {# run} other {# runs}}"
+    },
+    "onCard": "This match is scored ball by ball. The card below is made from the balls; change balls on the ball-by-ball screen."
   }
 }

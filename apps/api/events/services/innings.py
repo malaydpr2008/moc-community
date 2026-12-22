@@ -249,6 +249,17 @@ def normalize(
     no_result = bool(payload.get("no_result"))
     limit = reduced_overs or over_limit
 
+    # Spec 031: with balls, the innings are worked out from them (the phone does the same).
+    from events.services.balls import clean_balls, clean_setup, replay
+
+    ball_rows = clean_balls(payload.get("balls"))
+    ball_setup = clean_setup(payload.get("ball_setup"))
+    live: dict[str, Any] | None = None
+    if ball_rows:
+        replayed = replay(ball_rows, ball_setup, over_limit=limit, all_out=all_out, target=target)
+        payload = {**payload, "mode": "FULL", "innings": replayed["innings"]}
+        live = replayed["live"]
+
     raw_innings = payload.get("innings") or []
     if not isinstance(raw_innings, list) or len(raw_innings) > 2:
         raise ValidationError("innings must be a list of up to 2 innings objects.")
@@ -316,6 +327,8 @@ def normalize(
         "top_performers": list(payload.get("top_performers") or [])[:6],
         "summary": result_text or " vs ".join(summary_parts),
     }
+    if ball_rows:
+        out.update(balls=ball_rows, ball_setup=ball_setup, live=live)
     return out, winner, tie
 
 

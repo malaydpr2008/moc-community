@@ -2014,6 +2014,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+  /api/v1/categories/{category_id}/team-entry/link/:
+    post:
+      operationId: linkImportedTeams
+      description: 'Spec 031: give the group''s imported team entries team pages,
+        so players can be added.'
+      summary: Make team pages for this group's team entries that have none (Organizers)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkTeamsInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinkTeamsInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinkTeamsInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamEntryState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/categories/{category_id}/unpublish-winners/:
     post:
       operationId: unpublishCategoryWinners
@@ -5661,6 +5710,60 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+  /api/v1/registrations/{registration_id}/squad/add/:
+    post:
+      operationId: addEntryPlayer
+      description: 'Spec 031: add one player to a team entry (and its squad); a new
+        name gets a card.'
+      summary: Add a player to a team entry by name or member card
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntryPlayerAddInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EntryPlayerAddInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EntryPlayerAddInput'
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryTeam'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/requests/{request_id}/apply-correction/:
     post:
       operationId: applyIntakeCorrection
@@ -9036,6 +9139,19 @@ components:
       - misfit
       - other_team
       - roles
+    EntryPlayerAddInput:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          maxLength: 150
+        override_cap:
+          type: boolean
+          default: false
     EntrySquadInput:
       type: object
       properties:
@@ -12214,6 +12330,14 @@ components:
           type: string
       required:
       - detail
+    LinkTeamsInput:
+      type: object
+      properties:
+        game_id:
+          type: string
+          format: uuid
+      required:
+      - game_id
     LiveCounts:
       type: object
       properties:
@@ -18649,6 +18773,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EntryTeam'
+        unlinked_entries:
+          type: integer
+          description: Team entries in this group with no team page yet (imported
+            or added by hand).
+        suggested_game_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The one active team game named like this activity.
       required:
       - age_group_filter
       - closes_at
@@ -18661,7 +18794,9 @@ components:
       - rules_declaration_text
       - rules_declaration_text_hi
       - runs_event
+      - suggested_game_id
       - teams
+      - unlinked_entries
     TeamGame:
       type: object
       properties:

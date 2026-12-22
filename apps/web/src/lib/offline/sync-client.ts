@@ -284,6 +284,60 @@ export async function enqueueMatchMutation(params: {
   return item;
 }
 
+/**
+ * Spec 031: save a match's balls. Each save carries the whole ball list, so a save that is still
+ * waiting for this match is replaced instead of piling up (and logging a conflict per ball). The
+ * first waiting save's snapshot is kept, so a refusal rolls back to before all of them.
+ */
+export async function enqueueMatchBallsMutation(params: {
+  entityId: string;
+  payload: Record<string, unknown>;
+  localRecord: LocalMatchRecord;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const key = `balls:${params.entityId}`;
+  const fieldTimestamps: Record<string, string> = {};
+  for (const field of Object.keys(params.payload)) fieldTimestamps[field] = nowIso;
+  let item: LocalOutboxItem | null = null;
+  await localDb.transaction("rw", localDb.matches, localDb.sync_outbox, localDb.sync_meta, async () => {
+    const existing = await localDb.matches.get(params.entityId);
+    const waiting = (
+      await localDb.sync_outbox.where("entity_id").equals(params.entityId).toArray()
+    )
+      .filter((i) => i.coalesce_key === key && (i.status === "QUEUED" || i.status === "RETRYING"))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    item = {
+      mutation_id: generateUuidV4(),
+      entity_type: "Match",
+      entity_id: params.entityId,
+      operation: "UPSERT",
+      base_version: existing?.version ?? params.localRecord.version ?? 1,
+      payload: params.payload,
+      field_timestamps: fieldTimestamps,
+      summary: params.summary,
+      created_at: waiting[0]?.created_at ?? nowIso,
+      retry_count: 0,
+      status: "QUEUED",
+      coalesce_key: key,
+    };
+    if (waiting.length > 0) {
+      const first = await localDb.sync_meta.get(outboxPrevKey(waiting[0].mutation_id));
+      await localDb.sync_meta.put({ key: outboxPrevKey(item.mutation_id), value: first?.value ?? { existed: false } });
+      item.base_version = waiting[0].base_version;
+      for (const w of waiting) {
+        await localDb.sync_outbox.delete(w.mutation_id);
+        await localDb.sync_meta.delete(outboxPrevKey(w.mutation_id));
+      }
+    } else {
+      await saveOutboxSnapshot(item.mutation_id, existing);
+    }
+    await localDb.matches.put({ ...params.localRecord, updated_at: nowIso });
+    await localDb.sync_outbox.put(item);
+  });
+  return item as unknown as LocalOutboxItem;
+}
+
 export async function enqueueRegistrationMutation(params: {
   entityId: string;
   baseVersion: number;

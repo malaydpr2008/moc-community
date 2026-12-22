@@ -9,12 +9,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import MemberProfile
+from accounts.services.guests import create_guest_profile
 from core.history import record
 from events.models import (
     EventCategory,
     EventRegistration,
     LastingTeam,
+    LastingTeamPlayer,
     Team,
+    TeamGame,
     TeamMember,
 )
 from events.permissions import can_manage_festival
@@ -312,3 +315,155 @@ def change_entry_squad(
         {"group": str(category.pk), "players": len(rows)},
     )
     return registration
+
+
+# --- Spec 031: imported teams get team pages, and players are added to an entry later ---------
+
+
+def _one_role(game: TeamGame) -> str | None:
+    """The game's first one-per-team role (the captain), as `_captain` reads it."""
+    return next((r.get("code") for r in game.roles or [] if r.get("one")), None)
+
+
+def unlinked_entries(category: EventCategory) -> int:
+    """Team entries in this group with no team page yet (made by the sheet import or by hand)."""
+    return EventRegistration.objects.filter(
+        category=category,
+        status__in=ACTIVE,
+        team__isnull=False,
+        team__lasting_team__isnull=True,
+    ).count()
+
+
+def suggested_game(category: EventCategory) -> TeamGame | None:
+    """The active team game named like this activity, if there is exactly one."""
+    names = {n.strip().lower() for n in (category.module.name, category.module.name_hi) if n}
+    found = [
+        g
+        for g in TeamGame.objects.filter(active=True)
+        if {g.name.strip().lower(), g.name_hi.strip().lower()} & names
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+@transaction.atomic
+def link_imported_teams(actor: MemberProfile, category: EventCategory, game: TeamGame) -> int:
+    """Give every team entry of the group that has no team page one in `game`.
+
+    A team page of the same name in the game is reused when it is not entered here yet. Players
+    who are only a name get a guest card (spec 010), so they can be picked for a playing XI; the
+    entry's captain gets the game's captain role. Returns how many entries were linked.
+    """
+    if not runs_event(actor, category):
+        raise TeamError("forbidden")
+    if category.entry_type not in TEAM_TYPES:
+        raise TeamError("not_team_group")
+    if not game.active:
+        raise TeamError("game_hidden")
+    regs = list(
+        EventRegistration.objects.filter(
+            category=category,
+            status__in=ACTIVE,
+            team__isnull=False,
+            team__lasting_team__isnull=True,
+        )
+        .select_related("team")
+        .order_by("created_at")
+    )
+    if not regs:
+        return 0
+    taken = set(
+        EventRegistration.objects.filter(
+            category=category, status__in=ACTIVE, team__lasting_team__isnull=False
+        ).values_list("team__lasting_team_id", flat=True)
+    )
+    same_name: dict[str, list[LastingTeam]] = {}
+    for t in LastingTeam.objects.filter(game=game, active=True).order_by("created_at"):
+        same_name.setdefault(t.name.strip().lower(), []).append(t)
+    captain_code = _one_role(game)
+    for reg in regs:
+        entry_team = reg.team
+        name = (entry_team.name or "").strip()[:120] or "Team"
+        lasting = next((t for t in same_name.get(name.lower(), []) if t.pk not in taken), None)
+        if lasting is None:
+            lasting = LastingTeam.objects.create(
+                game=game, name=name, name_hi=(entry_team.name_hi or "")[:120], created_by=actor
+            )
+        taken.add(lasting.pk)
+        in_squad = {p.member_id: p for p in squad(lasting)}
+        for tm in entry_team.members.all():
+            if tm.member_id is None:
+                guest = (tm.guest_name or "").strip()
+                if not guest:
+                    continue
+                tm.member = create_guest_profile(full_name=guest[:150])
+                tm.guest_name = ""
+            roles = list(tm.roles or [])
+            if captain_code and tm.member_id == entry_team.captain_member_id and not roles:
+                roles = [captain_code]
+            tm.roles = roles
+            tm.role_label = _label(lasting, roles) or tm.role_label
+            tm.save(update_fields=["member", "guest_name", "roles", "role_label"])
+            player = in_squad.get(tm.member_id)
+            if player is None:
+                player = LastingTeamPlayer.objects.create(team=lasting, member_id=tm.member_id)
+                in_squad[tm.member_id] = player
+            if roles and not player.roles:
+                player.roles = roles
+                player.save(update_fields=["roles"])
+        entry_team.lasting_team = lasting
+        entry_team.save(update_fields=["lasting_team", "updated_at"])
+        reg.version += 1
+        reg.save(update_fields=["version", "updated_at"])
+    record(
+        actor,
+        "team.link_imported",
+        "category",
+        category.pk,
+        category.display_name,
+        {"game": game.name, "entries": len(regs)},
+    )
+    return len(regs)
+
+
+@transaction.atomic
+def add_entry_player(
+    actor: MemberProfile,
+    registration: EventRegistration,
+    *,
+    member: MemberProfile | None = None,
+    name: str = "",
+    override_cap: bool = False,
+) -> MemberProfile:
+    """Add one player to a team entry, and to its team's squad: a new name gets a guest card."""
+    entry_team = registration.team
+    lasting = entry_team.lasting_team if entry_team else None
+    if lasting is None:
+        raise TeamError("not_team_entry")
+    category = registration.category
+    _need(actor, category, lasting)
+    if member is None:
+        name = name.strip()
+        if not name:
+            raise TeamError("name_needed")
+        member = create_guest_profile(full_name=name[:150])
+    if entry_team.members.filter(member=member).exists():
+        raise TeamError("already_in", value=member.full_name)
+    current = [m.member for m in entry_team.members.select_related("member") if m.member_id]
+    _check(category, lasting, [m.pk for m in current] + [member.pk], exclude_team=entry_team)
+    _enforce_squad_caps(actor, category, lasting, [member], override_cap=override_cap)
+    if not lasting.players.filter(member=member, left_at__isnull=True).exists():
+        LastingTeamPlayer.objects.create(team=lasting, member=member)
+    TeamMember.objects.create(team=entry_team, member=member)
+    registration.version += 1
+    registration.save(update_fields=["version", "updated_at"])
+    reclaim_withdrawn_payments([registration])
+    record(
+        actor,
+        "team.entry_player_add",
+        "team",
+        lasting.pk,
+        lasting.name,
+        {"group": str(category.pk), "player": member.full_name},
+    )
+    return member

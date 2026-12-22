@@ -73,6 +73,7 @@ export default function ScorecardPage() {
   const t = useTranslations("scorecard");
   const tLive = useTranslations("live");
   const tReq = useTranslations("requests");
+  const tBalls = useTranslations("balls");
   const locale = useLocale();
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
@@ -239,6 +240,7 @@ export default function ScorecardPage() {
     { allOut, target: num(target) || null, noResult, completed: finished },
   );
   const noLineup = !lineups.A?.players.length || !lineups.B?.players.length;
+  const hasBalls = Array.isArray(match.score_payload?.balls) && (match.score_payload.balls as unknown[]).length > 0;
 
   const update = (s: Side, fn: (inn: Innings) => Innings) => setCards((c) => (c ? { ...c, [s]: fn(c[s]) } : c));
 
@@ -417,6 +419,16 @@ export default function ScorecardPage() {
           </div>
         </div>
       )}
+      {/* Spec 031: ball by ball; once a match has balls, its card is made from them. */}
+      <Link
+        href={`/work/score/${match.id}/balls`}
+        className="flex min-h-14 items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+      >
+        {tBalls("open")}
+      </Link>
+      {hasBalls && (
+        <p className="rounded-lg border-2 border-primary/40 bg-primary/5 px-3 py-2 text-base">{tBalls("onCard")}</p>
+      )}
       {hold.state === "other" && (
         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-base dark:border-amber-800 dark:bg-amber-950/40">
           <p>{t("heldBy", { name: hold.holder, time: new Date(hold.since).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })}</p>
@@ -561,7 +573,9 @@ export default function ScorecardPage() {
           <button
             type="button"
             className={cn(primary, "flex-1")}
-            disabled={saving || lockedForUser || problems.length > 0 || hold.state === "other" || playing.length === 0}
+            disabled={
+              saving || hasBalls || lockedForUser || problems.length > 0 || hold.state === "other" || playing.length === 0
+            }
             onClick={() => void save()}
           >
             {saving ? t("saving") : problems.length > 0 ? t("fixFirst", { count: problems.length }) : t("save")}

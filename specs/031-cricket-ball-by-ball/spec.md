@@ -4,13 +4,70 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft (waits for the owner's yes)
+**Status**: Part 0 and the first cut of Part B built on 2026-12-22 for the trial (see tasks.md)
 
 **Input**: owner, 2026-12-21: "we'll decide age group issue later. first we need to finish cricket properly including
 live scoring ball by ball. we only track cricket that way. solve all issue regarding cricket before i import my half
 done sheet. we have team names at this moment only and a few player names for a few teams only not full list yet
 available" — and, after specs 028, 029 and 030 were added: "you must course correct your plan over cricket ... you
 may create it as spec 31. include printable cricket sheets in plan too"
+
+## Update 2026-12-22: register the teams first, then score a trial match ball by ball
+
+**Input**: owner, 2026-12-22: "first of all I still dont know how to register teams. importing team list is good way
+to register teams. I can manually create teams too ... issue comes later where we need to add players ... tomorrow I
+want to do a trail with teams with ball by ball score tracking ... payment reciept will be taken from team not
+individual players ... we may use the same for vollyball in our next spec so you may keep that in mind".
+
+What this changes:
+
+- **Order of work**: (0) register every team and add players later, (B) ball by ball for a trial match on
+  23 December, (E) one fee per team, then the rest (A's knockout decision, C, D).
+- **The owner's half-done sheet was tried on a copy of the site (nothing stored)**: 62 rows, 14 teams (4 with full
+  squads, 10 with the captain only), every player a member card. Into a group made from the standard building blocks
+  ("Men Team") it imports as is. Into the live site's plain group "Team Event" it stopped with "group does not exist
+  yet": the import matched on Play Format, Group and Age Tier, not on the game's only team group.
+- **Decision 7 answered**: the fee is **per team**, and the team pays with one receipt (new Part E).
+- **Team games share one pipeline**: register (import or by hand), team page and squad, playing XI, one fee per team,
+  and a scoring screen chosen by the game's result style. Cricket is the first scoring screen; volleyball (sets and
+  points) is the next spec and reuses everything except scoring.
+
+### User Story 0 - Register the teams, add players later (Priority: P1, before the trial)
+
+An Organizer imports the team list (or adds teams by hand), then adds players to each team over the following days,
+some at the ground. Every player becomes a card, so they can be picked for a playing XI.
+
+**Acceptance Scenarios**:
+
+1. **Given** a game with one team group (whatever its name), **When** the sheet's rows say Play Format "Team", **Then**
+   the rows go into that group with a warning naming it, instead of stopping.
+2. **Given** the preview, **When** one name is in two teams of the same game, or a team has fewer players than a side,
+   **Then** each is a warning on the row ("also in …", "has 1 of 11 players; players can be added later").
+3. **Given** imported teams with no team page, **When** the Organizer opens the group's team entries, **Then** a card
+   says how many teams have no team page and makes them with one tap (team game named like the activity chosen
+   for them); a team page of the same name in that game is reused; name-only players get cards; the captain gets the
+   game's captain role.
+4. **Given** an entered team, **When** the Organizer (or the team's manager while entries are open) types a new name
+   and taps "Add player", **Then** a card is made, the player joins the team's squad and this entry, and can be
+   picked for the XI; a person already in another team of the game is refused with that team's name.
+5. **Given** a team made by hand on the Teams page, **Then** entering it in the group works as today (spec 017).
+
+### Requirements added
+
+- **FR-014**: The import MUST put team rows into a game's only group of that kind when no group matches the
+  building blocks, with a warning, and MUST warn about a name in two teams of one game and a team shorter than a side.
+- **FR-015**: Organizers MUST be able to give every imported team entry of a group a team page in one step, without
+  losing players, captains or entries; doing it twice changes nothing.
+- **FR-016**: Organizers and team managers MUST be able to add a player to an entered team by name or card; the
+  same checks as entering a team apply (squad maximum, one team per game, the event's game limit).
+- **FR-017**: Ball by ball MUST work offline on one phone for a whole match, keep every ball once, and let the
+  Scorer undo, end an innings, and finish the match; the server MUST work out the card and result from the balls the
+  same way the phone does.
+- **FR-018**: A game MUST be able to bill **one fee per team entry** (new billing basis), paid with one receipt from
+  the team (captain or manager as payer); team members then owe nothing on their own for that game, and lists say
+  "paid with the team".
+- **FR-019**: The team pipeline (registration, team page, squad, XI, team fee) MUST NOT depend on cricket, so the
+  next team game only adds its own scoring screen.
 
 ## Why
 

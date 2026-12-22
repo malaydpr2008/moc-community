@@ -921,6 +921,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/team-entry/link/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make team pages for this group's team entries that have none (Organizers)
+         * @description Spec 031: give the group's imported team entries team pages, so players can be added.
+         */
+        post: operations["linkImportedTeams"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/unpublish-winners/": {
         parameters: {
             query?: never;
@@ -2740,6 +2760,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registrations/{registration_id}/squad/add/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a player to a team entry by name or member card
+         * @description Spec 031: add one player to a team entry (and its squad); a new name gets a card.
+         */
+        post: operations["addEntryPlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/{request_id}/apply-correction/": {
         parameters: {
             query?: never;
@@ -4159,6 +4199,13 @@ export interface components {
             /** @description Already in this team entry of the same activity. */
             other_team: string | null;
         };
+        EntryPlayerAddInput: {
+            /** Format: uuid */
+            member_id?: string | null;
+            name?: string;
+            /** @default false */
+            override_cap: boolean;
+        };
         EntrySquadInput: {
             players: components["schemas"]["EntrySquadRow"][];
             /** @default false */
@@ -5430,6 +5477,10 @@ export interface components {
             /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
             detail: string;
             message?: string;
+        };
+        LinkTeamsInput: {
+            /** Format: uuid */
+            game_id: string;
         };
         LiveCounts: {
             matches_live: number;
@@ -7986,6 +8037,13 @@ export interface components {
             rules_declaration_text: string;
             rules_declaration_text_hi: string;
             teams: components["schemas"]["EntryTeam"][];
+            /** @description Team entries in this group with no team page yet (imported or added by hand). */
+            unlinked_entries: number;
+            /**
+             * Format: uuid
+             * @description The one active team game named like this activity.
+             */
+            suggested_game_id: string | null;
         };
         TeamGame: {
             /** Format: uuid */
@@ -9938,6 +9996,49 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    linkImportedTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTeamsInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["LinkTeamsInput"];
+                "multipart/form-data": components["schemas"]["LinkTeamsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamEntryState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12953,6 +13054,57 @@ export interface operations {
                 "application/json": components["schemas"]["EntrySquadInput"];
                 "application/x-www-form-urlencoded": components["schemas"]["EntrySquadInput"];
                 "multipart/form-data": components["schemas"]["EntrySquadInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    addEntryPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EntryPlayerAddInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["EntryPlayerAddInput"];
+                "multipart/form-data": components["schemas"]["EntryPlayerAddInput"];
             };
         };
         responses: {

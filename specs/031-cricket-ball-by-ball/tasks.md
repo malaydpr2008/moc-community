@@ -2,8 +2,59 @@
 
 **Spec**: [spec.md](spec.md) · **Plan**: [plan.md](plan.md)
 
-Nothing here is built yet. Each part starts on the owner's yes and goes live only after its PR is merged on the
-owner's yes. Build order: plan, "Build order".
+Each part goes live only after its PR is merged on the owner's yes. Build order since 2026-12-22: Part 0, then the
+first cut of Part B (both for the trial on 23 December), then Part E, then the rest (plan, "Changes on
+2026-12-22").
+
+## Part 0 — register the teams, add players later · branch `feat/spec-031-cricket-pipeline` · for 23 Dec
+
+- [x] T028 Import: team rows go into the game's only group of that kind when no group matches the building blocks
+  (`matched_only_group` warning) — `services/registration_excel.py`; FR-014
+- [x] T029 Import warnings: `player_in_two_teams` (both rows) and `team_short` (first row of the team, from the
+  group's `playing` or the game's `players_per_team`); en + hi under `registrationExcel.warning`; FR-007, FR-014
+- [x] T030 `link_imported_teams` and `add_entry_player` in `services/team_entries.py`; endpoints
+  `POST categories/<id>/team-entry/link/` and `POST registrations/<id>/squad/add/`; `unlinked_entries` and
+  `suggested_game_id` on the team-entry state; client types regenerated; FR-005, FR-015, FR-016
+- [x] T031 Web team-entry page: "N teams have no team page" card with the team game picker; "Add player" by name on
+  each entered team; en + hi
+- [x] T032 Tests `tests/test_cricket_team_pipeline.py`: link (cards for names, captain role, same-name team page
+  reused, twice changes nothing), Organizers only, added player is in the XI's squad, clash and duplicate refused,
+  the import's group fallback and both warnings (made-up names)
+- [x] T033 Tried on the owner's sheet on a throwaway copy (nothing kept, no names shown): 14 teams and 62 players into
+  a plain "Team Event" group; 2 rows flagged as one name in two teams; 10 captain-only teams flagged as short
+
+## Part B, first cut — ball by ball for the trial · same branch · for 23 Dec
+
+- [x] T034 `services/balls.py`: clean the ball list (`balls`, `ball_setup` in `score_payload`), replay it into the
+  spec 018 card and a `live` block (striker, non-striker, bowler, this over, target, need, balls left); legal balls,
+  overs and maidens, strike change, wide / no-ball / bye / leg bye with runs, bowled, caught, lbw, run out (either
+  batter), stumped, hit wicket, retired hurt who comes back, retired out, all out with a short side, chase end,
+  innings ended by the Scorer; `services/innings.py` works the innings out from the balls before its checks
+- [x] T035 Shared scripted matches `tests/fixtures/cricket_scripts.json` (counted by hand); `tests/test_balls.py`
+  (scripts, refused balls, saved through the match: card, result, outsider refused, undo)
+- [x] T036 Web `lib/balls.ts` (same rules) and `lib/balls.test.ts` (same scripts); `enqueueMatchBallsMutation`
+  replaces a waiting ball save for the same match (`coalesce_key`, no Dexie version change)
+- [x] T037 Scoring screen `/work/score/[matchId]/balls`: who bats first, openers and bowler, run pad 0-6, extras,
+  wicket sheet (who is out, fielder, runs before a run out), retire, swap strike, change bowler, next batter and next
+  bowler pickers, undo, end innings, innings break, finish match, one-Scorer hold and take over, works offline;
+  en + hi; linked from the scorecard page, whose hand card is read-only once balls exist
+- [ ] T038 Owner check on 23 Dec: a trial match on a phone (network off for an over), then the public match page
+  and the scorecard show the same numbers
+- [ ] T039 Add a player by name from the XI page at the ground (today: on the team-entry page); show "players left
+  to bat" when a side is short
+- [ ] T040 Slim match lists: leave `balls` out of match list replies (keep them in the match detail and the sync pull)
+
+## Part E — one fee per team · next
+
+- [ ] T041 `Festival.FeeBillingBasis.PER_TEAM` ("One fee per team entry") with migration (next free number); event
+  default and activity override offer it; `ENUM_NAME_OVERRIDES` keeps the enum name
+- [ ] T042 Payable unit per team entry, owed by the payer (entry captain, else first player with a card):
+  `_payable_unit_key`, `resolve_entry_payment_display` ("paid with the team" for the others, 0 due),
+  `compute_member_fee_summary`, `compute_expected_receipt_fee`, `_shares_of_entry`
+- [ ] T043 One line per team in the fee register, reconciliation, check-in sheet and receipt picker (028/029), and in
+  `participant_sheet.py`, `draws.py`, `entry_moves.py`; FR-013, FR-018
+- [ ] T044 Tests: a team of 11 owes one fee; one receipt from the captain verifies the whole team; a player added
+  later owes nothing; moving the entry and voiding the receipt; private fields don't leak; `just ci`; PR
 
 ## Part A — the event can run · branch `031-cricket-ball-by-ball` · ready by 24 Dec
 
@@ -69,13 +120,14 @@ it lands.
 
 ## With specs 028 and 029 (whichever is built second)
 
-- [ ] T021 FR-012: players added to a cricket squad get spec 028 fee lines per the owner's choice (decision 7)
+- [ ] T021 FR-012: players added to a cricket squad get spec 028 fee lines per the owner's choice (decision 7:
+  per team, so this is Part E)
 - [ ] T022 FR-013: 028's verification list and check-in sheet and 029's receipt picker list a team's players under
   the team name; tests
 
 ## Owner checks
 
-- [ ] T023 Owner decisions 1-8 in [plan.md](plan.md) answered
+- [ ] T023 Owner decisions 1-8 in [plan.md](plan.md) answered (7 answered on 2026-12-22: per team)
 - [ ] T024 Sheet fixed (Category "Team Event", a name for the phone-only team), imported, preview warnings decided
 - [ ] T025 Cricket paper set printed and checked on A4 (SC-006)
 - [ ] T026 SC-005 rehearsal: a full match on two phones, network off for 3 overs, nothing lost; one innings also on

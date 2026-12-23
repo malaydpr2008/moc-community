@@ -163,6 +163,17 @@ def remove(festival: Festival, role_id: UUID, actor: MemberProfile) -> None:
     )
 
 
+def phone_of(festival: Festival, role_id: UUID, actor: MemberProfile) -> str:
+    """For the owner, when an event admin does not answer. The call is kept."""
+    row = team(festival).filter(pk=role_id).first()
+    if row is None:
+        raise EventAdminError("not_found", 404)
+    if not row.member.phone:
+        raise EventAdminError("no_number", 409)
+    record(actor, "event_admin.call", "member", row.member_id, row.member.full_name)
+    return row.member.phone
+
+
 @transaction.atomic
 def stop(festival: Festival, stopped: bool, actor: MemberProfile) -> None:
     """The one switch: all event admins of this event stop at once, or go on."""

@@ -5,7 +5,9 @@ import type { ControlBoard, ControlItem, ControlPlace } from "@moc-community/api
 
 import {
   canStartNow,
+  dayEnds,
   daysUntil,
+  hidesControlButton,
   howManyMove,
   minutesLate,
   minutesOver,
@@ -34,6 +36,9 @@ const item = (id: string, more: Partial<ControlItem> = {}): ControlItem => ({
   planned_at: iso(0),
   started_at: null,
   usual_minutes: 30,
+  late_after: 5,
+  long_after: 40,
+  also_playing: [],
   needs_winner: true,
   sides_known: true,
   is_final: false,
@@ -55,6 +60,7 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
   items,
   left: items.length,
   done: 0,
+  more_today: { count: 0, finals: 0, ends_at: null, finals_end_at: null },
   winners_ready: false,
   category_id: null,
   ...more,
@@ -63,6 +69,7 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
 const board = (places: ControlPlace[], more: Partial<ControlBoard> = {}): ControlBoard => ({
   festival_id: "f",
   practice: false,
+  limits: { late_minutes: 5, long_percent: 33 },
   title: "Fair",
   title_hi: "",
   start_date: "2027-01-02",
@@ -214,4 +221,35 @@ test("the order of taps gives the places", () => {
 test("days until the event", () => {
   assert.equal(daysUntil("2027-01-02", "2026-12-28"), 5);
   assert.equal(daysUntil(null, "2026-12-28"), null);
+});
+
+test("the end of the day follows the matches that move, also those the phone does not have", () => {
+  const all = () => true;
+  const last = item("f", { is_final: true, planned_at: iso(100) });
+  const b = board([place("Court 1", [item("one"), last]), place("Court 2", [item("two", { planned_at: iso(80) })])]);
+  assert.equal(dayEnds(b.places, null, false, 0, all), iso(130));
+  // The final stays, so the day ends as before until the others reach it.
+  assert.equal(dayEnds(b.places, null, false, 15, all), iso(130));
+  assert.equal(dayEnds(b.places, null, false, 30, all), iso(140));
+  assert.equal(dayEnds(b.places, "Court 1", true, 30, all), iso(160));
+  assert.equal(dayEnds(b.places, null, false, 0, () => false), null);
+  const long = board([place("Court 1", [item("one")], { more_today: { count: 4, finals: 1, ends_at: iso(300), finals_end_at: iso(310) } })]);
+  assert.equal(howManyMove(long.places, null, false, all), 5);
+  assert.equal(howManyMove(long.places, null, true, all), 6);
+  assert.equal(dayEnds(long.places, null, false, 30, all), iso(330));
+  const waiting = withWaiting(long, [tap("SHIFT", {}, { minutes: 20 })]);
+  assert.equal(dayEnds(waiting.places, null, false, 0, all), iso(320));
+});
+
+test("the limits of the organizer count, and an old copy without them still works", () => {
+  assert.equal(minutesLate(item("x", { late_after: 10 }), T0 + 8 * 60_000), 0);
+  const live = item("x", { status: "LIVE", started_at: iso(0), long_after: 60 });
+  assert.equal(minutesOver(live, T0 + 50 * 60_000), 0);
+  const old = { ...item("x"), late_after: undefined } as unknown as ControlItem;
+  assert.equal(minutesLate(old, T0 + 6 * 60_000), 6);
+});
+
+test("the black button is on every page but where it would be in the way", () => {
+  for (const path of ["/", "/events/fair/schedule", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
+  for (const path of ["/work/events/fair/control", "/work/score/1/points", "/work/judge/2"]) assert.equal(hidesControlButton(path), true);
 });

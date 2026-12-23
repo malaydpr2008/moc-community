@@ -27,8 +27,6 @@ from events.services.current import phase_of
 
 Area = RoleAssignment.Area
 Role = RoleAssignment.Role
-LATE = timedelta(minutes=5)
-TOO_LONG = 4 / 3
 # After how long the next ones are told: on the event days, and before them.
 STEPS = {
     "during": (timedelta(0), timedelta(minutes=5), timedelta(minutes=10)),
@@ -125,7 +123,7 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
             what, what_hi = _what(place, item)
             more_item = {**more, "item_id": item["id"], "what": what, "what_hi": what_hi}
             if item["status"] == "LIVE":
-                over = timedelta(minutes=item["usual_minutes"] * TOO_LONG)
+                over = timedelta(minutes=item["long_after"])
                 if item["started_at"] and now >= item["started_at"] + over:
                     since = item["started_at"] + over
                     out.append(_need("LONG", item["id"], since, **more_item))
@@ -133,14 +131,15 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
                 # Only the next one of a free place: the others wait for it.
                 ready_seen = True
                 planned = item["planned_at"]
+                late = timedelta(minutes=item["late_after"])
                 if (
                     not busy
                     and not waits
                     and item["sides_known"]
                     and planned
-                    and planned + LATE <= now < planned + timedelta(hours=12)
+                    and planned + late <= now < planned + timedelta(hours=12)
                 ):
-                    out.append(_need("LATE", item["id"], planned + LATE, **more_item))
+                    out.append(_need("LATE", item["id"], planned + late, **more_item))
         if place["winners_ready"]:
             what, what_hi = _what(place, None)
             since = _first_seen(f"WINNERS:{place['key']}", now)

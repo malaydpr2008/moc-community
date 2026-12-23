@@ -132,6 +132,7 @@ export type ControlPlace = components["schemas"]["ControlPlace"];
 export type ControlItem = components["schemas"]["ControlItem"];
 export type ControlNeed = components["schemas"]["ControlNeed"];
 export type ControlDone = components["schemas"]["ControlDone"];
+export type ControlLimits = components["schemas"]["ControlLimits"];
 export type ControlRights = components["schemas"]["ControlRights"];
 export type ControlKind = components["schemas"]["ControlKindEnum"];
 export type MatchPlayer = components["schemas"]["MatchPlayer"];

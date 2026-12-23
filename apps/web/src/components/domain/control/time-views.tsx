@@ -7,7 +7,7 @@ import * as React from "react";
 
 import { Choice, H2, Head, MAIN, SOFT, useNames } from "@/components/domain/control/bits";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
-import { canStartNow, howManyMove, type ShownBoard } from "@/lib/control";
+import { canStartNow, dayEnds, howManyMove, type ShownBoard } from "@/lib/control";
 import { dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ export function EarlyView({
   onStart: (item: ControlItem, place: ControlPlace, earlier: boolean) => void;
 }) {
   const t = useTranslations("control");
+  const locale = useLocale();
   const names = useNames();
   const list = canStartNow(board.places);
   const [chosen, setChosen] = React.useState<string | null>(null);
@@ -50,6 +51,7 @@ export function EarlyView({
             sub: [
               item.kind === "MATCH" || item.kind === "PERFORMANCE" ? names.place(place) : "",
               item.planned_at ? t("planned", { time: names.time(item.planned_at) }) : t("noTime"),
+              ...(item.also_playing ?? []).map((x) => t("alsoPlaying", { name: pickField(locale, x, "name"), place: pickField(locale, x, "place") })),
             ]
               .filter(Boolean)
               .join(" · "),
@@ -131,6 +133,8 @@ export function DelayView({
   const today = dayOf(new Date(now).toISOString());
   const places = board.places.filter((p) => p.items.some((i) => i.status === "READY" && i.planned_at));
   const count = howManyMove(places, place || null, finals, (iso) => dayOf(iso) === today);
+  const ends = (minutes: number) => names.time(dayEnds(board.places, place || null, finals, minutes, (iso) => dayOf(iso) === today));
+  const [endNow, endThen] = [ends(0), ends(way === "later" ? step : -step)];
   const box = (checked: boolean, change: (on: boolean) => void, text: string) => (
     <label className="flex min-h-13 cursor-pointer items-center gap-3 py-1.5">
       <input type="checkbox" checked={checked} onChange={(e) => change(e.target.checked)} className="h-6 w-6 shrink-0 accent-foreground" />
@@ -188,6 +192,11 @@ export function DelayView({
         <span className="block font-normal text-muted-foreground">
           {t(board.rights.manages ? "liveStays" : "finalsStay")}
         </span>
+        {count > 0 && endNow && (
+          <span className="mt-2 block border-t border-border pt-2">
+            {endThen === endNow ? t("endStays", { time: endNow }) : t("endMoves", { then: endThen, now: endNow })}
+          </span>
+        )}
       </p>
       <div>
         {box(tell, setTell, t("tellPlayers"))}

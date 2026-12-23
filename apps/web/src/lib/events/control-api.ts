@@ -1,6 +1,7 @@
 import {
   apiFetch,
   type ControlBoard,
+  type ControlLimits,
   type EventAdminArea,
   type EventAdminTeam,
   type FoundPerson,
@@ -17,6 +18,11 @@ const send = (method: string, body?: unknown) => ({
 });
 
 export const fetchControl = (slug: string) => apiFetch<ControlBoard>(`${event(slug)}/control/`, fresh);
+
+export const fetchControlCount = (slug: string) => apiFetch<{ count: number }>(`${event(slug)}/control/count/`, fresh);
+
+export const setControlLimits = (slug: string, limits: ControlLimits) =>
+  apiFetch<ControlLimits>(`${event(slug)}/control/limits/`, send("PUT", limits));
 
 // The help desk of a match day needs the server: names of people are never kept on the phone.
 export const fetchMatchPlayers = (slug: string, matchId: string) =>
@@ -42,6 +48,10 @@ export const chooseEventAdmin = (slug: string, memberId: string, area: EventAdmi
 
 export const stopEventAdmins = (slug: string, stopped: boolean) =>
   apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/`, send("PUT", { stopped }));
+
+/** The number of an event admin who does not answer, for this call only. */
+export const callEventAdmin = (slug: string, id: string) =>
+  apiFetch<{ phone: string }>(`${event(slug)}/event-admins/${id}/call/`, send("POST"));
 
 export const removeEventAdmin = (slug: string, id: string) =>
   apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/${id}/`, send("DELETE"));

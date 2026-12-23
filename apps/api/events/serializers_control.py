@@ -21,6 +21,29 @@ class ControlEntrySerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+class ControlAlsoPlayingSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    place = serializers.CharField(allow_blank=True)
+    place_hi = serializers.CharField(allow_blank=True)
+
+
+class ControlMoreTodaySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    finals = serializers.IntegerField()
+    ends_at = serializers.DateTimeField(allow_null=True)
+    finals_end_at = serializers.DateTimeField(allow_null=True)
+
+
+class ControlLimitsSerializer(serializers.Serializer):
+    late_minutes = serializers.IntegerField(min_value=1, max_value=60)
+    long_percent = serializers.IntegerField(min_value=10, max_value=200)
+
+
+class ControlCountSerializer(serializers.Serializer):
+    count = serializers.IntegerField(help_text="What needs this person now.")
+
+
 class ControlItemSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ITEM_KINDS)
     id = serializers.UUIDField()
@@ -38,6 +61,11 @@ class ControlItemSerializer(serializers.Serializer):
     planned_at = serializers.DateTimeField(allow_null=True)
     started_at = serializers.DateTimeField(allow_null=True)
     usual_minutes = serializers.IntegerField()
+    late_after = serializers.IntegerField(help_text="Minutes after the planned time.")
+    long_after = serializers.IntegerField(help_text="Minutes after the start.")
+    also_playing = ControlAlsoPlayingSerializer(
+        many=True, help_text="Who of this match is live at another place right now."
+    )
     needs_winner = serializers.BooleanField()
     sides_known = serializers.BooleanField()
     is_final = serializers.BooleanField()
@@ -65,6 +93,7 @@ class ControlPlaceSerializer(serializers.Serializer):
     items = ControlItemSerializer(many=True)
     left = serializers.IntegerField()
     done = serializers.IntegerField()
+    more_today = ControlMoreTodaySerializer(help_text="Today's matches beyond `items`.")
     winners_ready = serializers.BooleanField()
     category_id = serializers.UUIDField(allow_null=True)
 
@@ -124,6 +153,7 @@ class ControlBoardSerializer(serializers.Serializer):
     )
     server_now = serializers.DateTimeField()
     rights = ControlRightsSerializer()
+    limits = ControlLimitsSerializer()
     places = ControlPlaceSerializer(many=True)
     needs = ControlNeedSerializer(many=True)
     pause = ControlBreakSerializer(allow_null=True)

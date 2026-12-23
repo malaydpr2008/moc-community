@@ -42,6 +42,13 @@ class Festival(models.Model):
     is_casual_bucket = models.BooleanField(default=False)
     # Spec 054 story 5: made-up people, to try everything. The database never lets it go public.
     is_practice = models.BooleanField(default=False)
+    # Spec 046 FR-008: when Control says late, and how much more than usual is too long.
+    late_minutes = models.PositiveSmallIntegerField(
+        default=5, validators=[MinValueValidator(1), MaxValueValidator(60)]
+    )
+    long_percent = models.PositiveSmallIntegerField(
+        default=33, validators=[MinValueValidator(10), MaxValueValidator(200)]
+    )
     # Spec 015: one event at a time is the "current" one shown in front; its cover and short name
     # are used by the home page, the menu and the event mini-site header.
     is_current = models.BooleanField(default=False)

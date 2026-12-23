@@ -13,6 +13,7 @@ export interface WaitingTap {
 export type ShownAction = ControlDone & { waiting?: boolean };
 export type ShownBoard = Omit<ControlBoard, "actions"> & { actions: ShownAction[] };
 
+// A board that an older version kept on this phone does not have the limits yet.
 const LATE_MINUTES = 5;
 const TOO_LONG = 4 / 3;
 
@@ -22,17 +23,17 @@ const moved = (iso: string | null, minutes: number) =>
   iso ? new Date(Date.parse(iso) + minutes * 60_000).toISOString() : iso;
 
 /** Whole minutes after the planned time, for something that could start now. 0: not late. */
-export function minutesLate(item: Pick<ControlItem, "status" | "planned_at" | "sides_known">, now: number): number {
+export function minutesLate(item: Pick<ControlItem, "status" | "planned_at" | "sides_known" | "late_after">, now: number): number {
   if (item.status !== "READY" || !item.planned_at || !item.sides_known) return 0;
   const late = minutesBetween(item.planned_at, now);
-  return late >= LATE_MINUTES && late < 12 * 60 ? late : 0;
+  return late >= (item.late_after ?? LATE_MINUTES) && late < 12 * 60 ? late : 0;
 }
 
 /** Minutes beyond what this game usually takes, once that is clearly too long. */
-export function minutesOver(item: Pick<ControlItem, "status" | "started_at" | "usual_minutes">, now: number): number {
+export function minutesOver(item: Pick<ControlItem, "status" | "started_at" | "usual_minutes" | "long_after">, now: number): number {
   if (item.status !== "LIVE" || !item.started_at) return 0;
   const runs = minutesBetween(item.started_at, now);
-  return runs >= item.usual_minutes * TOO_LONG ? runs - item.usual_minutes : 0;
+  return runs >= (item.long_after ?? item.usual_minutes * TOO_LONG) ? runs - item.usual_minutes : 0;
 }
 
 /** What a place shows first, and what comes after it. */
@@ -81,8 +82,41 @@ export function howManyMove(
 ): number {
   return places
     .filter((p) => !key || p.key === key)
-    .flatMap((p) => p.items)
-    .filter((i) => i.status === "READY" && i.planned_at && sameDay(i.planned_at) && (finals || !i.is_final)).length;
+    .reduce(
+      (n, p) =>
+        n +
+        p.items.filter((i) => i.status === "READY" && i.planned_at && sameDay(i.planned_at) && (finals || !i.is_final)).length +
+        (p.more_today?.count ?? 0) +
+        (finals ? (p.more_today?.finals ?? 0) : 0),
+      0,
+    );
+}
+
+/** When the last match of today ends by the plan, if these places move by so many minutes. 0: the plan as it is. */
+export function dayEnds(
+  places: readonly ControlPlace[],
+  key: string | null,
+  finals: boolean,
+  minutes: number,
+  sameDay: (iso: string) => boolean,
+): string | null {
+  const ends = places.flatMap((p) => {
+    const by = !key || p.key === key ? minutes : 0;
+    const more = p.more_today;
+    return [
+      ...p.items
+        .filter((i) => i.status !== "ASIDE" && i.planned_at && sameDay(i.planned_at))
+        .map((i) => Date.parse(i.planned_at ?? "") + (i.usual_minutes + (i.status === "READY" && (finals || !i.is_final) ? by : 0)) * 60_000),
+      ...(more?.ends_at ? [Date.parse(more.ends_at) + by * 60_000] : []),
+      ...(more?.finals_end_at ? [Date.parse(more.finals_end_at) + (finals ? by : 0) * 60_000] : []),
+    ];
+  });
+  return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
+}
+
+/** Where the black button would lie on other buttons, or lead to the page itself. */
+export function hidesControlButton(pathname: string): boolean {
+  return /\/(control|admins|digitize)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
 }
 
 /** The order of taps gives the places; a second tap takes one back and the others move up. */
@@ -124,8 +158,16 @@ const withItem = (place: ControlPlace, id: string, change: Partial<ControlItem>)
 });
 
 function shifted(place: ControlPlace, minutes: number, finals: boolean): ControlPlace {
+  const more = place.more_today;
   return {
     ...place,
+    ...(more && {
+      more_today: {
+        ...more,
+        ends_at: moved(more.ends_at, minutes),
+        finals_end_at: finals ? moved(more.finals_end_at, minutes) : more.finals_end_at,
+      },
+    }),
     items: place.items.map((i) =>
       i.status === "READY" && (finals || !i.is_final) ? { ...i, planned_at: moved(i.planned_at, minutes) } : i,
     ),

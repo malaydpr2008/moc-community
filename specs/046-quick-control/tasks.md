@@ -10,8 +10,8 @@
 - [x] T006 Black bar on the front page and schedule of the event, black button on the page of a match
 - [x] T007 Both languages in a browser at 360 px, with every kind of tap checked on the server, and without internet
 - [ ] T008 Practice day with 40 made-up matches on 8 places (SC-004; the practice event of spec 054 story 5 has them), and times with a cheap phone (SC-001, SC-002)
-- [ ] T009 The number of "Needs you" and Control on every page (story 3.1, FR-001). Now: front page, schedule, match, Workspace
-- [ ] T010 The new end of the day before saving moved times (story 6.1). Now: how many matches move
-- [ ] T011 Change "late" and "too long" (FR-008). Now fixed: 5 minutes, and one third more than usual
-- [ ] T012 Warning when a player is live at two places
+- [x] T009 The number of "Needs you" and Control on every page (story 3.1, FR-001): a black button above the bottom menu, but not on scoring pages
+- [x] T010 The end of the last match before saving moved times (story 6.1), also counting matches the phone does not have
+- [x] T011 The organizer changes "late" and "too long" (FR-008), for the whole event
+- [x] T012 Warning when a player is live at two places, by name, for matches, teams and performances
 - [ ] T013 "Being played now" from visitors (FR-016), together with story 8 of spec 051

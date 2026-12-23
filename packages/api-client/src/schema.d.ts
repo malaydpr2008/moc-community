@@ -1269,6 +1269,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/control/count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many things need this person now
+         * @description For the button on every page: small, because each phone of the staff asks once a minute.
+         */
+        get: operations["countControlNeeds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/control/late/": {
         parameters: {
             query?: never;
@@ -1287,6 +1307,23 @@ export interface paths {
          * @description Organizers always, event admins on the event days.
          */
         post: operations["addLatePlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/limits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** When something is late, and when a match takes too long (Organizer) */
+        put: operations["setControlLimits"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1426,6 +1463,23 @@ export interface paths {
         post?: never;
         /** Take the role of an event admin away */
         delete: operations["removeEventAdmin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/event-admins/{role_id}/call/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The number of an event admin who does not answer, for this call */
+        post: operations["callEventAdmin"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4510,6 +4564,12 @@ export interface components {
          * @enum {string}
          */
         ConflictResolveRequestActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
+        ControlAlsoPlaying: {
+            name: string;
+            name_hi: string;
+            place: string;
+            place_hi: string;
+        };
         ControlBoard: {
             /** Format: uuid */
             festival_id: string;
@@ -4522,6 +4582,7 @@ export interface components {
             /** Format: date-time */
             server_now: string;
             rights: components["schemas"]["ControlRights"];
+            limits: components["schemas"]["ControlLimits"];
             places: components["schemas"]["ControlPlace"][];
             needs: components["schemas"]["ControlNeed"][];
             pause: components["schemas"]["ControlBreak"] | null;
@@ -4534,6 +4595,10 @@ export interface components {
             title_hi: string;
             /** Format: date-time */
             since: string | null;
+        };
+        ControlCount: {
+            /** @description What needs this person now. */
+            count: number;
         };
         ControlDone: {
             /** Format: uuid */
@@ -4572,6 +4637,12 @@ export interface components {
             /** Format: date-time */
             started_at: string | null;
             usual_minutes: number;
+            /** @description Minutes after the planned time. */
+            late_after: number;
+            /** @description Minutes after the start. */
+            long_after: number;
+            /** @description Who of this match is live at another place right now. */
+            also_playing: components["schemas"]["ControlAlsoPlaying"][];
             needs_winner: boolean;
             sides_known: boolean;
             is_final: boolean;
@@ -4610,6 +4681,18 @@ export interface components {
          * @enum {string}
          */
         ControlKindEnum: "START" | "RESULT" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlLimits: {
+            late_minutes: number;
+            long_percent: number;
+        };
+        ControlMoreToday: {
+            count: number;
+            finals: number;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** Format: date-time */
+            finals_end_at: string | null;
+        };
         ControlNeed: {
             key: string;
             kind: components["schemas"]["ControlNeedKindEnum"];
@@ -4648,6 +4731,8 @@ export interface components {
             items: components["schemas"]["ControlItem"][];
             left: number;
             done: number;
+            /** @description Today's matches beyond `items`. */
+            more_today: components["schemas"]["ControlMoreToday"];
             winners_ready: boolean;
             /** Format: uuid */
             category_id: string | null;
@@ -5072,6 +5157,7 @@ export interface components {
             village_unit: string;
             village_unit_hi: string;
             area: components["schemas"]["EventAdminAreaEnum"];
+            can_call: boolean;
         };
         /**
          * @description * `PEOPLE` - People and volunteers
@@ -12072,6 +12158,27 @@ export interface operations {
             };
         };
     };
+    countControlNeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlCount"];
+                };
+            };
+        };
+    };
     listLateGroups: {
         parameters: {
             query?: never;
@@ -12116,6 +12223,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LatePlayerResult"];
+                };
+            };
+        };
+    };
+    setControlLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControlLimits"];
+                "application/x-www-form-urlencoded": components["schemas"]["ControlLimits"];
+                "multipart/form-data": components["schemas"]["ControlLimits"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlLimits"];
                 };
             };
         };
@@ -12377,6 +12511,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventAdminTeam"];
+                };
+            };
+        };
+    };
+    callEventAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerPhone"];
                 };
             };
         };

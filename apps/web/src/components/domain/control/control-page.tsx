@@ -1,12 +1,13 @@
 "use client";
 
-import { CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Play, UsersRound } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Play, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
 import { LateView } from "@/components/domain/control/late-view";
+import { LimitsView } from "@/components/domain/control/limits-view";
 import { MissingView, PickMatch, PlacesView, ResultView } from "@/components/domain/control/match-views";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
 import { DelayView, EarlyView } from "@/components/domain/control/time-views";
@@ -84,6 +85,20 @@ export function ControlPage({ slug }: { slug: string }) {
             )
           }
           onGoOn={() => void tap("GO_ON", {}, {}, t("goOn"), t("said.GO_ON"))}
+        />
+      );
+    }
+    if (view.name === "limits" && rights.manages) {
+      return (
+        <LimitsView
+          slug={slug}
+          board={board}
+          onBack={view.close}
+          onSaved={() => {
+            setLast({ id: null, text: t("limitsSaved"), what: "" });
+            void control.reload();
+            view.close();
+          }}
         />
       );
     }
@@ -269,6 +284,7 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.start && !before && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
         {rights.start && !before && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
         {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
+        {rights.manages && link("limits", t("limits"), <AlarmClock className={icon} aria-hidden="true" />)}
         {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}

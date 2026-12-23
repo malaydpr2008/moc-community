@@ -1,7 +1,7 @@
 "use client";
 
 import type { EventAdmin, EventAdminArea, EventAdminDid, EventAdminTeam, FoundPerson } from "@moc-community/api-client";
-import { Check, Clock, KeyRound, Pause, Play, UserPlus, X } from "lucide-react";
+import { Check, Clock, KeyRound, Pause, Phone, Play, UserPlus, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -17,7 +17,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { findItem, minutesLate, needsFor } from "@/lib/control";
-import { chooseEventAdmin, fetchEventAdmins, removeEventAdmin, stopEventAdmins } from "@/lib/events/control-api";
+import { callEventAdmin, chooseEventAdmin, fetchEventAdmins, removeEventAdmin, stopEventAdmins } from "@/lib/events/control-api";
 import { dayAndTime } from "@/lib/events/event-home";
 import { takeVolunteerTask } from "@/lib/events/volunteer-api";
 import { dayOf } from "@/lib/live";
@@ -380,6 +380,52 @@ function useDidText() {
   );
 }
 
+/** Whoever hears of this first and did not answer. The number is only fetched for the call. */
+function CallAdmin({ slug, people, area }: { slug: string; people: readonly EventAdmin[]; area: EventAdminArea }) {
+  const t = useTranslations("eventAdmins");
+  const tControl = useTranslations("control");
+  const locale = useLocale();
+  const [numbers, setNumbers] = React.useState<Record<string, string>>({});
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const first = people.filter((p) => p.area === area);
+  const list = (first.length ? first : people).filter((p) => p.can_call);
+  const call = async (id: string) => {
+    setProblem(null);
+    const res = await orOffline(callEventAdmin(slug, id));
+    if (!res.ok || !res.data) return setProblem(res.status === 0 ? "offlineCall" : res.status === 429 ? "tooManyCalls" : "callFailed");
+    const href = `tel:${res.data.phone}`;
+    // Some phones open the call only from a tap: then the button is a link for the second tap.
+    setNumbers((old) => ({ ...old, [id]: href }));
+    window.location.assign(href);
+  };
+  return (
+    <>
+      {list.map((p) => {
+        const inside = (
+          <>
+            <Phone className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {t("callAdmin", { name: pickField(locale, p, "name") })}
+          </>
+        );
+        return numbers[p.id] ? (
+          <a key={p.id} href={numbers[p.id]} className={cn(BUTTON, LINE, "w-full")}>
+            {inside}
+          </a>
+        ) : (
+          <button key={p.id} type="button" onClick={() => void call(p.id)} className={cn(BUTTON, LINE, "w-full")}>
+            {inside}
+          </button>
+        );
+      })}
+      {problem && (
+        <p role="alert" className={PROBLEM}>
+          {tControl(problem === "offlineCall" ? "help.offlineLimits" : `help.${problem}`)}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** For the owner with a camera in the hand: only what nobody else answered. */
 function Glance({
   slug,
@@ -448,7 +494,9 @@ function Glance({
           </div>
         ) : (
           <section className="space-y-3">
-            <Tag>{t("nobodyAnswered")}</Tag>
+            <p className="py-1">
+              <Tag>{t("nobodyAnswered")}</Tag>
+            </p>
             <ul className="grid gap-3">
               {needs.map((n) => {
                 const at = n.item_id ? findItem(board.places, n.item_id) : null;
@@ -463,7 +511,9 @@ function Glance({
                     may={board.rights.start}
                     act={act}
                     onLater={() => setLater((old) => ({ ...old, [n.key]: now + 15 * 60_000 }))}
-                  />
+                  >
+                    <CallAdmin slug={slug} people={data.people} area={n.area} />
+                  </NeedCard>
                 );
               })}
             </ul>

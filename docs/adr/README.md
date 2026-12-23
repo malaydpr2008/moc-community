@@ -20,6 +20,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
 | [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22 |
 | [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23 |
+| [0016](0016-event-admins.md) | Three event admins run the event, the owner keeps the site | Proposed 2026-12-23 |
 
 ## Rules
 

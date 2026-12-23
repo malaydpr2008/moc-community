@@ -57,11 +57,14 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 44 | Readers do not see who wrote the news. The organizer does | Privacy, also for young volunteers | Our choice | 013 plan |
 | 45 | With news in the bar, Results moves to the ☰ menu. The place "Participants" keeps its name | At most five places fit; changes row 25 in one word | Our choice | 044 FR-002 |
 | 46 | Everyone can still reach a page of news that was taken down. It says so and offers more news | The link may be in many WhatsApp groups | Our choice | 013 plan |
-| 47 | Build the alert for waiting news and the news on the front page now. They go live only when the owner says so | News must not wait unseen during the event | Owner | 013 tasks T020, T022 |
+| 47 | Build the alert for waiting news and the news on the front page now. They go live only when the owner says so | News must not wait unseen during the event | Decided | 013 tasks T020, T022 |
 | 48 | An alert comes at once for the first waiting news, then at most every ten minutes for all of it. It shows the ready line | Many helpers send at the same time; the phone should not ring all day | Our choice | 013 plan |
 | 49 | Admins, organizers of the event and site-wide Editors get this alert, not the writers | Only those who usually approve need it | Our choice | 013 plan |
 | 50 | The front page shows the three newest news. During the event live games come first; after it the newest news is large, above the results | Follows the approved pictures | Our choice | 013 plan |
 | 51 | On the front page visitors see news with a members' photo as text only. Without news there is no block | Privacy, and no empty places | Our choice | 013 plan |
+| 52 | The alert for waiting news and the news on the front page go live | The owner said yes after the checks | Decided | PR 72 |
+| 53 | Three trusted people take over most of the admin's work during the event: volunteers, their tasks, the schedule, starting early. The owner stays the only site admin. They cannot create events or drafts | The owner takes photos at the event | Decided; rights in row 54 | [0016](adr/0016-event-admins.md) |
+| 54 | Which rights the three get, from which day, whether they may call players and add late players | Analysis first, then the owner decides | Open | 0016 |
 
 ## 2026-12-22, made while building volunteers
 

@@ -36,6 +36,7 @@ export function ControlPage({ slug }: { slug: string }) {
   const ready = useSignedIn(`/work/events/${slug}/control`);
   const control = useControl(slug, ready);
   const view = useView();
+  const [gave, setGave] = React.useState("");
   const { act, start, result, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, view.close);
   const [tab, setTab] = React.useState<NeedTab | "places" | null>(null);
   const [later, setLater] = React.useState<Record<string, number>>({});
@@ -108,7 +109,22 @@ export function ControlPage({ slug }: { slug: string }) {
       return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
     }
     if (view.name === "scorers" && rights.people) {
-      return <ScorersView places={places} onBack={view.close} onPick={(id) => view.open(`scorer/${id}`)} />;
+      return (
+        <ScorersView
+          slug={slug}
+          places={places}
+          noMatch={board.scoring.no_match}
+          said={gave}
+          onBack={() => {
+            setGave("");
+            view.close();
+          }}
+          onPick={(id) => {
+            setGave("");
+            view.open(`scorer/${id}`);
+          }}
+        />
+      );
     }
     if (view.name === "scorer" && rights.people && found) {
       return (
@@ -121,9 +137,10 @@ export function ControlPage({ slug }: { slug: string }) {
           onBack={() => window.history.back()}
           onOther={(id) => view.open(`scorer/${id}`)}
           onSaid={(text) => {
-            setLast({ id: null, text, what: "" });
+            // Back to the list: the next match is one tap away.
+            setGave(text);
             void control.reload();
-            view.close();
+            view.swap("scorers");
           }}
         />
       );
@@ -275,7 +292,7 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} place={p} now={now} may={rights.start} gives={rights.people} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
+            <PlaceCard key={p.key} place={p} now={now} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
           ))}
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
             <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>
@@ -299,7 +316,6 @@ export function ControlPage({ slug }: { slug: string }) {
                 item={at?.item ?? null}
                 now={now}
                 may={rights.start}
-                gives={rights.people}
                 act={act}
                 onLater={() => setLater((old) => ({ ...old, [n.key]: now + LATER_MS }))}
               />
@@ -321,7 +337,12 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.start && !before && manyMatches && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
         {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
         {rights.manages && link("limits", t("limits"), <AlarmClock className={icon} aria-hidden="true" />)}
-        {rights.people && link("scorers", t("scorer.title"), <Pencil className={icon} aria-hidden="true" />)}
+        {rights.people &&
+          link(
+            "scorers",
+            board.scoring.waiting ? t("scorer.titleCount", { count: board.scoring.waiting }) : t("scorer.title"),
+            <Pencil className={icon} aria-hidden="true" />,
+          )}
         {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}

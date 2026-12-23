@@ -10,7 +10,7 @@ import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
-import { askForMatch, fetchMyScoring, giveUpMatch, takeMatch } from "@/lib/events/control-api";
+import { askForMatch, fetchMyScoring, giveUpMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ const CARD = "space-y-3 rounded-xl border border-border bg-card p-3.5";
 const FEW = 5;
 const PROBLEMS = ["too_many", "already_given", "already_done", "not_a_scorer"];
 
-/** For an approved scorer: my matches, and matches that still need somebody (spec 055, stories 2 and 5). */
+/** For a volunteer who scores: my matches, and matches that still need somebody (spec 055, stories 2 and 5). */
 export function MyScoringBox({ slug }: { slug: string }) {
   const t = useTranslations("volunteer.scoring");
   const locale = useLocale();
@@ -47,7 +47,7 @@ export function MyScoringBox({ slug }: { slug: string }) {
     };
   }, [load]);
 
-  const save = async (send: ReturnType<typeof askForMatch>, again?: () => ReturnType<typeof askForMatch>) => {
+  const save = async (send: ReturnType<typeof askForMatch>) => {
     setBusy(true);
     const res = await orOffline(send);
     setBusy(false);
@@ -57,11 +57,6 @@ export function MyScoringBox({ slug }: { slug: string }) {
       return;
     }
     const code = String(res.errorBody?.code ?? "");
-    if (again && (code === "busy_then" || code === "plays_then")) {
-      // Only they know whether both work out, so ask once more.
-      if (window.confirm(t(code))) void save(again());
-      return;
-    }
     setProblem(res.status === 0 ? "offline" : PROBLEMS.includes(code) ? code : "failed");
     if (res.status !== 0) void load();
   };
@@ -127,7 +122,7 @@ export function MyScoringBox({ slug }: { slug: string }) {
         <section className="space-y-3">
           <h2 className={SECTION_TITLE}>{t("free")}</h2>
           {data.somebody_else && <p className="rounded-xl bg-secondary p-3.5">{t("somebodyElse")}</p>}
-          <p className="text-muted-foreground">{t(!data.free.length ? "noneFree" : data.may_take ? "takeHint" : "freeHint")}</p>
+          <p className="text-muted-foreground">{t(data.free.length ? "freeHint" : "noneFree")}</p>
           <ul className="space-y-3">
             {free.map((m) => (
               <li key={m.id} className={CARD}>
@@ -148,19 +143,15 @@ export function MyScoringBox({ slug }: { slug: string }) {
                   </div>
                 ) : (
                   <>
-                    {m.asked_by_others && !data.may_take && <p className="text-muted-foreground">{t("othersAsked")}</p>}
+                    {m.asked_by_others && <p className="text-muted-foreground">{t("othersAsked")}</p>}
                     <button
                       type="button"
                       disabled={busy}
-                      aria-label={`${t(data.may_take ? "iScore" : "iCan")}: ${what(m)}`}
-                      onClick={() =>
-                        void (data.may_take
-                          ? save(takeMatch(slug, m.id), () => takeMatch(slug, m.id, true))
-                          : save(askForMatch(slug, m.id, true)))
-                      }
+                      aria-label={`${t("iCan")}: ${what(m)}`}
+                      onClick={() => void save(askForMatch(slug, m.id, true))}
                       className={cn(BUTTON, LINE, "w-full")}
                     >
-                      {t(data.may_take ? "iScore" : "iCan")}
+                      {t("iCan")}
                     </button>
                   </>
                 )}

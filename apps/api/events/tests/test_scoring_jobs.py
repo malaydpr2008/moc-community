@@ -214,19 +214,56 @@ def test_two_people_ask_and_the_admins_get_one_question(event, games, boss) -> N
     assert "Ravi" not in two.get(BASE).content.decode()
     two.post(ask, {"wants": True}, format="json")
     two.post(ask, {"wants": True}, format="json")
-    cards = [n for n in needs_of(event, timezone.now()) if n["kind"] == "ASKED"]
-    assert [c["item_id"] for c in cards] == [str(match.pk)]
+    # It is a number on the button "Scorers", and no card between the important things.
+    board = boss[0].get("/api/v1/festivals/fair/control/").json()
+    assert board["scoring"] == {"waiting": 2, "no_match": 0}
+    assert str(match.pk) not in [n["item_id"] for n in needs_of(event, timezone.now())]
     late = needs_of(event, match.scheduled_at + timedelta(minutes=20))
     assert [n["kind"] for n in late if n["item_id"] == str(match.pk)] == ["LATE"]
     people = boss[0].get(f"{BASE}{match.pk}/").json()["people"]
     assert [(p["name"], p["asked"]) for p in people] == [("Ravi", True), ("Sita", True)]
     give(boss[0], match, ravi)
-    assert not [n for n in needs_of(event, timezone.now()) if n["kind"] == "ASKED"]
+    board = boss[0].get("/api/v1/festivals/fair/control/").json()
+    assert board["scoring"]["waiting"] == 0
     page = two.get(BASE).json()
     assert page["somebody_else"] and str(match.pk) not in [r["id"] for r in page["free"]]
     # Ravi cannot come: Sita asked before, so she stands first.
     assert one.post(f"{BASE}{match.pk}/give-up/").status_code == 200
     assert boss[0].get(f"{BASE}{match.pk}/").json()["people"][0]["name"] == "Sita"
+
+
+def test_giving_the_match_is_the_only_approval(event, games, boss) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi", ("SCORER", "MEDIA"))
+    row = m.VolunteerRequest.objects.get(member=ravi)
+    row.status, row.approved_tasks = "WAITING", []
+    row.save()
+    control = "/api/v1/festivals/fair/control/"
+    assert boss[0].get(control).json()["scoring"] == {"waiting": 1, "no_match": 1}
+    page = phone.post(f"{BASE}{games['one'].pk}/ask/", {}, format="json").json()
+    assert page["approved"] and page["mine"] == []
+    assert boss[0].get(control).json()["scoring"] == {"waiting": 1, "no_match": 0}
+    [choice] = boss[0].get(f"{BASE}{games['one'].pk}/").json()["people"]
+    assert (choice["asked"], choice["under_18"]) == (True, False)
+    assert give(boss[0], games["one"], ravi).status_code == 200
+    row.refresh_from_db()
+    # Only scoring is approved. The news still waits for an answer.
+    assert (row.status, row.approved_tasks) == ("WAITING", ["SCORER"])
+    phone.put("/api/v1/festivals/fair/volunteer/", {"tasks": ["SCORER"]}, format="json")
+    row.refresh_from_db()
+    assert row.status == "APPROVED" and len(open_jobs(games["one"])) == 1
+
+
+def test_who_only_wants_to_score_is_no_card_on_the_main_page(event, games, boss) -> None:  # noqa: ANN001
+    _, ravi = volunteer(event, "Ravi")
+    _, sita = volunteer(event, "Sita", ("SCORER", "MEDIA"))
+    m.VolunteerRequest.objects.update(status="WAITING", approved_tasks=[])
+    cards = [n for n in needs_of(event, timezone.now()) if n["kind"] == "VOLUNTEERS"]
+    assert [c["count"] for c in cards] == [1]
+    m.VolunteerRequest.objects.filter(member=sita).delete()
+    assert not [n for n in needs_of(event, timezone.now()) if n["kind"] == "VOLUNTEERS"]
+    # Told no: neither asked nor given.
+    m.VolunteerRequest.objects.filter(member=ravi).update(status="DECLINED")
+    assert give(boss[0], games["one"], ravi).json()["code"] == "not_a_scorer"
 
 
 def test_who_may_ask_and_how_much(event, games) -> None:  # noqa: ANN001

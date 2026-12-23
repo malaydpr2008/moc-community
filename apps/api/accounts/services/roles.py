@@ -32,7 +32,6 @@ TIMED_ROLES = {
     RoleAssignment.Role.JOURNALIST,
     RoleAssignment.Role.STAGE,
     RoleAssignment.Role.TRUSTED_WRITER,
-    RoleAssignment.Role.TRUSTED_SCORER,
 }
 
 # Spec 010: who may see private member details and add, edit, delete or import member cards.

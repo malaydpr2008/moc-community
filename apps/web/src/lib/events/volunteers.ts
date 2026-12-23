@@ -4,10 +4,10 @@ export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
 export type Task = (typeof TASKS)[number];
 
 /** Permanent controls (spec 055), in the order they are shown. */
-export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER", "MATCH_STARTER", "STAGE", "TRUSTED_SCORER"] as const;
+export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER", "MATCH_STARTER", "STAGE"] as const;
 export type ControlName = (typeof CONTROLS)[number];
 /** For people who did well: only a site admin gives and takes them. */
-const ONLY_OWNER: readonly ControlName[] = ["TRUSTED_WRITER", "TRUSTED_SCORER"];
+const ONLY_OWNER: readonly ControlName[] = ["TRUSTED_WRITER"];
 
 /** What somebody needs for the tasks they asked for. Scoring and website help need no switch. */
 export function controlsFor(tasks: readonly string[]): ControlName[] {
@@ -30,14 +30,11 @@ export type SwitchState = "open" | "locked" | "hidden";
 /** Which switches this admin sees, and which of them they can move. */
 export function switchState(
   control: ControlName,
-  person: { controls: readonly { control: string; lasting: boolean }[]; tasks: readonly string[]; approved_tasks: readonly string[] },
+  person: { controls: readonly { control: string; lasting: boolean }[] },
   isOwner: boolean,
 ): SwitchState {
   const has = person.controls.find((c) => c.control === control);
-  if (isOwner) {
-    const scores = person.tasks.includes("SCORER") || person.approved_tasks.includes("SCORER");
-    return control === "TRUSTED_SCORER" && !scores && !has ? "hidden" : "open";
-  }
+  if (isOwner) return "open";
   if (ONLY_OWNER.includes(control)) return has ? "locked" : "hidden";
   // Without news there is no news at once either, and that is not theirs to take.
   const above = control === "JOURNALIST" && person.controls.some((c) => c.control === "TRUSTED_WRITER");
@@ -81,6 +78,12 @@ export function taskState(task: Task, mine: { status: string; tasks: readonly st
   if (!mine.tasks.includes(task)) return "free";
   if (mine.approved_tasks.includes(task)) return "approved";
   return mine.status === "WAITING" ? "asked" : "notNeeded";
+}
+
+/** Matches to choose from: for who is approved for scoring or waits for the answer. */
+export function mayScore(mine: { status: string; tasks: readonly string[]; approved_tasks: readonly string[] }): boolean {
+  const state = taskState("SCORER", mine);
+  return mine.status !== "DECLINED" && (state === "asked" || state === "approved");
 }
 
 /** "Approve all" leaves out everyone under 18: the organizer decides about them one by one. */

@@ -73,6 +73,7 @@ const board = (places: ControlPlace[], more: Partial<ControlBoard> = {}): Contro
   festival_id: "f",
   practice: false,
   limits: { late_minutes: 5, long_percent: 33 },
+  scoring: { waiting: 0, no_match: 0 },
   title: "Fair",
   title_hi: "",
   start_date: "2027-01-02",

@@ -29,7 +29,8 @@ points and a brief record for their own eyes only, and they must survive every d
 ## Consequences
 
 - Giving a match needs internet. Scoring it does not.
-- There are many small jobs instead of a few large ones. "The next matches here too" and trusted scorers keep the work of the admins small.
+- There are many small jobs instead of a few large ones. "The next matches here too" and one approval together with
+  the match keep the work of the admins small. Nobody takes a match alone: somebody could hold three and score none (owner, 2026-12-23).
 - If a person asks what is stored about them, the owner has to answer. The volunteer page does not mention
   the record (owner, 2026-12-23).
 

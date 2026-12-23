@@ -76,9 +76,5 @@ export const fetchMyScoring = (slug: string) => apiFetch<MyScoring>(`${event(slu
 export const askForMatch = (slug: string, itemId: string, wants: boolean) =>
   apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/ask/`, send("POST", { wants }));
 
-/** Only for trusted scorers: it is mine now, without asking. */
-export const takeMatch = (slug: string, itemId: string, sure = false) =>
-  apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/ask/`, send("POST", { take: true, sure }));
-
 export const giveUpMatch = (slug: string, itemId: string) =>
   apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/give-up/`, send("POST"));

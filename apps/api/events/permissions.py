@@ -279,7 +279,6 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
                 RoleAssignment.Role.JOURNALIST,
                 RoleAssignment.Role.STAGE,
                 RoleAssignment.Role.TRUSTED_WRITER,
-                RoleAssignment.Role.TRUSTED_SCORER,
             ],
         )
         .filter(

@@ -99,7 +99,6 @@ it, and both admins see the same name.
 | Stage list | Keep the order and "now on stage" up to date | Owner, event admins |
 | Website help | Nothing on the site. The person shows people how to use it | Owner, event admins |
 | Trusted journalist | News appears without waiting for an OK | Only the owner |
-| Trusted scorer | Take a match without a scorer by themselves, without asking | Only the owner |
 | Team leader (after the event) | Give matches to approved scorers | Only the owner |
 
 ---
@@ -143,17 +142,19 @@ Points, counted by the site. Nobody can type them:
 
 1. **Given** Ravi asked for a match, **When** Sita opens it, **Then** she reads "Somebody already asked. You can ask too, or choose a free match", without a
    name. Matches nobody asked for stand first.
-2. **Given** both asked, **When** the admins are alerted, **Then** each admin gets one alert for the match. The second request sends no new alert; the card
-   shows how many people want it.
-3. **Given** the alert is opened, **When** the page appears, **Then** there is one card for the match with both names and "Give" beside each. Who is free at that time
-   stands first, then who asked first. The card says when somebody plays or scores elsewhere at that time.
-4. **Given** an admin taps "Give" beside Ravi, **When** it is saved, **Then** the card is gone for all admins. An admin who still has it open and taps Sita gets
+2. **Given** both asked, **When** an admin opens Control, **Then** the main page shows only a number on the button "Scorers". The page behind it shows
+   the match once, with how many people want it.
+3. **Given** the match is opened, **When** the page appears, **Then** both names stand there with "Approve" beside each. Who is free at that time
+   stands first, then who asked first. The page says when somebody plays or scores elsewhere at that time, and when somebody is under 18.
+4. **Given** an admin taps "Approve" beside Ravi, **When** it is saved, **Then** the card is gone for all admins. An admin who still has it open and taps Sita gets
    the answer of story 1.
 5. **Given** Ravi has the match, **When** Sita opens the site, **Then** she reads "Somebody else scores this match. These are still free", with one tap to ask for
    another. She gets this quietly on the page, without an alert.
 6. **Given** Ravi gives the match back, **When** the admins look, **Then** Sita stands first, because she asked before.
-7. **Given** nobody answers for 10 minutes and the match begins soon, **When** a trusted scorer is among those who asked, **Then** nothing is given by itself,
-   but the match moves to the top of "Needs you".
+7. **Given** nobody answers and the match begins soon, **When** its time comes, **Then** nothing is given by itself. The admins score it
+   themselves or give it to somebody on the page "Scorers".
+8. **Given** somebody only volunteered for scoring and nobody answered yet, **When** they open the volunteer page, **Then** they can choose matches at once.
+   The match an admin gives them approves them for scoring; other tasks they offered keep waiting.
 
 ---
 
@@ -219,7 +220,8 @@ Owner, 2026-12-23: "our admins should also be able to take job in case someone t
 - **FR-004**: Moving a match MUST name the scorer the admin saw, and MUST change nothing if that has changed meanwhile.
 - **FR-005**: The right MUST be for this one match only: start, score, confirm. It MUST end with the confirmed result, whoever enters it.
 - **FR-006**: Asking for a match MUST give no right and MUST NOT reserve it.
-- **FR-017**: Requests for one match MUST be one card and one alert for the admins, however many people ask.
+- **FR-017**: Requests for one match MUST be one entry on the page "Scorers", however many people ask. The main page of Control MUST show only a number
+  for them. Nobody MUST be able to take a match without an admin.
 - **FR-018**: Event admins, organizers and the owner MUST be able to take a match from its scorer at any time, for themselves or for another person.
 - **FR-007**: Results that disagree MUST be shown to the admins together. None MUST be dropped.
 

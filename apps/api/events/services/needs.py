@@ -38,7 +38,6 @@ AREAS = {
     "LATE": Area.GAMES,
     "LONG": Area.GAMES,
     "GROUPS": Area.GAMES,
-    "ASKED": Area.GAMES,
     "RESULTS": Area.GAMES,
     "WINNERS": Area.STAGE,
     "NEWS": Area.STAGE,
@@ -49,7 +48,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "LATE": "Not started yet: {what}",
         "LONG": "Is it over? {what}",
         "GROUPS": "All group matches are done: {what}",
-        "ASKED": "Who scores this match? {what}",
         "RESULTS": "Two different results: {what}",
         "WINNERS": "The winners can be posted: {what}",
         "NEWS": "News waits for an OK",
@@ -61,7 +59,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "LATE": "अभी शुरू नहीं हुआ: {what}",
         "LONG": "क्या यह ख़त्म हो गया? {what}",
         "GROUPS": "ग्रुप के सभी मैच हो गए: {what}",
-        "ASKED": "इस मैच का स्कोर कौन रखेगा? {what}",
         "RESULTS": "दो अलग परिणाम: {what}",
         "WINNERS": "विजेता प्रकाशित कर सकते हैं: {what}",
         "NEWS": "समाचार मंज़ूरी के इंतज़ार में है",
@@ -107,14 +104,19 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
         status=VolunteerRequest.Status.WAITING,
         member__deleted_at__isnull=True,
     )
-    if count := waiting.count():
-        since = waiting.aggregate(first=Min("asked_at"))["first"]
-        out.append(_need("VOLUNTEERS", since.isoformat(), since, count=count))
+    # Whoever only wants to score waits on the page "Scorers", not between the important things.
+    asked = [
+        r.asked_at
+        for r in waiting
+        if set(r.tasks) - set(r.approved_tasks or []) != {VolunteerRequest.Task.SCORER}
+    ]
+    if asked:
+        since = min(asked)
+        out.append(_need("VOLUNTEERS", since.isoformat(), since, count=len(asked)))
     news = NewsPost.objects.filter(festival=festival, state=NewsPost.State.WAITING)
     if count := news.count():
         since = news.aggregate(first=Min("created_at"))["first"]
         out.append(_need("NEWS", since.isoformat(), since, count=count))
-    out += _asked(festival)
     out += _results(festival)
     if phase_of(festival) != "during":
         return out
@@ -164,35 +166,6 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
                 )
             )
     out += _groups_done(festival, now)
-    # A match that is late or too long has a card already, and the card says that people asked.
-    shown = {n["item_id"] for n in out if n["kind"] in ("LATE", "LONG")}
-    return [n for n in out if n["kind"] != "ASKED" or n["item_id"] not in shown]
-
-
-def _asked(festival: Festival) -> list[dict[str, Any]]:
-    """Spec 055 story 5: one thing for each match, however many volunteers want to score it."""
-    waiting = scoring_jobs.asked(festival)
-    if not waiting:
-        return []
-    out = []
-    places, _ = places_of(festival)
-    for place in places:
-        for item in place["items"]:
-            if rows := waiting.get(item["id"]):
-                what, what_hi = _what(place, item)
-                out.append(
-                    _need(
-                        "ASKED",
-                        item["id"],
-                        rows[0].asked_at,
-                        place=place["key"],
-                        module_id=place["module_id"],
-                        item_id=item["id"],
-                        what=what,
-                        what_hi=what_hi,
-                        count=len(rows),
-                    )
-                )
     return out
 
 

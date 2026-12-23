@@ -105,6 +105,21 @@ def _needs_for(
     ]
 
 
+def needs_count(
+    festival: Festival, member: MemberProfile, now: datetime, *, own_match: bool = True
+) -> int | None:
+    """What needs this person now; None for people without any work here. The bell has its own line
+    for a match somebody scores, so there it does not count again (`own_match`)."""
+    leads = can_manage_festival(member, festival.pk) or bool(event_admin_phase(member, festival.pk))
+    mine = _games_of(member, festival)
+    jobs = scoring_jobs.items_of(member, festival) if own_match else set()
+    if not leads and not mine and not jobs:
+        return None
+    area = _area(festival, member)
+    rows = _needs_for(festival, leads, mine, now, jobs)
+    return sum(1 for n in rows if not area or n["area"] == area)
+
+
 def _games_of(member: MemberProfile, festival: Festival) -> set[str]:
     """Games this person starts matches of, and games whose stage list they keep."""
     found = startable_modules(member, festival) | stage_modules(member, festival)
@@ -212,6 +227,9 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
             "late_minutes": festival.late_minutes,
             "long_percent": festival.long_percent,
         },
+        "scoring": scoring_jobs.waiting_people(festival)
+        if leads
+        else {"waiting": 0, "no_match": 0},
         "places": places,
         "needs": waiting,
         "pause": {
@@ -274,17 +292,11 @@ class ControlCountView(APIView):
         member = _request_profile(request)
         if member is None:
             return _forbidden()
-        leads = can_manage_festival(member, festival.pk) or bool(
-            event_admin_phase(member, festival.pk)
-        )
-        mine = _games_of(member, festival)
-        jobs = scoring_jobs.items_of(member, festival)
-        if not leads and not mine and not jobs:
+        count = needs_count(festival, member, timezone.now())
+        if count is None:
             return _forbidden()
         _tell(festival)
-        rows = _needs_for(festival, leads, mine, timezone.now(), jobs)
-        area = _area(festival, member)
-        return _private({"count": sum(1 for n in rows if not area or n["area"] == area)})
+        return _private({"count": count})
 
 
 class ControlLimitsView(APIView):

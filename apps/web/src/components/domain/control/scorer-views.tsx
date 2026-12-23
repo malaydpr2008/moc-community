@@ -5,14 +5,14 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { ScorerLine } from "@/components/domain/control/scorer-line";
-import { CARD, Choice, H2, Head, MAIN, SOFT, useNames } from "@/components/domain/control/bits";
+import { CARD, Choice, H2, Head, MAIN, Said, SOFT, useNames } from "@/components/domain/control/bits";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchMatchScorers, giveMatch, takeMatchBack } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
-import { forScorers, giveAnswer, hasNextHere, withoutScorer, type GiveAnswer } from "@/lib/events/scoring";
+import { askedFor, forScorers, giveAnswer, hasNextHere, withoutScorer, type GiveAnswer } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -20,26 +20,54 @@ import { cn } from "@/lib/utils";
 const AGAIN_MS = 10_000;
 
 /** All matches that are not over, to give them away before the day begins. */
-export function ScorersView({ places, onBack, onPick }: { places: ControlPlace[]; onBack: () => void; onPick: (id: string) => void }) {
+export function ScorersView({
+  slug,
+  places,
+  noMatch,
+  said,
+  onBack,
+  onPick,
+}: {
+  slug: string;
+  places: ControlPlace[];
+  /** People who want to score and chose no match yet. */
+  noMatch: number;
+  /** What was done last on the page of a match. */
+  said: string;
+  onBack: () => void;
+  onPick: (id: string) => void;
+}) {
   const t = useTranslations("control.scorer");
   const names = useNames();
   const free = withoutScorer(places);
-  const [show, setShow] = React.useState<"free" | "all">("free");
-  const list = forScorers(places, show === "free");
+  const asked = askedFor(places);
+  const [picked, setShow] = React.useState<"asked" | "free" | "all" | null>(null);
+  const show = picked ?? (asked ? "asked" : "free");
+  const list = forScorers(places, show);
   return (
     <div className="space-y-4">
       <Head title={t("title")} onBack={onBack} />
+      {said && <Said text={said} />}
       <Choice
         label={t("title")}
-        columns={2}
+        columns={3}
         value={show}
         onPick={setShow}
         options={[
+          { value: "asked", text: t("askedTab", { count: asked }) },
           { value: "free", text: t("free", { count: free }) },
           { value: "all", text: t("all") },
         ]}
       />
-      {list.length === 0 && <p className={SOFT}>{t(show === "free" ? "noneFree" : "noMatches")}</p>}
+      {noMatch > 0 && (
+        <div className={cn(SOFT, "space-y-2")}>
+          <p>{t("noMatchYet", { count: noMatch })}</p>
+          <Link href={`/work/events/${slug}/volunteers`} className={cn(BUTTON, LINE, "min-h-12 w-full")}>
+            {t("seeThem")}
+          </Link>
+        </div>
+      )}
+      {list.length === 0 && <p className={SOFT}>{t(show === "asked" ? "noneAsked" : show === "free" ? "noneFree" : "noMatches")}</p>}
       {list.map(({ place, items }) => (
         <section key={place.key} className="space-y-2">
           <h2 className={H2}>{names.place(place)}</h2>
@@ -247,6 +275,7 @@ export function ScorerView({
                         .join(" · ")}
                     </span>
                     {p.asked && <span className="block font-semibold text-emerald-800 dark:text-emerald-300">{t("wants")}</span>}
+                    {p.under_18 && <span className="block font-semibold text-amber-900 dark:text-amber-200">{t("under18")}</span>}
                     {(p.plays_then || p.scores_then) && (
                       <span className="block font-semibold text-amber-900 dark:text-amber-200">
                         {t(p.plays_then ? "playsThen" : "scoresThen")}
@@ -254,10 +283,10 @@ export function ScorerView({
                     )}
                   </span>
                   {button(
-                    t("give"),
+                    t(p.asked ? "approve" : "give"),
                     () => void give(p, holder?.id ?? null),
                     cn(p.asked && !p.plays_then && !p.scores_then ? DARK : LINE, "shrink-0"),
-                    `${t("give")}: ${nameOf(p)}`,
+                    `${t(p.asked ? "approve" : "give")}: ${nameOf(p)}`,
                   )}
                 </li>
               ))}

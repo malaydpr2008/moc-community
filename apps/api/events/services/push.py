@@ -246,6 +246,10 @@ def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> N
             key or f"{kind}:{match.id}",
             lambda language: _match_payload(match, kind, language),
         )
+        if kind == "live":
+            from events.services.scoring_jobs import tell_live
+
+            tell_live(match)
 
     _run_later(job)
 

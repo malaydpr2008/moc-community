@@ -184,7 +184,12 @@ def offer(
 
     # One person, two taps: the second waits for the first.
     MemberProfile.objects.select_for_update().get(pk=member.pk)
-    row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
+    # An admin may approve this person at the same moment.
+    row = (
+        VolunteerRequest.objects.select_for_update()
+        .filter(festival=festival, member=member)
+        .first()
+    )
     if row is not None and row.status == Status.DECLINED:
         raise VolunteerError("already_answered", 409)
     old = row.tasks if row else []
@@ -412,10 +417,13 @@ def tell_organizers(festival: Festival) -> None:
             else:
                 title = text["many"].format(count=len(waiting))
                 body = text["many_body"]
+            url = _page(festival, language, True)
+            if all(set(r.tasks) - set(r.approved_tasks) == {Task.SCORER} for r in waiting):
+                url = url.removesuffix("/volunteers") + "/control#scorers"
             return {
                 "title": title,
                 "body": body,
-                "url": _page(festival, language, True),
+                "url": url,
                 "tag": f"volunteers:{festival.pk}",
             }
 

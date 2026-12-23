@@ -152,7 +152,7 @@ class MyScoringView(_VolunteerView):
 class AskForMatchView(_VolunteerView):
     @extend_schema(
         operation_id="askForMatch",
-        summary="I can score this match, or not after all. Trusted scorers can take it",
+        summary="I can score this match, or not after all; it reserves nothing",
         tags=["Scoring"],
         request=AskForMatchSerializer,
         responses={200: MyScoringSerializer},
@@ -164,11 +164,8 @@ class AskForMatchView(_VolunteerView):
         body = AskForMatchSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         try:
-            data = body.validated_data
-            if data["take"]:
-                scoring_jobs.take(found[0], item_id, found[1], sure=data["sure"])
-            else:
-                scoring_jobs.ask(found[0], item_id, found[1], wants=data["wants"])
+            wants = body.validated_data["wants"]
+            scoring_jobs.ask(found[0], item_id, found[1], wants=wants)
         except scoring_jobs.JobError as exc:
             # Volunteers never read who has a match, only that somebody has it.
             return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)

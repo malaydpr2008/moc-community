@@ -384,8 +384,9 @@ def fresh_start(
 
 
 def _reset_setup(festival: Festival) -> None:
-    """Games as they were before anybody played."""
+    """Games as they were before anybody played, and lists that can be filled again."""
     now = timezone.now()
+    Festival.objects.filter(pk=festival.pk).update(lists_locked=False, updated_at=now)
     festival.modules.update(
         live_status=ActivityModule.LiveStatus.UPCOMING,
         live_started_at=None,

@@ -106,6 +106,15 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 93 | A player who is live at two places gives a warning before Start, never a refusal | The person at the court knows better than the site | Our choice | 046 edge cases |
 | 94 | Only the organizer sets when something is late or too long, for the whole event | Event admins would get different alerts otherwise | Our choice | 046 FR-008 |
 | 95 | The owner can call an event admin who did not answer. The number shows only for the call, and the call is kept | The same rule as for players | Our choice | 054 T011 |
+| 96 | Quick control for all pages goes live | The owner said yes | Decided | PR 75 |
+| 97 | The final lists come around 26 and 27 December and are imported. Until then the site holds only test data | The lists of the organizer decide, so entries by people themselves matter less for this event | Decided | [0017](adr/0017-final-lists-locked.md) |
+| 98 | After the import the lists are locked: only a site admin changes entries, and nobody withdraws. People can still send requests | The names are in the printed lists already | Decided | 0017 |
+| 99 | The lock also holds for organizers and event admins, and for late players on the match day | The owner said "except I can modify". One tap unlocks the lists if it takes too long | Our choice | 0017 |
+| 100 | Check-in, draws, results and "This is me" work while the lists are locked | They do not change who plays | Our choice | 0017 |
+| 101 | Before the import the owner empties the site with "Start fresh". We delete nothing on the live site ourselves | Old test data and old answers go in one step | Decided | [0011](adr/0011-deleting-for-good.md) |
+| 102 | Organizers and site admins can delete a team that is in no event. The cards of the players and old results stay | A team made by mistake could not be removed | Decided | [017](../specs/017-teams-and-team-managers/spec.md) |
+| 103 | Answers to requests leave the status box after three days, and the words are "Not confirmed" and "Not changed" instead of "Rejected" | People should not be warned all the time | Our choice after the owner's wish | 0017 |
+| 104 | The link of the WhatsApp group is pasted by the owner on the live site only, never in code or documents | The group is only for approved volunteers | Decided | [0015](adr/0015-whatsapp-channel-and-group.md) |
 
 ## 2026-12-22, made while building volunteers
 

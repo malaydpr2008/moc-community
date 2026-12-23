@@ -90,6 +90,8 @@ class Festival(models.Model):
     )
     entries_open_at = models.DateTimeField(null=True, blank=True)
     entries_close_at = models.DateTimeField(null=True, blank=True)
+    # ADR 0017: the final lists are in; only a site Admin changes them and nobody withdraws.
+    lists_locked = models.BooleanField(default=False)
     # Spec 032 FR-016: who runs the event, at the top of every document. Data, never code.
     organizer_name = models.CharField(max_length=200, blank=True, default="")
     organizer_name_hi = models.CharField(max_length=200, blank=True, default="")

@@ -43,6 +43,7 @@ from events.services.excel_io import (
     _team_village_summary,
     contains_devanagari,
 )
+from events.services.final_lists import need_unlocked
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
 from events.services.pairing import carry_into_pair
 from events.services.team_people import profile_for_team_member
@@ -1648,6 +1649,7 @@ def approve_edit_suggestion(
         )
         .get(pk=suggestion_id)
     )
+    need_unlocked(actor, suggestion.festival)
     if override_cap and not can_manage_festival(actor, suggestion.festival_id):
         raise ParticipantSheetError("override_cap_forbidden", http_status=403)
     if suggestion.status != RegistrationEditSuggestion.Status.PENDING:

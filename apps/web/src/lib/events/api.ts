@@ -1007,6 +1007,9 @@ export async function fetchTeam(id: string) {
 export async function updateTeam(id: string, change: TeamChange) {
   return apiFetch<LastingTeam>(`/api/v1/teams/${id}/`, json("PATCH", change));
 }
+export async function deleteTeam(id: string) {
+  return apiFetch<null>(`/api/v1/teams/${id}/`, { method: "DELETE" });
+}
 export async function uploadTeamLogo(id: string, file: File) {
   const body = new FormData();
   body.append("logo", file);

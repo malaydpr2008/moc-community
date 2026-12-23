@@ -509,6 +509,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "public_intake_open",
             "entries_open_at",
             "entries_close_at",
+            "lists_locked",
             "max_sports_per_person",
             "max_cultural_per_person",
             "max_total_per_person",
@@ -1948,6 +1949,7 @@ class JoinCheckSerializer(serializers.Serializer):
     unknown = serializers.ListField(child=serializers.CharField())
     registration_id = serializers.UUIDField(allow_null=True)
     can_withdraw = serializers.BooleanField()
+    lists_locked = serializers.BooleanField()
     opens_at = serializers.DateTimeField(allow_null=True)
     closes_at = serializers.DateTimeField(allow_null=True)
 
@@ -1971,6 +1973,7 @@ class MyEntrySerializer(serializers.Serializer):
     category_name = serializers.CharField(allow_blank=True)
     category_name_hi = serializers.CharField(allow_blank=True)
     can_withdraw = serializers.BooleanField()
+    lists_locked = serializers.BooleanField()
     # Spec 030 (Q3: A): confirmed calling queue slot fields (no auto-calculated clock times).
     calling_slot_number = serializers.IntegerField(allow_null=True, required=False, default=None)
     calling_session_starts_at = serializers.DateTimeField(

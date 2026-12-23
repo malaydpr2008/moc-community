@@ -50,7 +50,9 @@ export function PastImports({
     setBusy(false);
     if (!res.ok || !res.data) {
       setError(
-        t(res.status === 403 ? "error.forbidden" : res.status === 0 ? "error.offline" : "error.failed"),
+        res.errorBody?.code === "lists_locked"
+          ? t("error.lists_locked")
+          : t(res.status === 403 ? "error.forbidden" : res.status === 0 ? "error.offline" : "error.failed"),
       );
       return;
     }

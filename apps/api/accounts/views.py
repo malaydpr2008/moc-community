@@ -553,6 +553,7 @@ class AdminMemberDeleteView(APIView):
                 {"detail": "This member has signed in; their card cannot be deleted by staff."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        _keep_final_lists(_profile(request), member)
         member.deleted_at = timezone.now()
         member.version += 1
         member.save(update_fields=["deleted_at", "version", "updated_at"])
@@ -603,10 +604,24 @@ class HistoryListView(APIView):
         return Response(HistoryEntrySerializer(qs[:200], many=True).data)
 
 
+def _keep_final_lists(actor: MemberProfile | None, member: MemberProfile) -> None:
+    """A card on a locked final list is deleted only by an Admin (ADR 0017)."""
+    from events.models import Festival
+    from events.services.eligibility import ACTIVE
+    from events.services.final_lists import need_unlocked
+
+    own = Q(modules__categories__registrations__member=member)
+    team = Q(modules__categories__registrations__team__members__member=member)
+    active = Q(modules__categories__registrations__status__in=ACTIVE)
+    for festival in Festival.objects.filter(active & (own | team), lists_locked=True).distinct():
+        need_unlocked(actor, festival)
+
+
 def _import_event(request: Request, slug: Any) -> tuple[Any, bool]:
     """Spec 021: the event named for the Entries column, and whether this person may enter."""
     from events.models import Festival
     from events.permissions import can_manage_festival
+    from events.services.final_lists import is_locked_for
 
     if not slug:
         return None, False
@@ -624,7 +639,7 @@ def _import_event(request: Request, slug: Any) -> tuple[Any, bool]:
         ).exists()
     )
     allowed = can_manage_festival(profile, festival.id) or is_global_mm
-    return festival, allowed
+    return festival, allowed and not is_locked_for(profile, festival)
 
 
 class MemberImportView(APIView):

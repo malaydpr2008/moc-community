@@ -25,6 +25,7 @@ from events.models import (
 )
 from events.services.caps import is_cultural_module, is_fun_module, limit_problems
 from events.services.entry_book import EntryBook
+from events.services.final_lists import need_unlocked
 from events.services.team_people import profile_for_team_member
 
 
@@ -263,6 +264,7 @@ def join_people(
     """Two cards of one person become one. The card with an account stays, else the fuller one."""
     if a == b:
         raise PeopleError("same_card", 400)
+    need_unlocked(actor, festival)
     Festival.objects.select_for_update().get(pk=festival.pk)
     first, second = _entered_here(festival, a), _entered_here(festival, b)
     if first.user_id is not None and second.user_id is not None:

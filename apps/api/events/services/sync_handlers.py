@@ -46,6 +46,7 @@ from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
     recompute_performance_score,
 )
+from events.services.final_lists import LOCKED, is_day_work, is_locked_for
 from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.rally import may_go_live
@@ -421,10 +422,16 @@ class EventRegistrationSyncHandler:
                 )
             if override_cap and not can_manage_festival(actor, category.module.festival_id):
                 raise ForbiddenSyncError("override_cap_forbidden")
+            if is_locked_for(actor, category.module.festival):
+                raise ForbiddenSyncError(LOCKED)
             return
 
         if not can_enter_people(actor, instance.category.module):
             raise ForbiddenSyncError("You do not have permission to update this entry.")
+        if is_locked_for(actor, instance.category.module.festival) and not is_day_work(
+            instance, payload
+        ):
+            raise ForbiddenSyncError(LOCKED)
         if override_cap and not can_manage_festival(actor, instance.category.module.festival_id):
             raise ForbiddenSyncError("override_cap_forbidden")
 
@@ -1016,6 +1023,10 @@ class RegistrationRequestSyncHandler:
             raise ForbiddenSyncError(
                 "Only Admins, event Organizers, or Member managers can review requests."
             )
+        if str(payload.get("action") or "").strip().lower() != "reject" and is_locked_for(
+            actor, instance.festival
+        ):
+            raise ForbiddenSyncError(LOCKED)
 
     def validate_fields(
         self, fields: dict[str, Any], *, is_create_guest: bool = False

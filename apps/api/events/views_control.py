@@ -319,7 +319,7 @@ class LatePlayerView(_DayView):
         found = self.allowed(request, slug)
         if found is None:
             return _forbidden()
-        rows: list[Any] = match_day.late_groups(found[0])
+        rows: list[Any] = match_day.late_groups(*found)
         return _private(LateGroupSerializer(rows, many=True).data)
 
     @extend_schema(

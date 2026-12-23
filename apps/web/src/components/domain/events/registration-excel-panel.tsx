@@ -51,6 +51,7 @@ const ERROR_CODES = new Set([
   "missing_categories_not_confirmed",
   "cap_exceeded_not_overridden",
   "activity_live_locked",
+  "lists_locked",
 ]);
 
 export interface RegistrationExcelPanelProps {

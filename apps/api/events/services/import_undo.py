@@ -24,6 +24,7 @@ from events.models import (
     Team,
     TeamMember,
 )
+from events.services.final_lists import need_unlocked
 
 SHOWN = 10
 WITHDRAWN = EventRegistration.Status.WITHDRAWN
@@ -151,6 +152,7 @@ def undo_import(
     festival: Festival, import_id: UUID, *, actor: MemberProfile | None
 ) -> dict[str, Any]:
     """Take back what the sheet added. Anything already used since then stays, with the reason."""
+    need_unlocked(actor, festival)
     log = RegistrationImport.objects.select_for_update().get(pk=import_id, festival=festival)
     # Held to the end, so no draw can be locked with an entry that is being taken back.
     draws = list(Draw.objects.select_for_update().filter(category__module__festival=festival))

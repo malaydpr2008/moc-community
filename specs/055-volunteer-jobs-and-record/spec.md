@@ -155,6 +155,29 @@ Points, counted by the site. Nobody can type them:
 7. **Given** nobody answers for 10 minutes and the match begins soon, **When** a trusted scorer is among those who asked, **Then** nothing is given by itself,
    but the match moves to the top of "Needs you".
 
+---
+
+### User Story 6 - An admin takes over a silent match (Priority: P1)
+
+Owner, 2026-12-23: "our admins should also be able to take job in case someone take job and do not do scoring."
+
+**Why this priority**: A volunteer who took a match and does nothing must not stop it.
+
+**Independent Test**: Give a match, do nothing as the volunteer, take it over as an event admin, then let the volunteer's phone send a point.
+
+**Acceptance Scenarios**:
+
+1. **Given** a match somebody has, **When** an event admin, an organizer or the owner opens it, **Then** they can always tap "I score it myself", "Give it to somebody
+   else" or "Take it back". No waiting time and no yes from the volunteer is needed.
+2. **Given** a match was not started 10 minutes after its time, or was started and nothing was heard for longer than such a match usually takes, **When** this
+   happens, **Then** it stands under "Needs you" with the name of the scorer and these buttons.
+3. **Given** "I score it myself", **When** it is tapped, **Then** the admin has the match with the points so far, and the volunteer reads "An admin scores this match now.
+   Thank you". No blame, no warning.
+4. **Given** two admins tap "I score it myself" at the same moment, **When** the second arrives, **Then** they read who has it, as in story 1.
+5. **Given** the volunteer's phone sends points or a result after that, **When** they arrive, **Then** what was counted before the change is kept, and the rest goes to the
+   admins for a decision.
+6. **Given** a match was taken over, **When** the owner opens the record, **Then** the volunteer has no points for it, and the line says "taken over".
+
 ### Edge Cases
 
 **Getting stuck**
@@ -197,6 +220,7 @@ Points, counted by the site. Nobody can type them:
 - **FR-005**: The right MUST be for this one match only: start, score, confirm. It MUST end with the confirmed result, whoever enters it.
 - **FR-006**: Asking for a match MUST give no right and MUST NOT reserve it.
 - **FR-017**: Requests for one match MUST be one card and one alert for the admins, however many people ask.
+- **FR-018**: Event admins, organizers and the owner MUST be able to take a match from its scorer at any time, for themselves or for another person.
 - **FR-007**: Results that disagree MUST be shown to the admins together. None MUST be dropped.
 
 **Controls**

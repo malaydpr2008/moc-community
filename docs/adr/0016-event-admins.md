@@ -50,7 +50,7 @@ The nearest thing today is the role Organizer limited to one event. It does not 
 6. They never see addresses, birth dates, emails or father's names. They can call a player of this event with a button on the day of
    the match, and each call is in the history.
 7. A task is given only to an approved volunteer. An event admin cannot give a task to themselves or make another event admin.
-8. An alert goes to the admin of the area, after five minutes to all three, and to the owner only after ten. The owner and sees everything the three did in one list. One switch stops all
+8. An alert goes to the admin of the area, after five minutes to all three, and to the owner only after ten. The owner sees everything the three did in one list. One switch stops all
    three at once.
 
 ## Consequences

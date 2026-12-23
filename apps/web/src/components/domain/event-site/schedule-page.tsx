@@ -9,6 +9,7 @@ import { OnNow } from "@/components/domain/event-site/now-card";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
+import { MatchAlertSaid, MatchBell, useMatchAlerts } from "@/components/domain/live/match-bell";
 import { EventPageShare } from "@/components/domain/site/invite";
 import { PAGE_TITLE, TextLink } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { todayIso } from "@/lib/events/dates";
 import { timeInWords } from "@/lib/events/event-home";
 import { findPeople } from "@/lib/events/participant-people";
 import {
+  canWaitFor,
   dateOfDay,
   dayItems,
   firstDay,
@@ -28,7 +30,9 @@ import {
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-function Item({ item, slug }: { item: DayItem; slug: string }) {
+type MatchAlerts = ReturnType<typeof useMatchAlerts>;
+
+function Item({ item, slug, alerts }: { item: DayItem; slug: string; alerts: MatchAlerts }) {
   const t = useTranslations("schedule038");
   const over = isOver(item);
   const body = (
@@ -49,17 +53,26 @@ function Item({ item, slug }: { item: DayItem; slug: string }) {
     </>
   );
   const shape =
-    "group block py-1 lg:grid lg:min-h-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1fr)_7rem] lg:items-center lg:gap-4 lg:py-0";
-  return item.moduleSlug ? (
-    <Link href={`/events/${slug}/activities/${item.moduleSlug}`} className={shape}>
-      {body}
-    </Link>
-  ) : (
-    <div className={shape}>{body}</div>
+    "group block min-w-0 flex-1 py-1 lg:grid lg:min-h-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1fr)_7rem] lg:items-center lg:gap-4 lg:py-0";
+  return (
+    <div className="flex items-center gap-2">
+      {item.moduleSlug ? (
+        <Link href={`/events/${slug}/activities/${item.moduleSlug}`} className={shape}>
+          {body}
+        </Link>
+      ) : (
+        <div className={shape}>{body}</div>
+      )}
+      {canWaitFor(item) ? (
+        <MatchBell alerts={alerts} id={item.matchId} name={[item.title, item.detail].filter(Boolean).join(", ")} />
+      ) : (
+        <span aria-hidden="true" className="hidden w-12 shrink-0 lg:block" />
+      )}
+    </div>
   );
 }
 
-function Times({ items, slug }: { items: DayItem[]; slug: string }) {
+function Times({ items, slug, alerts }: { items: DayItem[]; slug: string; alerts: MatchAlerts }) {
   const t = useTranslations("schedule038");
   const locale = useLocale();
   return (
@@ -74,7 +87,7 @@ function Times({ items, slug }: { items: DayItem[]; slug: string }) {
           </strong>
           <div className="space-y-2 lg:space-y-0">
             {group.items.map((item) => (
-              <Item key={item.id} item={item} slug={slug} />
+              <Item key={item.id} item={item} slug={slug} alerts={alerts} />
             ))}
           </div>
         </li>
@@ -91,6 +104,7 @@ export function SchedulePage({ slug }: { slug: string }) {
   const { data, loading, notFound, reload } = useEventSchedule(slug);
   const { bundle } = useFestivalBundle(slug);
   const { people } = useParticipantList(slug);
+  const alerts = useMatchAlerts(slug);
   const [chosen, setChosen] = React.useState<number | null>(null);
   const [text, setText] = React.useState("");
 
@@ -239,7 +253,7 @@ export function SchedulePage({ slug }: { slug: string }) {
                 {t("showFinished", { count: over.length })}
                 <ChevronDown className="h-5 w-5 transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <Times items={over} slug={slug} />
+              <Times items={over} slug={slug} alerts={alerts} />
             </details>
           )}
           {search
@@ -252,15 +266,17 @@ export function SchedulePage({ slug }: { slug: string }) {
                         {[dayText(d, "weekday"), dayText(d, "date")].filter(Boolean).join(", ")}
                       </h2>
                     )}
-                    <Times items={some} slug={slug} />
+                    <Times items={some} slug={slug} alerts={alerts} />
                   </section>
                 ) : null;
               })
             : coming.length > 0
-              ? <Times items={coming} slug={slug} />
+              ? <Times items={coming} slug={slug} alerts={alerts} />
               : <p className="rounded-xl bg-secondary p-5">{t("allOver")}</p>}
 
+          {coming.some(canWaitFor) && <p className="text-muted-foreground">{t("bellHint")}</p>}
           <p className="text-muted-foreground">{t("timesChange")}</p>
+          <MatchAlertSaid alerts={alerts} />
           <TextLink href={`/events/${slug}/tv`}>{t("tv")}</TextLink>
           <div>
             <EventPageShare page="schedule" title={t("title")} />

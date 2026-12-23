@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dateOfDay, dayItems, firstDay, groupByTime, itemsOfEntries } from "./schedule-day.ts";
+import { canWaitFor, dateOfDay, dayItems, firstDay, groupByTime, itemsOfEntries } from "./schedule-day.ts";
 import type { ProjectedScheduleTrack } from "./schedule";
 
 const block = (id: string, extra: object) => ({
@@ -64,6 +64,14 @@ test("an item says the game, who plays and where, and repeats nothing", () => {
     ],
   );
   assert.equal(dayItems("hi", tracks, lookup)[1]?.title, "अल्फ़ा");
+});
+
+test("only a match that did not begin yet has a bell", () => {
+  assert.deepEqual(items.filter(canWaitFor).map((i) => i.matchId), ["m1"]);
+  assert.equal(canWaitFor({ ...items[0]!, state: "IN_PROGRESS" }), false);
+  // Started on the page of the scorer: the match knows it before the schedule does.
+  const running = { ...lookup, matches: [{ ...lookup.matches[0]!, status: "IN_PROGRESS" }] };
+  assert.equal(dayItems("en", tracks, running).some(canWaitFor), false);
 });
 
 test("items of the same minute share one row, and no time comes last", () => {

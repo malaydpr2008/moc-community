@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet
 from django.db.models.signals import post_save
@@ -33,7 +34,13 @@ from events.models import (
     VolunteerRequest,
 )
 from events.services import push, volunteer_work
-from events.services.control_board import forget, places_of, planned_items, planned_start
+from events.services.control_board import (
+    court_of,
+    forget,
+    places_of,
+    planned_items,
+    planned_start,
+)
 
 Role = RoleAssignment.Role
 OVER = (Match.Status.COMPLETED, Match.Status.WALKOVER, Match.Status.CANCELLED)
@@ -41,16 +48,24 @@ CLOSE = timedelta(minutes=30)  # Two matches that begin this close together are 
 MOST_ASKED = 3
 MOST_AT_ONCE = 5
 UNDO_FOR = timedelta(minutes=2)
+# "Get ready" looks for a scorer this long, also when the match went live meanwhile.
+LOOKS_FOR = timedelta(hours=1)
 
 TEXTS = {
     "en": {
         "given": "You score this match",
         "live": "Your match is live. Tap to score",
+        "soon": "Your match starts soon. Please come",
+        "needed": "Can you score this match? It starts soon",
+        "can": "Somebody can score this match",
         "gone": "An admin takes care of this match now. Thank you",
     },
     "hi": {
         "given": "इस मैच का स्कोर आप रखेंगे",
         "live": "आपका मैच लाइव है। स्कोर के लिए दबाएँ",
+        "soon": "आपका मैच जल्द शुरू होगा। कृपया आइए",
+        "needed": "क्या आप इस मैच का स्कोर रख सकते हैं? यह जल्द शुरू होगा",
+        "can": "कोई इस मैच का स्कोर रख सकते हैं",
         "gone": "अब इस मैच को एडमिन देख रहे हैं। धन्यवाद",
     },
 }
@@ -447,8 +462,16 @@ def drop_all(festival: Festival, member_id: UUID) -> None:
 
 
 @transaction.atomic
-def ask(festival: Festival, item_id: UUID, member: MemberProfile, *, wants: bool = True) -> None:
-    """It gives no right and reserves nothing (FR-006)."""
+def ask(
+    festival: Festival,
+    item_id: UUID,
+    member: MemberProfile,
+    *,
+    wants: bool = True,
+    by_code: bool = False,
+) -> None:
+    """It gives no right and reserves nothing (FR-006). `by_code`: an admin stands beside them, so
+    what they asked for before does not stop them."""
     mine = ScoringRequest.objects.filter(festival=festival, member=member)
     if not wants:
         mine.filter(item_id=item_id).delete()
@@ -466,10 +489,75 @@ def ask(festival: Festival, item_id: UUID, member: MemberProfile, *, wants: bool
     still = {UUID(i["id"]) for _, i in _open_items(festival)} - {
         UUID(pk) for pk in holders(waiting)
     }
-    if len(waiting & still) >= MOST_ASKED:
+    if not by_code and len(waiting & still) >= MOST_ASKED:
         raise JobError("too_many")
     ScoringRequest.objects.create(festival=festival, item_id=item_id, member=member)
     transaction.on_commit(lambda: forget(festival.pk))
+    _tell_caller(festival, item_id)
+
+
+def item_event(item_id: UUID) -> Festival | None:
+    """The event of a match or race, for the code of a match: it knows nothing else."""
+    return (
+        Festival.objects.filter(is_casual_bucket=False)
+        .filter(
+            Q(modules__categories__matches=item_id)
+            | Q(
+                modules__categories=item_id,
+                modules__categories__format=EventCategory.Format.DIRECT_PODIUM,
+            )
+        )
+        .distinct()
+        .first()
+    )
+
+
+def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> dict[str, Any]:
+    """What the phone shows that scanned the code of a match. Who has it is said to nobody else."""
+    match = Match.objects.select_related("category__module").filter(pk=item_id).first()
+    race = None if match else EventCategory.objects.select_related("module").get(pk=item_id)
+    module = match.category.module if match else race.module
+    plan = planned_items(festival, timezone.now()).get(item_id)
+    court = court_of(match, plan) if match else (race.name, race.name_hi)
+    over = match.status in OVER if match else race.winners_published
+    holder = holders([item_id]).get(str(item_id))
+    if over:
+        state = "OVER"
+    elif holder is not None:
+        state = "YOURS" if member and holder.member_id == member.pk else "TAKEN"
+    elif member and ScoringRequest.objects.filter(item_id=item_id, member=member).exists():
+        state = "ASKED"
+    else:
+        state = "FREE"
+    return {
+        "event": festival.slug,
+        "practice": festival.is_practice,
+        "is_match": match is not None,
+        "game": module.name,
+        "game_hi": module.name_hi or "",
+        "place": court[0],
+        "place_hi": court[1] or "",
+        "side_a": match.side_a_name if match else "",
+        "side_b": match.side_b_name if match else "",
+        "planned_at": planned_start(match, plan) if match else (plan.start if plan else None),
+        "live": match is not None and match.status == Match.Status.IN_PROGRESS,
+        "state": state,
+    }
+
+
+@transaction.atomic
+def ask_by_code(festival: Festival, item_id: UUID, member: MemberProfile) -> None:
+    """One tap after the scan: offers to score and asks for this match. An admin still decides."""
+    from events.services import volunteers
+
+    _target(festival, item_id)
+    if holders([item_id]):
+        raise JobError("already_given")
+    try:
+        volunteers.offer_scoring(festival, member)
+    except volunteers.VolunteerError as exc:
+        raise JobError(exc.code, exc.http_status) from None
+    ask(festival, item_id, member, by_code=True)
 
 
 def asked(festival: Festival) -> dict[str, list[ScoringRequest]]:
@@ -484,6 +572,37 @@ def asked(festival: Festival) -> dict[str, list[ScoringRequest]]:
     taken = holders(rows)
     shown = {i["id"] for _, i in _open_items(festival)}
     return {k: v for k, v in rows.items() if k in shown and k not in taken}
+
+
+def looking(festival: Festival, member: MemberProfile) -> list[tuple[Match, bool]]:
+    """Matches that begin in a few minutes and still need a scorer, and whether this person asked
+    for them. Not the ones they play in, or while they score or play somewhere else."""
+    rows = list(
+        Match.objects.filter(
+            category__module__festival=festival,
+            status__in=(Match.Status.SCHEDULED, Match.Status.IN_PROGRESS),
+            ready_at__gte=timezone.now() - LOOKS_FOR,
+        ).order_by("ready_at")
+    )
+    if not rows or member.pk not in {p.pk for p in scorers(festival)}:
+        return []
+    taken = holders(r.pk for r in rows)
+    wanted = {
+        str(pk)
+        for pk in ScoringRequest.objects.filter(festival=festival, member=member).values_list(
+            "item_id", flat=True
+        )
+    }
+    times, jobs = _Times(festival), items_of(member, festival)
+    return [
+        (r, str(r.pk) in wanted)
+        for r in rows
+        if str(r.pk) not in taken and _is_free(times, jobs, member.pk, str(r.pk))
+    ]
+
+
+def _is_free(times: _Times, jobs: set[str], member_id: UUID, item: str) -> bool:
+    return not times.plays_then(member_id, item) and not times.scores_then(jobs, item)
 
 
 def people_for(festival: Festival, item_id: UUID) -> dict[str, Any]:
@@ -636,6 +755,87 @@ def forget_gone(festival_id: UUID | None = None) -> None:
 # ---- Alerts ------------------------------------------------------------------------------------
 
 
+def _url(page: str, language: str) -> str:
+    return f"{'/hi' if language == 'hi' else ''}{page}"
+
+
+def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
+    """After "Get ready" the scorer hears it. Without one, volunteers who are free then do."""
+    if not push.enabled():
+        return
+    match_id = match.pk
+
+    def job() -> None:
+        if wait and not settings.WEBPUSH_INLINE:
+            time.sleep(wait)
+        now = Match.objects.select_related("category__module__festival").filter(pk=match_id).first()
+        if now is None or now.ready_at is None or now.status != Match.Status.SCHEDULED:
+            return  # Taken back, or it is on already: then its scorer gets that alert.
+        festival = now.category.module.festival
+        holder = holders([now.pk]).get(str(now.pk))
+        if holder is not None:
+            people = {holder.member_id} - {actor.pk}
+            text, page = "soon", f"/work/events/{festival.slug}/control"
+        else:
+            asked_already = set(
+                ScoringRequest.objects.filter(item_id=now.pk).values_list("member_id", flat=True)
+            )
+            times = _Times(festival)
+            busy: dict[UUID, set[str]] = defaultdict(set)
+            for row in _open().filter(scope_festival_id=festival.pk):
+                busy[row.member_id].add(str(row.scope_item_id))
+            people = {
+                p.pk
+                for p in scorers(festival)
+                if p.pk not in asked_already
+                and p.pk != actor.pk
+                and _is_free(times, busy[p.pk], p.pk, str(now.pk))
+            }
+            text, page = "needed", f"/events/{festival.slug}/volunteer"
+        push.deliver(
+            PushSubscription.objects.filter(festival=festival, member_id__in=people),
+            f"{text}:{now.pk}",
+            lambda language: {
+                "title": TEXTS[language][text],
+                "body": _label(now),
+                "url": _url(page, language),
+                "tag": f"scoring:{now.pk}",
+            },
+        )
+
+    push._run_later(job)
+
+
+def _tell_caller(festival: Festival, item_id: UUID) -> None:
+    """Somebody can score a match that begins soon: whoever tapped "Get ready" hears it, once."""
+    match = Match.objects.filter(pk=item_id, ready_at__gte=timezone.now() - LOOKS_FOR).first()
+    if match is None or not push.enabled():
+        return
+    call = (
+        ControlAction.objects.filter(
+            match=match, kind=ControlAction.Kind.READY, undone_at__isnull=True
+        )
+        .order_by("-made_at")
+        .first()
+    )
+    if call is None or call.made_by_id is None:
+        return
+    caller, label = call.made_by_id, call.label
+    page = f"/work/events/{festival.slug}/control#scorer/{item_id}"
+    push._run_later(
+        lambda: push.deliver(
+            PushSubscription.objects.filter(festival=festival, member_id=caller),
+            f"can-score:{item_id}",
+            lambda language: {
+                "title": TEXTS[language]["can"],
+                "body": label,
+                "url": _url(page, language),
+                "tag": f"scoring:{item_id}",
+            },
+        )
+    )
+
+
 def tell_live(match: Match) -> None:
     """Somebody started the match: its scorer hears it and opens the points page with one tap (spec
     056). Whoever started it themselves is there already. Runs in the background."""
@@ -655,7 +855,7 @@ def tell_live(match: Match) -> None:
         return {
             "title": TEXTS[language]["live"],
             "body": _label(match),
-            "url": f"{'/hi' if language == 'hi' else ''}/work/score/{match.pk}",
+            "url": _url(f"/work/score/{match.pk}", language),
             "tag": f"scoring:{match.pk}",
         }
 

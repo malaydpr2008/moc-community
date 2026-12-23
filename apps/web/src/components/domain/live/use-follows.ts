@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { LiveItem } from "@moc-community/api-client";
 
-import { ALERTS_KEY, FOLLOWS_KEY, alertSupport, keyBytes, parseIds, toggleId, type AlertSupport } from "@/lib/alerts";
+import { ALERTS_KEY, FOLLOWS_KEY, MATCHES_KEY, alertSupport, keyBytes, parseIds, toggleId, type AlertSupport } from "@/lib/alerts";
 import { changeFollows, fetchFollows, fetchPushKey, subscribePush, unsubscribePush } from "@/lib/events/api";
 
 /**
@@ -16,10 +16,12 @@ type FollowsState = {
   signedIn: boolean;
   followed: string[];
   own: string[];
+  /** Matches to hear of when they go live. */
+  matches: string[];
   items: LiveItem[];
 };
 
-const EMPTY: FollowsState = { loaded: false, signedIn: false, followed: [], own: [], items: [] };
+const EMPTY: FollowsState = { loaded: false, signedIn: false, followed: [], own: [], matches: [], items: [] };
 
 function storage(): Storage | null {
   try {
@@ -33,12 +35,19 @@ function deviceIds(slug: string): string[] {
   return parseIds(storage()?.getItem(FOLLOWS_KEY(slug)));
 }
 
-function saveDeviceIds(slug: string, ids: string[]) {
+function deviceMatches(slug: string): string[] {
+  return parseIds(storage()?.getItem(MATCHES_KEY(slug)));
+}
+
+function keep(key: string, ids: string[]) {
   const store = storage();
   if (!store) return;
-  if (ids.length) store.setItem(FOLLOWS_KEY(slug), JSON.stringify(ids));
-  else store.removeItem(FOLLOWS_KEY(slug));
+  if (ids.length) store.setItem(key, JSON.stringify(ids));
+  else store.removeItem(key);
 }
+
+const saveDeviceIds = (slug: string, ids: string[]) => keep(FOLLOWS_KEY(slug), ids);
+const saveDeviceMatches = (slug: string, ids: string[]) => keep(MATCHES_KEY(slug), ids);
 
 class FollowsStore {
   state: FollowsState = EMPTY;
@@ -59,24 +68,32 @@ class FollowsStore {
     this.listeners.forEach((l) => l());
   }
 
-  private apply(data: { signed_in: boolean; followed: string[]; own: string[]; items: LiveItem[] }) {
-    this.set({ loaded: true, signedIn: data.signed_in, followed: data.followed, own: data.own, items: data.items });
+  private apply(data: { signed_in: boolean; followed: string[]; own: string[]; matches: string[]; items: LiveItem[] }) {
+    const { signed_in: signedIn, followed, own, matches, items } = data;
+    this.set({ loaded: true, signedIn, followed, own, matches, items });
   }
 
   load(force = false): Promise<void> {
     if (this.loading && !force) return this.loading;
     this.loading = (async () => {
       const local = deviceIds(this.slug);
-      const res = await fetchFollows(this.slug, local);
-      if (!res.ok || !res.data) {
-        this.set({ ...this.state, loaded: true, followed: Array.from(new Set([...this.state.followed, ...local])) });
+      const waits = deviceMatches(this.slug);
+      const res = await fetchFollows(this.slug, local, waits).catch(() => null);
+      if (!res?.ok || !res.data) {
+        this.set({
+          ...this.state,
+          loaded: true,
+          followed: Array.from(new Set([...this.state.followed, ...local])),
+          matches: Array.from(new Set([...this.state.matches, ...waits])),
+        });
         return;
       }
-      if (res.data.signed_in && local.length) {
+      if (res.data.signed_in && (local.length || waits.length)) {
         // Signed in now: move the device's follows to the member's saved list.
-        const merged = await changeFollows(this.slug, { add: local });
+        const merged = await changeFollows(this.slug, { add: local, add_matches: waits });
         if (merged.ok && merged.data) {
           saveDeviceIds(this.slug, []);
+          saveDeviceMatches(this.slug, []);
           this.apply(merged.data);
           return;
         }
@@ -98,6 +115,25 @@ class FollowsStore {
       await this.load(true);
     }
     void syncAlerts(this.slug, this.state.signedIn ? [] : deviceIds(this.slug));
+  }
+
+  /** The alert of one match. False: it could not be saved, and nothing changed. */
+  async toggleMatch(id: string): Promise<boolean> {
+    const before = this.state;
+    const waits = before.matches.includes(id);
+    this.set({ ...before, matches: toggleId(before.matches, id) });
+    if (before.signedIn) {
+      const res = await changeFollows(this.slug, waits ? { remove_matches: [id] } : { add_matches: [id] }).catch(() => null);
+      if (!res?.ok || !res.data) {
+        this.set({ ...this.state, matches: before.matches });
+        return false;
+      }
+      this.apply(res.data);
+    } else {
+      saveDeviceMatches(this.slug, toggleId(deviceMatches(this.slug), id));
+    }
+    await syncAlerts(this.slug, before.signedIn ? [] : deviceIds(this.slug)).catch(() => {});
+    return true;
   }
 }
 
@@ -123,6 +159,7 @@ export function useFollows(slug: string) {
     isFollowed: (id: string) => state.followed.includes(id),
     isOwn: (id: string) => state.own.includes(id),
     toggle: (id: string) => void store.toggle(id),
+    toggleMatch: (id: string) => store.toggleMatch(id),
     reload: () => void store.load(true),
   };
 }
@@ -189,6 +226,7 @@ async function sendSubscription(slug: string, sub: PushSubscription, follows: st
     keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
     language: locale(),
     follows,
+    matches: deviceMatches(slug),
   });
   return res.ok;
 }

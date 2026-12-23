@@ -4818,7 +4818,8 @@
     "timesChange": "Times can move while the games go on. This page updates by itself.",
     "tv": "Show on a big screen",
     "loadError": "The schedule could not be opened. Please check your internet.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "bellHint": "Tap the bell beside a match to get an alert when it goes live."
   },
   "notFound": {
     "title": "This page does not exist",
@@ -5471,7 +5472,9 @@
       "SHIFT_EARLIER": "Everything moves {minutes} minutes earlier.",
       "BREAK": "Break for about {minutes} minutes.",
       "GO_ON": "It goes on.",
-      "SETTLED": "The result is settled."
+      "SETTLED": "The result is settled.",
+      "READY": "{what}: called. Start it when play begins.",
+      "MYSELF": "You score {what}."
     },
     "did": {
       "START": "Started: {what}",
@@ -5484,7 +5487,8 @@
       "CALL_BOTH": "Alert to both: {what}",
       "SHIFT": "Times moved by {minutes} minutes",
       "BREAK": "Break started",
-      "GO_ON": "Break over"
+      "GO_ON": "Break over",
+      "READY": "Get ready: {what}"
     },
     "problem": {
       "offline": "No internet right now, and no copy on this phone yet.",
@@ -5579,6 +5583,15 @@
       "ends": "The job ends by itself when the result is in.",
       "done": "Your match is done. Thank you!",
       "noMatch": "You have no match to score right now.",
+      "showCode": "Show the code of this match",
+      "showCodeHint": "For somebody beside you, also without an account",
+      "codeTitle": "Scan to score",
+      "codeOf": "Code of the match: {what}",
+      "codeHow": "Let them scan this with the camera of their phone. They sign in, tap once, and appear on this page.",
+      "codeShare": "Can you score this match?",
+      "codeAsked": "Who scanned it",
+      "codeNobody": "Nobody yet. This page looks again by itself.",
+      "printCodes": "Print the codes of all matches",
       "moreMatches": "Matches that need a scorer",
       "problem": {
         "offline": "No internet right now. Nothing was changed.",
@@ -5602,7 +5615,11 @@
       "notPlayed": "Not played, the other side did not come"
     },
     "stageOrder": "Order on stage",
-    "noStage": "There is no performance on the list yet."
+    "noStage": "There is no performance on the list yet.",
+    "soon": "Starts soon",
+    "getReady": "Get ready",
+    "readySince": "Called at {time}. The match is not live yet.",
+    "iWillScore": "I will score"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5610,7 +5627,7 @@
     "tryAgain": "Try again",
     "undo": "Undo",
     "openControl": "Open Control",
-    "nobody": "Nobody yet. Choose up to three people you trust. They run the event while you keep the site.",
+    "nobody": "Nobody yet. Choose people you trust. They run the event while you keep the site.",
     "phase": {
       "noDate": "The event needs a date first. Then you can choose event admins.",
       "wait": "Preparation opens on {prepare}. Games and results open on {live}.",
@@ -5707,8 +5724,7 @@
       "failed": "That did not work. Please try again.",
       "event_needs_date": "The event needs a date first.",
       "event_over": "The event is over.",
-      "must_sign_in_first": "This person has to sign in on the website once.",
-      "too_many": "More than five event admins are not possible."
+      "must_sign_in_first": "This person has to sign in on the website once."
     },
     "callAdmin": "Call {name}",
     "controlOn": "{what} on",
@@ -5835,7 +5851,11 @@
       "SCORERS": "{count, plural, one {# person wants to score} other {# people want to score}}",
       "IN_TEAM": "You are in the team",
       "CONTROLS": "You can do more now",
-      "NEWS_POSTED": "Your news is on the website"
+      "NEWS_POSTED": "Your news is on the website",
+      "SCORE_SOON": "Your match starts soon. Please come",
+      "CAN_SCORE": "This match needs a scorer soon",
+      "ASKED": "You asked to score. An admin decides",
+      "WATCH_NOW": "This match is live now"
     },
     "access": {
       "search": "Name or village",
@@ -5878,9 +5898,55 @@
         "last_admin": "The last admin cannot be removed.",
         "must_sign_in_first": "This person has to sign in on the website once.",
         "event_needs_date": "The event needs a date first.",
-        "event_over": "The event is over.",
-        "too_many": "More than five event admins are not possible."
+        "event_over": "The event is over."
       }
+    }
+  },
+  "matchAlert": {
+    "label": "Alert when this match starts: {name}",
+    "tellMe": "Tell me when it starts",
+    "on": "You get an alert when it starts",
+    "close": "Close",
+    "said": {
+      "on": "Alert is on. Your phone tells you when this match goes live.",
+      "off": "Alert is off.",
+      "onlyHere": "Saved. You see it behind the bell on this website. This phone does not allow alerts.",
+      "install": "On an iPhone, first add this website to the Home Screen: tap Share, then \"Add to Home Screen\". Then turn alerts on there.",
+      "denied": "Alerts are blocked for this website. Allow notifications in the settings of your browser, then try again.",
+      "unsupported": "This browser cannot get alerts. Please try it in Chrome.",
+      "failed": "That did not work. Please try again."
+    }
+  },
+  "matchCode": {
+    "title": "Score this match",
+    "practice": "Practice event",
+    "signIn": "Sign in once. Then your request goes to the admin by itself.",
+    "want": "I will score this match",
+    "then": "The admin gets your request and allows it.",
+    "waiting": "Waiting for the admin",
+    "showAdmin": "Your request is there under this name:",
+    "keepOpen": "Keep this page open. It goes on by itself.",
+    "notAfterAll": "Not after all",
+    "yours": "You score this match",
+    "opensAlone": "The page for the points opens by itself when the match starts.",
+    "opening": "The page for the points opens now.",
+    "race": "Open it to enter the places.",
+    "alerts": "Your phone tells you when your match starts.",
+    "over": "This match is already over. Thank you!",
+    "taken": "Somebody already scores this match. Thank you!",
+    "problem": {
+      "offline": "No internet right now. Please try again when you are connected.",
+      "failed": "That did not work. Please try again.",
+      "notFound": "This code does not belong to a match any more. Please ask the admin for a new one.",
+      "declined": "You cannot ask for this match here. Please talk to an admin."
+    },
+    "print": {
+      "title": "Codes for scoring",
+      "hint": "One card for each match in the schedule that has not begun and whose sides are known. Print again after the next round is known.",
+      "print": "Print",
+      "none": "No match to print yet. First put the matches in the schedule.",
+      "scan": "Scan to score this match",
+      "back": "Back to the scorers"
     }
   }
 }

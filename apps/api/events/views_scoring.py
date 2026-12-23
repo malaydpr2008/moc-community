@@ -8,6 +8,7 @@ from uuid import UUID
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
@@ -20,6 +21,7 @@ from events.permissions import can_decide_volunteers, can_view_festival
 from events.serializers_scoring import (
     AskForMatchSerializer,
     GiveMatchSerializer,
+    MatchByCodeSerializer,
     MatchGivenSerializer,
     MatchScorersSerializer,
     MyScoringSerializer,
@@ -170,6 +172,63 @@ class AskForMatchView(_VolunteerView):
             # Volunteers never read who has a match, only that somebody has it.
             return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         return self.mine(*found)
+
+
+class MatchByCodeView(APIView):
+    """The code of a match (spec 056, story 7). It opens for visitors too, so that they see what
+    they sign in for. The address gives no right: an admin still has to allow the person."""
+
+    throttle_scope = "control_people"
+
+    def get_permissions(self) -> list[BasePermission]:
+        return [AllowAny() if self.request.method == "GET" else IsAuthenticatedMember()]
+
+    def get_throttles(self) -> list[BaseThrottle]:
+        return [ScopedRateThrottle()]
+
+    def event(self, request: Request, item_id: UUID) -> Festival | None:
+        festival = scoring_jobs.item_event(item_id)
+        if festival is None:
+            return None
+        # The practice event is hidden, but volunteers must be able to try the code there.
+        if festival.is_practice or can_view_festival(_request_profile(request), festival):
+            return festival
+        return None
+
+    def answer(self, request: Request, festival: Festival, item_id: UUID) -> Response:
+        payload = scoring_jobs.by_code(festival, item_id, _request_profile(request))
+        return _private(MatchByCodeSerializer(payload).data)
+
+    @extend_schema(
+        operation_id="getMatchByCode",
+        summary="The match behind a scanned code, and what it is to me",
+        tags=["Scoring"],
+        responses={200: MatchByCodeSerializer},
+    )
+    def get(self, request: Request, item_id: UUID) -> Response:
+        festival = self.event(request, item_id)
+        if festival is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return self.answer(request, festival, item_id)
+
+    @extend_schema(
+        operation_id="askByCode",
+        summary="I want to score this match: volunteers for scoring and asks for it",
+        tags=["Scoring"],
+        request=None,
+        responses={200: MatchByCodeSerializer},
+    )
+    def post(self, request: Request, item_id: UUID) -> Response:
+        festival, profile = self.event(request, item_id), _request_profile(request)
+        if festival is None or profile is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            scoring_jobs.ask_by_code(festival, item_id, profile)
+        except scoring_jobs.JobError as exc:
+            # Taken or over: the page says so itself, without a name.
+            if exc.code not in ("already_given", "already_done"):
+                return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
+        return self.answer(request, festival, item_id)
 
 
 class GiveUpMatchView(_VolunteerView):

@@ -66,6 +66,9 @@ class ControlItemSerializer(serializers.Serializer):
     version = serializers.IntegerField()
     planned_at = serializers.DateTimeField(allow_null=True)
     started_at = serializers.DateTimeField(allow_null=True)
+    ready_at = serializers.DateTimeField(
+        allow_null=True, help_text='"Get ready" was tapped: the match begins in a few minutes.'
+    )
     usual_minutes = serializers.IntegerField()
     late_after = serializers.IntegerField(help_text="Minutes after the planned time.")
     long_after = serializers.IntegerField(help_text="Minutes after the start.")

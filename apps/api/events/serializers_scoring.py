@@ -53,6 +53,25 @@ class AskForMatchSerializer(serializers.Serializer):
     wants = serializers.BooleanField(default=True)
 
 
+class MatchByCodeSerializer(serializers.Serializer):
+    """Only what the public schedule shows too."""
+
+    event = serializers.CharField(help_text="Slug of the event.")
+    practice = serializers.BooleanField()
+    is_match = serializers.BooleanField(help_text="False: a race.")
+    game = serializers.CharField(allow_blank=True)
+    game_hi = serializers.CharField(allow_blank=True)
+    place = serializers.CharField(allow_blank=True)
+    place_hi = serializers.CharField(allow_blank=True)
+    side_a = serializers.CharField(allow_blank=True)
+    side_b = serializers.CharField(allow_blank=True)
+    planned_at = serializers.DateTimeField(allow_null=True)
+    live = serializers.BooleanField()
+    state = serializers.ChoiceField(
+        choices=[(s, s) for s in ("FREE", "ASKED", "YOURS", "TAKEN", "OVER")]
+    )
+
+
 class MatchToScoreSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     game = serializers.CharField(allow_blank=True)

@@ -1,11 +1,12 @@
 "use client";
 
 import type { ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
-import { ArrowLeft, Check, Play, Search } from "lucide-react";
+import { ArrowLeft, BellRing, Check, Pencil, Play, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
+import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
@@ -172,6 +173,10 @@ export function useNames() {
 }
 
 export interface ItemDo {
+  /** It begins in a few minutes: calls the scorer, or looks for one. */
+  ready: (item: ControlItem, place: ControlPlace) => void;
+  /** "I will score", for the admins; others have no word in who scores. */
+  myself?: (item: ControlItem, place: ControlPlace) => void;
   start: (item: ControlItem, place: ControlPlace) => void;
   done: (item: ControlItem, place: ControlPlace, next: boolean) => void;
   absent: (item: ControlItem, place: ControlPlace) => void;
@@ -199,6 +204,37 @@ function AlsoPlaying({ item }: { item: ControlItem }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The minutes before a match: call for a scorer, and see who it is. The match is not live yet. */
+export function ReadyPart({ item, place, act }: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
+  const t = useTranslations("control");
+  const names = useNames();
+  if (item.kind !== "MATCH" || !item.sides_known || item.status === "ASIDE") return null;
+  const about = names.item(item, place);
+  const live = item.status === "LIVE";
+  if (!item.ready_at) {
+    return live ? null : (
+      <button type="button" onClick={() => act.ready(item, place)} aria-label={`${t("getReady")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
+        <BellRing className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {t("getReady")}
+      </button>
+    );
+  }
+  const alone = act.myself && !item.scorer;
+  if (live && !alone) return null;
+  return (
+    <div className="space-y-2">
+      {!live && <p className="text-muted-foreground">{t("readySince", { time: names.time(item.ready_at) })}</p>}
+      {act.myself && <ScorerLine item={item} about={about} onOpen={() => act.open(`scorer/${item.id}`)} />}
+      {alone && (
+        <button type="button" onClick={() => act.myself?.(item, place)} aria-label={`${t("iWillScore")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
+          <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {t("iWillScore")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -341,6 +377,7 @@ export function PlaceCard({
               </span>
             </p>
           )}
+          {may && posts && <ReadyPart item={item} place={place} act={act} />}
           {may && <ItemActions item={item} place={place} act={act} />}
         </>
       ) : (
@@ -362,6 +399,8 @@ export function PlaceCard({
           {place.left > 2 && ` ${t("andMore", { n: place.left - 2 })}`}
         </p>
       )}
+      {/* While one match runs, the next one here already gets its scorer. */}
+      {next && item?.status === "LIVE" && may && posts && <ReadyPart item={next} place={place} act={act} />}
       {aside.map((i) => (
         <div key={i.id} className="space-y-2 border-t border-border pt-3">
           <p className="break-words">{t("aside", { what: names.item(i, place) })}</p>

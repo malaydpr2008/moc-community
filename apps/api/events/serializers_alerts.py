@@ -29,6 +29,8 @@ class MyAlertSerializer(serializers.Serializer):
     side_a = serializers.CharField(allow_blank=True)
     side_b = serializers.CharField(allow_blank=True)
     practice = serializers.BooleanField()
+    event = serializers.CharField(help_text="The slug of its event.")
+    item_id = serializers.UUIDField(allow_null=True, help_text="The match or race, if it is one.")
 
 
 class MyAlertsSerializer(serializers.Serializer):

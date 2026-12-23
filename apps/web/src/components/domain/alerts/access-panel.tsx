@@ -10,7 +10,7 @@ import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { asksFirst, canSwitch, replaced, RIGHT_GROUPS, type RightName } from "@/lib/events/access";
+import { asksFirst, canSwitch, replaced, RIGHT_GROUPS, shownRights, type RightName } from "@/lib/events/access";
 import { fetchAccess, switchRight } from "@/lib/events/alerts-api";
 import { decideVolunteers, switchControls } from "@/lib/events/volunteer-api";
 import { controlsFor } from "@/lib/events/volunteers";
@@ -145,7 +145,7 @@ export function AccessPanel({ slug, onGo }: { slug: string; onGo: () => void }) 
           <section key={group.name}>
             <h4 className="text-[17px] font-bold">{t(`group.${group.name}`)}</h4>
             <ul className="divide-y divide-border">
-              {group.rights.map((right) => {
+              {shownRights<RightName>(group.rights, (r) => Boolean(has(person, r))).map((right) => {
                 const found = has(person, right);
                 return (
                   <li key={right}>

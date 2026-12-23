@@ -3759,6 +3759,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scoring/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The match behind a scanned code, and what it is to me
+         * @description The code of a match (spec 056, story 7). It opens for visitors too, so that they see what
+         *     they sign in for. The address gives no right: an admin still has to allow the person.
+         */
+        get: operations["getMatchByCode"];
+        put?: never;
+        /**
+         * I want to score this match: volunteers for scoring and asks for it
+         * @description The code of a match (spec 056, story 7). It opens for visitors too, so that they see what
+         *     they sign in for. The address gives no right: an admin still has to allow the person.
+         */
+        post: operations["askByCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site/": {
         parameters: {
             query?: never;
@@ -4837,6 +4863,11 @@ export interface components {
             planned_at: string | null;
             /** Format: date-time */
             started_at: string | null;
+            /**
+             * Format: date-time
+             * @description "Get ready" was tapped: the match begins in a few minutes.
+             */
+            ready_at: string | null;
             usual_minutes: number;
             /** @description Minutes after the planned time. */
             late_after: number;
@@ -4874,7 +4905,8 @@ export interface components {
          */
         ControlItemStatusEnum: "READY" | "LIVE" | "ASIDE";
         /**
-         * @description * `START` - Start
+         * @description * `READY` - Get ready
+         *     * `START` - Start
          *     * `RESULT` - Result
          *     * `NOT_HERE` - Not here
          *     * `BACK` - Bring back
@@ -4887,7 +4919,7 @@ export interface components {
          *     * `GO_ON` - Go on after a break
          * @enum {string}
          */
-        ControlKindEnum: "START" | "RESULT" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlKindEnum: "READY" | "START" | "RESULT" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
         ControlLimits: {
             late_minutes: number;
             long_percent: number;
@@ -6052,10 +6084,14 @@ export interface components {
         FollowChange: {
             add?: string[];
             remove?: string[];
+            add_matches?: string[];
+            remove_matches?: string[];
         };
         FollowState: {
             signed_in: boolean;
             followed: string[];
+            /** @description Matches to hear of when they go live. */
+            matches: string[];
             own: string[];
             items: components["schemas"]["LiveItem"][];
         };
@@ -6965,6 +7001,33 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        /** @description Only what the public schedule shows too. */
+        MatchByCode: {
+            /** @description Slug of the event. */
+            event: string;
+            practice: boolean;
+            /** @description False: a race. */
+            is_match: boolean;
+            game: string;
+            game_hi: string;
+            place: string;
+            place_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            planned_at: string | null;
+            live: boolean;
+            state: components["schemas"]["MatchByCodeStateEnum"];
+        };
+        /**
+         * @description * `FREE` - FREE
+         *     * `ASKED` - ASKED
+         *     * `YOURS` - YOURS
+         *     * `TAKEN` - TAKEN
+         *     * `OVER` - OVER
+         * @enum {string}
+         */
+        MatchByCodeStateEnum: "FREE" | "ASKED" | "YOURS" | "TAKEN" | "OVER";
         MatchGiven: {
             item_ids: string[];
         };
@@ -7266,12 +7329,23 @@ export interface components {
             side_a: string;
             side_b: string;
             practice: boolean;
+            /** @description The slug of its event. */
+            event: string;
+            /**
+             * Format: uuid
+             * @description The match or race, if it is one.
+             */
+            item_id: string | null;
         };
         /**
          * @description * `SCORE_NOW` - The match I score is live
+         *     * `SCORE_SOON` - The match I score begins in a few minutes
          *     * `SCORE_NEXT` - A match I am going to score
+         *     * `CAN_SCORE` - A match that begins soon needs a scorer
+         *     * `ASKED` - I asked to score a match that begins soon
          *     * `PLAY_NOW` - My own match is live
          *     * `PLAY_NEXT` - My own match begins soon
+         *     * `WATCH_NOW` - A match I wait for is live
          *     * `NEEDS` - Things in Control that need me
          *     * `SCORERS` - People who want to score
          *     * `IN_TEAM` - I am in the team of volunteers
@@ -7279,7 +7353,7 @@ export interface components {
          *     * `NEWS_POSTED` - My news is on the site
          * @enum {string}
          */
-        MyAlertKindEnum: "SCORE_NOW" | "SCORE_NEXT" | "PLAY_NOW" | "PLAY_NEXT" | "NEEDS" | "SCORERS" | "IN_TEAM" | "CONTROLS" | "NEWS_POSTED";
+        MyAlertKindEnum: "SCORE_NOW" | "SCORE_SOON" | "SCORE_NEXT" | "CAN_SCORE" | "ASKED" | "PLAY_NOW" | "PLAY_NEXT" | "WATCH_NOW" | "NEEDS" | "SCORERS" | "IN_TEAM" | "CONTROLS" | "NEWS_POSTED";
         MyAlerts: {
             items: components["schemas"]["MyAlert"][];
             /** @description Ask again after so many seconds. */
@@ -8818,6 +8892,8 @@ export interface components {
             /** @default en */
             language: components["schemas"]["LanguageEnum"];
             follows?: string[];
+            /** @description Matches this device waits for; members keep theirs with the follows. */
+            matches?: string[];
         };
         PushUnsubscribe: {
             festival: string;
@@ -13250,6 +13326,8 @@ export interface operations {
             query?: {
                 /** @description Comma-separated ids followed on the device */
                 ids?: string;
+                /** @description Comma-separated matches of the device */
+                matches?: string;
             };
             header?: never;
             path: {
@@ -16762,6 +16840,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleBlock"];
+                };
+            };
+        };
+    };
+    getMatchByCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchByCode"];
+                };
+            };
+        };
+    };
+    askByCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchByCode"];
                 };
             };
         };

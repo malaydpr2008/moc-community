@@ -73,7 +73,8 @@ The site shows no phone number, but the phone of the caller does while calling. 
 
 ## Settled while building
 
-- At most five event admins, so that a stand-in can be named before somebody is taken out.
+- At most five event admins, so that a stand-in can be named before somebody is taken out. *Changed on 2026-12-23: the owner wants all
+  trusted volunteers who schedule and start matches to be event admins, so there is no limit any more (decisions 169 and 180).*
 - A volunteer may also become a match starter: someone who only starts matches and enters who won.
 - A task is for one game or the whole event, and for a half day or all days. It is not tied to a court, as the picture showed.
 - "Mark an entry as not playing" was not built. "Not here" for a match, a performance or both sides covers the day.

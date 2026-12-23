@@ -158,6 +158,7 @@ from events.views_people import (
 from events.views_scoring import (
     AskForMatchView,
     GiveUpMatchView,
+    MatchByCodeView,
     MatchScorerView,
     MyScoringView,
     TakeMatchBackView,
@@ -832,6 +833,7 @@ urlpatterns = [
         VolunteerRecordSheetView.as_view(),
         name="volunteer-record-sheet",
     ),
+    path("scoring/<uuid:item_id>/", MatchByCodeView.as_view(), name="match-by-code"),
     path(
         "festivals/<slug:slug>/scoring/",
         MyScoringView.as_view(),

@@ -850,12 +850,19 @@ export async function saveFestivalInfo(slug: string, payload: Omit<EventInfo, "c
   });
 }
 
-export async function fetchFollows(slug: string, deviceIds: string[]) {
-  const qs = deviceIds.length ? `?ids=${deviceIds.join(",")}` : "";
+export async function fetchFollows(slug: string, deviceIds: string[], deviceMatches: string[] = []) {
+  const asked = [
+    deviceIds.length ? `ids=${deviceIds.join(",")}` : "",
+    deviceMatches.length ? `matches=${deviceMatches.join(",")}` : "",
+  ].filter(Boolean);
+  const qs = asked.length ? `?${asked.join("&")}` : "";
   return apiFetch<FollowState>(`/api/v1/festivals/${encodeURIComponent(slug)}/follows/${qs}`);
 }
 
-export async function changeFollows(slug: string, change: { add?: string[]; remove?: string[] }) {
+export async function changeFollows(
+  slug: string,
+  change: { add?: string[]; remove?: string[]; add_matches?: string[]; remove_matches?: string[] },
+) {
   return apiFetch<FollowState>(`/api/v1/festivals/${encodeURIComponent(slug)}/follows/`, {
     method: "POST",
     body: JSON.stringify(change),
@@ -872,6 +879,7 @@ export async function subscribePush(payload: {
   keys: { p256dh: string; auth: string };
   language: "en" | "hi";
   follows: string[];
+  matches: string[];
 }) {
   return apiFetch<{ ok: boolean }>("/api/v1/push/subscribe/", { method: "POST", body: JSON.stringify(payload) });
 }

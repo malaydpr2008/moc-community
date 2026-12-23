@@ -11,6 +11,8 @@ import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { askForMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
+import { dayOf } from "@/lib/live";
+import { minutesUntil } from "@/lib/my-alerts";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +84,88 @@ function CanScore({ alert: a, onAsked }: { alert: MyAlert; onAsked: () => Promis
   );
 }
 
+/** What an event admin announced: come and watch, or come and play (spec 057, story 4). */
+function StartingSoon({ items, onGo }: { items: readonly MyAlert[]; onGo: () => void }) {
+  const { t, match } = useAlertWords();
+  const locale = useLocale();
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <section className="space-y-2.5">
+      <h3 className="font-heading text-lg font-bold">{t("soon.title")}</h3>
+      <ul className="space-y-2.5">
+        {items.map((a) => {
+          const minutes = a.at ? minutesUntil(a.at, now) : 0;
+          return (
+            <li key={a.id}>
+              <Link
+                href={a.url}
+                onClick={onGo}
+                className={cn(
+                  CARD,
+                  "block hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  a.mine && "border-2 border-primary",
+                )}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-primary">
+                    {minutes > 0 ? t("soon.in", { minutes }) : t("soon.now")}
+                    {a.practice && (
+                      <span className="ml-2 inline-block rounded-md bg-secondary px-2 font-semibold text-foreground">{t("practice")}</span>
+                    )}
+                  </span>
+                  {a.mine && (
+                    <span className="shrink-0 rounded-md bg-accent px-2 font-bold text-accent-foreground">{t("soon.yours")}</span>
+                  )}
+                </span>
+                <strong className="block break-words text-lg leading-7">{match(a)}</strong>
+                <span className="block break-words text-muted-foreground">
+                  {[pickField(locale, a, "game"), pickField(locale, a, "text"), pickField(locale, a, "place")].filter(Boolean).join(", ")}
+                </span>
+                {a.at && <span className="block text-muted-foreground">{t("soon.about", { time: timeInWords(locale, a.at) })}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <Link
+        href={`/events/${items[0]?.event}/schedule${items[0]?.at ? `?day=${dayOf(items[0].at)}` : ""}`}
+        onClick={onGo}
+        className={cn(BUTTON, LINE, "w-full")}
+      >
+        {t("soon.all")}
+      </Link>
+    </section>
+  );
+}
+
+const FIRST = new Set(["SCORE_NOW", "PLAY_NOW"]);
+
 export function AlertLines({
+  items,
+  onGo,
+  onAsked,
+}: {
+  items: readonly MyAlert[];
+  onGo: () => void;
+  onAsked: () => Promise<void>;
+}) {
+  const soon = items.filter((a) => a.kind === "STARTS_SOON");
+  const first = soon.length ? items.filter((a) => FIRST.has(a.kind)) : [];
+  const rest = items.filter((a) => a.kind !== "STARTS_SOON" && !first.includes(a));
+  return (
+    <div className="space-y-4">
+      {first.length > 0 && <Lines items={first} onGo={onGo} onAsked={onAsked} />}
+      {soon.length > 0 && <StartingSoon items={soon} onGo={onGo} />}
+      {rest.length > 0 && <Lines items={rest} onGo={onGo} onAsked={onAsked} />}
+    </div>
+  );
+}
+
+function Lines({
   items,
   onGo,
   onAsked,

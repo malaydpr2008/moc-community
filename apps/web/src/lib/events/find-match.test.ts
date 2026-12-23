@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { findRows, fromQuery, inSections, matchRows, NO_FILTER, toQuery, whatHelps, type RowSource } from "./find-match.ts";
+import type { ProjectedScheduleTrack } from "./schedule";
+
+const D1 = "2027-01-02";
+const D2 = "2027-01-03";
+const at = (time: string, day = D1) => `${day}T${time}:00Z`;
+
+const source: RowSource = {
+  modules: [
+    { id: "g1", name: "Game One", name_hi: "खेल एक", slug: "game-one" },
+    { id: "g2", name: "Game Two", name_hi: "खेल दो", slug: "game-two" },
+    { id: "st", name: "Stage", name_hi: "मंच", slug: "stage", live_status: "SCHEDULED" },
+    { id: "ru", name: "Running", slug: "running", live_status: "SCHEDULED" },
+  ],
+  categories: [
+    { id: "g1m", module_id: "g1", name: "Men", name_hi: "पुरुष", format: "KNOCKOUT" },
+    { id: "g2m", module_id: "g2", name: "Men", name_hi: "पुरुष", format: "KNOCKOUT" },
+    { id: "g2w", module_id: "g2", name: "Women", name_hi: "महिला", format: "KNOCKOUT" },
+    { id: "solo", module_id: "st", name: "Solo", format: "STAGE_SEQUENCE" },
+    { id: "kids", module_id: "ru", name: "Children", format: "DIRECT_PODIUM" },
+    { id: "done", module_id: "ru", name: "Women", format: "DIRECT_PODIUM", winners_published: true },
+  ],
+  matches: [
+    { id: "live", category_id: "g1m", status: "IN_PROGRESS", side_a_name: "Asha", side_b_name: "Dev", side_a_registration_id: "ra", side_b_registration_id: "rd", started_at: at("05:10"), score_payload: { summary: "14 - 11" } },
+    { id: "next", category_id: "g1m", status: "SCHEDULED", side_a_name: "Asha", side_b_name: "Ravi", side_a_registration_id: "ra", round_label: "Semi-final", round_label_hi: "सेमीफ़ाइनल", soon_at: at("06:30") },
+    { id: "later", category_id: "g2w", status: "SCHEDULED", side_a_name: "Meera", side_b_name: "TBD" },
+    { id: "blank", category_id: "g2w", status: "SCHEDULED", side_a_name: "TBD", side_b_name: "" },
+    { id: "unplanned", category_id: "g2w", status: "SCHEDULED", side_a_name: "Isha", side_b_name: "Pooja" },
+    { id: "first", category_id: "g2m", status: "COMPLETED", side_a_name: "Dev", side_b_name: "Ravi", winner_side: "B", ended_at: at("04:00"), score_payload: { summary: "Ravi won", quick: true } },
+    { id: "last", category_id: "g2m", status: "COMPLETED", side_a_name: "Dev", side_b_name: "Asha", winner_side: "", ended_at: at("05:00"), score_payload: { missing: true } },
+    { id: "bye", category_id: "g2m", status: "COMPLETED", side_a_name: "Dev", side_b_name: "", score_payload: { bye: true } },
+    { id: "gone", category_id: "g2m", status: "CANCELLED", side_a_name: "Dev", side_b_name: "Asha" },
+  ],
+  performances: [
+    { id: "p1", category_id: "solo", registration_id: "rm", performer_name: "Meera", title_or_topic: "A song", status: "SCHEDULED" },
+    { id: "p2", category_id: "solo", performer_name: "Nobody", status: "ABSENT" },
+  ],
+};
+
+const block = (id: string, more: object) => ({ id, order_index: 0, duration_minutes: 20, state: "QUEUED", projected_start_at: null, projected_end_at: null, ...more });
+const track = (id: string, day_number: number, title: string, blocks: object[], module = "g2") =>
+  ({ id, day_number, title, title_hi: "", activity_module_id: module, default_item_minutes: 20, state: "NOT_STARTED", blocks }) as unknown as ProjectedScheduleTrack;
+const tracks = [
+  track("t1", 1, "Court 1", [
+    block("b1", { match_id: "next", projected_start_at: at("07:00") }),
+    block("b2", { match_id: "later", projected_start_at: at("08:00") }),
+    block("b3", { match_id: "blank", projected_start_at: at("08:00") }),
+    block("b4", { title: "Welcome", title_hi: "स्वागत", projected_start_at: at("03:30") }),
+    block("b5", { title: "Not held", state: "SKIPPED" }),
+  ]),
+  track("t2", 2, "Main stage", [block("b6", { category_id: "solo", projected_start_at: at("10:00", D2) })], "st"),
+];
+const entries = new Map([
+  ["ra", ["Asha", "आशा", "Rampura"]],
+  ["rd", ["Dev", "देव", "Sagarpur"]],
+]);
+const make = (locale = "en") =>
+  matchRows(source, tracks, { locale, dayOf: (iso) => iso.slice(0, 10), dateOfDay: (d) => (d === 1 ? D1 : D2), entries });
+const rows = make();
+const row = (id: string) => rows.find((r) => r.id === id)!;
+const ids = (list: readonly { id: string }[]) => list.map((r) => r.id);
+const NONE = new Set<string>();
+
+test("every match, race and performance is in the list, but no bye and nothing cancelled", () => {
+  assert.deepEqual(ids(rows).sort(), ["b4", "blank", "done", "first", "kids", "last", "later", "live", "next", "p1", "unplanned"].sort());
+  assert.equal(row("kids").kind, "race");
+  assert.equal(row("kids").state, "upcoming");
+  assert.equal(row("done").state, "finished");
+  assert.equal(row("unplanned").time, null);
+  assert.equal(row("b4").names[0], "Welcome");
+});
+
+test("the time of an announcement wins over the plan, and the start over both", () => {
+  assert.equal(row("next").time, at("06:30"));
+  assert.equal(row("next").soon, true);
+  assert.equal(row("live").time, at("05:10"));
+  assert.equal(row("later").time, at("08:00"));
+  assert.equal(row("p1").time, at("10:00", D2));
+  assert.equal(row("p1").place, "Main stage");
+});
+
+test("a result says who won, and a missing one says nothing", () => {
+  assert.deepEqual([row("first").winner, row("first").score], ["Ravi", ""]);
+  assert.deepEqual([row("last").winner, row("last").score], ["", ""]);
+  assert.deepEqual([row("live").winner, row("live").score], ["", "14 - 11"]);
+  assert.deepEqual(row("later").names, ["Meera", ""]);
+});
+
+test("live comes first, then the next by time, then the newest result", () => {
+  const parts = inSections(rows);
+  assert.deepEqual(parts.map((p) => p.state), ["live", "upcoming", "finished"]);
+  assert.deepEqual(ids(parts[1]!.rows).slice(0, 5), ["b4", "next", "later", "blank", "p1"]);
+  assert.deepEqual(ids(parts[2]!.rows), ["last", "first", "done"]);
+});
+
+test("search finds both scripts, villages, games, groups, rounds and places", () => {
+  const find = (text: string, list = rows) => ids(findRows(list, { ...NO_FILTER, text }, NONE)).sort();
+  assert.deepEqual(find("आशा"), ["live", "next"]);
+  assert.deepEqual(find("rampura sagar"), ["live"]);
+  assert.deepEqual(find("semi asha"), ["next"]);
+  assert.deepEqual(find("महिला court"), ["blank", "later"]);
+  assert.deepEqual(find("main STAGE"), ["p1"]);
+  assert.deepEqual(find("song", make("hi")), ["p1"]);
+  assert.deepEqual(find("nobody at all"), []);
+});
+
+test("filters work together, and one group goes over all games", () => {
+  const with_ = (by: object, own = NONE) => ids(findRows(rows, { ...NO_FILTER, ...by }, own)).sort();
+  assert.deepEqual(with_({ group: "men" }), ["first", "last", "live", "next"]);
+  assert.deepEqual(with_({ group: "men", game: "game-one" }), ["live", "next"]);
+  assert.deepEqual(with_({ day: D2 }), ["p1"]);
+  assert.deepEqual(with_({ mine: true }, new Set(["ra"])), ["live", "next"]);
+  assert.deepEqual(with_({ mine: true }), []);
+});
+
+test("an empty list says which filter to take away", () => {
+  const by = { ...NO_FILTER, game: "game-one", group: "women", state: "live" as const };
+  assert.deepEqual(whatHelps(rows, by, NONE), [{ filter: "group", count: 1 }]);
+});
+
+test("the address keeps the filters and forgets what it does not know", () => {
+  const by = { text: "आशा r", state: "live" as const, day: D1, game: "game-one", group: "men", mine: true };
+  assert.deepEqual(fromQuery(toQuery(by)), by);
+  assert.equal(toQuery(NO_FILTER), "");
+  assert.deepEqual(fromQuery("?show=soon"), NO_FILTER);
+});

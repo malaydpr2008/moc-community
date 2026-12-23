@@ -27,6 +27,11 @@ def default_last_points(points: int) -> int:
     return 15 if points == 25 else points
 
 
+def default_cap(config: dict[str, Any], points: int) -> int:
+    """Games to 21 for one or two players end at 30–29 at the latest; others go on. 0: no end."""
+    return 30 if points == 21 and config.get("allow_doubles", True) else 0
+
+
 def rules_from(config: dict[str, Any] | None) -> dict[str, Any]:
     config = config or {}
     points = int(config.get("points_to_win") or 25)
@@ -35,6 +40,9 @@ def rules_from(config: dict[str, Any] | None) -> dict[str, Any]:
         "points": points,
         "last_points": int(config.get("last_set_points") or default_last_points(points)),
         "win_by_two": bool(config.get("win_by_two", True)),
+        "cap": default_cap(config, points)
+        if config.get("points_cap") in (None, "")
+        else int(config["points_cap"]),
     }
 
 
@@ -76,6 +84,8 @@ def clean_setup(raw: dict[str, Any], config: dict[str, Any] | None = None) -> di
         "points": _whole(rules["points"], "points", 1, 200),
         "last_points": _whole(rules["last_points"], "last_points", 1, 200),
         "win_by_two": bool(rules["win_by_two"]),
+        # Only from the match itself: one that began before there was such an end has none.
+        "cap": _whole(raw.get("cap") or 0, "cap", 0, 400),
         "serves": [s if s in ("A", "B") else "" for s in serves[:best_of]],
     }
 
@@ -121,8 +131,12 @@ def replay(points: list[dict[str, str]], setup: dict[str, Any]) -> dict[str, Any
         return setup["last_points"] if best_of > 1 and index == best_of - 1 else setup["points"]
 
     def won(mine: int, theirs: int, index: int) -> bool:
-        lead = 2 if setup["win_by_two"] else 1
-        return mine >= target(index) and mine - theirs >= lead
+        if mine < target(index):
+            return False
+        cap = setup.get("cap") or 0
+        if not setup["win_by_two"] or (cap > target(index) and mine >= cap):
+            return mine > theirs
+        return mine - theirs >= 2
 
     sets: list[dict[str, int]] = []
     sets_won = {"A": 0, "B": 0}

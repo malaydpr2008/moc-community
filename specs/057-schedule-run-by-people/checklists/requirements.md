@@ -16,7 +16,7 @@
 - [x] Success criteria have numbers
 - [x] Edge cases and limits are named
 - [x] Dependencies and assumptions are named
-- [ ] No open questions: three wait for the owner. Each has a proposal, and planning can begin with it
+- [ ] No open questions: one waits for the owner (all phones for a final). It has a proposal, and planning can begin with it
 
 ## Feature Readiness
 

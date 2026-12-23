@@ -17,7 +17,6 @@ const BADGE: Record<ItemState, string> = {
   live: "bg-red-600 text-white",
   waiting: "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
   upcoming: "bg-secondary text-secondary-foreground",
-  delayed: "bg-amber-500 text-white",
   finished: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200",
   cancelled: "bg-stone-200 text-stone-700 line-through dark:bg-stone-800 dark:text-stone-300",
 };

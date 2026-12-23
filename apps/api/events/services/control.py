@@ -41,12 +41,11 @@ from events.permissions import (
     event_admin_phase,
     scores_item,
 )
-from events.services import other_results, push, scoring_jobs, volunteer_work
+from events.services import match_steps, other_results, push, scoring_jobs, volunteer_work
 from events.services.brackets import (
-    NextMatchDecidedError,
     advance_knockout_winner,
-    assert_can_clear_match_result,
     clear_knockout_advance,
+    matches_after,
     needs_winner,
 )
 from events.services.control_board import (
@@ -66,9 +65,15 @@ from events.services.cultural import (
     update_performance_stage_status,
 )
 from events.services.event_days import event_day_number, event_days
+from events.services.final_score import counted, is_missing, problem
+from events.services.innings import lineups_of
 from events.services.live_guard import set_module_live_status
+from events.services.match_rules import MOMENT
 from events.services.schedule import apply_schedule_action, mark_linked_blocks_completed
-from events.services.templates import validate_and_normalize_score_payload
+from events.services.templates import (
+    GAME_TEMPLATE_TYPES,
+    validate_and_normalize_score_payload,
+)
 from events.services.winners import (
     PodiumError,
     category_podium_snapshot,
@@ -84,6 +89,9 @@ MOST_MINUTES = 180
 OLDEST = timedelta(hours=24)
 # Late changes of a phone: nobody should come to a court for a call that is over.
 CALL_VALID = timedelta(minutes=5)
+SOON_MINUTES = (15, 30)
+# Announced again for nearly the same time: nothing new to tell.
+SAME_TIME = timedelta(minutes=5)
 
 MATCH_FIELDS = (
     "status",
@@ -95,12 +103,14 @@ MATCH_FIELDS = (
     "ended_at",
     "aside_at",
     "ready_at",
+    "soon_at",
 )
 SIDES = ("side_a_registration", "side_b_registration")
 TARGETS = {
     Kind.READY: ("match",),
     Kind.START: ("match", "performance", "module"),
     Kind.RESULT: ("match",),
+    Kind.REOPEN: ("match",),
     Kind.NOT_HERE: ("match", "performance"),
     Kind.BACK: ("match", "performance"),
     Kind.DONE: ("performance", "module"),
@@ -108,11 +118,16 @@ TARGETS = {
     Kind.PUBLISH: ("category",),
     Kind.CALL_BOTH: ("match",),
 }
+# What a finished innings says about its end. After "Open again" it is worked out anew.
+WORDS_OF_THE_END = (
+    *("summary", "result_text", "no_result"),
+    *("decided_by", "decided_winner", "decided_reason"),
+)
 TIMES = (Kind.SHIFT, Kind.BREAK, Kind.GO_ON)
 # After the last evening only results can still be put right.
 # What the scorer of one match may do with it (spec 055).
 OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
-CORRECTIONS = (Kind.RESULT, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
+CORRECTIONS = (Kind.RESULT, Kind.REOPEN, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
 
 
 class ControlError(Exception):
@@ -265,20 +280,26 @@ class _Run:
     # The kinds
 
     def ready(self) -> None:
-        """A few minutes before play: the scorer comes, or volunteers hear that one is needed. The
-        match is not live yet, so its followers hear nothing."""
+        """ "Starts soon" (spec 057): every member reads it in the bell, and the phones of its
+        players, their followers and its scorer ring. Without a scorer, volunteers are asked."""
         match = self.action.match
         assert match is not None
         if match.status != Match.Status.SCHEDULED:
             raise ControlError("already_done")
         if not sides_known(match):
             raise ControlError("sides_unknown")
-        if match.ready_at is not None:
+        minutes = self.data.get("minutes") or SOON_MINUTES[0]
+        if minutes not in SOON_MINUTES:
+            raise ControlError("bad_action")
+        begins = self.at + timedelta(minutes=minutes)
+        if begins <= timezone.now():
+            raise ControlError("soon_over")  # The phone was offline for longer than that.
+        if match.soon_at is not None and abs(match.soon_at - begins) < SAME_TIME:
             return  # Two people tapped.
-        match.ready_at, match.aside_at = self.at, None
+        match.ready_at, match.soon_at, match.aside_at = self.at, begins, None
         self.save_match(match)
-        if timezone.now() - self.at <= CALL_VALID:
-            scoring_jobs.tell_ready(match, self.actor, wait=UNDO_SECONDS)
+        push.notify_soon(match.pk, begins, wait=UNDO_SECONDS)
+        scoring_jobs.tell_ready(match, self.actor, wait=UNDO_SECONDS)
 
     def start(self) -> None:
         if match := self.action.match:
@@ -333,15 +354,18 @@ class _Run:
         if self.data.get("other"):
             self.choose(match)
             return
-        winner = str(self.data.get("winner") or "")
-        level = not winner
+        if self.data.get("later"):
+            self.result_later(match)
+            return
+        winner, score, level = self._what_came_out(match)
         if level and needs_winner(match):
             raise ControlError("who_goes_on")
-        if winner not in ("", "A", "B"):
-            raise ControlError("bad_action")
         if match.status in FINISHED:
             if match.status == Match.Status.COMPLETED and (
-                match.winner_side == winner and match.is_draw == level and not self.data.get("note")
+                match.winner_side == winner
+                and match.is_draw == level
+                and not self.data.get("note")
+                and score in (None, match.score_payload)
             ):
                 return
             self._may_correct(match)
@@ -349,11 +373,145 @@ class _Run:
         name = match.side_a_name if winner == "A" else match.side_b_name
         self.go_live(match.category.module)
         match.status, match.winner_side, match.is_draw = Match.Status.COMPLETED, winner, level
-        match.score_payload = _payload_with_winner(
-            match, note or ("Draw" if level else f"{name} won"), bool(note)
+        match.score_payload = (
+            score
+            if score is not None
+            else _payload_with_winner(
+                match, note or ("Draw" if level else f"{name} won"), bool(note)
+            )
         )
         self.finish(match)
         push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
+
+    def _what_came_out(self, match: Match) -> tuple[str, dict[str, Any] | None, bool]:
+        """(winner, a typed score, level). Only event admins may finish without a final score."""
+        winner = str(self.data.get("winner") or "")
+        if winner not in ("", "A", "B"):
+            raise ControlError("bad_action")
+        module = match.category.module
+        typed = self.data.get("score")
+        if isinstance(typed, dict) and typed:
+            if counted(match.score_payload) and not _leads(self.actor, self.festival):
+                raise ControlError("has_points")
+            score, found, level = validate_and_normalize_score_payload(
+                template_type=module.template_type,
+                template_config=module.template_config,
+                score_payload={
+                    k: v for k, v in typed.items() if k not in ("result_later", "bye", "quick")
+                },
+                side_a_name=match.side_a_name,
+                side_b_name=match.side_b_name,
+                is_knockout=False,  # `result` says it in the words of Control.
+                status=Match.Status.COMPLETED,
+                lineups=lineups_of(match),
+            )
+            if code := problem(module.template_type, module.template_config, score, None):
+                raise ControlError(code)
+            if winner and winner != found:
+                raise ControlError("score_other_winner")
+            return found, score, level
+        old = match.score_payload or {}
+        style, config = module.template_type, module.template_config
+        # Typed on the score page, and not finished there.
+        drafted = bool(old.get("sets")) and match.status not in FINISHED
+        if counted(old) or drafted:
+            if not problem(style, config, old, lineups_of(match)):
+                _, found, level = validate_and_normalize_score_payload(
+                    template_type=style,
+                    template_config=config,
+                    score_payload=old,
+                    side_a_name=match.side_a_name,
+                    side_b_name=match.side_b_name,
+                    status=Match.Status.COMPLETED,
+                    lineups=lineups_of(match),
+                )
+                # "Finish" on a final score names no winner: the points say who it is.
+                if "winner" in self.data and found != winner:
+                    raise ControlError("score_other_winner")
+                return found, None, level
+            if not _leads(self.actor, self.festival):
+                raise ControlError("score_not_final")
+            if counted(old) and not str(self.data.get("note") or "").strip():
+                raise ControlError("say_why")
+        elif (
+            module.template_type != ActivityModule.TemplateType.WIN_DRAW_LOSS
+            and module.template_type in GAME_TEMPLATE_TYPES
+            and not _leads(self.actor, self.festival)
+        ):
+            raise ControlError("score_needed")
+        return winner, None, not winner
+
+    def result_later(self, match: Match) -> None:
+        """Finished, and the result comes when somebody finds it. Nobody goes on until then."""
+        if not _leads(self.actor, self.festival):
+            raise ControlError("forbidden")
+        if match.status in FINISHED:
+            raise ControlError("already_done")
+        if counted(match.score_payload):
+            raise ControlError("has_points")
+        self.go_live(match.category.module)
+        match.status, match.winner_side, match.is_draw = Match.Status.COMPLETED, "", False
+        match.score_payload = {"result_later": True, "summary": ""}
+        self.finish(match)
+
+    def reopen(self) -> None:
+        """The way back from a wrong finish (story 4). The result, the winner's place in the next
+        round and the posted winners are taken back; counted points and the scorer stay."""
+        match = self.action.match
+        assert match is not None
+        if match.status not in FINISHED:
+            raise ControlError("already_open")
+        if (match.score_payload or {}).get("bye"):
+            raise ControlError("bad_action")
+        _refuse_if_next_started(match)
+        for other in _next_ones(match):
+            self.watch.add(other, *SIDES, must=True)
+        clear_knockout_advance(match)
+        old = match.score_payload or {}
+        keeps = counted(old)
+        match.score_payload = (
+            {k: v for k, v in old.items() if k not in WORDS_OF_THE_END} if keeps else {}
+        )
+        if keeps:
+            module = match.category.module
+            match.score_payload, _, _ = validate_and_normalize_score_payload(
+                template_type=module.template_type,
+                template_config=module.template_config,
+                score_payload=match.score_payload,
+                side_a_name=match.side_a_name,
+                side_b_name=match.side_b_name,
+                status=Match.Status.IN_PROGRESS,
+                lineups=lineups_of(match),
+            )
+        live = keeps or match.started_at is not None
+        match.status = Match.Status.IN_PROGRESS if live else Match.Status.SCHEDULED
+        match.winner_side, match.winner_registration, match.is_draw = "", None, False
+        match.ended_at = match.aside_at = match.ready_at = match.soon_at = None
+        self.save_match(match)
+        state = ScheduleBlock.State.IN_PROGRESS if live else ScheduleBlock.State.QUEUED
+        for block in self.blocks(match_id=match.pk):
+            if block.state == ScheduleBlock.State.COMPLETED:
+                block.state, block.actual_ended_at = state, None
+                _save(block, ("state", "actual_ended_at"), self.at)
+        days = event_days(self.festival)
+        if live and (days is None or self.at < days.live_until):
+            self.go_live(match.category.module, again=True)
+        if match.category.winners_published:
+            category = match.category
+            self.watch.add(category, "winners_published")
+            category.winners_published = False
+            _save(category, ("winners_published",), self.at)
+        self._settle(match)
+
+    def _settle(self, match: Match) -> None:
+        self.watch.extra.append(
+            {
+                "model": "OtherResults",
+                "pk": str(match.pk),
+                "fields": {"settled": [[], other_results.settle(match)]},
+                "must": True,
+            }
+        )
 
     def choose(self, match: Match) -> None:
         """An admin looked at two different results (spec 055 FR-007): keep the first, or take the
@@ -379,18 +537,11 @@ class _Run:
                 )
             self.finish(match)
             push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
-        self.watch.extra.append(
-            {
-                "model": "OtherResults",
-                "pk": str(match.pk),
-                "fields": {"settled": [[], other_results.settle(match)]},
-                "must": True,
-            }
-        )
+        self._settle(match)
 
     def _may_correct(self, match: Match) -> None:
-        """The Organizer and the event admins put a result right; a helper only their own one. And
-        a phone that was offline does not overwrite a newer result."""
+        """Event admins and the Organizer put a result right; a scorer only their own one, a moment
+        after it. And a phone that was offline does not overwrite a newer result."""
         last = (
             ControlAction.objects.filter(
                 match=match, kind__in=(Kind.RESULT, Kind.NOT_HERE), undone_at__isnull=True
@@ -401,10 +552,15 @@ class _Run:
         )
         if last is not None and last.made_at > self.at:
             raise ControlError("newer_result")
+        leads = _leads(self.actor, self.festival)
+        if is_missing(match.score_payload) and leads:
+            return  # The first result this match gets.
         own = self.actor.pk == match.recorded_by_id or self.actor == other_results.last_by(match)[0]
+        if not leads and match.ended_at and self.at - match.ended_at > MOMENT:
+            own = False
         # "open": the phone still showed the match as not over. Then also an admin did not put a
         # result right, but entered a second one without knowing of the first.
-        if not own and (self.data.get("open") or not _leads(self.actor, self.festival)):
+        if not own and (self.data.get("open") or not leads):
             raise ControlError("already_done")
 
     def not_here(self) -> None:
@@ -423,7 +579,7 @@ class _Run:
             raise ControlError("already_done")
         if side == "BOTH":
             match.status, match.started_at, match.aside_at = Match.Status.SCHEDULED, None, self.at
-            match.ready_at = None
+            match.ready_at = match.soon_at = None
             self.save_match(match)
             return
         if not sides_known(match):
@@ -658,6 +814,7 @@ _DO: dict[str, Callable[[_Run], None]] = {
     Kind.READY: _Run.ready,
     Kind.START: _Run.start,
     Kind.RESULT: _Run.result,
+    Kind.REOPEN: _Run.reopen,
     Kind.NOT_HERE: _Run.not_here,
     Kind.BACK: _Run.back,
     Kind.DONE: _Run.done,
@@ -670,11 +827,13 @@ _DO: dict[str, Callable[[_Run], None]] = {
 }
 
 
-def _count(action: ControlAction, actor: MemberProfile, before: str) -> None:
-    """For the record of volunteers, which only the site admins see (spec 055 story 4)."""
+def _count(action: ControlAction, actor: MemberProfile, before: dict[str, Any]) -> None:
+    """For the record of volunteers, which only the site admins see (spec 055 story 4), and the
+    names of each step for the event admins (spec 057)."""
     if action.match:
-        action.match.refresh_from_db(fields=["status", "score_payload"])
-        volunteer_work.match_changed(actor, action.match, before)
+        action.match.refresh_from_db(fields=[*MATCH_FIELDS])
+        volunteer_work.match_changed(actor, action.match, before["status"])
+        match_steps.tapped(action, actor, before)
     elif action.kind == Kind.PODIUM and action.category:
         volunteer_work.race_done(actor, action.category)
     elif action.kind in (Kind.START, Kind.DONE) and action.performance:
@@ -708,17 +867,10 @@ def _night_after(festival: Festival, at: datetime) -> datetime | None:
 
 def _next_ones(match: Match) -> list[Match]:
     """Matches that get the winner or the loser of this one."""
-    out = [match.next_match] if match.next_match_id else []
-    if match.draw_id and match.next_match_id:
-        out += list(Match.objects.filter(draw_id=match.draw_id, stage="THIRD"))
-    return [m for m in out if m is not None]
+    return matches_after(match)
 
 
 def _refuse_if_next_started(match: Match) -> None:
-    try:
-        assert_can_clear_match_result(match)
-    except NextMatchDecidedError as exc:
-        raise ControlError("next_match_started") from exc
     if any(m.status != Match.Status.SCHEDULED for m in _next_ones(match)):
         raise ControlError("next_match_started")
 
@@ -909,6 +1061,8 @@ class ControlActionSyncHandler:
             if not can_move_times(actor, festival.pk):
                 raise ForbiddenSyncError("forbidden")
             return
+        if action.kind == Kind.REOPEN and phase not in (LIVE, CORRECT):
+            raise ForbiddenSyncError("ask_event_admin")
         module = self._module(action)
         if action.kind == Kind.PUBLISH:
             if phase not in (LIVE, CORRECT):
@@ -943,6 +1097,13 @@ class ControlActionSyncHandler:
             actor, instance.match_id or instance.category_id
         ):
             return  # The job ended with this tap. It can still be taken back for a moment.
+        if (
+            instance.kind in (Kind.RESULT, Kind.NOT_HERE)
+            and instance.match_id
+            and timezone.now() - instance.created_at > MOMENT
+            and not _leads(actor, instance.festival)
+        ):
+            raise ForbiddenSyncError("ask_event_admin")  # Undo would open the match again.
         self._check(actor, instance)
 
     def create_instance(
@@ -974,10 +1135,10 @@ class ControlActionSyncHandler:
                     run.watch.add(action.match, *MATCH_FIELDS, must=True)
                 if action.performance:
                     run.watch.add(action.performance, "status", must=True)
-                before = action.match.status if action.match else ""
+                before = match_steps.look(action.match) if action.match else {}
                 _DO[action.kind](run)
-                _count(action, actor, before)
                 action.changes = run.watch.changes()
+                _count(action, actor, before)
                 action.save(force_insert=True)
                 record(
                     actor,
@@ -1028,6 +1189,10 @@ class ControlActionSyncHandler:
                     now = timezone.now()
                     _undo(action, actor, now)
                     _count_undone(action)
+                    if action.match and any(c["model"] == "Match" for c in action.changes):
+                        match_steps.add(
+                            action.match, match_steps.Kind.UNDO, actor, now, action.kind
+                        )
                     action.undone_at, action.undone_by = now, actor
                     action.version += 1
                     action.save(update_fields=["undone_at", "undone_by", "version", "updated_at"])

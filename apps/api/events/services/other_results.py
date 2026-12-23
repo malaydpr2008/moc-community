@@ -15,6 +15,7 @@ from accounts.models import MemberProfile
 from accounts.role_time import acting_time
 from events.models import ControlAction, Festival, Match, OtherResult
 from events.services.brackets import needs_winner
+from events.services.final_score import is_missing
 from events.services.innings import ScorecardError, lineups_of
 from events.services.templates import validate_and_normalize_score_payload
 from sync_engine.models import SyncMutationLog
@@ -79,8 +80,11 @@ def keep_tap(action: ControlAction, member: MemberProfile) -> bool:
         return False
     if action.kind == Kind.RESULT:
         winner = str(data.get("winner") or "")
-        if winner not in ("", "A", "B") or data.get("other"):
+        if winner not in ("", "A", "B") or data.get("other") or data.get("later"):
             return False
+        if data.get("score"):
+            sent = {"status": Match.Status.COMPLETED, "score_payload": data["score"]}
+            return keep_sent(match, member, sent, made_at=action.made_at)
         return keep(match, member, winner, made_at=action.made_at)
     if action.kind == Kind.NOT_HERE and data.get("side") in ("A", "B"):
         winner = "B" if data["side"] == "A" else "A"
@@ -112,10 +116,17 @@ def _read(match: Match, payload: dict[str, Any]) -> tuple[str, bool, dict[str, A
     return winner, status == Match.Status.WALKOVER, points
 
 
-def keep_sent(match: Match, member: MemberProfile, payload: dict[str, Any]) -> bool:
-    """From live scoring: the whole match with its points."""
+def keep_sent(
+    match: Match,
+    member: MemberProfile,
+    payload: dict[str, Any],
+    made_at: datetime | None = None,
+) -> bool:
+    """From live scoring: the whole match with its points. Or a score typed in Control."""
     found = _read(match, payload)
-    return found is not None and keep(match, member, found[0], walkover=found[1], score=found[2])
+    return found is not None and keep(
+        match, member, found[0], walkover=found[1], score=found[2], made_at=made_at
+    )
 
 
 def says_something_else(match: Match, payload: dict[str, Any]) -> bool:
@@ -173,6 +184,7 @@ def side_by_side(rows: list[OtherResult]) -> list[dict[str, Any]]:
             "id": None if is_match else row.pk,
             "winner": side,
             "winner_name": {"A": match.side_a_name, "B": match.side_b_name}.get(side, ""),
+            "missing": is_missing(row.score_payload),
             "walkover": row.status == Match.Status.WALKOVER if is_match else row.walkover,
             "score": _text(row.score_payload),
             "who": member.full_name if member else "",

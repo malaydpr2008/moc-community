@@ -82,7 +82,16 @@ def test_a_walkover_keeps_the_points_and_names_the_winner() -> None:
 
 
 def test_rules_come_from_the_game_and_start_at_25_15_and_a_two_point_lead() -> None:
-    assert rules_from({}) == {"best_of": 3, "points": 25, "last_points": 15, "win_by_two": True}
+    assert rules_from({}) == {
+        "best_of": 3,
+        "points": 25,
+        "last_points": 15,
+        "win_by_two": True,
+        "cap": 0,
+    }
+    assert rules_from({"points_to_win": 21})["cap"] == 30
+    assert rules_from({"points_to_win": 21, "points_cap": 0})["cap"] == 0
+    assert rules_from({"points_to_win": 21, "allow_doubles": False})["cap"] == 0
     assert rules_from({"points_to_win": 21})["last_points"] == 21
     assert rules_from({"points_to_win": 25, "last_set_points": 25})["last_points"] == 25
     config = normalize_template_config(SETS, {"points_to_win": 25, "last_set_points": "15"})

@@ -10,19 +10,17 @@ import type { ShownBoard } from "@/lib/control";
 import { setControlLimits } from "@/lib/events/control-api";
 import { cn } from "@/lib/utils";
 
-const LATE = [3, 5, 10, 15] as const;
 const LONG = [25, 33, 50, 100] as const;
 
-/** Spec 046 FR-008: the organizer decides when Control calls something late or too long. */
+/** Spec 046 FR-008: the organizer decides when Control says that a match runs longer than usual. */
 export function LimitsView({ slug, board, onBack, onSaved }: { slug: string; board: ShownBoard; onBack: () => void; onSaved: () => void }) {
   const t = useTranslations("control");
-  const [late, setLate] = React.useState<number>(board.limits?.late_minutes ?? 5);
   const [long, setLong] = React.useState<number>(board.limits?.long_percent ?? 33);
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<"offlineLimits" | "callFailed" | null>(null);
   const save = async () => {
     setBusy(true);
-    const res = await orOffline(setControlLimits(slug, { late_minutes: late, long_percent: long }));
+    const res = await orOffline(setControlLimits(slug, { late_minutes: board.limits?.late_minutes ?? 5, long_percent: long }));
     setBusy(false);
     if (res.ok) onSaved();
     else setProblem(res.status === 0 ? "offlineLimits" : "callFailed");
@@ -30,10 +28,6 @@ export function LimitsView({ slug, board, onBack, onSaved }: { slug: string; boa
   return (
     <div className="space-y-5">
       <Head title={t("limits")} onBack={onBack} />
-      <section className="space-y-2">
-        <h2 className={H2}>{t("lateAfter")}</h2>
-        <Choice label={t("lateAfter")} columns={2} value={late} onPick={setLate} options={LATE.map((n) => ({ value: n, text: t("min", { n }) }))} />
-      </section>
       <section className="space-y-2">
         <h2 className={H2}>{t("longAfter")}</h2>
         <Choice

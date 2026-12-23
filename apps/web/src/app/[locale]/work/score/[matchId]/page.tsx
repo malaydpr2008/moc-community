@@ -7,10 +7,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { ScoredByMe } from "@/components/domain/scored-by-me";
 import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
+import { leadsEvent } from "@/lib/leads";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import {
   dismissRejectedMutation,
@@ -59,6 +61,7 @@ export default function MatchScorerPage() {
   const [isCasual, setIsCasual] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [finishedAt, setFinishedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
@@ -171,6 +174,8 @@ export default function MatchScorerPage() {
 
   const canOverride = canOverrideNotLive(session, match.festival_id);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const leads = leadsEvent(session, match.festival_id);
+  const finished = match.status === "COMPLETED" || match.status === "WALKOVER";
   const lockedForUser = nonLive && !canOverride;
   const nonLiveMessage =
     moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
@@ -331,7 +336,7 @@ export default function MatchScorerPage() {
       {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} />}
 
       {/* Spec 032: point by point, for games that chose it. */}
-      {usesRally(match) && (
+      {usesRally(match) && !finished && (
         <RallyLink matchId={match.id} replaces={Array.isArray(match.score_payload?.points) && match.score_payload.points.length > 0} />
       )}
 
@@ -341,6 +346,15 @@ export default function MatchScorerPage() {
         </div>
       )}
 
+      {/* A finished match is opened again by an event admin, not changed by its scorer (spec 057). */}
+      {finished && !leads && !isCasual ? (
+        <div className="space-y-3">
+          <p className="break-words rounded-xl bg-muted p-4 text-lg font-bold">
+            {t("finishedNow", { summary: String(match.score_payload?.summary ?? "") })}
+          </p>
+          <ScoredByMe at={finishedAt} />
+        </div>
+      ) : (
       <div className={lockedForUser ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockedForUser}>
         <MatchScorerPanel
           templateType={match.module_template_type || "SETS_POINTS"}
@@ -354,9 +368,15 @@ export default function MatchScorerPage() {
             (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
           }
           saving={saving || lockedForUser}
-          onSave={(result) => persistScore(result, false)}
+          mustBeFinal={!isCasual}
+          leads={leads}
+          onSave={(result) => {
+            if (result.status !== "IN_PROGRESS") setFinishedAt(new Date().toISOString());
+            return persistScore(result, false);
+          }}
         />
       </div>
+      )}
 
       {pendingOverride && (
         <div

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 from datetime import UTC, datetime
+from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -311,29 +312,42 @@ def generate_round_robin_schedule(
 
 def assert_can_clear_match_result(match: Match) -> None:
     """Raise NextMatchDecidedError if the downstream knockout match has already started/finished."""
-    if not match.next_match_id:
-        return
-    next_match = Match.objects.filter(pk=match.next_match_id).first()
-    if next_match is None:
-        return
-    if next_match.status in {
-        Match.Status.IN_PROGRESS,
-        Match.Status.COMPLETED,
-        Match.Status.WALKOVER,
-    }:
+    if begun_after(match) is not None:
         raise NextMatchDecidedError("The next round match is already decided.")
 
 
+def matches_after(match: Match) -> list[Match]:
+    """The next round, and the match for the third place when a semi-final sends its loser there."""
+    if not match.next_match_id:
+        return []
+    following = Match.objects.filter(pk=match.next_match_id).first()
+    if following is None:
+        return []
+    out = [following]
+    if match.draw_id and match.stage == "KNOCKOUT" and following.next_match_id is None:
+        out += list(Match.objects.filter(draw_id=match.draw_id, stage="THIRD"))
+    return out
+
+
+def begun_after(match: Match) -> Match | None:
+    """A match that already uses this result: then the result cannot be taken back."""
+    begun = {Match.Status.IN_PROGRESS, Match.Status.COMPLETED, Match.Status.WALKOVER}
+    return next((m for m in matches_after(match) if m.status in begun), None)
+
+
 def clear_knockout_advance(match: Match) -> None:
-    """Remove this match's previously advanced winner from the next knockout slot."""
-    if not match.next_match_id or match.next_match_slot not in (Match.Side.A, Match.Side.B):
+    """Take the winner out of the next round, and the loser out of the match for third place."""
+    if match.next_match_slot not in (Match.Side.A, Match.Side.B):
         return
-    next_match = Match.objects.select_for_update().filter(pk=match.next_match_id).first()
+    for following in matches_after(match):
+        _clear_slot(following.pk, match.next_match_slot)
+
+
+def _clear_slot(match_id: Any, slot: str) -> None:
+    next_match = Match.objects.select_for_update().filter(pk=match_id).first()
     if next_match is None:
         return
-    field = (
-        "side_a_registration" if match.next_match_slot == Match.Side.A else "side_b_registration"
-    )
+    field = "side_a_registration" if slot == Match.Side.A else "side_b_registration"
     if getattr(next_match, f"{field}_id") is None:
         return
     setattr(next_match, field, None)

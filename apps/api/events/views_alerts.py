@@ -31,7 +31,7 @@ def _needs(member: MemberProfile) -> int:
     festival = current_festival()
     if festival is None:
         return 0
-    return needs_count(festival, member, timezone.now(), own_match=False) or 0
+    return needs_count(festival, member, timezone.now()) or 0
 
 
 class MyAlertsView(APIView):

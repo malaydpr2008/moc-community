@@ -1,5 +1,7 @@
 import type { ControlBoard, ControlDone, ControlItem, ControlKind, ControlNeed, ControlPlace } from "@moc-community/api-client";
 
+import { announcedFor } from "./control-matches.ts";
+
 /** Spec 046: what Control shows while taps still wait on this phone, and small rules of its pages. */
 
 export interface WaitingTap {
@@ -14,20 +16,12 @@ export type ShownAction = ControlDone & { waiting?: boolean };
 export type ShownBoard = Omit<ControlBoard, "actions"> & { actions: ShownAction[] };
 
 // A board that an older version kept on this phone does not have the limits yet.
-const LATE_MINUTES = 5;
 const TOO_LONG = 4 / 3;
 
 const minutesBetween = (from: string, to: number) => Math.floor((to - Date.parse(from)) / 60_000);
 
 const moved = (iso: string | null, minutes: number) =>
   iso ? new Date(Date.parse(iso) + minutes * 60_000).toISOString() : iso;
-
-/** Whole minutes after the planned time, for something that could start now. 0: not late. */
-export function minutesLate(item: Pick<ControlItem, "status" | "planned_at" | "sides_known" | "late_after">, now: number): number {
-  if (item.status !== "READY" || !item.planned_at || !item.sides_known) return 0;
-  const late = minutesBetween(item.planned_at, now);
-  return late >= (item.late_after ?? LATE_MINUTES) && late < 12 * 60 ? late : 0;
-}
 
 /** Minutes beyond what this game usually takes, once that is clearly too long. */
 export function minutesOver(item: Pick<ControlItem, "status" | "started_at" | "usual_minutes" | "long_after">, now: number): number {
@@ -129,21 +123,20 @@ export function tapPlace(order: readonly string[], id: string, most = 10): strin
 export const SOON_MINUTES = 15;
 
 /**
- * The next match of each place that begins soon and is not called yet, or was called and still has nobody to score it.
- * What is late already stands above as a need.
+ * The next match of each place whose planned time is near or over and that nobody announced yet, or that was
+ * announced and still has nobody to score it. It is only a list: nothing rings because of the time (spec 057).
  */
 export function startsSoon(
-  board: Pick<ControlBoard, "places" | "needs">,
+  board: Pick<ControlBoard, "places">,
   now: number,
   givesScorers: boolean,
 ): { item: ControlItem; place: ControlPlace }[] {
-  const late = new Set(board.needs.map((n) => n.item_id));
   return board.places
     .flatMap((place) => {
       const item = place.items.find((i) => i.kind === "MATCH" && i.status === "READY" && i.sides_known);
-      if (!item?.planned_at || late.has(item.id)) return [];
+      if (!item?.planned_at) return [];
       if (Date.parse(item.planned_at) > now + SOON_MINUTES * 60_000) return [];
-      return !item.ready_at || (givesScorers && !item.scorer) ? [{ item, place }] : [];
+      return !item.soon_at || (givesScorers && !item.scorer) ? [{ item, place }] : [];
     })
     .sort((a, b) => (a.item.planned_at ?? "").localeCompare(b.item.planned_at ?? ""));
 }
@@ -238,7 +231,6 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
           ? { ...place, items: place.items.map((i) => ({ ...i, status: "LIVE" as const, started_at: at })) }
           : place,
       ),
-      needs: board.needs.filter((x) => x.kind !== "LATE" || x.module_id !== id),
     };
   } else if (found && kind === "START") {
     next = change((place) => {
@@ -262,10 +254,10 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
     });
   } else if (found && kind === "NOT_HERE") {
     next = change((place) =>
-      data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null }) : finish(place, id),
+      data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null, soon_at: null }) : finish(place, id),
     );
   } else if (found && kind === "READY") {
-    next = change((place) => withItem(place, id, { ready_at: at }));
+    next = change((place) => withItem(place, id, { ready_at: at, soon_at: announcedFor(at, data.minutes) }));
   } else if (found && kind === "BACK") {
     next = change((place) => withItem(place, id, { status: "READY" }));
   }
@@ -274,7 +266,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   const answered = kind === "CALL_BOTH" || kind === "READY" ? "" : id;
   return {
     ...next,
-    needs: next.needs.filter((n) => !answered || n.item_id !== answered || (n.kind === "LONG" && kind === "START")),
+    needs: next.needs.filter((n) => !answered || n.item_id !== answered),
     actions: [
       {
         id: tap.entity_id,

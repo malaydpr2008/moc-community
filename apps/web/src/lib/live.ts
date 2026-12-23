@@ -6,12 +6,11 @@ export type ItemState =
   | "live"
   | "waiting"
   | "upcoming"
-  | "delayed"
   | "finished"
   | "cancelled";
 
 /** The state a person sees for a match or a performance. */
-export function itemState(item: { status?: string | null; delayed?: boolean; stale?: boolean }): ItemState {
+export function itemState(item: { status?: string | null; stale?: boolean }): ItemState {
   switch (item.status) {
     case "IN_PROGRESS":
     case "PERFORMING":
@@ -23,7 +22,7 @@ export function itemState(item: { status?: string | null; delayed?: boolean; sta
     case "ABSENT":
       return "cancelled";
     default:
-      return item.delayed ? "delayed" : "upcoming";
+      return "upcoming";
   }
 }
 

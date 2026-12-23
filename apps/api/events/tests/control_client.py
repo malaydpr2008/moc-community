@@ -129,6 +129,12 @@ def act(
     return push_one(client, uuid.uuid4(), payload, at)
 
 
+def won(side: str) -> dict[str, Any]:
+    """A final score of a game to 21, best of three, for `act(..., "RESULT", ...)`."""
+    one = {"a": 21, "b": 15} if side == "A" else {"a": 15, "b": 21}
+    return {"winner": side, "score": {"sets": [one, one]}}
+
+
 def undo(client: APIClient, done: dict) -> dict:
     return push_one(client, done["entity_id"], {"undone": True})
 

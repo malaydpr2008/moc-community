@@ -18,12 +18,6 @@ import { StateBadge } from "./live-item-card";
 const NO_TIME = "none";
 const DELAY_MS = 10 * 60 * 1000;
 
-function stateOf(match: MatchPublic, now: number) {
-  const delayed =
-    match.status === "SCHEDULED" && !!match.scheduled_at && now - Date.parse(match.scheduled_at) >= DELAY_MS;
-  return itemState({ status: match.status, delayed });
-}
-
 function MoveForm({
   match,
   places,
@@ -97,14 +91,12 @@ function MoveForm({
 function Row({
   match,
   slug,
-  now,
   canMove,
   places,
   onMoved,
 }: {
   match: MatchPublic;
   slug: string;
-  now: number;
   canMove: boolean;
   places: string[];
   onMoved: () => void;
@@ -112,7 +104,7 @@ function Row({
   const t = useTranslations("live.schedule");
   const locale = useLocale();
   const [moving, setMoving] = React.useState(false);
-  const state = stateOf(match, now);
+  const state = itemState(match);
   const score = scoreSummary(match.score_payload);
   const finished = state === "finished";
 
@@ -199,7 +191,6 @@ export function ScheduleView({ slug }: { slug: string }) {
   const [showFinished, setShowFinished] = React.useState(true);
   const listRef = React.useRef<HTMLDivElement>(null);
   const [namedPlaces, setNamedPlaces] = React.useState<string[]>([]);
-  const now = Date.now();
 
   // The info desk's named places (Part B) are offered in the Move form.
   React.useEffect(() => {
@@ -247,7 +238,7 @@ export function ScheduleView({ slug }: { slug: string }) {
     if (day && mDay !== day) return false;
     if (activity && m.module_slug !== activity) return false;
     if (place && m.court_or_table !== place) return false;
-    if (!showFinished && stateOf(m, now) === "finished") return false;
+    if (!showFinished && itemState(m) === "finished") return false;
     return true;
   });
   const groups = new Map<string, MatchPublic[]>();
@@ -341,7 +332,6 @@ export function ScheduleView({ slug }: { slug: string }) {
                   key={m.id}
                   match={m}
                   slug={slug}
-                  now={now}
                   canMove={session.has_workspace_access}
                   places={Array.from(new Set([...namedPlaces, ...places]))}
                   onMoved={reload}

@@ -23,12 +23,13 @@ from events.tests.control_client import (
     make_game,
     make_knockout,
     undo,
+    won,
 )
 
 pytestmark = pytest.mark.django_db
 Role = RoleAssignment.Role
 BASE = "/api/v1/festivals/fair/scoring/"
-WIN = {"winner": "A", "score_a": 2, "score_b": 1}
+WIN = won("A")
 
 
 def volunteer(event: m.Festival, name: str, tasks: tuple[str, ...] = ("SCORER",)) -> Any:
@@ -218,8 +219,8 @@ def test_two_people_ask_and_the_admins_get_one_question(event, games, boss) -> N
     board = boss[0].get("/api/v1/festivals/fair/control/").json()
     assert board["scoring"] == {"waiting": 2, "no_match": 0}
     assert str(match.pk) not in [n["item_id"] for n in needs_of(event, timezone.now())]
-    late = needs_of(event, match.scheduled_at + timedelta(minutes=20))
-    assert [n["kind"] for n in late if n["item_id"] == str(match.pk)] == ["LATE"]
+    # Nor does the time that passes ask anybody (spec 057).
+    assert needs_of(event, match.scheduled_at + timedelta(minutes=20)) == []
     people = boss[0].get(f"{BASE}{match.pk}/").json()["people"]
     assert [(p["name"], p["asked"]) for p in people] == [("Ravi", True), ("Sita", True)]
     give(boss[0], match, ravi)

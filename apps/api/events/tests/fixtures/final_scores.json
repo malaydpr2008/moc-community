@@ -1,0 +1,40 @@
+{
+  "about": "Typed sets, checked by hand (spec 057 FR-021). problem: '' when the match is over. The server and the phone both read this file.",
+  "games": {
+    "to21": { "best_of": 3, "points_to_win": 21 },
+    "to25": { "best_of": 3, "points_to_win": 25, "allow_doubles": false },
+    "to21team": { "best_of": 1, "points_to_win": 21, "allow_doubles": false },
+    "to11": { "best_of": 5, "points_to_win": 11 },
+    "boards": { "best_of": 3, "points_to_win": 25, "track_queen": true },
+    "exact": { "best_of": 1, "points_to_win": 15, "win_by_two": false },
+    "two": { "best_of": 2, "points_to_win": 21 }
+  },
+  "cases": [
+    { "game": "to21", "sets": [[21, 15], [21, 19]], "problem": "" },
+    { "game": "to21", "sets": [[21, 15], [19, 21], [22, 20]], "problem": "" },
+    { "game": "to21", "sets": [[30, 29], [21, 3]], "problem": "" },
+    { "game": "to21", "sets": [[30, 28], [21, 3]], "problem": "" },
+    { "game": "to21", "sets": [[31, 29], [21, 3]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[30, 20], [21, 3]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [], "problem": "score_needed" },
+    { "game": "to21", "sets": [[15, 9]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[21, 15]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[21, 20], [21, 15]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[25, 3], [21, 15]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[21, 15], [21, 15], [21, 15]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[21, 15], [15, 21]], "problem": "score_not_final" },
+    { "game": "to21", "sets": [[21, 21], [21, 15]], "problem": "score_not_final" },
+    { "game": "to25", "sets": [[25, 20], [20, 25], [15, 13]], "problem": "" },
+    { "game": "to25", "sets": [[25, 20], [20, 25], [25, 13]], "problem": "score_not_final" },
+    { "game": "to25", "sets": [[33, 31], [25, 1]], "problem": "" },
+    { "game": "to21team", "sets": [[31, 29]], "problem": "" },
+    { "game": "to11", "sets": [[11, 5], [11, 5], [13, 11]], "problem": "" },
+    { "game": "to11", "sets": [[11, 5], [11, 5]], "problem": "score_not_final" },
+    { "game": "boards", "sets": [[27, 4], [25, 24]], "problem": "" },
+    { "game": "boards", "sets": [[24, 4], [25, 24]], "problem": "score_not_final" },
+    { "game": "exact", "sets": [[15, 14]], "problem": "" },
+    { "game": "exact", "sets": [[16, 14]], "problem": "score_not_final" },
+    { "game": "two", "sets": [[21, 14], [14, 21]], "problem": "" },
+    { "game": "two", "sets": [[21, 14]], "problem": "score_not_final" }
+  ]
+}

@@ -55,6 +55,15 @@ _SYNC_ERROR_CODES = {
     "other_result",
     "sides_unknown",
     "who_goes_on",
+    # The end of a match and the way back (spec 057).
+    "already_open",
+    "ask_event_admin",
+    "rally_not_finished",
+    "say_why",
+    "score_needed",
+    "score_not_final",
+    "score_other_winner",
+    "soon_over",
 }
 
 

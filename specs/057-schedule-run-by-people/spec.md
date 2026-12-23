@@ -1,29 +1,34 @@
 # Feature Specification: A schedule that people run, and a page to find any match
 
-**Feature Branch**: not yet; the text was written on `feat/spec-041-plan-the-days`
+**Feature Branch**: `feat/spec-057-schedule-by-people`
 
 **Created**: 2026-12-23
 
-**Status**: Written from the owner's nine points. Not built. Three questions are open, and pictures come before the pages
+**Status**: Built on 2026-12-23 (T001 to T013), after the owner approved the pictures. Open: real phones, "Result later" for races,
+and one question to the owner (a final on all phones)
 
 **Input**: Owner, 2026-12-23: "We want a schedule page what is efficient to search through events and games by various categories quickly and
 find our match quickly … there should be no rigid schedules and we rely on our event admins for all works … matches will go through this
 lifecycle of upcoming -> live -> scoring -> results and finished … if we accidently marked a match finished then we should press the same
 button to undo followed by warning … it send me alert for approval and i personally investigate … put this info visible in small letters to
-every event admin … event admins can also put a 30 min or 15 min before alert".
+every event admin … event admins can also put a 30 min or 15 min before alert". Later the same day: "allow event admins to reopen finished game but
+we need to know who reopened game just as who marked it finished in a very small tiny line". And: "should scorer is allowed to mark match as finished . I think
+we should allow and record who scored and marked finished … clicking finish will not work without an authentic finish score".
 
 **Related**: Decision [0020](../../docs/adr/0020-people-run-the-schedule.md), [workflow of the day](../../docs/15-schedule-workflow.md).
 Changes [046](../046-quick-control/spec.md), [048](../048-alerts/spec.md), [051](../051-volunteers-and-duty/spec.md),
 [052](../052-one-line-for-each-game/spec.md), [056](../056-bell-and-rights/spec.md). Keeps
 [041](../041-schedule-without-clashes/spec.md) as a help before the event.
 
-## What exists today
+## What existed before
 
 - The schedule page shows one day by time, with one search field. It has no filter for state, game or group, and shows only
   matches that have a place in the schedule.
 - Control starts and finishes matches. A knockout match cannot be finished without a winner.
 - Undo works for the person who tapped and for every event admin, with no time limit, unless the next match has begun or points were counted.
 - Only the owner sees who did what, on the page "Event admins".
+- Point by point, Finish appears only when somebody has won, and the server refuses anything else. Scores typed as sets are not checked against
+  the rules: 15–9 is accepted in a game to 21. In cricket the scorer can finish early.
 - The site alerts followers 10 minutes before the planned time by itself, and alerts admins about late and long matches.
 - "Get ready" calls the scorer. Players and followers hear nothing from it.
 
@@ -61,11 +66,18 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 
 **Acceptance Scenarios**:
 
-1. **Given** an upcoming match, **When** its planned time passes, **Then** nothing happens by itself. It stays upcoming, and nobody gets an alert.
+1. **Given** an upcoming match, **When** its planned time passes, **Then** nothing happens by itself. It stays "Upcoming" for everyone, and nobody gets an alert.
 2. **Given** a live match, **When** the first point is counted, **Then** Control says "Scoring". Visitors see it under Live with its points.
-3. **Given** the points say that the match is over, **When** nobody has tapped yet, **Then** it is in "Results" and not finished.
-4. **Given** "Results", **When** the scorer or an event admin taps "Finish", **Then** it is finished and the winner goes on.
+3. **Given** the score is final, **When** nobody has tapped yet, **Then** it is in "Results" and not finished. Nobody has to check it.
+4. **Given** "Results", **When** the scorer taps "Finish", **Then** it is finished at once and the winner goes on. An event admin can tap it too.
 5. **Given** any order in the plan, **When** an event admin starts another match first, **Then** this is allowed without a question.
+6. **Given** the score is not final, **When** the scorer looks at "Finish", **Then** it does not work, and the screen says what is missing.
+7. **Given** a score is typed instead of counted, **When** it cannot be the end of this game, for example 15–9 in a game to 21 or one set of three, **Then** it is
+   refused with the reason, for the scorer and for event admins.
+8. **Given** a scorer finished the match, **When** an event admin looks at it, **Then** the tiny line says "Scored and finished by …", or both names if
+   two people did it.
+9. **Given** a match ends early, **When** the scorer says that one side stopped or did not come, **Then** the other side wins. For any other reason an
+   event admin chooses the winner and gives the reason.
 
 ---
 
@@ -78,10 +90,11 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 **Acceptance Scenarios**:
 
 1. **Given** an upcoming match, **When** an event admin taps "Finish", **Then** they choose the winner, enter a score, or choose "Result later".
-2. **Given** "Result later", **When** it is saved, **Then** the match is finished, and visitors read "Result will follow". Nobody is named as winner.
+2. **Given** "Result later", **When** it is saved, **Then** the match is finished, and visitors read "Finished", without a winner. Event admins see "No score yet"
+   and "Add the result".
 3. **Given** such a knockout match, **When** the next round is shown, **Then** it says which result it waits for.
 4. **Given** results are missing, **When** an event admin opens Control, **Then** one quiet line says how many, and leads to them.
-5. **Given** a missing result, **When** it is added at any later time, **Then** no approval is needed and the winner goes on.
+5. **Given** a missing result, **When** it is added at any later time, **Then** the winner goes on.
 6. **Given** a missed match, **When** it is finished, **Then** no "is live" alert goes out, only the result.
 
 ---
@@ -90,21 +103,18 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 
 **Why this priority**: A wrong tap must have a way back, and nobody may misuse it.
 
-**Independent Test**: Finish a match wrongly, undo it at once, finish it again, and ask to open it after 5 minutes as another admin.
+**Independent Test**: Finish a match wrongly as one event admin, open it again as another, and finish it with the right winner.
 
 **Acceptance Scenarios**:
 
-1. **Given** a match was finished less than 2 minutes ago, **When** the person who finished it taps "Undo", **Then** it is back as before. *(open question 1)*
-2. **Given** a finished match, **When** an event admin taps the same button later, **Then** a warning says what this undoes: the result, and the
-   winner's place in the next round. They give a reason, and the request goes to the owner.
-3. **Given** a request, **When** it waits, **Then** the match stays finished for everyone. Event admins see "Asked to open again by …".
-4. **Given** the owner gets the alert, **When** they open it, **Then** they see all steps with names and times, the reason, and Yes or No.
-5. **Given** Yes, **When** the match was live before, **Then** it is live again with its points and scorer. If it was never started, it is upcoming.
-6. **Given** the winner's next match has begun, **When** somebody asks or the owner says Yes, **Then** the site names that match and changes nothing.
-7. **Given** the owner taps the button themselves, **When** they confirm the warning, **Then** no request is needed.
-8. **Given** two admins ask for the same match, **When** the second one asks, **Then** they join the first request, and the owner gets one alert.
-9. **Given** somebody wants another winner after 2 minutes, **When** they enter it, **Then** it becomes a request too. A corrected score with the same winner
-   is saved at once.
+1. **Given** a finished match, **When** any event admin taps the same button, now "Open again", **Then** a warning says what this takes back: the result, the
+   winner's place in the next round, and that their name will be seen.
+2. **Given** Yes, **When** the match was live before, **Then** it is live again with its points and scorer. If it was never started, it is upcoming.
+3. **Given** it is open again, **When** another event admin looks at it, **Then** the tiny line says "Opened again by …" with the time.
+4. **Given** the winner's next match has begun, **When** somebody wants to open the match, **Then** the site names that next match and changes nothing.
+5. **Given** a match was opened again, **When** the owner looks at the steps of the event, **Then** it stands there with both names: who finished and who opened.
+6. **Given** a scorer or another volunteer, **When** the match is finished, **Then** they cannot open it again and are told to ask an event admin.
+7. **Given** a match was opened by mistake, **When** somebody finishes it again, **Then** all these steps stay in the list.
 
 ---
 
@@ -116,8 +126,8 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 
 **Acceptance Scenarios**:
 
-1. **Given** a match in Control, **When** an event admin looks at it, **Then** small letters say who made the last step and when.
-2. **Given** these letters, **When** they are tapped, **Then** all steps are listed: starts soon, start, scorer, result, finish, undo, requests and answers,
+1. **Given** a match in Control, **When** an event admin looks at it, **Then** one tiny line says who made the last step and when, for example "Opened again by …".
+2. **Given** these letters, **When** they are tapped, **Then** all steps are listed: starts soon, start, scorer, result, finish, opened again,
    moved times and places.
 3. **Given** a step was made without internet, **When** it arrives, **Then** the list shows when it was made and when it arrived.
 4. **Given** a volunteer, member or visitor, **When** they open the match, **Then** no such name is there, also not in the answer of the server.
@@ -149,9 +159,9 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 
 - Two admins finish the same match with different winners: the two results stand side by side, as today.
 - A phone without internet finishes a match that somebody else finished: the later one is told, nothing is overwritten.
-- A request is sent without internet: it leaves when the phone is online. The match stays finished until then.
-- An event admin loses their rights while a request waits: the request stays, and the owner decides.
-- The person who asks is the person who finished: allowed, and the owner sees it.
+- A match is opened again without internet: it opens for others when the phone is online. If the next match began meanwhile, it stays finished and the
+  person is told.
+- Two admins open the same match: it opens once, and the second one is told who did it.
 - Winners were posted already: the warning says so, and opening the match takes the post back to "waits".
 - Races and stage programs: the same states and buttons. "Result later" leaves the places open.
 - Two people with the same name in the search: village and game stand beside each name.
@@ -166,14 +176,22 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 - **FR-004**: Search MUST find names in both scripts, villages, teams, games, groups, rounds and places.
 - **FR-005**: Times from the plan MUST be shown as "about".
 - **FR-006**: The filter Live MUST contain Live, Scoring and Results. Staff pages MUST name the exact step.
-- **FR-007**: Scoring and Results MUST follow from the points and MUST NOT need a tap. Finished MUST need a tap by a person.
+- **FR-007**: Scoring and Results MUST follow from the points and MUST NOT need a tap. Finished MUST need a tap by a person, and
+  the scorer of the match MUST be able to do it without a check by anybody.
 - **FR-008**: Finish MUST be possible from every step before it, with a winner, a score or "Result later".
+  "Result later" and a winner without a score are for event admins, and only while no points were counted.
+- **FR-021**: The score screen and the server MUST both refuse to finish with a score that is not final under the rules set for this game. This holds for
+  counted points, typed sets and innings, and also for what arrives from the offline queue.
+- **FR-022**: Where the rules cannot say that play is over (goals or points until the time is up), Finish MUST show score and winner and ask once.
+  A level score MUST NOT finish a knockout match.
+- **FR-023**: The scorer and the person who finished MUST be stored separately.
 - **FR-009**: A match with "Result later" MUST NOT count in tables, statistics or winners until the result is there.
 - **FR-010**: Adding a missing result MUST be possible for event admins at any time while they have their rights, and for the owner always.
-- **FR-011**: After 2 minutes, opening a finished match or changing its winner MUST need the yes of the owner. The server MUST check this, also for
-  changes from the offline queue: the time of the tap counts, and it MUST NOT lie more than 12 hours back.
-- **FR-012**: A request MUST hold match, person, time and reason, and MUST end with yes or no and a name.
-- **FR-013**: The owner MUST get a request in the bell and on the phone at once, not after minutes.
+- **FR-011**: Every event admin of the event and the owner MUST be able to open a finished match again and to change its winner, without anybody's yes. The
+  server MUST refuse everybody else, and everyone once the winner's next match has begun.
+- **FR-012**: Opening again MUST ask once and name what is taken back.
+- **FR-013**: Start, finish, opening again and every changed result MUST be stored with person and time. The last step MUST stand on the match in one
+  tiny line.
 - **FR-014**: The steps of a match with names MUST be readable for event admins of this event and for the owner only.
 - **FR-015**: Steps MUST NOT be changed or deleted by anyone. An undo is a step of its own.
 - **FR-016**: "Starts soon" MUST replace "Get ready". One tap does both.
@@ -187,7 +205,6 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 
 - **Match**: state (upcoming, live, finished), result missing or not. Scoring and Results follow from its points.
 - **Step**: match, what, by whom, made at, arrived at, undone or not.
-- **Request to open again**: match, asked by, reason, asked at, answer, answered by.
 - **Announcement**: match, starts about, by whom.
 
 ## Success Criteria *(mandatory)*
@@ -195,17 +212,15 @@ A match goes from Upcoming to Live, Scoring, Results and Finished. Only people m
 ### Measurable Outcomes
 
 - **SC-001**: Four of five people find a given match among 300 within 10 seconds on a phone.
-- **SC-002**: A missed match is finished in at most 3 taps with a winner, and 2 taps with "Result later" and its confirmation.
-- **SC-003**: The owner's phone gets a request within 30 seconds with internet.
-- **SC-004**: For every match of the practice day, the list names who started and who finished it.
+- **SC-002**: A missed match is finished in at most 3 taps with a winner, and 2 taps with "Result later".
+- **SC-003**: A match finished by mistake is open again in 2 taps, and the line names who did it.
+- **SC-004**: For every match of the practice day, the list names who started, finished and reopened it.
 - **SC-005**: On the practice day, no alert leaves the site that no person caused.
 - **SC-006**: The list of 300 matches reacts to a filter within half a second on a cheap phone.
 
-## Open questions for the owner
+## Open question for the owner
 
-1. May the person who finished a match take it back alone for 2 minutes, or does every case go to you? *Proposed: 2 minutes alone.*
-2. Who answers requests when you cannot? *Proposed: one person you name before the event. Until then nobody.*
-3. May "Starts soon" of a large match, such as a final, ring on all phones? *Proposed: yes, but only you can choose it.*
+1. May "Starts soon" of a large match, such as a final, ring on all phones? *Proposed: yes, but only you can choose it.*
 
 ## Assumptions
 

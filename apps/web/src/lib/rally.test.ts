@@ -34,7 +34,10 @@ for (const script of scripts) {
 }
 
 test("a new match takes its rules from the game's settings", () => {
-  assert.deepEqual(rulesFrom({}), { best_of: 3, points: 25, last_points: 15, win_by_two: true });
+  assert.deepEqual(rulesFrom({}), { best_of: 3, points: 25, last_points: 15, win_by_two: true, cap: 0 });
+  assert.equal(rulesFrom({ points_to_win: 21 }).cap, 30);
+  assert.equal(rulesFrom({ points_to_win: 21, points_cap: 0 }).cap, 0);
+  assert.equal(rulesFrom({ points_to_win: 21, allow_doubles: false }).cap, 0);
   assert.equal(rulesFrom({ points_to_win: 21 }).last_points, 21);
   assert.equal(rulesFrom({ points_to_win: 25, last_set_points: 25 }).last_points, 25);
   assert.equal(rulesFrom({ win_by_two: false }).win_by_two, false);

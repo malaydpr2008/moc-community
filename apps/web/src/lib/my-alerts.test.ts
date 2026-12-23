@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { liveJob, readSeen, unseen, withSeen } from "./my-alerts.ts";
+import { liveJob, minutesUntil, readSeen, unseen, withSeen } from "./my-alerts.ts";
 
 const next = { id: "SCORE_NEXT:e:1", kind: "SCORE_NEXT" };
 const now = { id: "SCORE_NOW:e:1", kind: "SCORE_NOW" };
@@ -32,4 +32,10 @@ test("the strip stays away from the pages where scoring is done", () => {
   for (const path of ["/work/score/1", "/work/score/1/points", "/work/scorecard/1", "/work/events/fair/control"]) {
     assert.equal(liveJob([now], path), null);
   }
+});
+
+test("an announced match counts down and never below zero", () => {
+  const now = Date.parse("2027-01-02T05:00:00Z");
+  assert.equal(minutesUntil("2027-01-02T05:14:20Z", now), 15);
+  assert.equal(minutesUntil("2027-01-02T04:50:00Z", now), 0);
 });

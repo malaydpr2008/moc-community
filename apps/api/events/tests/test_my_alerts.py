@@ -74,13 +74,13 @@ def test_a_live_match_leads_its_scorer_to_the_points(event, games, boss) -> None
     now = lines(ravi)
     assert now["SCORE_NOW"]["url"] == f"/work/score/{games['one'].pk}"
     assert "SCORE_NEXT" not in now and "IN_TEAM" not in now
-    # A match that takes long is one line, not two.
+    # A match that takes long asks nobody (spec 057).
     row = m.Match.objects.filter(pk=games["one"].pk)
     began = row.get().started_at
     row.update(started_at=timezone.now() - timedelta(hours=5))
     forget(event.pk)
     games_boss, _ = make_admin(event, "Om", area="GAMES")
-    assert "NEEDS" not in lines(ravi) and "NEEDS" in lines(games_boss)
+    assert "NEEDS" not in lines(ravi) and "NEEDS" not in lines(games_boss)
     # The bell counts it again, because it is something new.
     assert now["SCORE_NOW"]["id"] != coming["id"]
     assert not {"SCORE_NOW", "SCORE_NEXT"} & set(lines(other))

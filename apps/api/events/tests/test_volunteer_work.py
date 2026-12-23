@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from io import BytesIO
 from typing import Any
 
@@ -155,7 +156,10 @@ def test_only_a_site_admin_sees_it(owner) -> None:  # noqa: ANN001
         (organizer, f"/api/v1/admin/members/{ravi.pk}/"),
         (organizer, "/api/v1/admin/history/"),
     ):
-        text = client.get(path).content.decode().lower()
+        answer = client.get(path).json()
+        if path.endswith("/control/"):
+            answer.pop("games", None)  # The rules of the games: a set has points of its own.
+        text = json.dumps(answer).replace(" ", "").lower()
         assert "volunteer_work" not in text and "volunteer-record" not in text, path
         assert "taken_over" not in text and '"points":' not in text, path
 

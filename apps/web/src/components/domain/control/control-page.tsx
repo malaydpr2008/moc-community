@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Pencil, Play, UsersRound } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, ChevronDown, ChevronRight, Clock, HandHeart, ListChecks, Newspaper, Pencil, Play, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -8,7 +8,8 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
 import { LateView } from "@/components/domain/control/late-view";
 import { LimitsView } from "@/components/domain/control/limits-view";
-import { MissingView, PickMatch, PlacesView, ResultView } from "@/components/domain/control/match-views";
+import { MissingView, PickMatch, PlacesView } from "@/components/domain/control/match-views";
+import { MatchCard, MatchesView } from "@/components/domain/control/matches-view";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
 import { ScorersView, ScorerView } from "@/components/domain/control/scorer-views";
 import { DelayView, EarlyView } from "@/components/domain/control/time-views";
@@ -21,13 +22,15 @@ import { BUTTON, DARK, LINE, useSignedIn } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { giveMatch } from "@/lib/events/control-api";
+import { placeOf } from "@/lib/control-matches";
 import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/control";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-const LATER_MS = 15 * 60_000;
+/** These pages also show matches that are over, or not among the next ones of their place. */
+const ALL_MATCHES = ["matches", "match", "missing"];
 
 /** One page for everything that happens at the event (spec 046), for the owner, the event admins
  * and helpers with a task. Each sees only what they may do. */
@@ -37,12 +40,14 @@ export function ControlPage({ slug }: { slug: string }) {
   const names = useNames();
   const { session } = useAuth();
   const ready = useSignedIn(`/work/events/${slug}/control`);
-  const control = useControl(slug, ready);
   const view = useView();
+  const control = useControl(slug, ready, ALL_MATCHES.includes(view.name));
   const [gave, setGave] = React.useState("");
-  const { act: taps, start, result, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, view.close);
+  const { act: taps, start, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, () => {
+    // Whoever works through the list of matches stays in it.
+    if (view.name !== "matches") view.close();
+  });
   const [tab, setTab] = React.useState<NeedTab | "places" | null>(null);
-  const [later, setLater] = React.useState<Record<string, number>>({});
   const { board, now } = control;
 
   if (!board) {
@@ -66,10 +71,36 @@ export function ControlPage({ slug }: { slug: string }) {
   const act: ItemDo = rights.people ? { ...taps, myself } : taps;
   const leads = rights.manages || rights.phase !== "";
   const before = board.event_phase === "before";
-  const found = view.id ? findItem(places, view.id) : null;
+  const listed = control.matches?.matches.find((m) => m.id === view.id);
+  const found = !view.id
+    ? null
+    : (findItem(places, view.id) ??
+      (listed && control.matches ? { item: listed, place: placeOf(listed, control.matches) } : null));
+  const me = session.profile ? pickField(locale, session.profile, "full_name") : "";
+  const role = rights.manages ? "" : rights.phase ? t("eventAdmin") : t("helper");
+  const said = last && (
+    <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
+      {waits && <p className="font-normal">{t("sentLater")}</p>}
+    </Said>
+  );
 
   const page = (() => {
     if (!view.name) return null;
+    if (view.name === "matches" && leads) {
+      return (
+        <MatchesView
+          key={view.id}
+          slug={slug}
+          control={control}
+          act={act}
+          first={view.id === "missing" ? "missing" : "all"}
+          sub={[me, role].filter(Boolean).join(", ")}
+          onBack={view.close}
+        >
+          {said}
+        </MatchesView>
+      );
+    }
     if (view.name === "early") {
       return <EarlyView board={board} now={now} onBack={view.close} onStart={start} />;
     }
@@ -158,16 +189,25 @@ export function ControlPage({ slug }: { slug: string }) {
         />
       );
     }
-    if (!found || !rights.start) {
-      return (
-        <div className="space-y-4">
-          <Head title={t("title")} onBack={view.close} />
-          <p className={SOFT}>{t(rights.start ? "alreadyDone" : "notOpenYet")}</p>
-        </div>
-      );
-    }
+    const alreadyDone = (
+      <div className="space-y-4">
+        <Head title={t("title")} onBack={view.close} />
+        <p className={SOFT}>{t(rights.start ? "alreadyDone" : "notOpenYet")}</p>
+      </div>
+    );
+    if (!found || !rights.start) return alreadyDone;
     const { item, place } = found;
     if (view.name === "match") {
+      if (listed && control.matches) {
+        return (
+          <div className="space-y-4">
+            <Head title={names.place(place)} onBack={view.close} />
+            <ul>
+              <MatchCard match={listed} games={control.matches.games} slug={slug} act={act} />
+            </ul>
+          </div>
+        );
+      }
       return (
         <div className="space-y-4">
           <Head title={names.place(place)} onBack={view.close} />
@@ -182,6 +222,7 @@ export function ControlPage({ slug }: { slug: string }) {
         </div>
       );
     }
+    if (item.status === "DONE") return alreadyDone;
     if (view.name === "places") {
       return (
         <PlacesView
@@ -221,16 +262,7 @@ export function ControlPage({ slug }: { slug: string }) {
         />
       );
     }
-    return (
-      <ResultView
-        key={item.id}
-        item={item}
-        place={place}
-        onBack={view.close}
-        onResult={(winner, note) => result(item, place, winner, note)}
-        onMissing={() => view.open(`missing/${item.id}`)}
-      />
-    );
+    return alreadyDone;
   })();
 
   if (page) {
@@ -242,16 +274,13 @@ export function ControlPage({ slug }: { slug: string }) {
     );
   }
 
-  const me = session.profile ? pickField(locale, session.profile, "full_name") : "";
-  const role = rights.manages ? "" : rights.phase ? t("eventAdmin") : t("helper");
   // The job of a volunteer ends with the result; the score page is not theirs any more.
   const has = (role_: string) => (session.profile?.roles ?? []).some((r) => r.role === role_);
   // Somebody with one match has its buttons on the card and needs no others.
   const manyMatches = leads || has("SCORER") || has("MATCH_STARTER");
   const confirmed = board.actions.some((a) => (a.kind === "RESULT" || a.kind === "PODIUM") && !a.undone);
-  const mayScore = leads || has("SCORER");
-  const waiting = needsFor(board, "all").filter((n) => (later[n.key] ?? 0) < now);
-  const mine = needsFor(board, "mine").filter((n) => (later[n.key] ?? 0) < now);
+  const waiting = needsFor(board, "all");
+  const mine = needsFor(board, "mine");
   const shownTab = tab ?? (before ? "all" : !leads ? "places" : rights.area && mine.length ? "mine" : "all");
   const needs = shownTab === "mine" ? mine : waiting;
   // Matches are the area "Games"; the others see them under "All".
@@ -290,18 +319,28 @@ export function ControlPage({ slug }: { slug: string }) {
         {board.pause && <Tag>{pickField(locale, board.pause, "title")}</Tag>}
       </Head>
       <ControlNotes control={control} trouble={trouble} />
-      {last && (
-        <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
-          {waits && <p className="font-normal">{t("sentLater")}</p>}
-          {last.score && mayScore && (
-            <Link href={`/work/score/${last.score}`} className={cn(BUTTON, LINE, "min-h-12 w-full text-foreground")}>
-              {t("addScore")}
-            </Link>
-          )}
-        </Said>
-      )}
+      {said}
       {before && days !== null && days > 0 && (
         <p className="font-heading text-[25px] font-bold leading-8">{t("daysLeft", { count: days })}</p>
+      )}
+
+      {leads && rights.start && !before && (
+        <>
+          <button type="button" onClick={() => view.open("matches")} className={cn(BUTTON, DARK, "min-h-15 w-full justify-start text-left")}>
+            <ListChecks className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">{t("matches.open")}</span>
+            <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+          </button>
+          {board.missing > 0 && (
+            <button
+              type="button"
+              onClick={() => view.open("matches/missing")}
+              className="min-h-12 text-left font-semibold text-primary underline underline-offset-4"
+            >
+              {t("matches.missing", { count: board.missing })}
+            </button>
+          )}
+        </>
       )}
 
       {leads && tabs.length > 1 && (
@@ -336,7 +375,6 @@ export function ControlPage({ slug }: { slug: string }) {
                 now={now}
                 may={rights.start}
                 act={act}
-                onLater={() => setLater((old) => ({ ...old, [n.key]: now + LATER_MS }))}
               />
             );
           })}
@@ -364,6 +402,7 @@ export function ControlPage({ slug }: { slug: string }) {
                   <strong className="block break-words text-lg leading-6">{names.item(item, place)}</strong>
                 </p>
                 <ReadyPart item={item} place={place} act={act} />
+                <ItemActions item={item} place={place} act={act} />
               </li>
             ))}
           </ul>

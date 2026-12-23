@@ -27,9 +27,11 @@ from events.models import (
 )
 from events.services.brackets import needs_winner
 from events.services.caps import ACTIVE_STATUSES
+from events.services.final_score import counted, is_missing, problem
 from events.services.schedule import project_festival_schedule
 
-DONE = (Match.Status.COMPLETED, Match.Status.WALKOVER, Match.Status.CANCELLED)
+FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
+DONE = (*FINISHED, Match.Status.CANCELLED)
 USUAL_MINUTES = 30
 LEARN_FROM = 5  # FR-007: finished matches of a game before their real length counts.
 ITEMS = 12  # What one place shows; more than one phone needs without internet.
@@ -111,6 +113,19 @@ def has_points(match: Match) -> bool:
     )
 
 
+def state_of(match: Match) -> str:
+    """Spec 057: Scoring and Results follow from the points; the rest are taps of people."""
+    if match.status in DONE:
+        return "FINISHED"
+    if match.status != Match.Status.IN_PROGRESS:
+        return "UPCOMING"
+    if not counted(match.score_payload):
+        return "LIVE"
+    module = match.category.module
+    over = not problem(module.template_type, module.template_config, match.score_payload)
+    return "RESULTS" if over else "SCORING"
+
+
 def _usual_minutes(matches: list[Match]) -> dict[UUID, int]:
     took: dict[UUID, list[float]] = defaultdict(list)
     for match in matches:
@@ -141,10 +156,12 @@ def _item(kind: str, pk: Any, **more: Any) -> dict[str, Any]:
         "side_a": "",
         "side_b": "",
         "status": "READY",
+        "state": "UPCOMING",
         "version": 0,
         "planned_at": None,
         "started_at": None,
         "ready_at": None,
+        "soon_at": None,
         "usual_minutes": USUAL_MINUTES,
         "late_after": 5,
         "long_after": USUAL_MINUTES,
@@ -176,6 +193,8 @@ def _match_item(match: Match, plan: Planned | None, usual: dict[UUID, int]) -> d
         planned_at=planned_start(match, plan),
         started_at=match.started_at,
         ready_at=match.ready_at,
+        soon_at=match.soon_at,
+        state=state_of(match),
         usual_minutes=usual.get(module_id) or (plan.minutes if plan else USUAL_MINUTES),
         needs_winner=needs_winner(match),
         sides_known=sides_known(match),
@@ -186,7 +205,9 @@ def _match_item(match: Match, plan: Planned | None, usual: dict[UUID, int]) -> d
 
 def _order(item: dict[str, Any], far: datetime) -> tuple[Any, ...]:
     rank = {"LIVE": 0, "READY": 1, "ASIDE": 2}[item["status"]]
-    return (rank, not item["sides_known"], item["planned_at"] or far)
+    # What was announced comes before what is only planned.
+    begins = item["soon_at"] or item["planned_at"] or far
+    return (rank, not item["sides_known"], item["soon_at"] is None, begins)
 
 
 def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -256,6 +277,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         else:
             spot["items"].append(_match_item(match, plan, usual))
 
+    missing = sum(1 for m in matches if m.status in FINISHED and is_missing(m.score_payload))
     judged: dict[UUID, bool] = {}
     for entry in performances:
         category = entry.category
@@ -372,7 +394,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
     regs = {m.pk: (m.side_a_registration, m.side_b_registration) for m in matches}
     regs |= {p.pk: (p.registration,) for p in performances}
     _mark_people_in_two_places(rows, regs)
-    return rows, {"done": done}
+    return rows, {"done": done, "missing": missing}
 
 
 def _more_today(items: list[dict[str, Any]], now: datetime) -> dict[str, Any]:

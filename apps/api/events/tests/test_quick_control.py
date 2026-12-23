@@ -505,22 +505,18 @@ def test_a_break_and_going_on(event, games, boss) -> None:  # noqa: ANN001
 # ---- What needs somebody -----------------------------------------------------------------------
 
 
-def test_late_and_long_matches_are_needs(event, games, boss) -> None:  # noqa: ANN001
+def test_the_clock_asks_nobody(event, games, boss) -> None:  # noqa: ANN001
+    """ADR 0020: a match that is late or takes long is no need, and nothing starts or ends."""
     now = timezone.now()
-    m.Match.objects.filter(pk=games["one"].pk).update(scheduled_at=now - timedelta(minutes=9))
+    m.Match.objects.filter(pk=games["one"].pk).update(scheduled_at=now - timedelta(hours=3))
     act(boss, "START", games["two"], at=now - timedelta(hours=2))
     cache.clear()
-    needs = {n["kind"]: n for n in needs_of(event)}
-    assert set(needs) == {"LATE", "LONG"}
-    assert needs["LATE"]["item_id"] == str(games["one"].pk)
-    assert "Net game, Court 1" in needs["LATE"]["what"]
-    rain = act(boss, "BREAK", minutes=30, title="Rain")
-    assert "LATE" not in {n["kind"] for n in needs_of(event)}  # Everything waits on purpose.
-    undo(boss, rain)
-    act(boss, "START", games["one"])
-    act(boss, "RESULT", games["two"], winner="A")
-    cache.clear()
     assert needs_of(event) == []
+    board = _board(boss)
+    assert board["needs"] == [] and board["live"] == 1
+    states = {i["id"]: i["state"] for p in board["places"] for i in p["items"]}
+    assert states[str(games["one"].pk)] == "UPCOMING"
+    assert states[str(games["two"].pk)] == "LIVE"
 
 
 def _phone(event: m.Festival, person: MemberProfile, endpoint: str) -> None:
@@ -534,16 +530,20 @@ def _phone(event: m.Festival, person: MemberProfile, endpoint: str) -> None:
 
 
 def test_the_alert_goes_first_to_one_then_to_all_then_to_the_owner(
-    event, games, django_capture_on_commit_callbacks
+    event, games, boss, django_capture_on_commit_callbacks
 ) -> None:  # noqa: ANN001
     _, owner = _person("own@example.test", "Owner", Role.ADMIN)
     _, sport = make_admin(event, "Kavya", "GAMES", owner)
     _, people = make_admin(event, "Rohit", "PEOPLE", owner)
     for person, name in ((owner, "owner"), (sport, "games"), (people, "people")):
         _phone(event, person, name)
-    start = timezone.now()
-    m.Match.objects.filter(pk=games["one"].pk).update(scheduled_at=start - timedelta(minutes=6))
-    m.Match.objects.filter(pk=games["two"].pk).update(scheduled_at=start + timedelta(hours=5))
+    # Two phones sent different results.
+    match = games["one"]
+    act(boss, "RESULT", match, winner="A", open=True)
+    second = _person("org2@example.test", "Org Two", Role.ORGANIZER)[0]
+    late = act(second, "RESULT", match, winner="B", open=True)
+    assert code_of(late) == "other_result"
+    start = m.OtherResult.objects.get().came_at
     heard = []
     with mock.patch("pywebpush.webpush") as sender:
         for minutes in (0, 3, 5, 11, 20):

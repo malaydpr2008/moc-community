@@ -86,7 +86,8 @@ def test_get_ready_looks_for_a_scorer_and_is_not_live(event, games, boss, sender
     assert "CAN_SCORE" not in lines(ravi)
 
     told = sender(lambda: act(boss[0], "READY", games["one"]))
-    assert set(told) == {"ravi"}  # Not the followers: nothing is live yet.
+    assert set(told) == {"ravi", "fan"}  # Spec 057: "Starts soon" also calls the followers.
+    assert told["fan"][0]["title"].startswith("Starts soon, about ")
     assert told["ravi"][0]["url"] == "/events/fair/volunteer"
     games["one"].refresh_from_db()
     assert games["one"].status == "SCHEDULED" and games["one"].ready_at
@@ -122,7 +123,8 @@ def test_who_plays_or_scores_then_is_not_asked(event, games, boss, sender) -> No
     give(boss[0], games["two"], scores_p)
     phone(event, "plays", plays_p)
     phone(event, "scores", scores_p)
-    assert sender(lambda: act(boss[0], "READY", games["one"])) == {}
+    told = sender(lambda: act(boss[0], "READY", games["one"]))
+    assert set(told) == {"plays"} and len(told["plays"]) == 1  # As a player, not as a scorer.
     assert "CAN_SCORE" not in lines(plays) and "CAN_SCORE" not in lines(scores)
 
 
@@ -180,7 +182,8 @@ def test_waiting_for_one_match(event, games, boss, sender) -> None:  # noqa: ANN
     phone(event, "both", fan_p, follows=[str(games["one"].side_a_registration_id)])
     phone(event, "nobody")
 
-    assert sender(lambda: act(boss[0], "READY", games["one"])) == {}
+    told = sender(lambda: act(boss[0], "READY", games["one"]))
+    assert {k: len(v) for k, v in told.items()} == {"member": 1, "visitor": 1, "both": 1}
     assert "WATCH_NOW" not in lines(fan)
     told = sender(lambda: act(boss[0], "START", games["one"]))
     assert {k: len(v) for k, v in told.items()} == {"member": 1, "visitor": 1, "both": 1}

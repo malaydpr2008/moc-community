@@ -2,6 +2,7 @@ import {
   apiFetch,
   type ControlBoard,
   type ControlLimits,
+  type ControlMatches,
   type EventAdminArea,
   type EventAdminTeam,
   type FoundPerson,
@@ -22,6 +23,9 @@ const send = (method: string, body?: unknown) => ({
 });
 
 export const fetchControl = (slug: string) => apiFetch<ControlBoard>(`${event(slug)}/control/`, fresh);
+
+/** Every match with its steps, for the event admins and the owner (spec 057). */
+export const fetchControlMatches = (slug: string) => apiFetch<ControlMatches>(`${event(slug)}/control/matches/`, fresh);
 
 export const fetchControlCount = (slug: string) => apiFetch<{ count: number }>(`${event(slug)}/control/count/`, fresh);
 

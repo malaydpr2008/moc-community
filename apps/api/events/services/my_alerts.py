@@ -31,6 +31,7 @@ KINDS = [
     ("SCORE_NEXT", "A match I am going to score"),
     ("CAN_SCORE", "A match that begins soon needs a scorer"),
     ("ASKED", "I asked to score a match that begins soon"),
+    ("STARTS_SOON", "An event admin announced that a match starts soon"),
     ("PLAY_NOW", "My own match is live"),
     ("PLAY_NEXT", "My own match begins soon"),
     ("WATCH_NOW", "A match I wait for is live"),
@@ -41,8 +42,10 @@ KINDS = [
     ("NEWS_POSTED", "My news is on the site"),
 ]
 SOON = timedelta(hours=1)
+ANNOUNCED = timedelta(minutes=30)  # An announced match that nobody started leaves the bell then.
 FRESH = timedelta(days=3)  # An answer is news for this long.
 MOST = 5
+MOST_ANNOUNCED = 8
 # How often an open page asks again, in seconds. Whoever waits for something asks more often.
 OFTEN, SELDOM = 20, 90
 
@@ -55,7 +58,8 @@ def alerts_for(member: MemberProfile, *, needs: int = 0) -> dict[str, Any]:
     items += (looking := _needs_scorer(member))
     waits = bool(looking)
     if festival is not None:
-        items += _to_play(member, festival)
+        items += _announced(member, festival, {i["item_id"] for i in items})
+        items += _to_play(member, festival, {i["item_id"] for i in items if i["mine"]})
         items += _to_watch(member, festival, {i["url"] for i in items})
         if needs:
             items.append(_line("NEEDS", "", festival, _control(festival), count=needs))
@@ -96,26 +100,47 @@ def _line(kind: str, key: Any, festival: Festival, url: str, **more: Any) -> dic
         "event": festival.slug,
         "item_id": more.get("item_id"),
         "practice": festival.is_practice,
+        "mine": more.get("mine", False),
     }
 
 
 def _match_line(
-    kind: str, festival: Festival, place: dict[str, Any], item: dict[str, Any], url: str
+    kind: str,
+    festival: Festival,
+    place: dict[str, Any],
+    item: dict[str, Any],
+    url: str,
+    *,
+    mine: bool = False,
 ) -> dict[str, Any]:
+    # Announced for another time is something new to say.
+    again = f":{item['soon_at']:%H%M}" if kind == "STARTS_SOON" else ""
     return _line(
         kind,
-        item["id"],
+        f"{item['id']}{again}",
         festival,
         url,
-        at=item["planned_at"],
+        at=item["soon_at"] or item["planned_at"],
+        mine=mine,
         game=place["module_name"],
         game_hi=place["module_name_hi"],
+        text=_and(item["group_name"], item["round_label"]) if kind == "STARTS_SOON" else "",
+        text_hi=_and(
+            item["group_name_hi"] or item["group_name"],
+            item["round_label_hi"] or item["round_label"],
+        )
+        if kind == "STARTS_SOON"
+        else "",
         place=place["name"],
         place_hi=place["name_hi"],
         side_a=item["side_a"],
         side_b=item["side_b"],
         item_id=item["id"],
     )
+
+
+def _and(*parts: str) -> str:
+    return ", ".join(p for p in parts if p)
 
 
 def _open_items(festival: Festival, wanted: set[str]) -> list[tuple[dict[str, Any], Any]]:
@@ -182,18 +207,56 @@ def _to_watch(member: MemberProfile, festival: Festival, shown: set[str]) -> lis
     return _sorted(out, "WATCH_NOW")
 
 
-def _to_play(member: MemberProfile, festival: Festival) -> list[dict[str, Any]]:
+def _own_matches(member: MemberProfile, festival: Festival) -> set[str]:
     mine = own_registration_ids(member, festival)
     if not mine:
-        return []
+        return set()
     ids = Match.objects.filter(
         Q(side_a_registration__in=mine) | Q(side_b_registration__in=mine),
         status__in=[Match.Status.SCHEDULED, Match.Status.IN_PROGRESS],
         category__module__festival=festival,
     ).values_list("pk", flat=True)
+    return {str(pk) for pk in ids}
+
+
+def _announced(
+    member: MemberProfile, festival: Festival, shown: set[str | None]
+) -> list[dict[str, Any]]:
+    """ "Starts soon" for every member (spec 057), own matches first. Whoever scores one of them has
+    a line for it already."""
+    if festival.is_practice or not festival.is_published:
+        return []
+    now = timezone.now()
+    rows = Match.objects.filter(
+        category__module__festival=festival,
+        status=Match.Status.SCHEDULED,
+        aside_at__isnull=True,
+        soon_at__gt=now - ANNOUNCED,
+    ).values_list("pk", flat=True)
+    wanted = {str(pk) for pk in rows} - shown
+    own = _own_matches(member, festival) if wanted else set()
+    out = [
+        _match_line(
+            "STARTS_SOON",
+            festival,
+            place,
+            item,
+            f"/events/{festival.slug}/matches/{item['id']}",
+            mine=item["id"] in own,
+        )
+        for place, item in _open_items(festival, wanted)
+        if item["soon_at"] and item["status"] == "READY"
+    ]
+    return sorted(out, key=lambda r: (not r["mine"], r["at"]))[:MOST_ANNOUNCED]
+
+
+def _to_play(
+    member: MemberProfile, festival: Festival, announced: set[str | None]
+) -> list[dict[str, Any]]:
+    ids = _own_matches(member, festival) - announced
     until: datetime = timezone.now() + SOON
     out = []
-    for place, item in _open_items(festival, {str(pk) for pk in ids}):
+    for place, item in _open_items(festival, ids):
         live = item["status"] == "LIVE"
         if live or (item["planned_at"] and item["planned_at"] <= until):
             url = f"/events/{festival.slug}/matches/{item['id']}"

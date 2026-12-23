@@ -600,7 +600,11 @@ def groups_progress(draw: Draw | None) -> dict[str, bool]:
     if draw.state != Draw.State.LOCKED:
         return {"groups_done": False, "knockout_filled": False}
     group = Match.objects.filter(draw=draw, stage="GROUP")
-    done = group.exists() and not group.exclude(status__in=DONE).exists()
+    done = (
+        group.exists()
+        and not group.exclude(status__in=DONE).exists()
+        and not group.filter(score_payload__has_key="result_later").exists()
+    )
     first = Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=1)
     filled = first.exists() and not first.filter(side_a_registration=None).exists()
     return {"groups_done": done, "knockout_filled": filled}

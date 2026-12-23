@@ -16,14 +16,16 @@ The owner decided: no rigid schedule. The event admins and the owner move the ev
 1. **Only a person changes a match.** The site never starts, finishes, moves or announces a match because of the time. The plan gives an
    order and "about" times, and can be changed at any moment.
 2. **The way of a match**: Upcoming, Live, Scoring, Results, Finished. Everyone sees three of them as filters: Upcoming, Live (with Scoring
-   and Results inside) and Finished.
+   and Results inside) and Finished. A match that nobody has touched is Upcoming, however late it is. *Added by the owner on 2026-12-23*:
+   **the scorer finishes the match, and nobody has to check it first.** Finish works only with a final score, which the site works out from
+   the rules of the game. So Results is only the moment between the last point and this tap.
 3. **A missed match can be finished directly**, without the steps between, with a result or without one. A missing result can be added at
    any time later.
-4. **A finished match is opened again only with the owner's yes.** The same button asks "are you sure" and sends the owner a request with
-   the reason. *Our choice*: whoever finished a match by mistake can take it back alone for 2 minutes. After that, choosing another
-   winner needs the owner too, because it has the same effect.
-5. **Every event admin sees who did it.** The name and time of the last step stand in small letters on each match, and one tap shows
-   all steps. Members, volunteers and visitors do not see it.
+4. **Every event admin may finish a match and open it again.** The same button asks "are you sure" and says what is taken back. Nobody has to
+   say yes, because the names stand on the match (point 5). *Changed by the owner on 2026-12-23*: before, opening again needed the owner's
+   yes, with 2 minutes to undo alone. *Our choice*: when the winner's next match has begun, that match has to be settled first.
+5. **Every event admin sees who did it.** The name and time of the last step, such as who finished or reopened it, stand in one tiny line on each
+   match, and one tap shows all steps. Members, volunteers and visitors do not see it.
 6. **"Starts soon" is sent by an event admin**, 30 or 15 minutes before. It stands in the bell of every member. *Our choice*: the phone
    itself rings only for the players, for people who turned on the alert of this match or follow a player, and for its scorer.
 7. **What the clock did until now goes away**: the alert 10 minutes before the planned time, and the alerts to phones about late and
@@ -33,25 +35,25 @@ The owner decided: no rigid schedule. The event admins and the owner move the ev
 
 - What the site shows is true, because a person who stands there has said it.
 - Trust with names: everybody may do a lot, and everybody can see who did it.
-- Opening a finished match can turn a whole draw around. This is rare, so one person can look at each case.
+- A wrong tap is put right at once by whoever stands there. The owner sees every reopened match afterwards and can take a person out.
 
 ## What it costs
 
 - If no event admin taps, the site stands still. Several admins must share the games, and each game needs a name for each half day.
 - Nobody is reminded of a forgotten live match on the phone. Control still shows quietly how long it has been live.
-- If the owner does not answer, a request waits. The match stays finished, and the event goes on.
+- A match that ends early, through rain or an injury, cannot be finished by its scorer with the points it has. The scorer says that one side stopped or
+  did not come, or an event admin ends it.
+- An event admin can open a match for no good reason. The site does not prevent this; it shows who did it.
 - Without a winner, the next round of a knockout stays open until somebody adds the result.
 
 ## What it changes in older decisions
 
-- [0016](0016-event-admins.md): event admins may still enter and correct scores, but opening a finished match and changing its winner after 2 minutes go to the
-  owner. The alerts that go from one admin to the next stay for volunteers and news, not for late or long matches.
+- [0016](0016-event-admins.md): event admins may enter and correct scores, change a winner and open a finished match, always with their name.
+  The alerts that go from one admin to the next stay for volunteers and news, not for late or long matches.
 - [0019](0019-volunteer-jobs-levels-and-record.md) stays: activity points and the record of volunteers are seen only by the owner. The names in point
   5 are about matches, not about points.
 - Specs 046, 048, 051, 052 and 056 say at the top what this decision replaces in them.
 
 ## Still open for the owner
 
-1. May the person who finished a match take it back alone for 2 minutes, or does every case go to the owner?
-2. Who stands in when the owner does not answer a request, for example while taking photos? Until this is answered: nobody.
-3. May a "starts soon" of a large match, such as a final, ring on all phones? Until this is answered: no.
+- May a "starts soon" of a large match, such as a final, ring on all phones? Until this is answered: no.

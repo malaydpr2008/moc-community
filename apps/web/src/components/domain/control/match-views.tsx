@@ -19,57 +19,6 @@ interface OneItem {
   onBack: () => void;
 }
 
-/** Who won? One tap is enough; the score can be added in words, or later on its own page. */
-export function ResultView({
-  item,
-  place,
-  onBack,
-  onResult,
-  onMissing,
-}: OneItem & { onResult: (winner: "A" | "B" | "", note: string) => void; onMissing: () => void }) {
-  const t = useTranslations("control");
-  const names = useNames();
-  const [note, setNote] = React.useState("");
-  return (
-    <div className="space-y-5">
-      <Head title={t("whoWon")} sub={names.place(place)} onBack={onBack} />
-      <p className="text-muted-foreground">{names.group(item)}</p>
-      <div className="grid gap-2.5">
-        {(["A", "B"] as const).map((side) => (
-          <button key={side} type="button" onClick={() => onResult(side, note)} className={cn(BUTTON, LINE, "min-h-16 py-3 text-lg")}>
-            <Trophy className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            <span className="min-w-0 break-words">{names.side(side === "A" ? item.side_a : item.side_b)}</span>
-          </button>
-        ))}
-        {!item.needs_winner && (
-          <button type="button" onClick={() => onResult("", note)} className={cn(BUTTON, LINE)}>
-            {t("level")}
-          </button>
-        )}
-      </div>
-      {item.needs_winner && <p className="text-muted-foreground">{t("levelHint")}</p>}
-      {item.live_points ? (
-        <p className={SOFT}>{t("pointsStay")}</p>
-      ) : (
-        <label className="block space-y-1.5">
-          <span className="font-semibold">{t("scoreWords")}</span>
-          <input
-            value={note}
-            maxLength={120}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="21-15, 21-18"
-            className={cn(INPUT, "min-h-13")}
-          />
-          <span className="block text-muted-foreground">{t("scoreFirst")}</span>
-        </label>
-      )}
-      <button type="button" onClick={onMissing} className={cn(BUTTON, LINE, "w-full")}>
-        {t("somebodyMissing")}
-      </button>
-    </div>
-  );
-}
-
 /** The places of a race: tap the names in the order they finished. */
 export function PlacesView({ item, place, onBack, onSave }: OneItem & { onSave: (order: string[]) => void }) {
   const t = useTranslations("control");

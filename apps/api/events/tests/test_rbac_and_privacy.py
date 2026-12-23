@@ -130,13 +130,13 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
     client = APIClient()
     client.force_authenticate(user=scorer_user)
 
-    # Allowed on assigned Carrom module (non-innings uses completed/quick result per Spec 022)
+    # Allowed on assigned Carrom module (non-innings uses completed/a final score, spec 057)
     ok_res = client.patch(
         f"/api/v1/matches/{m_carrom.id}/",
         {
             "status": "COMPLETED",
             "winner_side": "A",
-            "score_payload": {"quick": True, "summary": "12-8"},
+            "score_payload": {"sets": [{"a": 21, "b": 8}, {"a": 21, "b": 9}]},
         },
         format="json",
     )

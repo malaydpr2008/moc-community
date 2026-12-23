@@ -1,13 +1,14 @@
 "use client";
 
-import type { ControlBoard, ControlKind } from "@moc-community/api-client";
+import type { ControlBoard, ControlKind, ControlMatches } from "@moc-community/api-client";
 import * as React from "react";
 
 import { troubleOf, type Trouble } from "@/components/domain/news/bits";
 import { useSync } from "@/components/domain/sync-provider";
 import { orOffline } from "@/lib/connection";
+import { matchesWithWaiting, type ShownMatch } from "@/lib/control-matches";
 import { withWaiting, type ShownBoard, type WaitingTap } from "@/lib/control";
-import { fetchControl } from "@/lib/events/control-api";
+import { fetchControl, fetchControlMatches } from "@/lib/events/control-api";
 import { keepControlPage } from "@/lib/offline-copies";
 import { localDb, type LocalOutboxItem } from "@/lib/offline/db";
 import { enqueueControlAction, generateUuidV4, getMeta, setMeta } from "@/lib/offline/sync-client";
@@ -31,6 +32,8 @@ export interface Refusal {
 
 export interface Control {
   board: ShownBoard | null;
+  /** All matches of the event, once a page asked for them. */
+  matches: (Pick<ControlMatches, "games"> & { matches: ShownMatch[] }) | null;
   problem: Trouble | null;
   /** The time of the copy on this phone, while there is no fresh one. */
   copyOf: string | null;
@@ -61,7 +64,7 @@ export function useSendTaps(): () => Promise<void> {
   }, [refreshLocalState, syncNow]);
 }
 
-export function useControl(slug: string, ready: boolean): Control {
+export function useControl(slug: string, ready: boolean, allMatches = false): Control {
   const { outboxItems, dismissRejected } = useSync();
   const send = useSendTaps();
   const [base, setBase] = React.useState<{ board: ControlBoard; ahead: number } | null>(null);
@@ -70,12 +73,22 @@ export function useControl(slug: string, ready: boolean): Control {
   const [tick, setTick] = React.useState(() => Date.now());
   // Sent already, but not yet in the board that is shown: otherwise a tap would jump back for a moment.
   const [mine, setMine] = React.useState<WaitingTap[]>([]);
+  const [list, setList] = React.useState<ControlMatches | null>(null);
   const key = `control:${slug}`;
+  const listKey = `${key}:matches`;
 
   const reload = React.useCallback(async () => {
     const waited = new Set((await localDb.sync_outbox.where("entity_type").equals("ControlAction").toArray()).map((i) => i.mutation_id));
     const asked = Date.now();
-    const res = await orOffline(fetchControl(slug));
+    // Together, so that a tap is never missing in one of the two for a moment.
+    const [res, all] = await Promise.all([orOffline(fetchControl(slug)), allMatches ? orOffline(fetchControlMatches(slug)) : null]);
+    if (all?.ok && all.data) {
+      setList(all.data);
+      await setMeta(listKey, all.data).catch(() => {});
+    } else if (all) {
+      const kept = await getMeta<ControlMatches | null>(listKey, null).catch(() => null);
+      if (kept) setList((old) => old ?? kept);
+    }
     if (res.ok && res.data) {
       const board = res.data;
       setBase({ board, ahead: Date.parse(board.server_now) - asked });
@@ -89,7 +102,8 @@ export function useControl(slug: string, ready: boolean): Control {
     setProblem(trouble);
     if (trouble === "denied") {
       setBase(null);
-      await localDb.sync_meta.delete(key).catch(() => {});
+      setList(null);
+      await localDb.sync_meta.bulkDelete([key, listKey]).catch(() => {});
       return;
     }
     const kept = await getMeta<ControlBoard | null>(key, null).catch(() => null);
@@ -97,7 +111,7 @@ export function useControl(slug: string, ready: boolean): Control {
       setBase((old) => old ?? { board: kept, ahead: 0 });
       setCopyOf(kept.server_now);
     }
-  }, [slug, key]);
+  }, [slug, key, listKey, allMatches]);
 
   React.useEffect(() => {
     if (ready) void keepControlPage(window.location.pathname);
@@ -130,6 +144,10 @@ export function useControl(slug: string, ready: boolean): Control {
   }, [outboxItems, mine]);
 
   const board = React.useMemo(() => (base ? withWaiting(base.board, taps) : null), [base, taps]);
+  const matches = React.useMemo(
+    () => (list ? { games: list.games, matches: matchesWithWaiting(list.matches, taps) } : null),
+    [list, taps],
+  );
   const festivalId = base?.board.festival_id;
 
   const queue = React.useCallback(
@@ -164,6 +182,7 @@ export function useControl(slug: string, ready: boolean): Control {
 
   return {
     board,
+    matches,
     problem,
     copyOf,
     now: tick + (base?.ahead ?? 0),

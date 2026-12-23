@@ -2,6 +2,15 @@
   "about": "Matches scored point by point, counted by hand (spec 032 T044). points: 'A24' is 24 points in a row for side A. undo: how many of the last points are then taken back. The server and the phone both replay them.",
   "scripts": [
     {
+      "name": "a set to 21 ends at 30-29",
+      "setup": { "best_of": 1, "points": 21, "last_points": 21, "win_by_two": true, "cap": 30, "serves": ["A"] },
+      "points": "A20 B20 A1 B1 A1 B1 A1 B1 A1 B1 A1 B1 A1 B1 A1 B1 A1 B1 A1 B1 A1",
+      "expect": {
+        "sets": [[30, 29]], "sets_won": [1, 0], "summary": "1–0 (30-29)",
+        "live": { "set": 1, "a": 30, "b": 29, "target": 21, "serving": "", "set_point": "", "match_point": "", "match_over": true, "winner": "A" }
+      }
+    },
+    {
       "name": "24-24 then one more point: 25-24 goes on",
       "setup": { "best_of": 3, "points": 25, "last_points": 15, "win_by_two": true, "serves": ["A"] },
       "points": "A24 B24 A1",

@@ -71,7 +71,7 @@ def test_the_organizer_sets_when_something_is_late_or_too_long(event, games, bos
     m.Match.objects.filter(pk=games["two"].pk).update(
         status="IN_PROGRESS", started_at=now - timedelta(minutes=42)
     )
-    assert _kinds(boss) == {"LATE", "LONG"}
+    assert _kinds(boss) == set()  # Shown quietly on the match; it asks nobody (spec 057).
     first = _item(_board(boss), games["one"])
     assert (first["late_after"], first["long_after"]) == (5, 40)
     url = f"{BASE}control/limits/"
@@ -152,7 +152,7 @@ def test_the_number_is_the_one_of_the_first_tab_and_only_for_staff(event, games,
     starter, person = _person("start@example.test", "Star")
     module = games["one"].category.module
     RoleAssignment.objects.create(member=person, role=Role.MATCH_STARTER, scope_module_id=module.pk)
-    for client, count in ((boss, 2), (in_games, 1), (on_stage, 0), (starter, 1)):
+    for client, count in ((boss, 1), (in_games, 0), (on_stage, 0), (starter, 0)):
         res = client.get(url)
         assert (res.status_code, res.json()) == (200, {"count": count})
         assert "no-store" in res["Cache-Control"]

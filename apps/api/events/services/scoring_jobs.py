@@ -33,7 +33,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
-from events.services import push, volunteer_work
+from events.services import match_steps, push, volunteer_work
 from events.services.control_board import (
     court_of,
     forget,
@@ -48,7 +48,7 @@ CLOSE = timedelta(minutes=30)  # Two matches that begin this close together are 
 MOST_ASKED = 3
 MOST_AT_ONCE = 5
 UNDO_FOR = timedelta(minutes=2)
-# "Get ready" looks for a scorer this long, also when the match went live meanwhile.
+# "Starts soon" looks for a scorer this long, also when the match went live meanwhile.
 LOOKS_FOR = timedelta(hours=1)
 
 TEXTS = {
@@ -359,6 +359,9 @@ def give(
         else:
             record(actor, "scoring.give", "match", key, _label(item), {"scorer": member.full_name})
         ScoringRequest.objects.filter(member=member, item_id__in=given).delete()
+        if isinstance(item, Match):
+            for match in Match.objects.filter(pk__in=given):
+                match_steps.add(match, match_steps.Kind.SCORER, actor, note=member.full_name)
         if member.pk != actor.pk:
             transaction.on_commit(lambda: _tell(festival, member.pk, "given", key, item))
         transaction.on_commit(lambda: forget(festival.pk))
@@ -760,16 +763,18 @@ def _url(page: str, language: str) -> str:
 
 
 def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
-    """After "Get ready" the scorer hears it. Without one, volunteers who are free then do."""
+    """After "Starts soon" the scorer hears it. Without one, volunteers who are free then do."""
     if not push.enabled():
         return
-    match_id = match.pk
+    match_id, begins = match.pk, match.soon_at
 
     def job() -> None:
         if wait and not settings.WEBPUSH_INLINE:
             time.sleep(wait)
         now = Match.objects.select_related("category__module__festival").filter(pk=match_id).first()
         if now is None or now.ready_at is None or now.status != Match.Status.SCHEDULED:
+            return
+        if now.soon_at != begins:
             return  # Taken back, or it is on already: then its scorer gets that alert.
         festival = now.category.module.festival
         holder = holders([now.pk]).get(str(now.pk))
@@ -794,7 +799,7 @@ def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
             text, page = "needed", f"/events/{festival.slug}/volunteer"
         push.deliver(
             PushSubscription.objects.filter(festival=festival, member_id__in=people),
-            f"{text}:{now.pk}",
+            f"{text}:{now.pk}:{begins:%d%H%M}" if begins else f"{text}:{now.pk}",
             lambda language: {
                 "title": TEXTS[language][text],
                 "body": _label(now),
@@ -807,7 +812,7 @@ def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
 
 
 def _tell_caller(festival: Festival, item_id: UUID) -> None:
-    """Somebody can score a match that begins soon: whoever tapped "Get ready" hears it, once."""
+    """Somebody can score a match that begins soon: whoever announced it hears it, once."""
     match = Match.objects.filter(pk=item_id, ready_at__gte=timezone.now() - LOOKS_FOR).first()
     if match is None or not push.enabled():
         return

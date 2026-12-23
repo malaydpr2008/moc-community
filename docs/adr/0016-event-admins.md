@@ -79,5 +79,5 @@ The site shows no phone number, but the phone of the caller does while calling. 
 - A task is for one game or the whole event, and for a half day or all days. It is not tied to a court, as the picture showed.
 - "Mark an entry as not playing" was not built. "Not here" for a match, a performance or both sides covers the day.
 - Stopping all event admins also stops what their phones still have to send.
-- *Changed on 2026-12-23 by [0020](0020-people-run-the-schedule.md)*: opening a finished match again and changing its winner need the owner's yes, and all event
+- *Changed on 2026-12-23 by [0020](0020-people-run-the-schedule.md)*: event admins may also open a finished match again, and all event
   admins see who did what on each match.

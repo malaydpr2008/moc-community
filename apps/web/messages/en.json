@@ -356,14 +356,15 @@
     "performerNamePlaceholder": "Player name",
     "performerStatsPlaceholder": "e.g., 42 (24) or 3/18 (2.0)",
     "notes": "Match Notes",
-    "walkoverSide": "Walkover: {name}",
-    "saveDraft": "Save Draft",
-    "completeMatch": "Complete Match",
+    "walkoverSide": "{name} wins",
+    "saveDraft": "Save, the match goes on",
+    "completeMatch": "Finish the match",
     "selectResultError": "Please select a match outcome before completing.",
     "knockoutWinnerRequired": "Knockout matches cannot end in a draw; a winner is required.",
     "savedAndSynced": "Saved and synced with server.",
     "savedLocallyPending": "Saved locally • Pending sync when online.",
-    "fullCardNote": "This match has a full scorecard. Change runs and wickets there."
+    "fullCardNote": "This match has a full scorecard. Change runs and wickets there.",
+    "finishedNow": "Finished: {summary}"
   },
   "casual": {
     "logCasualMatch": "Add a friendly match",
@@ -757,7 +758,6 @@
       "live": "Live",
       "waiting": "Live",
       "upcoming": "Upcoming",
-      "delayed": "Delayed",
       "finished": "Finished",
       "cancelled": "Cancelled"
     },
@@ -2791,10 +2791,15 @@
       "organizer_decision_only": "Only an Organizer can decide a tied or unfinished match.",
       "balls_left_out": "This phone had only a short copy of the match, so nothing was saved. Open the match again with internet.",
       "scoring_taken_over": "Another Scorer took over this match, so what you just scored was not saved. Check with them before scoring again.",
-      "rally_not_finished": "The match is not over yet: play the remaining points first.",
+      "rally_not_finished": "This score is not final, so the match is not finished.",
       "lists_locked": "The final lists are locked. Only a site admin can change them.",
       "not_your_match": "Somebody else scores this match now, so this was not counted.",
-      "other_result": "This match already has another result. An admin looks at both."
+      "other_result": "This match already has another result. An admin looks at both.",
+      "score_needed": "The final score is missing. An event admin can finish the match without one.",
+      "score_not_final": "This score is not final, so the match is not finished.",
+      "ask_event_admin": "This match is finished. An event admin can open it again.",
+      "next_match_started": "The next match has already begun, so this result stays.",
+      "bad_action": "Please do this in Control."
     },
     "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
     "bucketSports": "sports",
@@ -4271,7 +4276,7 @@
     "inningsOver": "Innings over. Pick the openers and bowler to start the next innings.",
     "finish": "Finish the match",
     "finishEarly": "End the match now",
-    "finished": "This match is finished. An Organizer can still correct it on the scorecard.",
+    "finished": "This match is finished.",
     "confirmEnd": "End this innings now? Use this when no one is left to bat or the side gives up the rest of its overs.",
     "confirmFinish": "Finish the match and save the result?",
     "savedOffline": "Saved on this phone. It will be sent when the internet is back.",
@@ -4318,7 +4323,8 @@
         "BAT": "{side} won the toss and chose to bat.",
         "BOWL": "{side} won the toss and chose to bowl."
       }
-    }
+    },
+    "finishNeeds": "Finish works when the match is decided. To end it early, for example for rain, ask an event admin."
   },
   "signup": {
     "title": "Digitization",
@@ -4579,13 +4585,13 @@
     "won": "{side} won the match {summary}",
     "wonSets": "{side} won by {a} sets to {b}",
     "drawn": "The match is a draw {summary}",
-    "finish": "Finish and save the result",
-    "finished": "This match is finished: {summary}. To correct it, use \"Type set scores\".",
+    "finish": "Finish the match",
+    "finished": "Finished: {summary}",
     "waiting": "Saved on this phone. Waiting to be sent.",
     "sent": "Everything is saved and sent.",
     "notSaved": "This phone could not save the last point. Check the score, then tap again.",
     "refused": "The server did not accept the last points. Check the score and try again.",
-    "walkover": "Walkover",
+    "walkover": "One side stopped or did not come",
     "walkoverAsk": "A side did not come or stopped playing. Who wins?",
     "walkoverTo": "{side} wins",
     "walkoverWon": "{side} won by walkover.",
@@ -4798,28 +4804,6 @@
     "whichGame": "In which game is the mistake?",
     "locked": "The draw is ready, so changes are closed. Please speak to the organizer.",
     "editStaff": "Edit the entries (staff)"
-  },
-  "schedule038": {
-    "title": "Schedule",
-    "day": "Day",
-    "findMine": "Find my games by name",
-    "noTime": "Time later",
-    "finished": "Finished",
-    "skipped": "Not held",
-    "notYet": "The schedule is not ready yet. Please look again later.",
-    "offline": "No internet. This is the schedule saved on this phone; times may have changed.",
-    "breakNow": "{title} is on now, about {minutes} minutes",
-    "breakLater": "{title}, {minutes} minutes",
-    "noTimeYet": "This person is on the list, but has no time yet.",
-    "nothingFound": "Nothing found for this name.",
-    "foundFor": "Games for “{text}”",
-    "showFinished": "{count, plural, one {# finished game} other {# finished games}}",
-    "allOver": "Everything of this day is finished.",
-    "timesChange": "Times can move while the games go on. This page updates by itself.",
-    "tv": "Show on a big screen",
-    "loadError": "The schedule could not be opened. Please check your internet.",
-    "tryAgain": "Try again",
-    "bellHint": "Tap the bell beside a match to get an alert when it goes live."
   },
   "notFound": {
     "title": "This page does not exist",
@@ -5282,7 +5266,6 @@
     "live": "Live",
     "min": "{n} min",
     "hours": "{n} h",
-    "minLate": "{n} min late",
     "minOver": "{n} min over",
     "tab": {
       "label": "What to show",
@@ -5303,7 +5286,7 @@
     "onStage": "On stage now",
     "notHere": "Not here",
     "bothHere": "They are here now",
-    "alreadyPlayed": "Already played? Enter the result",
+    "alreadyPlayed": "Already played? Finish it",
     "waitsForMatch": "Waits for the match before it.",
     "next": "Next: {what}",
     "andMore": "and {n} more",
@@ -5314,17 +5297,7 @@
     "postWinners": "Post the winners",
     "winnersFromMarks": "The places come from the judges’ marks.",
     "won": "{name} won",
-    "stillOn": "Still going on",
-    "otherResult": "Another result",
     "need": {
-      "LATE": {
-        "where": "Schedule",
-        "title": "Ready to start: {what}"
-      },
-      "LONG": {
-        "where": "Schedule",
-        "title": "Is it over? {what}"
-      },
       "VOLUNTEERS": {
         "where": "Volunteers",
         "title": "{count, plural, one {# person wants to help} other {# people want to help}}",
@@ -5367,14 +5340,10 @@
     "lastActions": "What was done last",
     "waitsToSend": "waits for internet",
     "takenBack": "taken back",
-    "addScore": "Add the score",
     "alreadyDone": "This is already done, or it is not part of this event any more.",
     "whoWon": "Who won?",
     "level": "Level, nobody won",
     "levelHint": "Level at the end? Tap the side that goes on.",
-    "pointsStay": "Points were counted in this match. They stay as they are.",
-    "scoreWords": "Score (not needed)",
-    "scoreFirst": "Write it first, then tap who won.",
     "somebodyMissing": "Somebody did not come",
     "tookPart": "{count, plural, one {# takes part} other {# take part}}",
     "tapOrder": "Tap them in the order they finished",
@@ -5473,8 +5442,11 @@
       "BREAK": "Break for about {minutes} minutes.",
       "GO_ON": "It goes on.",
       "SETTLED": "The result is settled.",
-      "READY": "{what}: called. Start it when play begins.",
-      "MYSELF": "You score {what}."
+      "READY": "{what}: starts at about {time}. Start it when play begins.",
+      "MYSELF": "You score {what}.",
+      "LATER": "{what}: finished. The result comes later.",
+      "FINISHED": "{what}: finished.",
+      "REOPEN": "{what}: open again."
     },
     "did": {
       "START": "Started: {what}",
@@ -5488,7 +5460,8 @@
       "SHIFT": "Times moved by {minutes} minutes",
       "BREAK": "Break started",
       "GO_ON": "Break over",
-      "READY": "Get ready: {what}"
+      "READY": "Starts soon: {what}",
+      "REOPEN": "Opened again: {what}"
     },
     "problem": {
       "offline": "No internet right now, and no copy on this phone yet.",
@@ -5517,12 +5490,18 @@
       "sides_unknown": "It is not known yet who plays.",
       "who_goes_on": "Somebody has to go on from this match.",
       "not_your_match": "Somebody else scores this match now, so this was not counted.",
-      "other_result": "This match already has another result. An admin looks at both."
+      "other_result": "This match already has another result. An admin looks at both.",
+      "already_open": "Somebody has already opened this match again.",
+      "ask_event_admin": "This match is finished. An event admin can change it.",
+      "say_why": "Points were counted. Please write why the match ends early.",
+      "score_needed": "The final score is missing.",
+      "score_not_final": "This score is not final, so the match is not finished.",
+      "score_other_winner": "This score does not fit the winner.",
+      "soon_over": "Your phone was offline for too long. The time you announced is over, so nobody was told."
     },
     "practice": "Practice",
     "openControlCount": "{count, plural, one {Open Control. # thing needs you} other {Open Control. # things need you}}",
-    "limits": "When is it late?",
-    "lateAfter": "A match is late after",
+    "limits": "Match length",
     "longAfter": "A match takes too long after",
     "longer": {
       "25": "A quarter more than usual",
@@ -5531,7 +5510,7 @@
       "100": "Twice as long as usual"
     },
     "longExample": "Usual {usual} min: too long after {n} min",
-    "limitsHint": "Then it comes under “Needs you”, and the alert goes out. It counts for the whole event.",
+    "limitsHint": "Control then says it quietly on the match. Nobody gets an alert. It counts for the whole event.",
     "saveLimits": "Save",
     "limitsSaved": "Saved. It counts from now on.",
     "alsoPlaying": "{name} is playing now: {place}",
@@ -5617,9 +5596,79 @@
     "stageOrder": "Order on stage",
     "noStage": "There is no performance on the list yet.",
     "soon": "Starts soon",
-    "getReady": "Get ready",
-    "readySince": "Called at {time}. The match is not live yet.",
-    "iWillScore": "I will score"
+    "iWillScore": "I will score",
+    "soonButton": "Starts soon",
+    "soonHint": "Members see it in their bell. The phones of the players, their followers and the scorer ring.",
+    "inMinutes": "In {n} minutes",
+    "announced": "Announced: starts at about {time}",
+    "finish": "Finish",
+    "cancel": "Cancel",
+    "resultLater": "Result later",
+    "addResult": "Add the result",
+    "scoreIfKnown": "Score, if you know it",
+    "scoreWanted": "Write the final score",
+    "scoreOf": "{unit} {n}, {name}",
+    "scoreOfOne": "Score of {name}",
+    "whyEarly": "Points were counted, and nobody has won by them yet. Why does the match end now?",
+    "reasonExample": "For example: rain",
+    "scoreFinal": "The score is final. The scorer or you can finish.",
+    "noScoreYet": "No score yet",
+    "openAgain": "Open again",
+    "openAgainAsk": "Open this match again?",
+    "openAgainTakes": "Any result is taken back, and the winner leaves the next round. All event admins see your name.",
+    "openAgainPosted": "The winners of this group are on the site already. They are taken back too.",
+    "openAgainBlocked": "The next match has begun already, so this one stays finished: {what}",
+    "openAgainYes": "Yes, open again",
+    "notPlayed": "Not played, the other side did not come",
+    "state": {
+      "UPCOMING": "Upcoming",
+      "LIVE": "Live",
+      "SCORING": "Scoring",
+      "RESULTS": "Score is final",
+      "FINISHED": "Finished",
+      "ASIDE": "Put aside"
+    },
+    "matches": {
+      "title": "Matches",
+      "open": "All matches",
+      "find": "Name, village, team or game",
+      "show": "What to show",
+      "all": "All",
+      "live": "Live",
+      "upcoming": "Upcoming",
+      "finished": "Finished",
+      "missing": "{count, plural, one {# match without a result} other {# matches without a result}}",
+      "game": "Game",
+      "allGames": "All games",
+      "none": "No match fits.",
+      "clear": "Show all matches",
+      "more": "{count, plural, one {Show # more} other {Show # more}}",
+      "noCopy": "This list needs internet once. Then it also opens without.",
+      "about": "about {time}"
+    },
+    "step": {
+      "SOON": "“Starts soon” by {name}, {time}",
+      "START": "Started by {name}, {time}",
+      "SCORER": "{scorer} became the scorer, by {name}, {time}",
+      "SCORED": "Scored by {name}, {time}",
+      "FINISH": "Finished by {name}, {time}",
+      "BOTH": "Scored and finished by {name}, {time}",
+      "TWO": "Scored by {scorer}, finished by {name}, {time}",
+      "NO_SCORE": "Finished without a score by {name}, {time}",
+      "WALKOVER": "One side did not come. Finished by {name}, {time}",
+      "RESULT": "Result added by {name}, {time}",
+      "CORRECT": "Result changed by {name}, {time}",
+      "ASIDE": "Put aside by {name}, {time}",
+      "BACK": "Brought back by {name}, {time}",
+      "REOPEN": "Opened again by {name}, {time}",
+      "UNDO": "Last step taken back by {name}, {time}",
+      "reason": "{step}. Reason: {reason}",
+      "arrived": "{step}, arrived {time}",
+      "somebody": "somebody",
+      "waiting": "Your tap waits for internet",
+      "all": "All steps of this match",
+      "admins": "Change the event admins"
+    }
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5689,7 +5738,7 @@
     "count": {
       "live": "live now",
       "done": "done",
-      "late": "late"
+      "missing": "without a result"
     },
     "alerts": "Get an alert when nobody answers for 10 minutes.",
     "did": {
@@ -5855,7 +5904,8 @@
       "SCORE_SOON": "Your match starts soon. Please come",
       "CAN_SCORE": "This match needs a scorer soon",
       "ASKED": "You asked to score. An admin decides",
-      "WATCH_NOW": "This match is live now"
+      "WATCH_NOW": "This match is live now",
+      "STARTS_SOON": "Starts soon"
     },
     "access": {
       "search": "Name or village",
@@ -5900,6 +5950,14 @@
         "event_needs_date": "The event needs a date first.",
         "event_over": "The event is over."
       }
+    },
+    "soon": {
+      "title": "Starting soon",
+      "in": "in {minutes, plural, one {# minute} other {# minutes}}",
+      "now": "starting any moment",
+      "yours": "Your match",
+      "about": "about {time}",
+      "all": "All matches of today"
     }
   },
   "matchAlert": {
@@ -6034,5 +6092,74 @@
       "games_changed": "The games of this event changed in the meantime.",
       "bad_place": "Two games cannot borrow their place from each other."
     }
+  },
+  "finalScore": {
+    "needs": "Needed: {points} points{two, select, yes { and 2 more than the other} other {}}{sets, plural, =1 {} one {} other {, in # sets}}.",
+    "needsLast": "In the last set {points} points are enough.",
+    "whenWon": "Finish works when somebody has won.",
+    "score_not_final": "This score is not final.",
+    "score_needed": "Please write both numbers.",
+    "score_other_winner": "This score does not fit the winner.",
+    "byMe": "Scored and finished by {name}, {time}",
+    "somethingWrong": "Something wrong? An event admin can open the match again.",
+    "stopped": "One side stopped or did not come",
+    "timeUp": "{a} and {b}: {score}. Is the time up, and is this the final score?",
+    "notYet": "Not yet",
+    "inningsNeeds": "Finish works when both sides have batted and the second innings is over."
+  },
+  "findMatch": {
+    "title": "Schedule",
+    "day": "Day",
+    "notYet": "The schedule is not ready yet. Please look again later.",
+    "offline": "No internet. This is the schedule saved on this phone; times may have changed.",
+    "breakNow": "{title} is on now, about {minutes} minutes",
+    "breakLater": "{title}, {minutes} minutes",
+    "timesChange": "Times can move while the games go on. This page updates by itself.",
+    "tv": "Show on a big screen",
+    "loadError": "The schedule could not be opened. Please check your internet.",
+    "tryAgain": "Try again",
+    "bellHint": "Tap the bell beside a match to get an alert when it goes live.",
+    "noTime": "Time not known yet",
+    "find": "Name, village, team or game",
+    "state": "Which matches",
+    "game": "Game",
+    "group": "Group",
+    "tab": {
+      "all": "All",
+      "live": "Live",
+      "upcoming": "Upcoming",
+      "finished": "Finished"
+    },
+    "section": {
+      "live": "Live now",
+      "upcoming": "Upcoming",
+      "finished": "Finished"
+    },
+    "bothDays": "Both days",
+    "allDays": "All days",
+    "allGames": "All games",
+    "allGroups": "All groups",
+    "mine": "My matches",
+    "clear": "Clear filters",
+    "count": "{count, plural, one {# match} other {# matches}}",
+    "none": "No match fits. Take away a filter.",
+    "noneOwn": "There is no entry with your name in this event yet. You can also search for a name above.",
+    "signInOwn": "Sign in to see your own matches. Or search for your name above.",
+    "signIn": "Sign in",
+    "without": {
+      "text": "Without the search: {count}",
+      "state": "Also live, upcoming and finished: {count}",
+      "day": "On all days: {count}",
+      "game": "In all games: {count}",
+      "group": "In all groups: {count}",
+      "mine": "Not only mine: {count}"
+    },
+    "about": "about",
+    "soon": "Starts soon",
+    "live": "Live",
+    "won": "{name} won",
+    "notKnown": "Not known yet",
+    "sidesNotKnown": "Who plays is not known yet",
+    "showMore": "Show more ({count})"
   }
 }

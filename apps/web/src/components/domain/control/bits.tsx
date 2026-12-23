@@ -1,16 +1,19 @@
 "use client";
 
-import type { ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
-import { ArrowLeft, BellRing, Check, Pencil, Play, Search } from "lucide-react";
+import type { ControlGame, ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
+import { ArrowLeft, Check, Pencil, Play, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
+import type { Finished } from "@/components/domain/control/finish-panel";
+import { MatchButtons } from "@/components/domain/control/match-buttons";
+import { LastStep } from "@/components/domain/control/match-steps";
 import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
-import { minutesLate, minutesOver, nowAndNext } from "@/lib/control";
+import { minutesOver, nowAndNext } from "@/lib/control";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -173,15 +176,23 @@ export function useNames() {
 }
 
 export interface ItemDo {
-  /** It begins in a few minutes: calls the scorer, or looks for one. */
-  ready: (item: ControlItem, place: ControlPlace) => void;
+  /** An event admin or the owner: they may finish without a score and open a match again. */
+  leads: boolean;
+  /** How the games are scored, to check a score before it is sent. */
+  games: readonly ControlGame[];
+  /** "Starts soon": the members read it, and the phones it concerns ring. */
+  soon: (item: ControlItem, place: ControlPlace, minutes: 15 | 30) => void;
+  /** Without a result the counted points say who won. */
+  finish: (item: ControlItem, place: ControlPlace, result: Finished | null) => void;
+  /** Finished, and nobody knows the result yet. */
+  later: (item: ControlItem, place: ControlPlace) => void;
+  reopen: (item: ControlItem, place: ControlPlace) => void;
   /** "I will score", for the admins; others have no word in who scores. */
   myself?: (item: ControlItem, place: ControlPlace) => void;
   start: (item: ControlItem, place: ControlPlace) => void;
   done: (item: ControlItem, place: ControlPlace, next: boolean) => void;
   absent: (item: ControlItem, place: ControlPlace) => void;
   back: (item: ControlItem, place: ControlPlace) => void;
-  winner: (item: ControlItem, place: ControlPlace, side: "A" | "B") => void;
   publish: (place: ControlPlace) => void;
   /** The groups are done: the best of each go on. This needs the server. */
   groups: (categoryId: string) => void;
@@ -191,7 +202,7 @@ export interface ItemDo {
 }
 
 /** Somebody of this match is live at another place. Start works all the same. */
-function AlsoPlaying({ item }: { item: ControlItem }) {
+export function AlsoPlaying({ item }: { item: ControlItem }) {
   const t = useTranslations("control");
   const locale = useLocale();
   if (!item.also_playing?.length) return null;
@@ -207,26 +218,18 @@ function AlsoPlaying({ item }: { item: ControlItem }) {
   );
 }
 
-/** The minutes before a match: call for a scorer, and see who it is. The match is not live yet. */
+/** An announced match: about when it begins, and who scores it. */
 export function ReadyPart({ item, place, act }: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
   const t = useTranslations("control");
   const names = useNames();
-  if (item.kind !== "MATCH" || !item.sides_known || item.status === "ASIDE") return null;
+  if (item.kind !== "MATCH" || !item.sides_known || item.status === "ASIDE" || !item.ready_at) return null;
   const about = names.item(item, place);
   const live = item.status === "LIVE";
-  if (!item.ready_at) {
-    return live ? null : (
-      <button type="button" onClick={() => act.ready(item, place)} aria-label={`${t("getReady")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
-        <BellRing className="h-5 w-5 shrink-0" aria-hidden="true" />
-        {t("getReady")}
-      </button>
-    );
-  }
   const alone = act.myself && !item.scorer;
   if (live && !alone) return null;
   return (
     <div className="space-y-2">
-      {!live && <p className="text-muted-foreground">{t("readySince", { time: names.time(item.ready_at) })}</p>}
+      {!live && item.soon_at && <p className="font-semibold">{t("announced", { time: names.time(item.soon_at) })}</p>}
       {act.myself && <ScorerLine item={item} about={about} onOpen={() => act.open(`scorer/${item.id}`)} />}
       {alone && (
         <button type="button" onClick={() => act.myself?.(item, place)} aria-label={`${t("iWillScore")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
@@ -243,7 +246,7 @@ export function ItemActions(props: { item: ControlItem; place: ControlPlace; act
   return (
     <>
       <AlsoPlaying item={props.item} />
-      <Buttons {...props} />
+      {props.item.kind === "MATCH" ? <MatchButtons {...props} /> : <Buttons {...props} />}
     </>
   );
 }
@@ -267,18 +270,6 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
     return button(t("bothHere"), () => act.back(item, place), cn(LINE, "w-full"));
   }
   if (item.status === "LIVE") {
-    if (item.kind === "MATCH") {
-      return (
-        <>
-          {button(t("result"), () => act.open(`result/${item.id}`), cn(DARK, "w-full"), check)}
-          {item.may_count && (
-            <Link href={`/work/score/${item.id}`} aria-label={`${t("countLive")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
-              {t("countLive")}
-            </Link>
-          )}
-        </>
-      );
-    }
     if (item.kind === "RACE") return button(t("enterPlaces"), () => act.open(`places/${item.id}`), cn(DARK, "w-full"), check);
     if (item.kind === "GAME") return button(t("finished"), () => act.done(item, place, false), cn(DARK, "w-full"), check);
     const more = place.items.some((i) => i.status === "READY");
@@ -301,31 +292,17 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
     );
   }
   return (
-    <>
-      <div className={pair}>
-        {button(t("start"), () => act.start(item, place), MAIN, play)}
-        {item.kind === "MATCH"
-          ? button(t("notHere"), () => act.open(`missing/${item.id}`), LINE)
-          : button(t("places"), () => act.open(`places/${item.id}`), LINE)}
-      </div>
-      {item.kind === "MATCH" && (
-        <button
-          type="button"
-          onClick={() => act.open(`result/${item.id}`)}
-          className="min-h-12 font-semibold text-primary underline underline-offset-4"
-        >
-          {t("alreadyPlayed")}
-        </button>
-      )}
-    </>
+    <div className={pair}>
+      {button(t("start"), () => act.start(item, place), MAIN, play)}
+      {button(t("places"), () => act.open(`places/${item.id}`), LINE)}
+    </div>
   );
 }
 
-function LateTag({ item, now }: { item: ControlItem; now: number }) {
+/** Quietly, on a live match: it runs clearly longer than usual. Nothing rings (spec 057 FR-018). */
+function LiveTag({ item, now }: { item: ControlItem; now: number }) {
   const t = useTranslations("control");
-  const late = minutesLate(item, now);
   const over = minutesOver(item, now);
-  if (late) return <Tag>{t("minLate", { n: late })}</Tag>;
   if (over) return <Tag>{t("minOver", { n: over })}</Tag>;
   if (item.status === "LIVE") {
     return (
@@ -363,7 +340,7 @@ export function PlaceCard({
     <li className={CARD}>
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 break-words font-semibold">{names.place(place)}</h3>
-        {item && <LateTag item={item} now={now} />}
+        {item && <LiveTag item={item} now={now} />}
       </div>
       {item ? (
         <>
@@ -379,6 +356,7 @@ export function PlaceCard({
           )}
           {may && posts && <ReadyPart item={item} place={place} act={act} />}
           {may && <ItemActions item={item} place={place} act={act} />}
+          <LastStep last={item.last} />
         </>
       ) : (
         aside.length === 0 && <p className="text-muted-foreground">{t(place.done ? "allDoneHere" : "nothingHere")}</p>
@@ -399,8 +377,13 @@ export function PlaceCard({
           {place.left > 2 && ` ${t("andMore", { n: place.left - 2 })}`}
         </p>
       )}
-      {/* While one match runs, the next one here already gets its scorer. */}
-      {next && item?.status === "LIVE" && may && posts && <ReadyPart item={next} place={place} act={act} />}
+      {/* While one match runs, the next one here can already be announced. */}
+      {next?.kind === "MATCH" && item?.status === "LIVE" && may && posts && next.sides_known && (
+        <>
+          <ReadyPart item={next} place={place} act={act} />
+          <MatchButtons item={next} place={place} act={act} onlySoon />
+        </>
+      )}
       {aside.map((i) => (
         <div key={i.id} className="space-y-2 border-t border-border pt-3">
           <p className="break-words">{t("aside", { what: names.item(i, place) })}</p>
@@ -451,7 +434,6 @@ export function NeedCard({
   now,
   may,
   act,
-  onLater,
   children,
 }: {
   need: ControlNeed;
@@ -461,7 +443,6 @@ export function NeedCard({
   now: number;
   may: boolean;
   act: ItemDo;
-  onLater: () => void;
   children?: React.ReactNode;
 }) {
   const t = useTranslations("control");
@@ -475,7 +456,6 @@ export function NeedCard({
     </Link>
   );
   const base = `/work/events/${slug}`;
-  const long = need.kind === "LONG" && item?.kind === "MATCH" && place;
 
   return (
     <li className={CARD}>
@@ -483,11 +463,7 @@ export function NeedCard({
         <span className="min-w-0 break-words text-muted-foreground">
           {place ? names.place(place) : t(`need.${need.kind}.where`)}
         </span>
-        {item && (need.kind === "LATE" || need.kind === "LONG") ? (
-          <LateTag item={item} now={now} />
-        ) : (
-          waits > 0 && <Tag>{waits < 60 ? t("min", { n: waits }) : t("hours", { n: Math.floor(waits / 60) })}</Tag>
-        )}
+        {waits > 0 && <Tag>{waits < 60 ? t("min", { n: waits }) : t("hours", { n: Math.floor(waits / 60) })}</Tag>}
       </div>
       <strong className="block break-words text-lg leading-6">
         {t(`need.${need.kind}.title`, { what: item && place ? names.item(item, place) : what, count: need.count })}
@@ -508,30 +484,6 @@ export function NeedCard({
           <p className="text-muted-foreground">{t("winnersFromMarks")}</p>
         </>
       )}
-      {long && may && (
-        <>
-          <div className="grid gap-2">
-            {(["A", "B"] as const).map((side) => (
-              <button key={side} type="button" onClick={() => act.winner(item, place, side)} className={cn(BUTTON, LINE, "py-2")}>
-                {t("won", { name: names.side(side === "A" ? item.side_a : item.side_b) })}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-x-5">
-            <button type="button" onClick={onLater} className="min-h-12 font-semibold text-primary underline underline-offset-4">
-              {t("stillOn")}
-            </button>
-            <button
-              type="button"
-              onClick={() => act.open(`result/${item.id}`)}
-              className="min-h-12 font-semibold text-primary underline underline-offset-4"
-            >
-              {t("otherResult")}
-            </button>
-          </div>
-        </>
-      )}
-      {item && place && !long && may && <ItemActions item={item} place={place} act={act} />}
       {children}
     </li>
   );

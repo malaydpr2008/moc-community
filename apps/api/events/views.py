@@ -37,6 +37,7 @@ from events.models import (
     Follow,
     JudgeScore,
     Match,
+    MatchFollow,
     PerformanceEntry,
     PushSubscription,
     RegistrationRequest,
@@ -3545,12 +3546,32 @@ def _festival_registration_ids(festival: Festival, ids: list[Any]) -> list[Any]:
     )
 
 
+def _festival_match_ids(festival: Festival, ids: list[Any]) -> list[Any]:
+    return list(
+        Match.objects.filter(id__in=ids, category__module__festival=festival).values_list(
+            "id", flat=True
+        )
+    )
+
+
+def _uuids(text: str) -> list[uuid.UUID]:
+    out = []
+    for value in [i.strip() for i in text.split(",") if i.strip()][:200]:
+        try:
+            out.append(uuid.UUID(value))
+        except ValueError:
+            continue
+    return out
+
+
 class FestivalFollowsView(APIView):
     """Followed players and teams of one event, with their matches (My event)."""
 
     permission_classes = [AllowAny]
 
-    def _state(self, request: Request, festival: Festival, device: set[str]) -> dict[str, Any]:
+    def _state(
+        self, request: Request, festival: Festival, device: set[str], matches: set[str]
+    ) -> dict[str, Any]:
         profile = _request_profile(request)
         followed = push.member_follow_ids(profile, festival) | device
         own = push.own_registration_ids(profile, festival)
@@ -3558,6 +3579,7 @@ class FestivalFollowsView(APIView):
             "signed_in": profile is not None,
             "followed": sorted(followed),
             "own": sorted(own),
+            "matches": sorted(push.member_match_ids(profile, festival) | matches),
             "items": _follow_items(festival, followed | own),
         }
 
@@ -3566,7 +3588,8 @@ class FestivalFollowsView(APIView):
         summary="Followed players and teams of an event and their matches",
         tags=["Events"],
         parameters=[
-            OpenApiParameter("ids", str, description="Comma-separated ids followed on the device")
+            OpenApiParameter("ids", str, description="Comma-separated ids followed on the device"),
+            OpenApiParameter("matches", str, description="Comma-separated matches of the device"),
         ],
         responses={200: FollowStateSerializer},
     )
@@ -3574,15 +3597,11 @@ class FestivalFollowsView(APIView):
         festival = _published_event(request, slug)
         if festival is None:
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
-        raw = [i.strip() for i in request.query_params.get("ids", "").split(",") if i.strip()]
-        valid = []
-        for value in raw[:200]:
-            try:
-                valid.append(uuid.UUID(value))
-            except ValueError:
-                continue
-        device = {str(i) for i in _festival_registration_ids(festival, valid)}
-        return Response(self._state(request, festival, device))
+        params = request.query_params
+        ids = _festival_registration_ids(festival, _uuids(params.get("ids", "")))
+        matches = _festival_match_ids(festival, _uuids(params.get("matches", "")))
+        device, waits = {str(i) for i in ids}, {str(i) for i in matches}
+        return Response(self._state(request, festival, device, waits))
 
     @extend_schema(
         operation_id="changeFestivalFollows",
@@ -3611,7 +3630,15 @@ class FestivalFollowsView(APIView):
                 registration_id__in=data["remove"],
                 registration__category__module__festival=festival,
             ).delete()
-        return Response(self._state(request, festival, set()))
+        for match_id in _festival_match_ids(festival, data["add_matches"]):
+            MatchFollow.objects.get_or_create(member=profile, match_id=match_id)
+        if data["remove_matches"]:
+            MatchFollow.objects.filter(
+                member=profile,
+                match_id__in=data["remove_matches"],
+                match__category__module__festival=festival,
+            ).delete()
+        return Response(self._state(request, festival, set(), set()))
 
 
 class PushKeyView(APIView):
@@ -3657,6 +3684,7 @@ class PushSubscribeView(APIView):
             "auth": data["keys"]["auth"],
             "language": data["language"],
             "follows": follows,
+            "matches": [str(i) for i in _festival_match_ids(festival, data["matches"])],
         }
         profile = _request_profile(request)
         if profile is not None:

@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
-import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
 import { LateView } from "@/components/domain/control/late-view";
 import { LimitsView } from "@/components/domain/control/limits-view";
 import { MissingView, PickMatch, PlacesView, ResultView } from "@/components/domain/control/match-views";
@@ -13,12 +13,15 @@ import { ControlNotes, LastActions } from "@/components/domain/control/notes";
 import { ScorersView, ScorerView } from "@/components/domain/control/scorer-views";
 import { DelayView, EarlyView } from "@/components/domain/control/time-views";
 import { useControl } from "@/components/domain/control/use-control";
+import type { ItemDo } from "@/components/domain/control/bits";
 import { useItemDo } from "@/components/domain/control/use-item-do";
 import { useView } from "@/components/domain/control/use-view";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { BUTTON, DARK, LINE, useSignedIn } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
-import { daysUntil, findItem, needsFor, type NeedTab } from "@/lib/control";
+import { orOffline } from "@/lib/connection";
+import { giveMatch } from "@/lib/events/control-api";
+import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/control";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -37,7 +40,7 @@ export function ControlPage({ slug }: { slug: string }) {
   const control = useControl(slug, ready);
   const view = useView();
   const [gave, setGave] = React.useState("");
-  const { act, start, result, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, view.close);
+  const { act: taps, start, result, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, view.close);
   const [tab, setTab] = React.useState<NeedTab | "places" | null>(null);
   const [later, setLater] = React.useState<Record<string, number>>({});
   const { board, now } = control;
@@ -53,6 +56,14 @@ export function ControlPage({ slug }: { slug: string }) {
   }
 
   const { rights, places } = board;
+  // Whoever scores holds the match. If anything speaks against it, the page of the match says so.
+  const myself: ItemDo["myself"] = (item, place) =>
+    void orOffline(giveMatch(slug, item.id, { member_id: null, instead_of: null, sure: false, also_next: false })).then((res) => {
+      if (!res.ok) return view.open(`scorer/${item.id}`);
+      setLast({ id: null, text: t("said.MYSELF", { what: names.item(item, place) }), what: "" });
+      void control.reload();
+    });
+  const act: ItemDo = rights.people ? { ...taps, myself } : taps;
   const leads = rights.manages || rights.phase !== "";
   const before = board.event_phase === "before";
   const found = view.id ? findItem(places, view.id) : null;
@@ -126,7 +137,7 @@ export function ControlPage({ slug }: { slug: string }) {
         />
       );
     }
-    if (view.name === "scorer" && rights.people && found) {
+    if ((view.name === "scorer" || view.name === "code") && rights.people && found) {
       return (
         <ScorerView
           key={found.item.id}
@@ -134,6 +145,8 @@ export function ControlPage({ slug }: { slug: string }) {
           item={found.item}
           place={found.place}
           me={String(session.profile?.id ?? "")}
+          code={view.name === "code"}
+          onCode={() => view.open(`code/${found.item.id}`)}
           onBack={() => window.history.back()}
           onOther={(id) => view.open(`scorer/${id}`)}
           onSaid={(text) => {
@@ -163,6 +176,7 @@ export function ControlPage({ slug }: { slug: string }) {
             <p className="text-muted-foreground">
               {[names.group(item), item.planned_at ? names.time(item.planned_at) : ""].filter(Boolean).join(" · ")}
             </p>
+            <ReadyPart item={item} place={place} act={act} />
             <ItemActions item={item} place={place} act={act} />
           </div>
         </div>
@@ -240,6 +254,11 @@ export function ControlPage({ slug }: { slug: string }) {
   const mine = needsFor(board, "mine").filter((n) => (later[n.key] ?? 0) < now);
   const shownTab = tab ?? (before ? "all" : !leads ? "places" : rights.area && mine.length ? "mine" : "all");
   const needs = shownTab === "mine" ? mine : waiting;
+  // Matches are the area "Games"; the others see them under "All".
+  const soon =
+    rights.start && !before && manyMatches && shownTab !== "places" && (shownTab === "all" || rights.area === "GAMES")
+      ? startsSoon(board, now, rights.people)
+      : [];
   const days = daysUntil(board.start_date, todayIso());
   const opens = bigDate(locale, board.start_date, board.start_date);
   const tabs = [
@@ -322,7 +341,7 @@ export function ControlPage({ slug }: { slug: string }) {
             );
           })}
         </ul>
-      ) : (
+      ) : soon.length > 0 ? null : (
         <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
           <Check className="h-7 w-7 shrink-0" strokeWidth={3} aria-hidden="true" />
           <p>
@@ -330,6 +349,25 @@ export function ControlPage({ slug }: { slug: string }) {
             {t(shownTab === "mine" && waiting.length ? "mineFine" : "nothingNeeds")}
           </p>
         </div>
+      )}
+
+      {soon.length > 0 && (
+        <section className="space-y-3">
+          <h2 className={H2}>{t("soon")}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {soon.map(({ item, place }) => (
+              <li key={item.id} className={CARD}>
+                <p>
+                  <span className="block text-muted-foreground">
+                    {[names.place(place), names.time(item.planned_at)].filter(Boolean).join(" · ")}
+                  </span>
+                  <strong className="block break-words text-lg leading-6">{names.item(item, place)}</strong>
+                </p>
+                <ReadyPart item={item} place={place} act={act} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">

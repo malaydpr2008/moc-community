@@ -1,4 +1,4 @@
-"""ADR 0016: up to a few trusted people run one event, and the tasks they give to volunteers."""
+"""ADR 0016: trusted people run one event, and the tasks they give to volunteers."""
 
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ from events.services.event_days import (
 )
 
 Role = RoleAssignment.Role
-MOST = 5
 # A volunteer's task is one of these roles, always with an end. Only judges still get one:
 # scoring goes match by match (scoring_jobs.py), all else is a control (volunteer_controls.py). The
 # others are listed until their half day is over.
@@ -73,7 +72,7 @@ def _title(festival: Festival) -> str:
     return festival.title or festival.title_hi
 
 
-# ---- The three -----------------------------------------------------------------------------
+# ---- The event admins ------------------------------------------------------------------------
 
 
 def team(festival: Festival) -> QuerySet[RoleAssignment]:
@@ -117,8 +116,6 @@ def choose(festival: Festival, member_id: UUID, area: str, actor: MemberProfile)
     if member is None:
         raise EventAdminError("must_sign_in_first", 409)
     others = team(festival)
-    if others.count() >= MOST:
-        raise EventAdminError("too_many", 409)
     row = RoleAssignment.everything.create(
         member=member,
         role=Role.EVENT_ADMIN,

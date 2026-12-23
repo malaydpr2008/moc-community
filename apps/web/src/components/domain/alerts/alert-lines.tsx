@@ -1,12 +1,15 @@
 "use client";
 
 import type { MyAlert } from "@moc-community/api-client";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import * as React from "react";
 
-import { BUTTON } from "@/components/domain/news/bits";
+import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
+import { askForMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -39,12 +42,61 @@ export function useAlertWords() {
   return { t, match, where, title, about };
 }
 
-export function AlertLines({ items, onGo }: { items: readonly MyAlert[]; onGo: () => void }) {
+/** A match begins soon and has no scorer: one tap asks for it, without looking for it on a page. */
+function CanScore({ alert: a, onAsked }: { alert: MyAlert; onAsked: () => Promise<void> }) {
+  const { match, where, title } = useAlertWords();
+  const t = useTranslations("volunteer.scoring");
+  const [busy, setBusy] = React.useState(false);
+  const [problem, setProblem] = React.useState("");
+  const ask = async () => {
+    setBusy(true);
+    const res = await orOffline(askForMatch(a.event, String(a.item_id), true));
+    const code = String(res.errorBody?.code ?? "");
+    setProblem(res.ok ? "" : res.status === 0 ? "offline" : t.has(`problem.${code}`) ? code : "failed");
+    if (res.status !== 0) await onAsked();
+    setBusy(false);
+  };
+  return (
+    <li className={cn(CARD, "space-y-3 border-2 border-foreground")}>
+      <p>
+        <span className="block font-bold">{title(a)}</span>
+        <strong className="block break-words text-xl leading-7">{match(a)}</strong>
+        <span className="block text-muted-foreground">{where(a)}</span>
+      </p>
+      {problem && (
+        <p role="alert" className={PROBLEM}>
+          {t(`problem.${problem}`)}
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void ask()}
+        aria-label={`${t("iCan")}: ${match(a)}`}
+        className={cn(BUTTON, LINE, "w-full")}
+      >
+        <Check className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {t("iCan")}
+      </button>
+    </li>
+  );
+}
+
+export function AlertLines({
+  items,
+  onGo,
+  onAsked,
+}: {
+  items: readonly MyAlert[];
+  onGo: () => void;
+  onAsked: () => Promise<void>;
+}) {
   const { t, match, where, title, about } = useAlertWords();
   return (
     <ul className="space-y-2.5">
       {items.map((a) => {
-        const isMatch = a.kind.startsWith("SCORE_") || a.kind.startsWith("PLAY_");
+        const isMatch = Boolean(a.item_id);
+        if (a.kind === "CAN_SCORE") return <CanScore key={a.id} alert={a} onAsked={onAsked} />;
         const tag = a.practice && (
           <span className="ml-2 inline-block rounded-md bg-secondary px-2 text-base font-semibold">{t("practice")}</span>
         );

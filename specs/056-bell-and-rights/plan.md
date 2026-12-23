@@ -11,3 +11,19 @@
   controls and the roles. The card of the person is locked, so two taps wait for each other.
 - Web: `components/domain/alerts/`, rules in `lib/my-alerts.ts` and `lib/events/access.ts`.
 - On phones the language button moves into the menu for people who also have the sync dot; there is no room for four signs.
+
+## Get ready, and the alert for one match
+
+- Migration 0054: `Match.ready_at`, the table `MatchFollow` for members, and `PushSubscription.matches` for phones of visitors.
+- "Get ready" is an action of Control (`READY`), so it works offline, can be undone and is in the list of last actions.
+  `scoring_jobs.tell_ready` decides whom to alert. The lines in the bell are still computed: `ready_at`, no scorer, not live yet.
+- `push.py` sends the live alert first to who follows the match, then to who follows its players and has not had it.
+- Web: `components/domain/live/match-bell.tsx`, rules in `lib/match-alerts.ts`; `ReadyPart` in `control/bits.tsx`.
+
+## The code of a match
+
+- The code is the address `/score/<id of the match>`. `GET /scoring/<id>/` opens for visitors, `POST` needs a sign-in: it adds scoring to what
+  the person offers and asks for the match. No new table and no new right.
+- The page asks the server every 3 seconds while somebody waits, and so does the admin's screen with the code.
+- The QR picture is drawn on the phone with the small library `uqr` (MIT, no dependencies), so it also shows without internet.
+- Web: `volunteers/match-code-page.tsx`, `control/match-code.tsx`, `control/match-codes-print.tsx`, rules in `lib/match-code.ts`.

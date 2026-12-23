@@ -1875,6 +1875,13 @@ class PushSubscribeSerializer(serializers.Serializer):
     follows = serializers.ListField(
         child=serializers.UUIDField(), max_length=200, required=False, default=list
     )
+    matches = serializers.ListField(
+        child=serializers.UUIDField(),
+        max_length=200,
+        required=False,
+        default=list,
+        help_text="Matches this device waits for; members keep theirs with the follows.",
+    )
 
 
 class PushUnsubscribeSerializer(serializers.Serializer):
@@ -1893,11 +1900,20 @@ class FollowChangeSerializer(serializers.Serializer):
     remove = serializers.ListField(
         child=serializers.UUIDField(), max_length=200, required=False, default=list
     )
+    add_matches = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200, required=False, default=list
+    )
+    remove_matches = serializers.ListField(
+        child=serializers.UUIDField(), max_length=200, required=False, default=list
+    )
 
 
 class FollowStateSerializer(serializers.Serializer):
     signed_in = serializers.BooleanField()
     followed = serializers.ListField(child=serializers.CharField())
+    matches = serializers.ListField(
+        child=serializers.CharField(), help_text="Matches to hear of when they go live."
+    )
     own = serializers.ListField(child=serializers.CharField())
     items = LiveItemSerializer(many=True)
 

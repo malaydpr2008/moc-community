@@ -63,6 +63,7 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
 
   const act: ItemDo = {
     open,
+    ready: (item, place) => void tap("READY", target(item), {}, label(item, place), t("said.READY", { what: names.item(item, place) })),
     start,
     winner: (item, place, side) => result(item, place, side),
     done: (item, place, next) =>

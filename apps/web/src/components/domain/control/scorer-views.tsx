@@ -1,12 +1,15 @@
 "use client";
 
 import type { ControlItem, ControlPlace, MatchScorers, Scorer, ScorerChoice } from "@moc-community/api-client";
+import { Printer, QrCode } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { MatchCode } from "@/components/domain/control/match-code";
 import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { CARD, Choice, H2, Head, MAIN, Said, SOFT, useNames } from "@/components/domain/control/bits";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { ShareButton } from "@/components/domain/ShareButton";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
@@ -18,6 +21,8 @@ import { cn } from "@/lib/utils";
 
 /** Another admin may give a match at the same time, so an open page asks again. */
 const AGAIN_MS = 10_000;
+/** Somebody stands here with the phone in the hand. */
+const CODE_AGAIN_MS = 3_000;
 
 /** All matches that are not over, to give them away before the day begins. */
 export function ScorersView({
@@ -86,6 +91,10 @@ export function ScorersView({
           </ul>
         </section>
       ))}
+      <Link href={`/work/events/${slug}/print-match-codes`} className={cn(BUTTON, LINE, "w-full")}>
+        <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {t("printCodes")}
+      </Link>
     </div>
   );
 }
@@ -98,6 +107,8 @@ export function ScorerView({
   item,
   place,
   me,
+  code = false,
+  onCode,
   onBack,
   onOther,
   onSaid,
@@ -106,6 +117,9 @@ export function ScorerView({
   item: ControlItem;
   place: ControlPlace;
   me: string;
+  /** The QR code of this match, and under it whoever scanned it. */
+  code?: boolean;
+  onCode: () => void;
   onBack: () => void;
   onOther: (id: string) => void;
   onSaid: (text: string) => void;
@@ -136,9 +150,9 @@ export function ScorerView({
     void load();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void load();
-    }, AGAIN_MS);
+    }, code ? CODE_AGAIN_MS : AGAIN_MS);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [load, code]);
 
   React.useEffect(() => {
     if (answer) box.current?.scrollIntoView({ block: "center" });
@@ -177,11 +191,13 @@ export function ScorerView({
       <span className="min-w-0 break-words">{text}</span>
     </button>
   );
+  const people = (data?.people ?? []).filter((p) => !code || p.asked);
   const triedName = answer?.tried.person ? nameOf(answer.tried.person) : "";
 
+  // Whoever scanned the code stands above it: the admin must not have to scroll to them.
   return (
-    <div className="space-y-4">
-      <Head title={t("who")} sub={names.place(place)} onBack={onBack} />
+    <div className="flex flex-col gap-4">
+      <Head title={t(code ? "codeTitle" : "who")} sub={names.place(place)} onBack={onBack} />
       <p>
         <strong className="block break-words font-heading text-[22px] leading-7">{names.item(item, place)}</strong>
         <span className="text-muted-foreground">
@@ -232,7 +248,19 @@ export function ScorerView({
 
       {data && answer?.kind !== "gone" && answer?.kind !== "taken" && (
         <>
-          <section className={CARD}>
+          {code && (
+            <section className={cn("space-y-3", people.length > 0 && "order-1")}>
+              <MatchCode itemId={id} label={t("codeOf", { what: names.item(item, place) })} className="mx-auto w-full max-w-80 rounded-xl border border-border" />
+              <p className="text-center text-[17px]">{t("codeHow")}</p>
+              <ShareButton
+                title={t("codeShare")}
+                text={names.item(item, place)}
+                path={`/score/${id}`}
+                className="flex justify-center"
+              />
+            </section>
+          )}
+          {!code && <section className={CARD}>
             <p>
               <strong className="block break-words text-lg leading-6">
                 {holder ? (mine ? t("youHave") : t("has", { name: nameOf(holder) })) : t("nobody")}
@@ -243,11 +271,22 @@ export function ScorerView({
             </p>
             {!mine && button(t("myself"), () => void give(null, holder?.id ?? null), cn(holder || !data.people.length ? MAIN : LINE, "w-full"))}
             {holder && button(t("takeBack"), () => void takeBack(holder), cn(LINE, "w-full"))}
-          </section>
+          </section>}
 
-          <section className="space-y-3">
-            <h2 className={H2}>{t(holder ? "giveElse" : "giveTo")}</h2>
-            {data.people.length === 0 && (
+          {!code && (
+            <button type="button" onClick={onCode} className={cn(BUTTON, LINE, "min-h-15 w-full gap-3 py-2 text-left")}>
+              <QrCode className="h-7 w-7 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block">{t("showCode")}</span>
+                <span className="block text-base font-normal text-muted-foreground">{t("showCodeHint")}</span>
+              </span>
+            </button>
+          )}
+
+          <section className="space-y-3" aria-live={code ? "polite" : undefined}>
+            <h2 className={H2}>{t(code ? "codeAsked" : holder ? "giveElse" : "giveTo")}</h2>
+            {code && people.length === 0 && <p className={SOFT}>{t("codeNobody")}</p>}
+            {!code && data.people.length === 0 && (
               <div className={cn(SOFT, "space-y-3")}>
                 <p>{t(holder ? "noOther" : "noPeople")}</p>
                 <Link href={`/work/events/${slug}/volunteers`} className={cn(BUTTON, LINE, "w-full")}>
@@ -255,7 +294,7 @@ export function ScorerView({
                 </Link>
               </div>
             )}
-            {data.people.length > 0 && hasNextHere(place, id) && (
+            {!code && people.length > 0 && hasNextHere(place, id) && (
               <label className="flex min-h-13 items-center gap-3 rounded-xl bg-secondary p-3.5">
                 <span className="min-w-0 flex-1">
                   <strong className="block">{t("alsoNext")}</strong>
@@ -265,7 +304,7 @@ export function ScorerView({
               </label>
             )}
             <ul className="grid gap-2">
-              {data.people.map((p) => (
+              {people.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 rounded-[14px] border border-border bg-card p-3">
                   <span className="min-w-0 flex-1 break-words">
                     <strong className="block text-[17px] leading-6">{nameOf(p)}</strong>
@@ -292,7 +331,7 @@ export function ScorerView({
               ))}
             </ul>
           </section>
-          <p className="text-muted-foreground">{t("ends")}</p>
+          {!code && <p className="text-muted-foreground">{t("ends")}</p>}
         </>
       )}
     </div>

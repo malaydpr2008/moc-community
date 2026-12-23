@@ -1,6 +1,8 @@
 /** Follows kept on the device and the pieces phone alerts need (spec 019, Part C). Pure helpers. */
 
 export const FOLLOWS_KEY = (slug: string) => `moc:follows:${slug}`;
+/** Matches a visitor waits for on this device (spec 056). */
+export const MATCHES_KEY = (slug: string) => `moc:match-alerts:${slug}`;
 export const ALERTS_KEY = (slug: string) => `moc:alerts:${slug}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -20,16 +20,20 @@ from events.permissions import can_decide_volunteers
 from events.services import scoring_jobs, volunteer_controls
 from events.services.control_board import places_of
 from events.services.current import current_festival
-from events.services.push import own_registration_ids
+from events.services.push import member_match_ids, own_registration_ids
 
 Role = RoleAssignment.Role
 Task = VolunteerRequest.Task
 
 KINDS = [
     ("SCORE_NOW", "The match I score is live"),
+    ("SCORE_SOON", "The match I score begins in a few minutes"),
     ("SCORE_NEXT", "A match I am going to score"),
+    ("CAN_SCORE", "A match that begins soon needs a scorer"),
+    ("ASKED", "I asked to score a match that begins soon"),
     ("PLAY_NOW", "My own match is live"),
     ("PLAY_NEXT", "My own match begins soon"),
+    ("WATCH_NOW", "A match I wait for is live"),
     ("NEEDS", "Things in Control that need me"),
     ("SCORERS", "People who want to score"),
     ("IN_TEAM", "I am in the team of volunteers"),
@@ -48,9 +52,11 @@ def alerts_for(member: MemberProfile, *, needs: int = 0) -> dict[str, Any]:
     festival = current_festival()
     items = _to_score(member)
     jobs = bool(items)
-    waits = False
+    items += (looking := _needs_scorer(member))
+    waits = bool(looking)
     if festival is not None:
         items += _to_play(member, festival)
+        items += _to_watch(member, festival, {i["url"] for i in items})
         if needs:
             items.append(_line("NEEDS", "", festival, _control(festival), count=needs))
         if can_decide_volunteers(member, festival.pk):
@@ -87,6 +93,8 @@ def _line(kind: str, key: Any, festival: Festival, url: str, **more: Any) -> dic
         "place_hi": more.get("place_hi", ""),
         "side_a": more.get("side_a", ""),
         "side_b": more.get("side_b", ""),
+        "event": festival.slug,
+        "item_id": more.get("item_id"),
         "practice": festival.is_practice,
     }
 
@@ -106,6 +114,7 @@ def _match_line(
         place_hi=place["name_hi"],
         side_a=item["side_a"],
         side_b=item["side_b"],
+        item_id=item["id"],
     )
 
 
@@ -117,9 +126,13 @@ def _open_items(festival: Festival, wanted: set[str]) -> list[tuple[dict[str, An
     return [(p, i) for p in places for i in p["items"] if i["id"] in wanted]
 
 
-def _sorted(lines: list[dict[str, Any]], first: str) -> list[dict[str, Any]]:
+def _sorted(lines: list[dict[str, Any]], *first: str) -> list[dict[str, Any]]:
     far = timezone.now() + timedelta(days=3650)
-    return sorted(lines, key=lambda r: (r["kind"] != first, r["at"] or far))[:MOST]
+
+    def rank(kind: str) -> int:
+        return first.index(kind) if kind in first else len(first)
+
+    return sorted(lines, key=lambda r: (rank(r["kind"]), r["at"] or far))[:MOST]
 
 
 def _to_score(member: MemberProfile) -> list[dict[str, Any]]:
@@ -136,9 +149,37 @@ def _to_score(member: MemberProfile) -> list[dict[str, Any]]:
             # The points page itself, without a search. A race has its places in Control.
             straight = live and item["kind"] == "MATCH"
             url = f"/work/score/{item['id']}" if straight else _control(festival)
-            kind = "SCORE_NOW" if live else "SCORE_NEXT"
+            kind = "SCORE_NOW" if live else "SCORE_SOON" if item["ready_at"] else "SCORE_NEXT"
             out.append(_match_line(kind, festival, place, item, url))
-    return _sorted(out, "SCORE_NOW")
+    return _sorted(out, "SCORE_NOW", "SCORE_SOON")
+
+
+def _needs_scorer(member: MemberProfile) -> list[dict[str, Any]]:
+    """For volunteers who score: a match that begins soon and has nobody. Also in the practice
+    event, so that it can be tried there."""
+    out = []
+    offers = VolunteerRequest.objects.filter(member=member).exclude(
+        status=VolunteerRequest.Status.DECLINED
+    )
+    for festival in Festival.objects.filter(pk__in=offers.values("festival")):
+        found = {str(m.pk): asked for m, asked in scoring_jobs.looking(festival, member)}
+        for place, item in _open_items(festival, set(found)):
+            kind = "ASKED" if found[item["id"]] else "CAN_SCORE"
+            url = f"/events/{festival.slug}/volunteer"
+            out.append(_match_line(kind, festival, place, item, url))
+    return _sorted(out, "ASKED")
+
+
+def _to_watch(member: MemberProfile, festival: Festival, shown: set[str]) -> list[dict[str, Any]]:
+    """A match they turned the alert on for, while it is live."""
+    wanted = member_match_ids(member, festival)
+    out = []
+    for place, item in _open_items(festival, wanted):
+        url = f"/events/{festival.slug}/matches/{item['id']}"
+        mine = {url, f"/work/score/{item['id']}"} & shown  # They play or score it themselves.
+        if item["status"] == "LIVE" and not mine:
+            out.append(_match_line("WATCH_NOW", festival, place, item, url))
+    return _sorted(out, "WATCH_NOW")
 
 
 def _to_play(member: MemberProfile, festival: Festival) -> list[dict[str, Any]]:

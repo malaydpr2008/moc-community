@@ -4,6 +4,7 @@ import type { MatchScorecard } from "@moc-community/api-client";
 
 import { StaffMatchButton } from "@/components/domain/control/staff-bar";
 import { ShareButton } from "@/components/domain/ShareButton";
+import { MatchAlertButton } from "@/components/domain/live/match-bell";
 import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
 import { Link } from "@/i18n/routing";
 import { tossFrom } from "@/lib/balls";
@@ -136,6 +137,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
         {line && <p className="text-base font-semibold">{line}</p>}
         {!line && m.status === "IN_PROGRESS" && <p className="text-base text-muted-foreground">{tp("live")}</p>}
         {potm && <p className="text-base">{tp("potm", { name: potm })}</p>}
+        {m.status === "SCHEDULED" && <MatchAlertButton slug={slug} matchId={m.id} />}
         <ShareButton title={title} text={[line, data.festival_title].filter(Boolean).join(" · ")} path={`/events/${slug}/matches/${m.id}`} />
         <StaffMatchButton slug={slug} matchId={m.id} status={m.status ?? ""} />
       </header>

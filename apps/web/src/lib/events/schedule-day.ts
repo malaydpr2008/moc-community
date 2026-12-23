@@ -14,6 +14,9 @@ export interface DayItem {
   place: string;
   moduleSlug: string;
   categoryId: string | null;
+  matchId: string | null;
+  /** The match itself already runs or is over, even if its row in the schedule does not say so yet. */
+  begun: boolean;
   /** The entries of the match, when it is one. */
   entryIds: string[];
 }
@@ -27,6 +30,7 @@ export interface ScheduleLookup {
     side_b_name?: string;
     side_a_registration_id?: string | null;
     side_b_registration_id?: string | null;
+    status?: string;
   }[];
 }
 
@@ -68,6 +72,8 @@ export function dayItems(
         place: same(place, title) ? "" : place,
         moduleSlug: game?.slug ?? "",
         categoryId: block.category_id ?? null,
+        matchId: match?.id ?? null,
+        begun: Boolean(match?.status) && match?.status !== "SCHEDULED",
         entryIds: [match?.side_a_registration_id, match?.side_b_registration_id].filter((x): x is string => Boolean(x)),
       };
     });
@@ -99,6 +105,10 @@ export function itemsOfEntries(items: readonly DayItem[], entries: readonly Play
     i.entryIds.length ? i.entryIds.some((id) => own.has(id)) : i.categoryId !== null && groups.has(i.categoryId),
   );
 }
+
+/** A match that did not begin yet: only then "tell me when it goes live" makes sense. */
+export const canWaitFor = (i: DayItem): i is DayItem & { matchId: string } => 
+  i.matchId !== null && i.state === "QUEUED" && !i.begun;
 
 export const isOver = (i: DayItem) => i.state === "COMPLETED" || i.state === "SKIPPED";
 

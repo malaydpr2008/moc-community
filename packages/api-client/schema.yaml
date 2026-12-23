@@ -3455,6 +3455,11 @@ paths:
         schema:
           type: string
         description: Comma-separated ids followed on the device
+      - in: query
+        name: matches
+        schema:
+          type: string
+        description: Comma-separated matches of the device
       - in: path
         name: slug
         schema:
@@ -7561,6 +7566,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScheduleBlock'
           description: ''
+  /api/v1/scoring/{item_id}/:
+    get:
+      operationId: getMatchByCode
+      description: |-
+        The code of a match (spec 056, story 7). It opens for visitors too, so that they see what
+        they sign in for. The address gives no right: an admin still has to allow the person.
+      summary: The match behind a scanned code, and what it is to me
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchByCode'
+          description: ''
+    post:
+      operationId: askByCode
+      description: |-
+        The code of a match (spec 056, story 7). It opens for visitors too, so that they see what
+        they sign in for. The address gives no right: an admin still has to allow the person.
+      summary: 'I want to score this match: volunteers for scoring and asks for it'
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchByCode'
+          description: ''
   /api/v1/site/:
     get:
       operationId: getSiteSettings
@@ -10154,6 +10209,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        ready_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: '"Get ready" was tapped: the match begins in a few minutes.'
         usual_minutes:
           type: integer
         late_after:
@@ -10208,6 +10268,7 @@ components:
       - may_count
       - needs_winner
       - planned_at
+      - ready_at
       - round_label
       - round_label_hi
       - scorer
@@ -10242,6 +10303,7 @@ components:
         * `ASIDE` - Put aside
     ControlKindEnum:
       enum:
+      - READY
       - START
       - RESULT
       - NOT_HERE
@@ -10255,6 +10317,7 @@ components:
       - GO_ON
       type: string
       description: |-
+        * `READY` - Get ready
         * `START` - Start
         * `RESULT` - Result
         * `NOT_HERE` - Not here
@@ -13219,6 +13282,18 @@ components:
             type: string
             format: uuid
           maxItems: 200
+        add_matches:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
+        remove_matches:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 200
     FollowState:
       type: object
       properties:
@@ -13228,6 +13303,11 @@ components:
           type: array
           items:
             type: string
+        matches:
+          type: array
+          items:
+            type: string
+          description: Matches to hear of when they go live.
         own:
           type: array
           items:
@@ -13239,6 +13319,7 @@ components:
       required:
       - followed
       - items
+      - matches
       - own
       - signed_in
     FoundPerson:
@@ -15377,6 +15458,65 @@ components:
       required:
       - side_a_registration_id
       - side_b_registration_id
+    MatchByCode:
+      type: object
+      description: Only what the public schedule shows too.
+      properties:
+        event:
+          type: string
+          description: Slug of the event.
+        practice:
+          type: boolean
+        is_match:
+          type: boolean
+          description: 'False: a race.'
+        game:
+          type: string
+        game_hi:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        live:
+          type: boolean
+        state:
+          $ref: '#/components/schemas/MatchByCodeStateEnum'
+      required:
+      - event
+      - game
+      - game_hi
+      - is_match
+      - live
+      - place
+      - place_hi
+      - planned_at
+      - practice
+      - side_a
+      - side_b
+      - state
+    MatchByCodeStateEnum:
+      enum:
+      - FREE
+      - ASKED
+      - YOURS
+      - TAKEN
+      - OVER
+      type: string
+      description: |-
+        * `FREE` - FREE
+        * `ASKED` - ASKED
+        * `YOURS` - YOURS
+        * `TAKEN` - TAKEN
+        * `OVER` - OVER
     MatchGiven:
       type: object
       properties:
@@ -16132,12 +16272,22 @@ components:
           type: string
         practice:
           type: boolean
+        event:
+          type: string
+          description: The slug of its event.
+        item_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The match or race, if it is one.
       required:
       - at
       - count
+      - event
       - game
       - game_hi
       - id
+      - item_id
       - kind
       - place
       - place_hi
@@ -16151,9 +16301,13 @@ components:
     MyAlertKindEnum:
       enum:
       - SCORE_NOW
+      - SCORE_SOON
       - SCORE_NEXT
+      - CAN_SCORE
+      - ASKED
       - PLAY_NOW
       - PLAY_NEXT
+      - WATCH_NOW
       - NEEDS
       - SCORERS
       - IN_TEAM
@@ -16162,9 +16316,13 @@ components:
       type: string
       description: |-
         * `SCORE_NOW` - The match I score is live
+        * `SCORE_SOON` - The match I score begins in a few minutes
         * `SCORE_NEXT` - A match I am going to score
+        * `CAN_SCORE` - A match that begins soon needs a scorer
+        * `ASKED` - I asked to score a match that begins soon
         * `PLAY_NOW` - My own match is live
         * `PLAY_NEXT` - My own match begins soon
+        * `WATCH_NOW` - A match I wait for is live
         * `NEEDS` - Things in Control that need me
         * `SCORERS` - People who want to score
         * `IN_TEAM` - I am in the team of volunteers
@@ -20042,6 +20200,14 @@ components:
           items:
             type: string
             format: uuid
+          maxItems: 200
+        matches:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Matches this device waits for; members keep theirs with the
+            follows.
           maxItems: 200
       required:
       - endpoint

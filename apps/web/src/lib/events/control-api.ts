@@ -8,6 +8,7 @@ import {
   type GiveMatch,
   type LateGroup,
   type LatePlayer,
+  type MatchByCode,
   type MatchPlayer,
   type MatchScorers,
   type MyScoring,
@@ -78,3 +79,8 @@ export const askForMatch = (slug: string, itemId: string, wants: boolean) =>
 
 export const giveUpMatch = (slug: string, itemId: string) =>
   apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/give-up/`, send("POST"));
+
+/** The match behind a scanned code. Visitors may read it, members may ask for it. */
+export const fetchByCode = (itemId: string) => apiFetch<MatchByCode>(`/api/v1/scoring/${itemId}/`, fresh);
+
+export const askByCode = (itemId: string) => apiFetch<MatchByCode>(`/api/v1/scoring/${itemId}/`, send("POST"));

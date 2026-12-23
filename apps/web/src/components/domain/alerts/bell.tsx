@@ -90,7 +90,7 @@ export function BellButton({ alerts }: { alerts: MyAlertsState }) {
             <>
               {offline && <p className={PROBLEM}>{t("offline")}</p>}
               {!items && !offline && <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary" />}
-              {items && items.length > 0 && <AlertLines items={items} onGo={close} />}
+              {items && items.length > 0 && <AlertLines items={items} onGo={close} onAsked={load} />}
               {items && items.length === 0 && <p className="rounded-xl bg-secondary p-4">{t("nothing")}</p>}
               {slug && (works || writes) && (
                 <div className="grid gap-2">

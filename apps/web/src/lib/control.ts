@@ -125,6 +125,29 @@ export function tapPlace(order: readonly string[], id: string, most = 10): strin
   return order.length < most ? [...order, id] : [...order];
 }
 
+/** So many minutes before play the first page asks to call a match. */
+export const SOON_MINUTES = 15;
+
+/**
+ * The next match of each place that begins soon and is not called yet, or was called and still has nobody to score it.
+ * What is late already stands above as a need.
+ */
+export function startsSoon(
+  board: Pick<ControlBoard, "places" | "needs">,
+  now: number,
+  givesScorers: boolean,
+): { item: ControlItem; place: ControlPlace }[] {
+  const late = new Set(board.needs.map((n) => n.item_id));
+  return board.places
+    .flatMap((place) => {
+      const item = place.items.find((i) => i.kind === "MATCH" && i.status === "READY" && i.sides_known);
+      if (!item?.planned_at || late.has(item.id)) return [];
+      if (Date.parse(item.planned_at) > now + SOON_MINUTES * 60_000) return [];
+      return !item.ready_at || (givesScorers && !item.scorer) ? [{ item, place }] : [];
+    })
+    .sort((a, b) => (a.item.planned_at ?? "").localeCompare(b.item.planned_at ?? ""));
+}
+
 export type NeedTab = "mine" | "all";
 
 /** "Mine" is what this event admin hears of first; the others see it a few minutes later. */
@@ -239,14 +262,16 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
     });
   } else if (found && kind === "NOT_HERE") {
     next = change((place) =>
-      data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null }) : finish(place, id),
+      data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null }) : finish(place, id),
     );
+  } else if (found && kind === "READY") {
+    next = change((place) => withItem(place, id, { ready_at: at }));
   } else if (found && kind === "BACK") {
     next = change((place) => withItem(place, id, { status: "READY" }));
   }
 
   // Once somebody did something about it, it does not need anybody any more.
-  const answered = kind === "CALL_BOTH" ? "" : id;
+  const answered = kind === "CALL_BOTH" || kind === "READY" ? "" : id;
   return {
     ...next,
     needs: next.needs.filter((n) => !answered || n.item_id !== answered || (n.kind === "LONG" && kind === "START")),

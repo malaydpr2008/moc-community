@@ -780,6 +780,8 @@ class Match(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     aside_at = models.DateTimeField(null=True, blank=True)
+    # Spec 056: "Get ready" was tapped a few minutes before play. The match looks for a scorer.
+    ready_at = models.DateTimeField(null=True, blank=True)
     # Spec 018: one Scorer edits the scorecard at a time (others may take it over).
     scoring_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -981,6 +983,21 @@ class Follow(models.Model):
         ]
 
 
+class MatchFollow(models.Model):
+    """Spec 056: "tell me when this match goes live"."""
+
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="match_follows"
+    )
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="followers")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["member", "match"], name="unique_match_follow")
+        ]
+
+
 class PushSubscription(models.Model):
     """One browser that turned on phone alerts for one event (Web Push, spec 019).
 
@@ -1003,6 +1020,8 @@ class PushSubscription(models.Model):
         related_name="push_subscriptions",
     )
     follows = models.JSONField(default=list, blank=True)
+    # Matches a visitor waits for on this device; members have `MatchFollow`.
+    matches = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -2208,6 +2227,7 @@ class ControlAction(models.Model):
     back. A phone makes it, also without internet, and sends it through the sync queue."""
 
     class Kind(models.TextChoices):
+        READY = "READY", "Get ready"
         START = "START", "Start"
         RESULT = "RESULT", "Result"
         NOT_HERE = "NOT_HERE", "Not here"

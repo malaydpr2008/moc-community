@@ -13,6 +13,7 @@ import {
   minutesOver,
   needsFor,
   nowAndNext,
+  startsSoon,
   tapPlace,
   withWaiting,
   type WaitingTap,
@@ -35,6 +36,7 @@ const item = (id: string, more: Partial<ControlItem> = {}): ControlItem => ({
   version: 1,
   planned_at: iso(0),
   started_at: null,
+  ready_at: null,
   usual_minutes: 30,
   late_after: 5,
   long_after: 40,
@@ -100,6 +102,33 @@ const tap = (kind: string, target: Record<string, unknown>, data: Record<string,
     created_at: new Date(T0 + at * 60_000 + n).toISOString(),
   };
 };
+
+test("get ready shows at once, starts nothing, and a late match stays late", () => {
+  const late = { key: "LATE:a", kind: "LATE", area: "GAMES", since: iso(5), item_id: "a" } as ControlBoard["needs"][number];
+  const out = withWaiting(board([place("Court 1", [item("a")])], { needs: [late] }), [tap("READY", { match_id: "a" }, {}, 6)]);
+  const [first] = out.places[0]!.items;
+  assert.equal(first?.status, "READY");
+  assert.equal(first?.ready_at, iso(6));
+  assert.equal(out.live, 0);
+  assert.equal(out.needs.length, 1);
+});
+
+test("the first page asks to call the next match of each place", () => {
+  const soon = (id: string, minutes: number, more: Partial<ControlItem> = {}) => item(id, { planned_at: iso(minutes), ...more });
+  const ids = (b: ControlBoard, gives = true) => startsSoon(b, T0, gives).map((s) => s.item.id);
+  const called = { ready_at: iso(-1) };
+  assert.deepEqual(ids(board([place("1", [soon("a", 14), soon("b", 15)]), place("2", [soon("c", 5)]), place("3", [soon("d", 16)])])), ["c", "a"]);
+  // The court is busy: the next one is called all the same. Unknown sides wait.
+  assert.deepEqual(ids(board([place("1", [soon("a", -30, { status: "LIVE" }), soon("b", 10)]), place("2", [soon("c", 5, { sides_known: false })])])), ["b"]);
+  // Called: it stays until somebody scores it, for those who give scorers.
+  assert.deepEqual(ids(board([place("1", [soon("a", 5, called)])])), ["a"]);
+  assert.deepEqual(ids(board([place("1", [soon("a", 5, called)])]), false), []);
+  const scorer = { name: "Asha" } as unknown as ControlItem["scorer"];
+  assert.deepEqual(ids(board([place("1", [soon("a", 5, { ...called, scorer })])])), []);
+  // Late already: it is a need.
+  const late = { key: "LATE:a", kind: "LATE", area: "GAMES", since: iso(0), item_id: "a" } as ControlBoard["needs"][number];
+  assert.deepEqual(ids(board([place("1", [soon("a", -7)])], { needs: [late] })), []);
+});
 
 test("late and too long are said only when they are clear", () => {
   assert.equal(minutesLate(item("x"), T0 + 4 * 60_000), 0);

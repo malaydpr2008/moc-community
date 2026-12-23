@@ -7,6 +7,11 @@ export const RIGHT_GROUPS = [
 ] as const;
 export type RightName = (typeof RIGHT_GROUPS)[number]["rights"][number];
 
+/** Event admins start matches too, so this small right is only shown to take it from who has it. */
+export function shownRights<R extends string>(rights: readonly R[], has: (right: R) => boolean): R[] {
+  return rights.filter((r) => r !== "MATCH_STARTER" || has(r));
+}
+
 /** Rights that open private details or the whole event: one more question before they are given. */
 export function asksFirst(right: RightName, on: boolean): boolean {
   return on && ["ORGANIZER", "MEMBER_MANAGER", "ADMIN"].includes(right);

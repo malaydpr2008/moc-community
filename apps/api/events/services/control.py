@@ -94,9 +94,11 @@ MATCH_FIELDS = (
     "started_at",
     "ended_at",
     "aside_at",
+    "ready_at",
 )
 SIDES = ("side_a_registration", "side_b_registration")
 TARGETS = {
+    Kind.READY: ("match",),
     Kind.START: ("match", "performance", "module"),
     Kind.RESULT: ("match",),
     Kind.NOT_HERE: ("match", "performance"),
@@ -262,6 +264,22 @@ class _Run:
 
     # The kinds
 
+    def ready(self) -> None:
+        """A few minutes before play: the scorer comes, or volunteers hear that one is needed. The
+        match is not live yet, so its followers hear nothing."""
+        match = self.action.match
+        assert match is not None
+        if match.status != Match.Status.SCHEDULED:
+            raise ControlError("already_done")
+        if not sides_known(match):
+            raise ControlError("sides_unknown")
+        if match.ready_at is not None:
+            return  # Two people tapped.
+        match.ready_at, match.aside_at = self.at, None
+        self.save_match(match)
+        if timezone.now() - self.at <= CALL_VALID:
+            scoring_jobs.tell_ready(match, self.actor, wait=UNDO_SECONDS)
+
     def start(self) -> None:
         if match := self.action.match:
             if match.status == Match.Status.IN_PROGRESS:
@@ -405,6 +423,7 @@ class _Run:
             raise ControlError("already_done")
         if side == "BOTH":
             match.status, match.started_at, match.aside_at = Match.Status.SCHEDULED, None, self.at
+            match.ready_at = None
             self.save_match(match)
             return
         if not sides_known(match):
@@ -636,6 +655,7 @@ class _Run:
 
 
 _DO: dict[str, Callable[[_Run], None]] = {
+    Kind.READY: _Run.ready,
     Kind.START: _Run.start,
     Kind.RESULT: _Run.result,
     Kind.NOT_HERE: _Run.not_here,

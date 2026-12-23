@@ -31,6 +31,7 @@ from events.models import (
     Festival,
     Follow,
     Match,
+    MatchFollow,
     PushSent,
     PushSubscription,
 )
@@ -101,6 +102,14 @@ def member_follow_ids(member: Any, festival: Festival | None = None) -> set[str]
     if festival is not None:
         follows = follows.filter(registration__category__module__festival=festival)
     return {str(pk) for pk in follows.values_list("registration_id", flat=True)}
+
+
+def member_match_ids(member: Any, festival: Festival) -> set[str]:
+    """Matches this member wants to hear of when they go live."""
+    if member is None:
+        return set()
+    rows = MatchFollow.objects.filter(member=member, match__category__module__festival=festival)
+    return {str(pk) for pk in rows.values_list("match_id", flat=True)}
 
 
 def followed_ids(subscription: PushSubscription) -> set[str]:
@@ -184,7 +193,9 @@ def _game(match: Match, language: str) -> str:
     return " · ".join(p for p in parts if p)
 
 
-def _match_payload(match: Match, kind: str, language: str) -> dict[str, Any]:
+def _match_payload(
+    match: Match, kind: str, language: str, *, own_page: bool = False
+) -> dict[str, Any]:
     text = TEXTS[language]
     at = (
         timezone.localtime(match.scheduled_at, ZoneInfo(settings.COMMUNITY_TIME_ZONE))
@@ -208,7 +219,7 @@ def _match_payload(match: Match, kind: str, language: str) -> dict[str, Any]:
     return {
         "title": text[kind].format(**names),
         "body": body,
-        "url": event_url(festival, language),
+        "url": event_url(festival, language) + (f"/matches/{match.id}" if own_page else ""),
         "tag": f"match:{match.id}",
     }
 
@@ -220,6 +231,13 @@ def match_subscribers(match: Match) -> list[PushSubscription]:
     festival = match.category.module.festival
     subs = PushSubscription.objects.filter(festival=festival).select_related("member", "festival")
     return [s for s in subs if followed_ids(s) & sides]
+
+
+def waiting_for(match: Match) -> list[PushSubscription]:
+    """Phones that turned on the alert of this one match."""
+    subs = PushSubscription.objects.filter(festival=match.category.module.festival)
+    members = set(MatchFollow.objects.filter(match=match).values_list("member_id", flat=True))
+    return [s for s in subs if s.member_id in members or str(match.pk) in (s.matches or [])]
 
 
 STILL = {"live": [Match.Status.IN_PROGRESS], "result": list(DONE)}
@@ -241,6 +259,13 @@ def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> N
             return
         if wait and match.status not in STILL.get(kind, [match.status]):
             return
+        if kind == "live":
+            # First these: their alert opens the match itself. Nobody gets two.
+            deliver(
+                waiting_for(match),
+                key or f"{kind}:{match.id}",
+                lambda language: _match_payload(match, kind, language, own_page=True),
+            )
         deliver(
             match_subscribers(match),
             key or f"{kind}:{match.id}",

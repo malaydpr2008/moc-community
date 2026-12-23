@@ -345,6 +345,7 @@ export type ScorerChoice = components["schemas"]["ScorerChoice"];
 export type GiveMatch = components["schemas"]["GiveMatch"];
 export type MatchToScore = components["schemas"]["MatchToScore"];
 export type MyScoring = components["schemas"]["MyScoring"];
+export type MatchByCode = components["schemas"]["MatchByCode"];
 export type VolunteerRecord = components["schemas"]["VolunteerRecord"];
 
 /** Spec 056: the bell of a member, and the rights a site admin gives. */

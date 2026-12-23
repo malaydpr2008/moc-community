@@ -176,7 +176,12 @@ def mine(festival: Festival, member: MemberProfile | None) -> dict[str, Any]:
 
 @transaction.atomic
 def offer(
-    festival: Festival, member: MemberProfile, tasks: Iterable[str], half_days: Iterable[str]
+    festival: Festival,
+    member: MemberProfile,
+    tasks: Iterable[str],
+    half_days: Iterable[str],
+    *,
+    invited: bool = False,
 ) -> None:
     """Set the tasks a person offers. No tasks: the offer is taken back."""
     from events.services import volunteer_controls
@@ -194,7 +199,7 @@ def offer(
         raise VolunteerError("already_answered", 409)
     old = row.tasks if row else []
     wanted = set(tasks)
-    if wanted - set(old) - set(offered(festival)):
+    if not invited and wanted - set(old) - set(offered(festival)):
         raise VolunteerError("task_closed", 409)
     days = _half_days(festival, half_days)
     chosen = [t for t in Task.values if t in wanted]
@@ -223,6 +228,21 @@ def offer(
     if new:
         push.something_new("volunteers", festival)
         tell_organizers(festival)
+
+
+def offer_scoring(festival: Festival, member: MemberProfile) -> None:
+    """Somebody scanned the code of a match: scoring joins what they offer already. The code comes
+    from an admin, so it also counts when the event looks for no more people on its page."""
+    row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
+    if row is not None and row.status != Status.DECLINED and Task.SCORER in row.tasks:
+        return
+    offer(
+        festival,
+        member,
+        [*(row.tasks if row else []), Task.SCORER],
+        row.half_days if row else [],
+        invited=True,
+    )
 
 
 def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[str, Any]:

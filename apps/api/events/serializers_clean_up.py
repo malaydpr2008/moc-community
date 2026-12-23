@@ -23,7 +23,6 @@ class CleanUpPreviewSerializer(serializers.Serializer):
     requests = serializers.IntegerField()
     teams = serializers.ListField(child=serializers.CharField())
     people = serializers.IntegerField()
-    accounts = serializers.IntegerField()
     seen = serializers.CharField()
 
 
@@ -35,7 +34,6 @@ class DeleteEventSerializer(serializers.Serializer):
 class FreshStartQuerySerializer(serializers.Serializer):
     keep = serializers.SlugField(max_length=160)
     games = serializers.BooleanField(default=False)
-    accounts = serializers.BooleanField(default=False)
 
 
 class FreshStartSerializer(FreshStartQuerySerializer, DeleteEventSerializer):

@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Model, Q, QuerySet
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment, User
+from accounts.models import MemberProfile, RoleAssignment
 from core.history import record
 from core.models import HistoryEntry
 from events.models import (
@@ -227,7 +227,6 @@ def preview_event(festival: Festival) -> dict[str, Any]:
             **_contents(this),
             "teams": sorted(t.name for t in _lasting_teams_only_in(festival)),
             "people": _people_only_in(festival).count(),
-            "accounts": 0,
         }
     )
 
@@ -319,22 +318,16 @@ def _staff_ids(keep: Festival, with_games: bool) -> set[UUID]:
     )
 
 
-def _people_to_go(
-    keep: Festival, actor: MemberProfile, *, games: bool, accounts: bool
-) -> tuple[QuerySet[MemberProfile], QuerySet[User]]:
+def _people_to_go(keep: Festival, actor: MemberProfile, *, games: bool) -> QuerySet[MemberProfile]:
+    """Never anyone who signed up, nor the child cards of a signed-up parent (ADR 0018)."""
     stay = _staff_ids(keep, with_games=not games) | {actor.pk}
-    people = MemberProfile.objects.exclude(pk__in=stay)
-    if not accounts:
-        return people.filter(user__isnull=True), User.objects.none()
-    users = User.objects.exclude(member_profile__in=stay).exclude(is_superuser=True)
-    return people.exclude(user__is_superuser=True), users
+    return MemberProfile.objects.filter(user__isnull=True, linked_guardians__isnull=True).exclude(
+        pk__in=stay
+    )
 
 
-def preview_fresh_start(
-    keep: Festival, *, actor: MemberProfile, games: bool, accounts: bool
-) -> dict[str, Any]:
+def preview_fresh_start(keep: Festival, *, actor: MemberProfile, games: bool) -> dict[str, Any]:
     others = Festival.objects.exclude(pk=keep.pk)
-    people, users = _people_to_go(keep, actor, games=games, accounts=accounts)
     gone_games = ActivityModule.objects.filter(festival__in=others)
     return _with_seen(
         {
@@ -342,8 +335,7 @@ def preview_fresh_start(
             "games": gone_games.count() + (keep.modules.count() if games else 0),
             **_contents(Festival.objects.all()),
             "teams": sorted(LastingTeam.objects.values_list("name", flat=True)),
-            "people": people.filter(user__isnull=True).count(),
-            "accounts": users.count(),
+            "people": _people_to_go(keep, actor, games=games).count(),
         }
     )
 
@@ -354,16 +346,14 @@ def fresh_start(
     *,
     actor: MemberProfile,
     games: bool,
-    accounts: bool,
     confirm: str,
     seen: str,
 ) -> dict[str, Any]:
-    """Delete all entries, results, teams, people and other events; keep one event's setup."""
+    """Delete all entries, results, teams, cards without an account and other events."""
     keep = Festival.objects.select_for_update().get(pk=keep.pk)
-    preview = preview_fresh_start(keep, actor=actor, games=games, accounts=accounts)
+    preview = preview_fresh_start(keep, actor=actor, games=games)
     _check(keep, preview, confirm, seen)
-    people, users = _people_to_go(keep, actor, games=games, accounts=accounts)
-    people_ids, user_ids = _ids(people), _ids(users)
+    people_ids = _ids(_people_to_go(keep, actor, games=games))
 
     _delete_events(Festival.objects.exclude(pk=keep.pk))
     _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=keep))
@@ -372,7 +362,6 @@ def fresh_start(
         model.objects.filter(**{path: keep}).delete()
     _delete_teams(LastingTeam.objects.all())
     _delete_people(MemberProfile.objects.filter(pk__in=people_ids))
-    User.objects.filter(pk__in=user_ids).delete()
     if games:
         keep.modules.all().delete()
     _reset_setup(keep)

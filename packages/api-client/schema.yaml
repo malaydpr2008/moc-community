@@ -10,11 +10,6 @@ paths:
       summary: What a fresh start deletes, keeping one event (Admin)
       parameters:
       - in: query
-        name: accounts
-        schema:
-          type: boolean
-          default: false
-      - in: query
         name: games
         schema:
           type: boolean
@@ -40,7 +35,8 @@ paths:
           description: ''
     post:
       operationId: freshStart
-      summary: Delete all entries, results, teams, people and other events (Admin)
+      summary: Delete entries, results, teams, other events and cards without account
+        (Admin)
       tags:
       - Admin
       requestBody:
@@ -9532,12 +9528,9 @@ components:
             type: string
         people:
           type: integer
-        accounts:
-          type: integer
         seen:
           type: string
       required:
-      - accounts
       - entries
       - events
       - games
@@ -12832,9 +12825,6 @@ components:
           maxLength: 160
           pattern: ^[-a-zA-Z0-9_]+$
         games:
-          type: boolean
-          default: false
-        accounts:
           type: boolean
           default: false
         confirm:

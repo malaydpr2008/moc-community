@@ -14,7 +14,7 @@ export interface paths {
         /** What a fresh start deletes, keeping one event (Admin) */
         get: operations["previewFreshStart"];
         put?: never;
-        /** Delete all entries, results, teams, people and other events (Admin) */
+        /** Delete entries, results, teams, other events and cards without account (Admin) */
         post: operations["freshStart"];
         delete?: never;
         options?: never;
@@ -4520,7 +4520,6 @@ export interface components {
             requests: number;
             teams: string[];
             people: number;
-            accounts: number;
             seen: string;
         };
         /**
@@ -5830,8 +5829,6 @@ export interface components {
             keep: string;
             /** @default false */
             games: boolean;
-            /** @default false */
-            accounts: boolean;
             confirm: string;
             seen: string;
         };
@@ -9776,7 +9773,6 @@ export interface operations {
     previewFreshStart: {
         parameters: {
             query: {
-                accounts?: boolean;
                 games?: boolean;
                 keep: string;
             };

@@ -80,7 +80,7 @@ class FreshStartView(APIView):
 
     @extend_schema(
         operation_id="freshStart",
-        summary="Delete all entries, results, teams, people and other events (Admin)",
+        summary="Delete entries, results, teams, other events and cards without account (Admin)",
         tags=["Admin"],
         request=FreshStartSerializer,
         responses={200: CleanUpPreviewSerializer},

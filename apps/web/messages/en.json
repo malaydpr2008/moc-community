@@ -4809,15 +4809,13 @@
     "notFound": "This event does not exist any more.",
     "noEvent": "There is no event to keep yet. Create the main event first.",
     "freshTitle": "Start fresh",
-    "freshText": "Deletes all entries, matches, results, teams, people and every other event. One event stays, ready for new entries.",
+    "freshText": "Deletes all entries, matches, results, teams, cards without an account and every other event. One event stays, ready for new entries.",
     "freshButton": "Delete all this and start fresh",
     "keepEvent": "The event that stays",
-    "whatStays": "Its name, dates, place, rules, contacts and limits stay. Organizers and other helpers keep their access.",
+    "whatStays": "Its name, dates, place, rules, contacts and limits stay. Organizers and other helpers keep their access. Everyone who signed up stays, with their account, profile and children's cards. This page never deletes them.",
     "also": {
       "games": "Also delete the games of this event",
-      "gamesHint": "Otherwise the games and their groups stay, without any players.",
-      "accounts": "Also delete the accounts of people without a role",
-      "accountsHint": "They can sign in again later and start with an empty profile."
+      "gamesHint": "Otherwise the games and their groups stay, without any players."
     },
     "eventTitle": "Delete “{name}”",
     "eventText": "Everything under this event goes with it. People who are also in another event, have an account or were here before stay.",
@@ -4832,7 +4830,6 @@
       "matches": "{count, plural, one {# match with its score} other {# matches with their scores}}",
       "requests": "{count, plural, one {# request sent through the form} other {# requests sent through the form}}",
       "people": "{count, plural, one {# person without an account} other {# people without an account}}",
-      "accounts": "{count, plural, one {# account} other {# accounts}}",
       "teams": "{count, plural, one {# team} other {# teams}}"
     },
     "andTheRest": "Also draws, schedules, winners, notices, nominations and photos that belong to these.",

@@ -252,7 +252,11 @@ def undo_import(
         *RoleAssignment.objects.filter(member__in=log.people).values_list("member", flat=True),
     }
     cards = MemberProfile.objects.filter(
-        pk__in=log.people, deleted_at__isnull=True, is_guest_profile=True, user__isnull=True
+        pk__in=log.people,
+        deleted_at__isnull=True,
+        is_guest_profile=True,
+        user__isnull=True,
+        linked_guardians__isnull=True,  # A child of a signed-up parent stays (ADR 0018).
     )
     left_people = [str(pk) for pk in cards.filter(pk__in=busy).values_list("pk", flat=True)]
     now = timezone.now()

@@ -18,6 +18,7 @@ class ScorerChoiceSerializer(ScorerSerializer):
     scores_then = serializers.BooleanField(help_text="Scores another match at that time.")
     plays_then = serializers.BooleanField(help_text="Plays at that time.")
     has = serializers.IntegerField(help_text="How many open matches this person has.")
+    under_18 = serializers.BooleanField()
 
 
 class MatchScorersSerializer(serializers.Serializer):
@@ -50,12 +51,6 @@ class TakeMatchBackSerializer(serializers.Serializer):
 
 class AskForMatchSerializer(serializers.Serializer):
     wants = serializers.BooleanField(default=True)
-    take = serializers.BooleanField(
-        default=False, help_text="Trusted scorers: it is mine now, without asking."
-    )
-    sure = serializers.BooleanField(
-        default=False, help_text="With `take`: also when I play or score elsewhere at that time."
-    )
 
 
 class MatchToScoreSerializer(serializers.Serializer):
@@ -73,8 +68,7 @@ class MatchToScoreSerializer(serializers.Serializer):
 
 
 class MyScoringSerializer(serializers.Serializer):
-    approved = serializers.BooleanField(help_text="Approved for scoring at this event.")
-    may_take = serializers.BooleanField(help_text="A trusted scorer: takes a free match alone.")
+    approved = serializers.BooleanField(help_text="Volunteered for scoring, and not told no.")
     mine = MatchToScoreSerializer(many=True)
     free = MatchToScoreSerializer(many=True)
     somebody_else = serializers.BooleanField(help_text="A match I asked for went to somebody else.")

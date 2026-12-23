@@ -1240,6 +1240,40 @@ export interface paths {
         patch: operations["updateFestival"];
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who waits for an answer and who has which rights, or a search (site admin only) */
+        get: operations["listAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/access/{member_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give or take one right of a person (site admin only) */
+        post: operations["switchRight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/awards/": {
         parameters: {
             query?: never;
@@ -2402,7 +2436,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** I can score this match, or not after all. Trusted scorers can take it */
+        /** I can score this match, or not after all; it reserves nothing */
         post: operations["askForMatch"];
         delete?: never;
         options?: never;
@@ -2992,6 +3026,23 @@ export interface paths {
         head?: never;
         /** Update current signed-in member's profile and privacy opt-in */
         patch: operations["updateMyProfile"];
+        trace?: never;
+    };
+    "/api/v1/me/alerts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What concerns me right now; empty for whoever only watches */
+        get: operations["listMyAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me/avatar/": {
@@ -4108,6 +4159,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessList: {
+            waiting: components["schemas"]["PersonAccess"][];
+            people: components["schemas"]["PersonAccess"][];
+        };
         /**
          * @description * `GAME` - Game
          *     * `CULTURAL` - Cultural
@@ -4292,16 +4347,6 @@ export interface components {
         AskForMatch: {
             /** @default true */
             wants: boolean;
-            /**
-             * @description Trusted scorers: it is mine now, without asking.
-             * @default false
-             */
-            take: boolean;
-            /**
-             * @description With `take`: also when I play or score elsewhere at that time.
-             * @default false
-             */
-            sure: boolean;
         };
         AssignedCulturalCategory: {
             /** Format: uuid */
@@ -4737,6 +4782,8 @@ export interface components {
             server_now: string;
             rights: components["schemas"]["ControlRights"];
             limits: components["schemas"]["ControlLimits"];
+            /** @description For the admins; else zero. */
+            scoring: components["schemas"]["ControlScoring"];
             places: components["schemas"]["ControlPlace"][];
             needs: components["schemas"]["ControlNeed"][];
             pause: components["schemas"]["ControlBreak"] | null;
@@ -4874,13 +4921,12 @@ export interface components {
          *     * `LATE` - LATE
          *     * `LONG` - LONG
          *     * `GROUPS` - GROUPS
-         *     * `ASKED` - ASKED
          *     * `RESULTS` - RESULTS
          *     * `WINNERS` - WINNERS
          *     * `NEWS` - NEWS
          * @enum {string}
          */
-        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "ASKED" | "RESULTS" | "WINNERS" | "NEWS";
+        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "RESULTS" | "WINNERS" | "NEWS";
         ControlPlace: {
             key: string;
             kind: components["schemas"]["ControlPlaceKindEnum"];
@@ -4956,6 +5002,12 @@ export interface components {
             id: string;
             name: string;
             name_hi: string;
+        };
+        ControlScoring: {
+            /** @description People who wait for an answer about scoring. */
+            waiting: number;
+            /** @description Those of them who chose no match yet. */
+            no_match: number;
         };
         CulturalResultEntry: {
             performance: components["schemas"]["PerformanceEntry"];
@@ -7194,6 +7246,45 @@ export interface components {
             live_ended_at: string | null;
             version: number;
         };
+        MyAlert: {
+            /** @description New when there is something new to say. */
+            id: string;
+            kind: components["schemas"]["MyAlertKindEnum"];
+            /** @description Where one tap leads, without the language. */
+            url: string;
+            count: number;
+            /** Format: date-time */
+            at: string | null;
+            /** @description Tasks or controls, for the web to translate. */
+            words: string[];
+            text: string;
+            text_hi: string;
+            game: string;
+            game_hi: string;
+            place: string;
+            place_hi: string;
+            side_a: string;
+            side_b: string;
+            practice: boolean;
+        };
+        /**
+         * @description * `SCORE_NOW` - The match I score is live
+         *     * `SCORE_NEXT` - A match I am going to score
+         *     * `PLAY_NOW` - My own match is live
+         *     * `PLAY_NEXT` - My own match begins soon
+         *     * `NEEDS` - Things in Control that need me
+         *     * `SCORERS` - People who want to score
+         *     * `IN_TEAM` - I am in the team of volunteers
+         *     * `CONTROLS` - I may do more now
+         *     * `NEWS_POSTED` - My news is on the site
+         * @enum {string}
+         */
+        MyAlertKindEnum: "SCORE_NOW" | "SCORE_NEXT" | "PLAY_NOW" | "PLAY_NEXT" | "NEEDS" | "SCORERS" | "IN_TEAM" | "CONTROLS" | "NEWS_POSTED";
+        MyAlerts: {
+            items: components["schemas"]["MyAlert"][];
+            /** @description Ask again after so many seconds. */
+            again_in: number;
+        };
         /** @description Spec 011 Part B: one of my entries, for My entries on the profile page. */
         MyEntry: {
             /** Format: uuid */
@@ -7232,10 +7323,8 @@ export interface components {
             cards: components["schemas"]["FittingCard"][];
         };
         MyScoring: {
-            /** @description Approved for scoring at this event. */
+            /** @description Volunteered for scoring, and not told no. */
             approved: boolean;
-            /** @description A trusted scorer: takes a free match alone. */
-            may_take: boolean;
             mine: components["schemas"]["MatchToScore"][];
             free: components["schemas"]["MatchToScore"][];
             /** @description A match I asked for went to somebody else. */
@@ -8523,12 +8612,46 @@ export interface components {
             full_name: string;
             avatar_url: string | null;
         };
+        /** @description No phone number, email, age or address. */
+        PersonAccess: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            under_18: boolean;
+            is_me: boolean;
+            rights: components["schemas"]["PersonRight"][];
+            others: components["schemas"]["RoleEnum"][];
+            wants: components["schemas"]["VolunteerTaskEnum"][];
+            /** Format: uuid */
+            request_id: string | null;
+        };
         PersonGame: {
             name: string;
             name_hi: string;
             group: string;
             group_hi: string;
         };
+        PersonRight: {
+            right: components["schemas"]["PersonRightEnum"];
+            /** @description Also for later events. */
+            lasting: boolean;
+            area: string;
+        };
+        /**
+         * @description * `JOURNALIST` - Journalist
+         *     * `TRUSTED_WRITER` - Trusted journalist
+         *     * `MATCH_STARTER` - Match starter
+         *     * `STAGE` - Stage list
+         *     * `EVENT_ADMIN` - Event admin
+         *     * `ORGANIZER` - Organizer of this event
+         *     * `MEMBER_MANAGER` - Member manager
+         *     * `ADMIN` - Site admin
+         * @enum {string}
+         */
+        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "EVENT_ADMIN" | "ORGANIZER" | "MEMBER_MANAGER" | "ADMIN";
         /**
          * @description * `PREPARE` - Prepare
          *     * `LIVE` - Event days
@@ -9113,11 +9236,10 @@ export interface components {
          *     * `JOURNALIST` - Journalist
          *     * `STAGE` - Stage list
          *     * `TRUSTED_WRITER` - Trusted journalist
-         *     * `TRUSTED_SCORER` - Trusted scorer
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "TRUSTED_SCORER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -9317,6 +9439,7 @@ export interface components {
             plays_then: boolean;
             /** @description How many open matches this person has. */
             has: number;
+            under_18: boolean;
         };
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
@@ -9506,6 +9629,12 @@ export interface components {
             id: string;
             on?: components["schemas"]["VolunteerControlEnum"][];
             off?: components["schemas"]["VolunteerControlEnum"][];
+        };
+        SwitchRight: {
+            right: components["schemas"]["PersonRightEnum"];
+            on: boolean;
+            /** @default  */
+            area: components["schemas"]["EventAdminAreaEnum"] | components["schemas"]["BlankEnum"];
         };
         SyncConflict: {
             /** Format: uuid */
@@ -9962,10 +10091,9 @@ export interface components {
          *     * `TRUSTED_WRITER` - Trusted journalist
          *     * `MATCH_STARTER` - Match starter
          *     * `STAGE` - Stage list
-         *     * `TRUSTED_SCORER` - Trusted scorer
          * @enum {string}
          */
-        VolunteerControlEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "TRUSTED_SCORER";
+        VolunteerControlEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE";
         VolunteerGroup: {
             /** @description https://chat.whatsapp.com/… Empty: remove it. */
             link: string;
@@ -12459,6 +12587,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalDetail"];
+                };
+            };
+        };
+    };
+    listAccess: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessList"];
+                };
+            };
+        };
+    };
+    switchRight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchRight"];
+                "application/x-www-form-urlencoded": components["schemas"]["SwitchRight"];
+                "multipart/form-data": components["schemas"]["SwitchRight"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAccess"];
                 };
             };
         };
@@ -15331,6 +15510,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelfMemberProfile"];
+                };
+            };
+        };
+    };
+    listMyAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAlerts"];
                 };
             };
         };

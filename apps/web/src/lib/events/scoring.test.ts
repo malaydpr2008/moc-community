@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 import type { ControlItem, ControlPlace } from "@moc-community/api-client";
 
-import { canHaveScorer, forScorers, giveAnswer, hasNextHere, withoutScorer } from "./scoring.ts";
+import { askedFor, canHaveScorer, forScorers, giveAnswer, hasNextHere, withoutScorer } from "./scoring.ts";
 
 const ravi = { id: "r", name: "Ravi", name_hi: "" };
 const item = (id: string, more: Partial<ControlItem> = {}) =>
-  ({ id, kind: "MATCH", sides_known: true, scorer: null, ...more }) as ControlItem;
+  ({ id, kind: "MATCH", sides_known: true, scorer: null, asked: 0, ...more }) as ControlItem;
 const place = (...items: ControlItem[]) => ({ key: "c1", items }) as unknown as ControlPlace;
 
 test("the second admin is told who has the match, never only an error", () => {
@@ -37,7 +37,9 @@ test("only matches and races with known sides need a scorer", () => {
   assert.equal(canHaveScorer(item("a", { kind: "RACE" })), true);
   const places = [place(item("a", { scorer: ravi }), item("b")), place(item("c", { sides_known: false }))];
   assert.equal(withoutScorer(places), 1);
-  assert.deepEqual(forScorers(places, false).map((p) => p.items.length), [2]);
+  assert.equal(askedFor(places), 0);
+  assert.equal(askedFor([place(item("a", { asked: 2 }), item("b", { asked: 1, scorer: ravi }), item("c"))]), 1);
+  assert.deepEqual(forScorers(places, "all").map((p) => p.items.length), [2]);
 });
 
 test("the next matches here are offered only when there is a free one", () => {

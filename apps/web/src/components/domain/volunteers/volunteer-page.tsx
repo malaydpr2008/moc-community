@@ -13,7 +13,7 @@ import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/d
 import { MyScoringBox } from "@/components/domain/volunteers/my-scoring";
 import { TeamGroup } from "@/components/domain/volunteers/team-group";
 import { orOffline } from "@/lib/connection";
-import { halfDays, keepTask, keptTask, TASKS, taskState, toggled, type Task } from "@/lib/events/volunteers";
+import { halfDays, keepTask, keptTask, mayScore, TASKS, taskState, toggled, type Task } from "@/lib/events/volunteers";
 import { fetchMyVolunteering, offerHelp } from "@/lib/events/volunteer-api";
 import { missingFields, signInHref, welcomePath } from "@/lib/join";
 import { pickField } from "@/lib/pick";
@@ -42,6 +42,10 @@ export function VolunteerPage({ slug }: { slug: string }) {
   const [mine, setMine] = React.useState<MyVolunteering | null>(null);
   const [problem, setProblem] = React.useState<Problem | null>(null);
   const [asked, setAsked] = React.useState<Task | null>(null);
+  // Matches can be chosen only once the server knows about the offer to score.
+  const [scores, setScores] = React.useState(false);
+  // On top for who comes back to it. Right after the tap it opens below, so the list does not jump away.
+  const [onTop, setOnTop] = React.useState(false);
   // What the server said last; a refused change goes back to it.
   const saved = React.useRef<MyVolunteering | null>(null);
   const queue = React.useRef<Promise<void>>(Promise.resolve());
@@ -66,7 +70,10 @@ export function VolunteerPage({ slug }: { slug: string }) {
       queue.current = queue.current.then(async () => {
         if (turn !== latest.current) return;
         const res = await orOffline(offerHelp(slug, { tasks: next.tasks, half_days: next.half_days }));
-        if (res.ok && res.data) saved.current = res.data;
+        if (res.ok && res.data) {
+          saved.current = res.data;
+          setScores(mayScore(res.data));
+        }
         if (turn !== latest.current) return;
         setMine(saved.current);
         if (!res.ok) {
@@ -91,6 +98,8 @@ export function VolunteerPage({ slug }: { slug: string }) {
     if (!res.ok || !res.data) return setProblem(res.status === 0 ? "offline" : "failed");
     setProblem(null);
     saved.current = res.data;
+    setScores(mayScore(res.data));
+    setOnTop(mayScore(res.data));
     setMine(res.data);
     if (!personId || noName) return;
     const kept = keptTask(tab()?.getItem(tapKey(slug)) ?? null, Date.now());
@@ -159,7 +168,7 @@ export function VolunteerPage({ slug }: { slug: string }) {
 
       {mine && !declined && shown.length > 0 && (
         <>
-          {profile && mine.approved_tasks.includes("SCORER") && <MyScoringBox slug={slug} />}
+          {profile && scores && onTop && <MyScoringBox slug={slug} />}
 
           <ul className="space-y-2">
             {shown.map(({ task, state }) => (
@@ -215,6 +224,8 @@ export function VolunteerPage({ slug }: { slug: string }) {
               </li>
             ))}
           </ul>
+
+          {profile && scores && !onTop && <MyScoringBox slug={slug} />}
 
           {asked && !profile && (
             <section

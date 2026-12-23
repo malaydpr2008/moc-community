@@ -2636,6 +2636,71 @@ paths:
               schema:
                 $ref: '#/components/schemas/FestivalDetail'
           description: ''
+  /api/v1/festivals/{slug}/access/:
+    get:
+      operationId: listAccess
+      summary: Who waits for an answer and who has which rights, or a search (site
+        admin only)
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Alerts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessList'
+          description: ''
+  /api/v1/festivals/{slug}/access/{member_id}/:
+    post:
+      operationId: switchRight
+      summary: Give or take one right of a person (site admin only)
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Alerts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchRight'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SwitchRight'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SwitchRight'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonAccess'
+          description: ''
   /api/v1/festivals/{slug}/awards/:
     get:
       operationId: listEventAwards
@@ -4903,8 +4968,7 @@ paths:
   /api/v1/festivals/{slug}/scoring/{item_id}/ask/:
     post:
       operationId: askForMatch
-      summary: I can score this match, or not after all. Trusted scorers can take
-        it
+      summary: I can score this match, or not after all; it reserves nothing
       parameters:
       - in: path
         name: item_id
@@ -6098,6 +6162,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SelfMemberProfile'
+          description: ''
+  /api/v1/me/alerts/:
+    get:
+      operationId: listMyAlerts
+      summary: What concerns me right now; empty for whoever only watches
+      tags:
+      - Alerts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyAlerts'
           description: ''
   /api/v1/me/avatar/:
     post:
@@ -8374,6 +8453,20 @@ paths:
           description: ''
 components:
   schemas:
+    AccessList:
+      type: object
+      properties:
+        waiting:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonAccess'
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonAccess'
+      required:
+      - people
+      - waiting
     ActivityKindEnum:
       enum:
       - GAME
@@ -8829,14 +8922,6 @@ components:
         wants:
           type: boolean
           default: true
-        take:
-          type: boolean
-          default: false
-          description: 'Trusted scorers: it is mine now, without asking.'
-        sure:
-          type: boolean
-          default: false
-          description: 'With `take`: also when I play or score elsewhere at that time.'
     AssignedCulturalCategory:
       type: object
       properties:
@@ -9930,6 +10015,10 @@ components:
           $ref: '#/components/schemas/ControlRights'
         limits:
           $ref: '#/components/schemas/ControlLimits'
+        scoring:
+          allOf:
+          - $ref: '#/components/schemas/ControlScoring'
+          description: For the admins; else zero.
         places:
           type: array
           items:
@@ -9962,6 +10051,7 @@ components:
       - places
       - practice
       - rights
+      - scoring
       - server_now
       - start_date
       - title
@@ -10260,7 +10350,6 @@ components:
       - LATE
       - LONG
       - GROUPS
-      - ASKED
       - RESULTS
       - WINNERS
       - NEWS
@@ -10270,7 +10359,6 @@ components:
         * `LATE` - LATE
         * `LONG` - LONG
         * `GROUPS` - GROUPS
-        * `ASKED` - ASKED
         * `RESULTS` - RESULTS
         * `WINNERS` - WINNERS
         * `NEWS` - NEWS
@@ -10437,6 +10525,18 @@ components:
       - id
       - name
       - name_hi
+    ControlScoring:
+      type: object
+      properties:
+        waiting:
+          type: integer
+          description: People who wait for an answer about scoring.
+        no_match:
+          type: integer
+          description: Those of them who chose no match yet.
+      required:
+      - no_match
+      - waiting
     CulturalResultEntry:
       type: object
       properties:
@@ -10548,7 +10648,7 @@ components:
           items:
             type: string
             format: uuid
-          maxItems: 500
+          maxItems: 400
           minItems: 1
         decision:
           $ref: '#/components/schemas/DecideVolunteersDecisionEnum'
@@ -15992,6 +16092,97 @@ components:
       - live_started_at
       - live_status
       - version
+    MyAlert:
+      type: object
+      properties:
+        id:
+          type: string
+          description: New when there is something new to say.
+        kind:
+          $ref: '#/components/schemas/MyAlertKindEnum'
+        url:
+          type: string
+          description: Where one tap leads, without the language.
+        count:
+          type: integer
+        at:
+          type: string
+          format: date-time
+          nullable: true
+        words:
+          type: array
+          items:
+            type: string
+          description: Tasks or controls, for the web to translate.
+        text:
+          type: string
+        text_hi:
+          type: string
+        game:
+          type: string
+        game_hi:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        practice:
+          type: boolean
+      required:
+      - at
+      - count
+      - game
+      - game_hi
+      - id
+      - kind
+      - place
+      - place_hi
+      - practice
+      - side_a
+      - side_b
+      - text
+      - text_hi
+      - url
+      - words
+    MyAlertKindEnum:
+      enum:
+      - SCORE_NOW
+      - SCORE_NEXT
+      - PLAY_NOW
+      - PLAY_NEXT
+      - NEEDS
+      - SCORERS
+      - IN_TEAM
+      - CONTROLS
+      - NEWS_POSTED
+      type: string
+      description: |-
+        * `SCORE_NOW` - The match I score is live
+        * `SCORE_NEXT` - A match I am going to score
+        * `PLAY_NOW` - My own match is live
+        * `PLAY_NEXT` - My own match begins soon
+        * `NEEDS` - Things in Control that need me
+        * `SCORERS` - People who want to score
+        * `IN_TEAM` - I am in the team of volunteers
+        * `CONTROLS` - I may do more now
+        * `NEWS_POSTED` - My news is on the site
+    MyAlerts:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyAlert'
+        again_in:
+          type: integer
+          description: Ask again after so many seconds.
+      required:
+      - again_in
+      - items
     MyEntry:
       type: object
       description: 'Spec 011 Part B: one of my entries, for My entries on the profile
@@ -16095,10 +16286,7 @@ components:
       properties:
         approved:
           type: boolean
-          description: Approved for scoring at this event.
-        may_take:
-          type: boolean
-          description: 'A trusted scorer: takes a free match alone.'
+          description: Volunteered for scoring, and not told no.
         mine:
           type: array
           items:
@@ -16113,7 +16301,6 @@ components:
       required:
       - approved
       - free
-      - may_take
       - mine
       - somebody_else
     MySheetClaim:
@@ -19344,6 +19531,53 @@ components:
       - avatar_url
       - full_name
       - id
+    PersonAccess:
+      type: object
+      description: No phone number, email, age or address.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        under_18:
+          type: boolean
+        is_me:
+          type: boolean
+        rights:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonRight'
+        others:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleEnum'
+        wants:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerTaskEnum'
+        request_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - id
+      - is_me
+      - name
+      - name_hi
+      - others
+      - request_id
+      - rights
+      - under_18
+      - village_unit
+      - village_unit_hi
+      - wants
     PersonGame:
       type: object
       properties:
@@ -19360,6 +19594,40 @@ components:
       - group_hi
       - name
       - name_hi
+    PersonRight:
+      type: object
+      properties:
+        right:
+          $ref: '#/components/schemas/PersonRightEnum'
+        lasting:
+          type: boolean
+          description: Also for later events.
+        area:
+          type: string
+      required:
+      - area
+      - lasting
+      - right
+    PersonRightEnum:
+      enum:
+      - JOURNALIST
+      - TRUSTED_WRITER
+      - MATCH_STARTER
+      - STAGE
+      - EVENT_ADMIN
+      - ORGANIZER
+      - MEMBER_MANAGER
+      - ADMIN
+      type: string
+      description: |-
+        * `JOURNALIST` - Journalist
+        * `TRUSTED_WRITER` - Trusted journalist
+        * `MATCH_STARTER` - Match starter
+        * `STAGE` - Stage list
+        * `EVENT_ADMIN` - Event admin
+        * `ORGANIZER` - Organizer of this event
+        * `MEMBER_MANAGER` - Member manager
+        * `ADMIN` - Site admin
     PhaseEnum:
       enum:
       - PREPARE
@@ -20772,7 +21040,6 @@ components:
       - JOURNALIST
       - STAGE
       - TRUSTED_WRITER
-      - TRUSTED_SCORER
       - MEMBER
       type: string
       description: |-
@@ -20789,7 +21056,6 @@ components:
         * `JOURNALIST` - Journalist
         * `STAGE` - Stage list
         * `TRUSTED_WRITER` - Trusted journalist
-        * `TRUSTED_SCORER` - Trusted scorer
         * `MEMBER` - Member
     RoundName:
       type: object
@@ -21235,6 +21501,8 @@ components:
         has:
           type: integer
           description: How many open matches this person has.
+        under_18:
+          type: boolean
       required:
       - asked
       - has
@@ -21243,6 +21511,7 @@ components:
       - name_hi
       - plays_then
       - scores_then
+      - under_18
       - village_unit
       - village_unit_hi
     ScorerGuest:
@@ -21732,14 +22001,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VolunteerControlEnum'
-          maxItems: 5
+          maxItems: 4
         'off':
           type: array
           items:
             $ref: '#/components/schemas/VolunteerControlEnum'
-          maxItems: 5
+          maxItems: 4
       required:
       - id
+    SwitchRight:
+      type: object
+      properties:
+        right:
+          $ref: '#/components/schemas/PersonRightEnum'
+        'on':
+          type: boolean
+        area:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/EventAdminAreaEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+      required:
+      - 'on'
+      - right
     SyncConflict:
       type: object
       properties:
@@ -22793,14 +23077,12 @@ components:
       - TRUSTED_WRITER
       - MATCH_STARTER
       - STAGE
-      - TRUSTED_SCORER
       type: string
       description: |-
         * `JOURNALIST` - Journalist
         * `TRUSTED_WRITER` - Trusted journalist
         * `MATCH_STARTER` - Match starter
         * `STAGE` - Stage list
-        * `TRUSTED_SCORER` - Trusted scorer
     VolunteerGroup:
       type: object
       properties:

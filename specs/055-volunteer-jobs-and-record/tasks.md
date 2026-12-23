@@ -17,7 +17,7 @@
 - [x] T013 Rights for this match only, also through the offline queue; two different results go to the admins, side by side
 - [x] T014 Clash page for the second admin with its three ways on
 - [x] T015 Page of the volunteer: my match, "Confirm result", "I can score this", "I cannot do this"
-- [x] T017 Several requests for one match: one card, one alert, reserve (story 5)
+- [x] T017 Several requests for one match: one entry, reserve (story 5)
 - [x] T016 "Needs you" for a silent match, and "I score it myself" (story 6)
 
 ## Story 4: record
@@ -32,7 +32,8 @@
   Today a journalist, a judge and a match starter are given as before, on the Volunteers page, until the event ends.
 
 - [x] T030 Journalist, match starter, stage list and website help as switches
-- [x] T031 Trusted journalist and trusted scorer, only from the owner
+- [x] T031 Trusted journalist, only from the owner. The trusted scorer was built and removed again (decision 154)
+- [x] T033 One approval together with the match, and everything about scorers on its own page (decisions 155 to 159)
 - [ ] T032 Team leader (after the event)
 
 ## Finish

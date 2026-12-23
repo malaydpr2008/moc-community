@@ -32,7 +32,7 @@ from events.tests.control_client import (
     make_game,
     make_knockout,
 )
-from events.tests.test_scoring_jobs import open_jobs, volunteer
+from events.tests.test_scoring_jobs import volunteer
 
 pytestmark = pytest.mark.django_db
 Role = RoleAssignment.Role
@@ -110,11 +110,10 @@ def test_a_waiting_person_is_approved_with_it_and_undo_takes_all_back(event, bos
 
 def test_what_the_owner_gives_stays_and_only_they_give_trust(event, boss, owner) -> None:  # noqa: ANN001
     _, ravi = volunteer(event, "Ravi", ("SCORER", "MEDIA"))
-    for control in ("TRUSTED_WRITER", "TRUSTED_SCORER"):
-        res = switch(boss[0], ravi, [control])
-        assert (res.status_code, res.json()["code"]) == (403, "only_owner")
-    res = switch(owner[0], ravi, ["TRUSTED_WRITER", "TRUSTED_SCORER"])
-    on = {"JOURNALIST": True, "TRUSTED_WRITER": True, "TRUSTED_SCORER": True}
+    res = switch(boss[0], ravi, ["TRUSTED_WRITER"])
+    assert (res.status_code, res.json()["code"]) == (403, "only_owner")
+    res = switch(owner[0], ravi, ["TRUSTED_WRITER"])
+    on = {"JOURNALIST": True, "TRUSTED_WRITER": True}
     assert shown(res, "Ravi") == on
     assert res.json()["is_owner"] and res.json()["lasting"]
     listed = boss[0].get("/api/v1/festivals/fair/volunteers/")
@@ -124,7 +123,7 @@ def test_what_the_owner_gives_stays_and_only_they_give_trust(event, boss, owner)
     # They hold at the next event too, and end with the switch of the journalist.
     later = m.Festival.objects.create(title="Later", slug="later", is_published=True)
     assert can_send_news(ravi, later.pk)
-    assert shown(switch(owner[0], ravi, off=["JOURNALIST"]), "Ravi") == {"TRUSTED_SCORER": True}
+    assert shown(switch(owner[0], ravi, off=["JOURNALIST"]), "Ravi") == {}
     assert not can_send_news(ravi, later.pk)
 
 
@@ -140,10 +139,10 @@ def test_in_the_practice_event_nothing_stays(event, owner) -> None:  # noqa: ANN
 
 def test_who_leaves_the_team_or_a_task_loses_the_controls(event, boss, owner) -> None:  # noqa: ANN001
     phone, ravi = volunteer(event, "Ravi", ("SCORER", "MEDIA", "STAGE"))
-    switch(owner[0], ravi, ["TRUSTED_WRITER", "TRUSTED_SCORER", "STAGE"])
+    switch(owner[0], ravi, ["TRUSTED_WRITER", "STAGE"])
     phone.put("/api/v1/festivals/fair/volunteer/", {"tasks": ["SCORER", "STAGE"]}, format="json")
     left = RoleAssignment.everything.filter(member=ravi)
-    assert set(left.values_list("role", flat=True)) == {"TRUSTED_SCORER", "STAGE"}
+    assert set(left.values_list("role", flat=True)) == {"STAGE"}
     # Also an event admin can stop a person at once, by taking them out of the team.
     row = m.VolunteerRequest.objects.get(member=ravi)
     boss[0].post(
@@ -205,7 +204,6 @@ def test_each_control_opens_only_its_own_work(event, owner) -> None:  # noqa: AN
         "TRUSTED_WRITER": (True, False, False, False),
         "STAGE": (False, False, True, True),
         "MATCH_STARTER": (False, True, True, True),
-        "TRUSTED_SCORER": (False, False, False, False),
     }
     for n, (control, (news, starts, on_stage, page)) in enumerate(expected.items()):
         phone, person = volunteer(event, f"Person{n}", ("SCORER",))
@@ -256,33 +254,3 @@ def test_the_stage_list_shows_only_the_stage_and_takes_a_new_order(event, boss) 
     assert chief.get(listed).status_code == 200
     assert chief.put(queue, order, format="json").status_code == 200
     assert chief.put(queue, {"calling_queue_locked": True}, format="json").status_code == 403
-
-
-def test_a_trusted_scorer_takes_a_free_match_but_never_a_taken_one(event, boss, owner) -> None:  # noqa: ANN001
-    games = make_knockout(make_game(event))
-    phone, ravi = volunteer(event, "Ravi")
-    _, sita = volunteer(event, "Sita")
-    take = {"take": True}
-    assert phone.post(f"{SCORING}{games['one'].pk}/ask/", take, format="json").status_code == 403
-    switch(owner[0], ravi, ["TRUSTED_SCORER"])
-    body = phone.post(f"{SCORING}{games['one'].pk}/ask/", take, format="json").json()
-    assert body["may_take"] and [x["id"] for x in body["mine"]] == [str(games["one"].pk)]
-    assert [r.member_id for r in open_jobs(games["one"])] == [ravi.pk]
-    boss[0].post(f"{SCORING}{games['two'].pk}/", {"member_id": str(sita.pk)}, format="json")
-    res = phone.post(f"{SCORING}{games['two'].pk}/ask/", {**take, "sure": True}, format="json")
-    assert (res.status_code, res.json()) == (
-        409,
-        {"code": "already_given", "detail": "already_given"},
-    )
-    assert "Sita" not in res.content.decode()
-    # Without the OK for scoring the trust alone opens nothing.
-    m.VolunteerRequest.objects.filter(member=ravi).update(approved_tasks=[])
-    m.Match.objects.filter(pk=games["two"].pk).update(court_or_table="Court 9")
-    res = phone.post(f"{SCORING}{games['two'].pk}/ask/", take, format="json")
-    assert res.status_code == 403
-
-
-def test_trust_in_scoring_needs_a_scorer(event, owner) -> None:  # noqa: ANN001
-    _, ravi = volunteer(event, "Ravi", ("MEDIA",))
-    assert switch(owner[0], ravi, ["TRUSTED_SCORER"]).json()["code"] == "not_a_scorer"
-    assert not RoleAssignment.everything.filter(member=ravi).exists()

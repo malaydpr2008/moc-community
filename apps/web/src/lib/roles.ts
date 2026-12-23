@@ -35,6 +35,12 @@ export function worksInControl(
   );
 }
 
+/** Scores single matches and nothing else: the bell leads there, and Control needs no button (056). */
+export function onlyScoresMatches(roles: readonly RoleLike[] | null | undefined): boolean {
+  const work = (roles ?? []).filter((r) => r.role !== "MEMBER");
+  return work.length > 0 && work.every((r) => r.role === "MATCH_SCORER");
+}
+
 export function canBeLimitedToEvent(role: string): boolean {
   return (EVENT_SCOPED_ROLES as readonly string[]).includes(role);
 }

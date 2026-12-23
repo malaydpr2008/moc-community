@@ -167,6 +167,11 @@ class ControlBreakSerializer(serializers.Serializer):
     since = serializers.DateTimeField(allow_null=True)
 
 
+class ControlScoringSerializer(serializers.Serializer):
+    waiting = serializers.IntegerField(help_text="People who wait for an answer about scoring.")
+    no_match = serializers.IntegerField(help_text="Those of them who chose no match yet.")
+
+
 class ControlBoardSerializer(serializers.Serializer):
     festival_id = serializers.UUIDField()
     practice = serializers.BooleanField()
@@ -179,6 +184,7 @@ class ControlBoardSerializer(serializers.Serializer):
     server_now = serializers.DateTimeField()
     rights = ControlRightsSerializer()
     limits = ControlLimitsSerializer()
+    scoring = ControlScoringSerializer(help_text="For the admins; else zero.")
     places = ControlPlaceSerializer(many=True)
     needs = ControlNeedSerializer(many=True)
     pause = ControlBreakSerializer(allow_null=True)

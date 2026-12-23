@@ -296,7 +296,9 @@ def test_alerts(event, boss, django_capture_on_commit_callbacks) -> None:  # noq
     with mock.patch("pywebpush.webpush") as sender:
         with run():
             _offer(asha, "SCORER")
-        assert _sent(sender) == [("Boss", "Asha wants to help", staff_page)]
+        # Who only wants to score is found on the page of the scorers.
+        scorers = "/work/events/fair/control#scorers"
+        assert _sent(sender) == [("Boss", "Asha wants to help", scorers)]
         with run():  # Two more within 15 minutes: no alert each.
             _offer(ravi, "HELP")
             _offer(mina, "HELP")

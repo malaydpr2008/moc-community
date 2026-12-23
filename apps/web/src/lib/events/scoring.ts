@@ -34,15 +34,23 @@ export const canHaveScorer = (item: Pick<ControlItem, "kind" | "sides_known">): 
   (item.kind === "MATCH" || item.kind === "RACE") && item.sides_known;
 
 /** For the list of the admins: every match that is not over, by place. */
-export function forScorers(places: readonly ControlPlace[], onlyFree: boolean): { place: ControlPlace; items: ControlItem[] }[] {
+export function forScorers(places: readonly ControlPlace[], show: "asked" | "free" | "all"): { place: ControlPlace; items: ControlItem[] }[] {
   return places
-    .map((place) => ({ place, items: place.items.filter((i) => canHaveScorer(i) && (!onlyFree || !i.scorer)) }))
+    .map((place) => ({ place, items: place.items.filter((i) => canHaveScorer(i) && (show === "all" || (!i.scorer && (show === "free" || i.asked > 0)))) }))
     .filter((p) => p.items.length > 0);
 }
 
 export function withoutScorer(places: readonly ControlPlace[]): number {
-  return forScorers(places, true).reduce((n, p) => n + p.items.length, 0);
+  return count(places, "free");
 }
+
+/** Matches that somebody wants to score and nobody has. */
+export function askedFor(places: readonly ControlPlace[]): number {
+  return count(places, "asked");
+}
+
+const count = (places: readonly ControlPlace[], show: "asked" | "free") =>
+  forScorers(places, show).reduce((n, p) => n + p.items.length, 0);
 
 /** Whether "the next matches here too" can do anything. */
 export function hasNextHere(place: ControlPlace, id: string): boolean {

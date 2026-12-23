@@ -30,12 +30,11 @@ CONTROLS = (
     Role.TRUSTED_WRITER,
     Role.MATCH_STARTER,
     Role.STAGE,
-    Role.TRUSTED_SCORER,
 )
-ONLY_OWNER = {Role.TRUSTED_WRITER, Role.TRUSTED_SCORER}
+ONLY_OWNER = {Role.TRUSTED_WRITER}
 # Whoever does not offer a task any more has no control for it either.
 OF_TASK: dict[str, tuple[str, ...]] = {
-    Task.SCORER: (Role.TRUSTED_SCORER,),
+    Task.SCORER: (),
     Task.MEDIA: (Role.JOURNALIST, Role.TRUSTED_WRITER),
     Task.PLACE: (Role.MATCH_STARTER,),
     Task.STAGE: (Role.STAGE,),
@@ -48,7 +47,6 @@ TEXTS: dict[str, dict[str, Any]] = {
         Role.TRUSTED_WRITER: "post news yourself",
         Role.MATCH_STARTER: "start matches",
         Role.STAGE: "keep the stage list",
-        Role.TRUSTED_SCORER: "take a free match yourself",
     },
     "hi": {
         "title": "अब आप और भी काम कर सकते हैं",
@@ -56,7 +54,6 @@ TEXTS: dict[str, dict[str, Any]] = {
         Role.TRUSTED_WRITER: "समाचार ख़ुद प्रकाशित करना",
         Role.MATCH_STARTER: "मैच शुरू करना",
         Role.STAGE: "मंच की सूची सँभालना",
-        Role.TRUSTED_SCORER: "ख़ाली मैच ख़ुद लेना",
     },
 }
 
@@ -102,7 +99,7 @@ def switch(
 ) -> None:
     """Switch controls of one volunteer, who is approved with it if nobody did that yet. Two admins
     who tap together wait for each other here, so a control is on once."""
-    give, take = _wanted(on, off)
+    _wanted(on, off)
     row = (
         VolunteerRequest.objects.select_for_update(of=("self",))
         .select_related("member")
@@ -113,8 +110,33 @@ def switch(
         raise EventAdminError("not_a_volunteer", 404)
     if row.member_id == actor.pk:
         raise EventAdminError("not_yourself", 403)
+    _check(festival, row.member_id, on, off, actor)
+    if row.status != VolunteerRequest.Status.APPROVED:
+        volunteers.decide(festival, [row.pk], "APPROVE", actor)
+    _apply(festival, row.member, on, off, actor)
+
+
+def switch_member(
+    festival: Festival,
+    member: MemberProfile,
+    on: Iterable[str],
+    off: Iterable[str],
+    actor: MemberProfile,
+) -> None:
+    """The same for anybody, whether they offered to help or not (spec 056: site admins). The
+    caller has locked the card of the person."""
+    if member.pk == actor.pk:
+        raise EventAdminError("not_yourself", 403)
+    _check(festival, member.pk, on, off, actor)
+    _apply(festival, member, on, off, actor)
+
+
+def _check(
+    festival: Festival, member_id: UUID, on: Iterable[str], off: Iterable[str], actor: MemberProfile
+) -> None:
+    give, take = _wanted(on, off)
     owner = is_global_admin(actor)
-    has = rows(festival).filter(member_id=row.member_id)
+    has = rows(festival).filter(member_id=member_id)
     if not owner and (
         give & ONLY_OWNER
         or has.filter(role__in=take)
@@ -122,21 +144,29 @@ def switch(
         .exists()
     ):
         raise EventAdminError("only_owner", 403)
-    if row.status != VolunteerRequest.Status.APPROVED:
-        volunteers.decide(festival, [row.pk], "APPROVE", actor)
-        row.refresh_from_db()
-    if Role.TRUSTED_SCORER in give and Task.SCORER not in row.approved_tasks:
-        raise EventAdminError("not_a_scorer", 409)
+
+
+def _apply(
+    festival: Festival,
+    member: MemberProfile,
+    on: Iterable[str],
+    off: Iterable[str],
+    actor: MemberProfile,
+) -> None:
+    give, take = _wanted(on, off)
+    # Two ways lead here, the Volunteers page and the owner's panel: one after the other.
+    MemberProfile.objects.select_for_update(of=("self",)).get(pk=member.pk)
+    has = rows(festival).filter(member=member)
     new = give - set(has.values_list("role", flat=True))
     gone = take & set(has.values_list("role", flat=True))
     if new:
-        where = _where(festival, owner)
+        where = _where(festival, is_global_admin(actor))
         # A half day of the same work is part of it now.
         RoleAssignment.everything.filter(
-            member_id=row.member_id, role__in=new, scope_festival_id=festival.pk
+            member=member, role__in=new, scope_festival_id=festival.pk
         ).delete()
         for role in new:
-            RoleAssignment.everything.create(member=row.member, role=role, given_by=actor, **where)
+            RoleAssignment.everything.create(member=member, role=role, given_by=actor, **where)
     has.filter(role__in=gone).delete()
     if not new and not gone:
         return
@@ -144,12 +174,12 @@ def switch(
         actor,
         "volunteer.controls",
         "member",
-        row.member_id,
-        row.member.full_name,
+        member.pk,
+        member.full_name,
         {"on": sorted(new), "off": sorted(gone), "event": _title(festival)},
     )
     if new:
-        transaction.on_commit(lambda: _tell(festival, row.member_id, new))
+        transaction.on_commit(lambda: _tell(festival, member.pk, new))
 
 
 def _where(festival: Festival, owner: bool) -> dict[str, Any]:
@@ -177,16 +207,14 @@ def _tell(festival: Festival, member_id: UUID, new: set[str]) -> None:
     shown = [c for c in CONTROLS if c in new]
     if Role.TRUSTED_WRITER in new and Role.JOURNALIST in new:
         shown.remove(Role.JOURNALIST)
-    scoring = shown == [Role.TRUSTED_SCORER]
 
     def build(language: str) -> dict[str, Any]:
         text = TEXTS[language]
-        path = f"/events/{festival.slug}/volunteer" if scoring else "/work"
         body = ", ".join(text[c] for c in shown)
         return {
             "title": text["title"],
             "body": body[:1].upper() + body[1:],
-            "url": f"{'/hi' if language == 'hi' else ''}{path}",
+            "url": f"{'/hi' if language == 'hi' else ''}/work",
             "tag": f"controls:{festival.pk}",
         }
 

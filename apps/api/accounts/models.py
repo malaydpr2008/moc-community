@@ -265,7 +265,6 @@ class RoleAssignment(models.Model):
         JOURNALIST = "JOURNALIST", "Journalist"
         STAGE = "STAGE", "Stage list"
         TRUSTED_WRITER = "TRUSTED_WRITER", "Trusted journalist"
-        TRUSTED_SCORER = "TRUSTED_SCORER", "Trusted scorer"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

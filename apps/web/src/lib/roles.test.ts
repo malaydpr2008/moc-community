@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canBeLimitedToEvent, manageScope, worksInControl } from "./roles.ts";
+import { canBeLimitedToEvent, manageScope, onlyScoresMatches, worksInControl } from "./roles.ts";
 
 test("site-wide managers run every event", () => {
   assert.deepEqual(manageScope([{ role: "ORGANIZER" }]), { all: true, eventIds: [] });
@@ -42,6 +42,14 @@ test("who gets the way to Control", () => {
   assert.equal(at("EVENT_ADMIN", "e2"), false);
   assert.equal(at("MATCH_STARTER", null, "g1"), true);
   assert.equal(at("STAGE"), true);
-  for (const role of ["EDITOR", "JOURNALIST", "TRUSTED_WRITER", "TRUSTED_SCORER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
+  for (const role of ["EDITOR", "JOURNALIST", "TRUSTED_WRITER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
   assert.equal(worksInControl([{ role: "EVENT_ADMIN", scope_festival_id: "e2" }], false, null), true);
+});
+
+test("whoever only scores matches needs no way to Control", () => {
+  const match = { role: "MATCH_SCORER", scope_festival_id: "e1" };
+  assert.equal(onlyScoresMatches([match, { role: "MEMBER" }]), true);
+  assert.equal(onlyScoresMatches([match, { role: "MATCH_STARTER" }]), false);
+  assert.equal(onlyScoresMatches([{ role: "MEMBER" }]), false);
+  assert.equal(onlyScoresMatches(undefined), false);
 });

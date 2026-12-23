@@ -4,12 +4,14 @@ import { SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { useWorksHere } from "@/components/domain/control/staff-bar";
 import { useSite } from "@/components/domain/site-provider";
 import { Link, usePathname } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { hidesControlButton } from "@/lib/control";
 import { fetchControlCount } from "@/lib/events/control-api";
+import { onlyScoresMatches } from "@/lib/roles";
 
 const AGAIN_MS = 60_000;
 
@@ -17,11 +19,12 @@ const AGAIN_MS = 60_000;
 export function ControlButton() {
   const t = useTranslations("control");
   const pathname = usePathname();
+  const { session } = useAuth();
   const { current } = useSite();
   const festival = current?.festival ?? null;
   const slug = festival?.slug ?? null;
   const works = useWorksHere(festival?.id);
-  const show = Boolean(works && slug) && !hidesControlButton(pathname);
+  const show = Boolean(works && slug) && !onlyScoresMatches(session.profile?.roles) && !hidesControlButton(pathname);
   const [count, setCount] = React.useState(0);
 
   React.useEffect(() => {

@@ -23,7 +23,8 @@
     "info": "Rules, contacts and venue",
     "allEvents": "All events",
     "back": "Back",
-    "news": "News"
+    "news": "News",
+    "language": "Language"
   },
   "theme": {
     "toggleLabel": "Toggle light and dark theme",
@@ -1134,10 +1135,6 @@
       "STAGE": {
         "name": "Stage list",
         "what": "Keeps the order on stage and who is on now. Switched on with the volunteers."
-      },
-      "TRUSTED_SCORER": {
-        "name": "Trusted scorer",
-        "what": "Takes a free match to score without asking. Switched on by the owner."
       }
     },
     "wholeSite": "Whole site"
@@ -4975,7 +4972,7 @@
       "cannot": "I cannot do this",
       "confirmCannot": "Give this match back? An admin finds somebody else.",
       "free": "Matches that need a scorer",
-      "freeHint": "Tap the ones you can score. An admin decides, and you hear of it here.",
+      "freeHint": "Tap the matches you can score. An admin talks to you and gives you the match.",
       "noneFree": "No match needs a scorer right now.",
       "iCan": "I can score this",
       "asked": "Asked. An admin decides.",
@@ -4992,12 +4989,8 @@
         "too_many": "You can ask for 3 matches at a time.",
         "already_given": "Somebody else has this match now.",
         "already_done": "This match is already over.",
-        "not_a_scorer": "Scoring needs the OK of an admin first."
-      },
-      "iScore": "I score this match",
-      "takeHint": "Tap a match and it is yours. Up to 3 at a time.",
-      "busy_then": "You score another match at that time. Take this one all the same?",
-      "plays_then": "You play at that time. Take this match all the same?"
+        "not_a_scorer": "First choose scoring on this page."
+      }
     }
   },
   "volunteers": {
@@ -5040,8 +5033,7 @@
       "not_yourself": "You cannot do this for yourself. Ask another event admin or the organizer.",
       "event_needs_date": "The event needs a date first.",
       "time_over": "This half day is already over.",
-      "only_owner": "Only the site owner can change this.",
-      "not_a_scorer": "This person is not approved for scoring."
+      "only_owner": "Only the site owner can change this."
     },
     "group": {
       "title": "WhatsApp group of the team",
@@ -5082,7 +5074,7 @@
       "MATCH_STARTER": "match starter",
       "JOURNALIST": "journalist"
     },
-    "scorerNext": "For scoring, approve first. Then give matches one by one in Control, under “Scorers”.",
+    "scorerNext": "For scoring: give a match in Control, under “Scorers”. That approves the person too.",
     "approveChoose": "Approve and choose",
     "approvedWith": "{name} is in the team: {list}.",
     "controls": "What they may do",
@@ -5097,15 +5089,13 @@
       "JOURNALIST": "Write news",
       "TRUSTED_WRITER": "Post news at once",
       "MATCH_STARTER": "Start matches",
-      "STAGE": "Stage list",
-      "TRUSTED_SCORER": "Take a match"
+      "STAGE": "Stage list"
     },
     "controlAbout": {
       "JOURNALIST": "An admin reads it before it is posted.",
       "TRUSTED_WRITER": "Their own news waits for nobody.",
       "MATCH_STARTER": "Taps when a match starts and who won.",
-      "STAGE": "The order, and who is on stage now.",
-      "TRUSTED_SCORER": "Takes a free match without asking."
+      "STAGE": "The order, and who is on stage now."
     }
   },
   "channel": {
@@ -5353,10 +5343,6 @@
         "title": "All group matches are done: {what}",
         "go": "Let the best go on"
       },
-      "ASKED": {
-        "where": "Scorers",
-        "title": "{count, plural, one {# person wants to score: {what}} other {# people want to score: {what}}}"
-      },
       "RESULTS": {
         "where": "Results",
         "title": "Two different results: {what}"
@@ -5554,8 +5540,8 @@
       "choose": "Choose a scorer",
       "is": "Scorer: {name}",
       "asked": "{count, plural, one {# person wants to score} other {# people want to score}}",
-      "free": "No scorer yet · {count}",
-      "all": "All matches",
+      "free": "Free · {count}",
+      "all": "All",
       "noneFree": "Every match has a scorer.",
       "noMatches": "No match is planned yet.",
       "nobody": "Nobody scores this match yet.",
@@ -5574,8 +5560,8 @@
       "hasMatches": "{count, plural, one {has # match} other {has # matches}}",
       "alsoNext": "The next matches here too",
       "alsoNextHint": "Up to 5 matches at this place that have no scorer.",
-      "noPeople": "Nobody is approved for scoring yet.",
-      "noOther": "Nobody else is approved for scoring yet.",
+      "noPeople": "Nobody has volunteered for scoring yet.",
+      "noOther": "Nobody else has volunteered for scoring.",
       "given": "{count, plural, one {{name} scores this match.} other {{name} scores # matches.}}",
       "givenMe": "{count, plural, one {You score this match.} other {You score # matches.}}",
       "tookBack": "Taken back from {name}. The match needs a scorer.",
@@ -5598,8 +5584,15 @@
         "offline": "No internet right now. Nothing was changed.",
         "denied": "Only organizers and event admins can do this.",
         "failed": "That did not work. Please try again.",
-        "not_a_scorer": "This person is not approved for scoring any more."
-      }
+        "not_a_scorer": "This person does not want to score any more."
+      },
+      "titleCount": "Scorers · {count}",
+      "askedTab": "Asked · {count}",
+      "noneAsked": "Nobody has asked for a match right now.",
+      "noMatchYet": "{count, plural, one {# person wants to score but has not chosen a free match yet.} other {# people want to score but have not chosen a free match yet.}}",
+      "seeThem": "See who",
+      "under18": "Under 18",
+      "approve": "Approve"
     },
     "two": {
       "shown": "On the site now",
@@ -5812,6 +5805,82 @@
     "problem": {
       "offline": "No internet right now. This page needs it.",
       "failed": "That did not work. Please try again."
+    }
+  },
+  "alerts": {
+    "title": "For you",
+    "about": "What concerns you right now.",
+    "open": "For you",
+    "openCount": "For you, {count} new",
+    "tab": {
+      "alerts": "Alerts",
+      "access": "Roles and rights"
+    },
+    "nothing": "Nothing for you right now. When something concerns you, you see it here.",
+    "offline": "No internet right now. You see what was here last.",
+    "phone": "Hear it also when the website is closed.",
+    "openControl": "Open Control",
+    "writeNews": "Write news",
+    "practice": "Practice",
+    "versus": "{a} vs {b}",
+    "notKnown": "Not known yet",
+    "scoreNow": "Score now",
+    "stripTitle": "Your match is live",
+    "kind": {
+      "SCORE_NOW": "Your match is live",
+      "SCORE_NEXT": "You score this match",
+      "PLAY_NOW": "You are playing now",
+      "PLAY_NEXT": "You play soon",
+      "NEEDS": "{count, plural, one {# thing needs you} other {# things need you}}",
+      "SCORERS": "{count, plural, one {# person wants to score} other {# people want to score}}",
+      "IN_TEAM": "You are in the team",
+      "CONTROLS": "You can do more now",
+      "NEWS_POSTED": "Your news is on the website"
+    },
+    "access": {
+      "search": "Name or village",
+      "waiting": "{count, plural, one {# person waits for your answer} other {# people wait for your answer}}",
+      "have": "People with rights",
+      "noRights": "No rights",
+      "nobody": "Nobody found. A person has to sign in on the website once.",
+      "back": "All people",
+      "you": "This is you",
+      "under18": "Under 18",
+      "wants": "Wants to help: {what}",
+      "approve": "Approve",
+      "decline": "No",
+      "approved": "{name} is approved.",
+      "declined": "Answered no: {name}.",
+      "group": {
+        "small": "Jobs on the website",
+        "event": "This event",
+        "site": "The whole website"
+      },
+      "about": {
+        "EVENT_ADMIN": "Runs the event on its days: volunteers, start, results and news.",
+        "ORGANIZER": "Changes everything in this event, also games, draws and lists.",
+        "MEMBER_MANAGER": "Adds people and sees phone numbers and addresses.",
+        "ADMIN": "Everything, also these rights and the settings."
+      },
+      "sure": {
+        "ORGANIZER": "{name} can then change everything in this event. Give this right?",
+        "MEMBER_MANAGER": "{name} can then see phone numbers and addresses. Give this right?",
+        "ADMIN": "{name} can then do everything you can, also take rights away. Give this right?"
+      },
+      "allEvents": "In every event",
+      "firstFor": "Gets the alerts first for:",
+      "also": "Also has: {what}",
+      "more": "More roles and limits",
+      "problem": {
+        "offline": "No internet right now. Nothing was changed.",
+        "failed": "That did not work. Please try again.",
+        "not_yourself": "You cannot change this for yourself.",
+        "last_admin": "The last admin cannot be removed.",
+        "must_sign_in_first": "This person has to sign in on the website once.",
+        "event_needs_date": "The event needs a date first.",
+        "event_over": "The event is over.",
+        "too_many": "More than five event admins are not possible."
+      }
     }
   }
 }

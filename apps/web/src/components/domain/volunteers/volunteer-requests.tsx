@@ -41,7 +41,7 @@ const BUTTON =
 const LINE = "border border-border bg-card hover:border-primary";
 const DARK = "bg-foreground text-background hover:opacity-90";
 
-const KNOWN = ["not_yourself", "event_needs_date", "time_over", "only_owner", "not_a_scorer"] as const;
+const KNOWN = ["not_yourself", "event_needs_date", "time_over", "only_owner"] as const;
 type Problem = "offline" | "denied" | "failed" | (typeof KNOWN)[number];
 
 /** The organizer's request list: approve one or all, and undo (spec 051, story 2). */

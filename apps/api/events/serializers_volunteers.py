@@ -21,7 +21,6 @@ CONTROLS = [
     ("TRUSTED_WRITER", "Trusted journalist"),
     ("MATCH_STARTER", "Match starter"),
     ("STAGE", "Stage list"),
-    ("TRUSTED_SCORER", "Trusted scorer"),
 ]
 
 
@@ -88,10 +87,10 @@ class VolunteerControlSerializer(serializers.Serializer):
 class SwitchControlsSerializer(serializers.Serializer):
     id = serializers.UUIDField(help_text="The person's request to help.")
     on = serializers.ListField(
-        child=serializers.ChoiceField(choices=CONTROLS), max_length=5, required=False, default=list
+        child=serializers.ChoiceField(choices=CONTROLS), max_length=4, required=False, default=list
     )
     off = serializers.ListField(
-        child=serializers.ChoiceField(choices=CONTROLS), max_length=5, required=False, default=list
+        child=serializers.ChoiceField(choices=CONTROLS), max_length=4, required=False, default=list
     )
 
 
@@ -131,7 +130,7 @@ class VolunteerListSerializer(_EventSerializer):
 
 
 class DecideVolunteersSerializer(serializers.Serializer):
-    ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=500)
+    ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=400)
     decision = serializers.ChoiceField(
         choices=[("APPROVE", "Approve"), ("DECLINE", "Decline"), ("UNDO", "Undo")]
     )

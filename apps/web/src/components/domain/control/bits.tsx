@@ -9,10 +9,8 @@ import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
-import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { minutesLate, minutesOver, nowAndNext } from "@/lib/control";
 import { timeInWords } from "@/lib/events/event-home";
-import { canHaveScorer } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -102,6 +100,7 @@ export function Choice<T extends string | number>({
           className={cn(
             BUTTON,
             "min-w-0 py-2",
+            columns === 3 && "px-2",
             o.sub && "flex-col items-start gap-0 text-left",
             o.value === value ? "border border-foreground bg-foreground text-background" : LINE,
           )}
@@ -307,7 +306,6 @@ export function PlaceCard({
   place,
   now,
   may,
-  gives,
   orders,
   posts,
   act,
@@ -319,8 +317,6 @@ export function PlaceCard({
   orders: boolean;
   /** Whoever only keeps the stage list never posts winners. */
   posts: boolean;
-  /** Admins see who scores and can change it (spec 055). */
-  gives: boolean;
   act: ItemDo;
 }) {
   const t = useTranslations("control");
@@ -344,9 +340,6 @@ export function PlaceCard({
                   .join(" · ")}
               </span>
             </p>
-          )}
-          {gives && canHaveScorer(item) && (
-            <ScorerLine item={item} about={names.item(item, place)} onOpen={() => act.open(`scorer/${item.id}`)} />
           )}
           {may && <ItemActions item={item} place={place} act={act} />}
         </>
@@ -418,7 +411,6 @@ export function NeedCard({
   item,
   now,
   may,
-  gives,
   act,
   onLater,
   children,
@@ -429,7 +421,6 @@ export function NeedCard({
   item: ControlItem | null;
   now: number;
   may: boolean;
-  gives: boolean;
   act: ItemDo;
   onLater: () => void;
   children?: React.ReactNode;
@@ -462,9 +453,6 @@ export function NeedCard({
       <strong className="block break-words text-lg leading-6">
         {t(`need.${need.kind}.title`, { what: item && place ? names.item(item, place) : what, count: need.count })}
       </strong>
-      {gives && item && place && canHaveScorer(item) && (
-        <ScorerLine item={item} about={names.item(item, place)} onOpen={() => act.open(`scorer/${item.id}`)} />
-      )}
       {need.kind === "VOLUNTEERS" && link(`${base}/volunteers`, t("need.VOLUNTEERS.go"))}
       {need.kind === "NEWS" && link(`${base}/news`, t("need.NEWS.go"))}
       {need.kind === "RESULTS" && may && <TwoResults results={need.results} onChoose={(r) => act.settle(need, r)} />}
@@ -504,7 +492,7 @@ export function NeedCard({
           </div>
         </>
       )}
-      {item && place && !long && may && need.kind !== "ASKED" && <ItemActions item={item} place={place} act={act} />}
+      {item && place && !long && may && <ItemActions item={item} place={place} act={act} />}
       {children}
     </li>
   );

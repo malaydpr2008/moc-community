@@ -37,6 +37,9 @@ import {
   type NavKey,
 } from "@/lib/nav";
 import { siteInitials, siteName } from "@/lib/site/shared";
+import { BellButton } from "@/components/domain/alerts/bell";
+import { LiveStrip } from "@/components/domain/alerts/live-strip";
+import { useMyAlerts } from "@/components/domain/alerts/use-my-alerts";
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlButton } from "@/components/domain/control/control-button";
 import { useSite } from "@/components/domain/site-provider";
@@ -199,6 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
   const { site, current, viewed } = useSite();
   const { isOnline, authExpired, pendingCount } = useSync();
+  const alerts = useMyAlerts();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
 
@@ -292,7 +296,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-1">
             {syncVisible && <SyncStatusPill onClick={() => setDrawerOpen(true)} />}
-            <LanguageToggle />
+            {/* With the bell and the sync dot there is no room on a phone: it is in the menu then. */}
+            <div className={syncVisible && session.authenticated ? "hidden lg:block" : undefined}>
+              <LanguageToggle />
+            </div>
+            <BellButton alerts={alerts} />
             {session.authenticated ? (
               <div className="hidden lg:block">
                 <ProfileMenu items={nav.profile} />
@@ -316,6 +324,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </div>
+
+        <LiveStrip items={alerts.items} />
 
         {!isOnline && (
           <div
@@ -407,9 +417,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4 text-base font-medium">
-            {tNav("darkMode")}
-            <ThemeToggle />
+          <div className="mt-auto border-t border-border pt-2 text-base font-medium">
+            <div className="flex min-h-12 items-center justify-between gap-2 lg:hidden">
+              {tNav("language")}
+              <LanguageToggle />
+            </div>
+            <div className="flex min-h-12 items-center justify-between gap-2">
+              {tNav("darkMode")}
+              <ThemeToggle />
+            </div>
           </div>
         </SheetContent>
       </Sheet>

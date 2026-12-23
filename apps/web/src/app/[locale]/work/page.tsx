@@ -51,7 +51,6 @@ const ONLY_ONE_THING = [
   "MATCH_SCORER",
   "MATCH_STARTER",
   "STAGE",
-  "TRUSTED_SCORER",
   "TRUSTED_WRITER",
 ];
 
@@ -62,7 +61,6 @@ export default function WorkspacePage() {
   const tCleanUp = useTranslations("cleanUp");
   const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
-  const tFree = useTranslations("volunteer.scoring");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tDirectPodium = useTranslations("directPodium");
@@ -317,9 +315,6 @@ export default function WorkspacePage() {
           {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
           {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
           <NewsLink slug={mainEvent.slug} />
-          {(session.profile?.roles ?? []).some((r) => r.role === "TRUSTED_SCORER") && (
-            <WorkRow href={`/events/${mainEvent.slug}/volunteer`} icon={<ClipboardList className="h-4 w-4" />} label={tFree("free")} />
-          )}
         </div>
       )}
 

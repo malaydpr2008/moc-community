@@ -10,6 +10,7 @@ import {
   keptTask,
   switchState,
   taskState,
+  mayScore,
   toggled,
   withControl,
 } from "./volunteers.ts";
@@ -74,10 +75,8 @@ test("posting news at once needs writing news", () => {
 });
 
 test("only the owner moves the trusted switches and what stays for later events", () => {
-  const person = { tasks: ["MEDIA"], approved_tasks: ["MEDIA"], controls: [] as { control: string; lasting: boolean }[] };
+  const person = { controls: [] as { control: string; lasting: boolean }[] };
   assert.equal(switchState("TRUSTED_WRITER", person, true), "open");
-  assert.equal(switchState("TRUSTED_SCORER", person, true), "hidden");
-  assert.equal(switchState("TRUSTED_SCORER", { ...person, approved_tasks: ["SCORER"] }, true), "open");
   assert.equal(switchState("TRUSTED_WRITER", person, false), "hidden");
   assert.equal(switchState("JOURNALIST", person, false), "open");
   const given = { ...person, controls: [{ control: "JOURNALIST", lasting: false }, { control: "TRUSTED_WRITER", lasting: false }] };
@@ -86,4 +85,13 @@ test("only the owner moves the trusted switches and what stays for later events"
   const lasting = { ...person, controls: [{ control: "STAGE", lasting: true }] };
   assert.equal(switchState("STAGE", lasting, false), "locked");
   assert.equal(switchState("STAGE", lasting, true), "open");
+});
+
+test("matches can be chosen by who is approved for scoring or waits for the answer", () => {
+  const mine = { status: "WAITING", tasks: ["SCORER"], approved_tasks: [] };
+  assert.equal(mayScore(mine), true);
+  assert.equal(mayScore({ ...mine, tasks: ["HELP"] }), false);
+  assert.equal(mayScore({ ...mine, status: "DECLINED", approved_tasks: ["SCORER"] }), false);
+  assert.equal(mayScore({ ...mine, status: "APPROVED", tasks: ["SCORER", "HELP"], approved_tasks: ["HELP"] }), false);
+  assert.equal(mayScore({ ...mine, status: "APPROVED", approved_tasks: ["SCORER"] }), true);
 });

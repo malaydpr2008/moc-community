@@ -41,7 +41,7 @@ day, so "the same job" is not even defined. The fix is to give the job a thing i
 | Match starter | `MATCH_STARTER` of the event, exists |
 | Stage list | new role `STAGE` |
 | Website help | none, only the approved request |
-| Trusted journalist, trusted scorer, team leader | a field `trusted` on the role; `TEAM_LEADER` later |
+| Trusted journalist, team leader | a field `trusted` on the role; `TEAM_LEADER` later |
 
 Given by an event admin: scope is the event, end as in `event_days.py`. Given by the owner "for later events too": no event and no end.
 To check while building: what `EDITOR` opens today for news and notices, so that "journalist" does not get more than its row.
@@ -69,7 +69,7 @@ touched. This must be live before event admins hand out jobs from 28 December.
 
 1. Scoring jobs with the rule for one scorer, and the clash page.
 2. The record, so that it runs from the first match. Then controls.
-3. Trusted scorer and trusted journalist. Team leader after the event.
+3. Trusted journalist. Team leader after the event.
 
 Pictures are shown to the owner before anything goes live.
 
@@ -77,17 +77,24 @@ Pictures are shown to the owner before anything goes live.
 
 - One field `scope_item_id` holds the match or the group of a race, so one constraint is enough.
 - A finished job is not deleted: it gets an end and `done`, so that Undo can give it back.
-- One alert for each match. Its text is not changed later; the card shows the number of people.
-- A match that is late or too long keeps its one card, and the card shows who scores it or how many asked.
+- Alerts and cards for scorers: see part 3.
 - Only half-day tasks for scoring end at the migration. Other tasks stay until the permanent controls are built.
 - `VolunteerWork` has no `began_at`; one time for each line is enough.
 
 Part 2, permanent controls and two results:
 
-- Five roles: `JOURNALIST`, `TRUSTED_WRITER` (needs `JOURNALIST`), `MATCH_STARTER`, `STAGE`, `TRUSTED_SCORER`. A lasting one has no event and no
+- Four roles: `JOURNALIST`, `TRUSTED_WRITER` (needs `JOURNALIST`), `MATCH_STARTER`, `STAGE`. A lasting one has no event and no
   end. `JOURNALIST` is not `EDITOR`, because an editor without an event may post notices and decide about news.
 - `services/volunteer_controls.py` switches them. It locks the request, so two admins who tap together wait for each other.
 - The old half-day task "journalist" becomes `JOURNALIST` in migration `accounts/0015`. Match starters with half a day stay until it ends.
 - `OtherResult` keeps one result for each match and person. `services/other_results.py` compares it with the result that counts.
 - Taps in Control send `open: true`. Then a different winner is kept and not taken, also from an admin.
 - Only matches, not races or groups with places.
+
+Part 3, simple scoring (decisions 154 to 159):
+
+- `TRUSTED_SCORER` and the way to take a match alone are gone; migration `accounts/0016` removes the rows.
+- `scoring_jobs.give` approves the scoring task of who still waits, in the same transaction. `give` and `offer` lock the same request, so giving a match and
+  taking the offer back cannot cross.
+- `board.scoring` holds two numbers for the button "Scorers". The need "ASKED" is gone, and people who wait only for scoring make no card.
+- The volunteer alert opens the page "Scorers" when everybody who waits wants only to score.

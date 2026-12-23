@@ -115,6 +115,9 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 102 | Organizers and site admins can delete a team that is in no event. The cards of the players and old results stay | A team made by mistake could not be removed | Decided | [017](../specs/017-teams-and-team-managers/spec.md) |
 | 103 | Answers to requests leave the status box after three days, and the words are "Not confirmed" and "Not changed" instead of "Rejected" | People should not be warned all the time | Our choice after the owner's wish | 0017 |
 | 104 | The link of the WhatsApp group is pasted by the owner on the live site only, never in code or documents | The group is only for approved volunteers | Decided | [0015](adr/0015-whatsapp-channel-and-group.md) |
+| 105 | Locking the lists, deleting a team and fewer warnings go live | The owner said yes after the pictures | Decided | PR 76 |
+| 106 | Accounts and data of people who signed up are never deleted. "Start fresh" loses its choice for accounts | The owner's rule | Decided | [0018](adr/0018-signed-up-members-are-never-deleted.md) |
+| 107 | The card of a child whose parent signed up counts as data of that parent and stays too | "Start fresh" would have deleted it, because it has no account of its own | Our choice | 0018 |
 
 ## 2026-12-22, made while building volunteers
 

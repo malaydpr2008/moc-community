@@ -109,7 +109,7 @@ def test_only_admins_may_look_or_delete() -> None:
 
 def _fresh(client: Any, **choice: Any) -> Any:
     url = "/api/v1/admin/fresh-start/"
-    asked = {"keep": "main", "games": False, "accounts": False, **choice}
+    asked = {"keep": "main", "games": False, **choice}
     seen = client.get(url, asked).json()["seen"]
     return client.post(url, {**asked, "confirm": " main ", "seen": seen}, format="json")
 
@@ -122,6 +122,7 @@ def busy_site(admin) -> dict[str, Any]:  # noqa: ANN001
     m.EventInfo.objects.create(festival=main)
     _, helper = _person("helper@example.test", "Helper", Role.MEMBER_MANAGER)
     _, visitor = _person("visitor@example.test", "Visitor")
+    GuardianLink.objects.create(guardian=visitor, child=_guest("Child"))
     guest = _guest("Guest")
     guest.avatar.save("guest.png", ContentFile(b"x"))
     regs = _enter(group, guest, visitor, boss)
@@ -158,13 +159,14 @@ def test_a_fresh_start_keeps_the_event_its_games_and_the_accounts(
         "Boss",
         "Helper",
         "Visitor",
+        "Child",
     }
     assert "Guest" not in str(list(HistoryEntry.objects.values()))
     # A number is never given twice (ADR 0008).
     assert _guest("New").person_no > PersonNumber.objects.count() - 1
 
 
-def test_a_fresh_start_can_also_clear_games_and_accounts_without_a_role(
+def test_a_fresh_start_never_deletes_who_signed_up_even_when_asked(
     admin,  # noqa: ANN001
     busy_site: dict[str, Any],
 ) -> None:
@@ -172,14 +174,30 @@ def test_a_fresh_start_can_also_clear_games_and_accounts_without_a_role(
     RoleAssignment.objects.create(
         member=scorer, role=Role.SCORER, scope_module_id=busy_site["main"].modules.get().pk
     )
+    before = set(User.objects.values_list("email", flat=True))
+    # An old page may still send the choice that existed before ADR 0018.
     assert _fresh(admin[0], games=True, accounts=True).status_code == 200
     assert not m.ActivityModule.objects.exists() and m.Festival.objects.count() == 1
-    assert set(User.objects.values_list("email", flat=True)) == {
-        "admin@example.test",
-        "helper@example.test",
+    assert set(User.objects.values_list("email", flat=True)) == before
+    assert set(MemberProfile.objects.values_list("full_name", flat=True)) == {
+        "Boss",
+        "Helper",
+        "Visitor",
+        "Scorer",
+        "Child",
     }
-    assert MemberProfile.objects.count() == 2
     assert admin[0].get("/api/v1/auth/session/").json()["authenticated"]
+
+
+def test_a_child_card_of_a_signed_up_parent_cannot_be_deleted(
+    admin,  # noqa: ANN001
+    busy_site: dict[str, Any],
+) -> None:
+    child = MemberProfile.objects.get(full_name="Child")
+    for card in (child, busy_site["visitor"]):
+        assert admin[0].delete(f"/api/v1/admin/members/{card.pk}/").status_code == 400
+        card.refresh_from_db()
+        assert card.deleted_at is None
 
 
 def test_phones_get_everything_again_after_a_clearing(

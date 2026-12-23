@@ -553,6 +553,11 @@ class AdminMemberDeleteView(APIView):
                 {"detail": "This member has signed in; their card cannot be deleted by staff."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if member.linked_guardians.exists():
+            return Response(
+                {"detail": "This card belongs to the family of a member who has signed in."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         _keep_final_lists(_profile(request), member)
         member.deleted_at = timezone.now()
         member.version += 1

@@ -15,13 +15,14 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0008](0008-one-person-one-number.md) | One permanent number for each person, and when two cards are one person | Accepted 2026-12-22 |
 | [0009](0009-calculations-apart-from-data.md) | Calculations live apart from the data they use | Accepted 2026-12-22 |
 | [0010](0010-digitization-not-registration.md) | The site says "digitization", not "registration" | Accepted 2026-12-22 |
-| [0011](0011-deleting-for-good.md) | Admins can delete an event for good, and start the site fresh | Accepted 2026-12-22 |
+| [0011](0011-deleting-for-good.md) | Admins can delete an event for good, and start the site fresh | Accepted 2026-12-22; deleting accounts replaced by 0018 |
 | [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22; its fee parts replaced by 0013 |
 | [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
 | [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22 |
 | [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23 |
 | [0016](0016-event-admins.md) | Three event admins run the event, the owner keeps the site | Accepted 2026-12-23 |
 | [0017](0017-final-lists-locked.md) | Final lists are imported and locked | Accepted 2026-12-23 |
+| [0018](0018-signed-up-members-are-never-deleted.md) | Signed-up members are never deleted | Accepted 2026-12-23 |
 
 ## Rules
 

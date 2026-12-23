@@ -5,7 +5,6 @@ export interface FreshStartChoice {
   /** Slug of the event that stays. */
   keep: string;
   games: boolean;
-  accounts: boolean;
 }
 
 const eventUrl = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}/delete/`;
@@ -26,7 +25,6 @@ export function previewFreshStart(choice: FreshStartChoice) {
   const qs = new URLSearchParams({
     keep: choice.keep,
     games: String(choice.games),
-    accounts: String(choice.accounts),
   });
   return apiFetch<CleanUpPreview>(`${FRESH}?${qs}`, { cache: "no-store" });
 }

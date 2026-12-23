@@ -13,14 +13,14 @@ import { fetchFestivals } from "@/lib/events/api";
 import { type FreshStartChoice, freshStart, previewFreshStart } from "@/lib/events/clean-up-api";
 import { pickField } from "@/lib/pick";
 
-/** ADR 0011: everything goes except one event, its games, and the accounts; Admins only. */
+/** ADR 0011: everything goes except one event, its games, and everyone who signed up (ADR 0018); Admins only. */
 export default function FreshStartPage() {
   const t = useTranslations("cleanUp");
   const locale = useLocale();
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const [events, setEvents] = React.useState<FestivalList[] | null>(null);
-  const [choice, setChoice] = React.useState<FreshStartChoice>({ keep: "", games: false, accounts: false });
+  const [choice, setChoice] = React.useState<FreshStartChoice>({ keep: "", games: false });
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) router.replace("/auth/login?next=/work/settings/fresh-start");
@@ -47,17 +47,17 @@ export default function FreshStartPage() {
   if (!events) return <div className="h-64 animate-pulse rounded-xl bg-secondary" />;
   const kept = events.find((f) => f.slug === choice.keep);
 
-  const tick = (key: "games" | "accounts") => (
+  const alsoGames = (
     <label className="flex min-h-12 cursor-pointer items-start gap-3 py-2">
       <input
         type="checkbox"
-        checked={choice[key]}
-        onChange={(e) => setChoice({ ...choice, [key]: e.target.checked })}
+        checked={choice.games}
+        onChange={(e) => setChoice({ ...choice, games: e.target.checked })}
         className="mt-0.5 h-6 w-6 shrink-0 accent-primary"
       />
       <span>
-        <span className="block font-semibold">{t(`also.${key}`)}</span>
-        <span className="block text-muted-foreground">{t(`also.${key}Hint`)}</span>
+        <span className="block font-semibold">{t("also.games")}</span>
+        <span className="block text-muted-foreground">{t("also.gamesHint")}</span>
       </span>
     </label>
   );
@@ -90,8 +90,7 @@ export default function FreshStartPage() {
               </select>
               <p className="text-muted-foreground">{t("whatStays")}</p>
             </div>
-            {tick("games")}
-            {tick("accounts")}
+            {alsoGames}
           </section>
         </CleanUpForm>
       )}

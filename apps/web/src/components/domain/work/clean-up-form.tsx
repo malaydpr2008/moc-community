@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
 import { pickField } from "@/lib/pick";
 
-const COUNTS = ["games", "entries", "matches", "requests", "people", "accounts"] as const;
+const COUNTS = ["games", "entries", "matches", "requests", "people"] as const;
 const KNOWN_ERRORS = ["wrong_name", "changed"];
 
 interface Answer {

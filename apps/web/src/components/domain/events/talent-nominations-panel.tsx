@@ -18,7 +18,6 @@ import {
   ImageOff,
   Phone,
   Printer,
-  RefreshCw,
   Search,
   X,
   ZoomIn,
@@ -26,6 +25,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -229,12 +229,27 @@ function MemberLink({
   );
 }
 
+const TAB_TEXT: Record<string, string> = {
+  PENDING: "tabPending",
+  SHORTLISTED: "tabShortlisted",
+  APPROVED: "tabApproved",
+  REJECTED: "tabRejected",
+};
+
 export function TalentNominationsPanel({
   festivalSlug,
   onCountsChange,
+  status,
+  quiet = false,
+  onShown,
 }: {
   festivalSlug: string;
   onCountsChange?: (counts: TalentNominationCounts) => void;
+  /** The list of all requests chooses the state (spec 039). */
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  /** Among other requests: without words about an empty list. */
+  quiet?: boolean;
+  onShown?: (count: number) => void;
 }) {
   const t = useTranslations("nominationsInbox");
   const locale = useLocale();
@@ -244,8 +259,9 @@ export function TalentNominationsPanel({
     onCountsChangeRef.current = onCountsChange;
   }, [onCountsChange]);
 
-  const [statusFilter, setStatusFilter] =
-    React.useState<TalentNominationStatusEnum>("PENDING");
+  // A nomination can also be shortlisted. That is only asked for in the list of nominations.
+  const [shortlisted, setShortlisted] = React.useState(false);
+  const statusFilter: TalentNominationStatusEnum = !quiet && shortlisted ? "SHORTLISTED" : status;
   // All statuses are loaded, so a possible duplicate can be shown whatever its own status is.
   const [allItems, setAllItems] = React.useState<TalentNominationStaffItem[]>([]);
   const items = React.useMemo(
@@ -432,77 +448,35 @@ export function TalentNominationsPanel({
     }
   };
 
-  const statusTabs: Array<{
-    key: TalentNominationStatusEnum;
-    label: string;
-    count: number;
-  }> = [
-    { key: "PENDING", label: t("tabPending"), count: counts.pending },
-    { key: "SHORTLISTED", label: t("tabShortlisted"), count: counts.shortlisted },
-    { key: "APPROVED", label: t("tabApproved"), count: counts.approved },
-    { key: "REJECTED", label: t("tabRejected"), count: counts.rejected },
-  ];
+  const onShownRef = React.useRef(onShown);
+  React.useEffect(() => {
+    onShownRef.current = onShown;
+  }, [onShown]);
+  React.useEffect(() => {
+    if (!loading) onShownRef.current?.(items.length);
+  }, [loading, items.length]);
+
+
+  if (quiet && !error && items.length === 0) return null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label={t("statusTabsLabel")}
-          className="flex flex-wrap gap-2"
-        >
-          {statusTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.key}
-              onClick={() => setStatusFilter(tab.key)}
-              className={cn(
-                "inline-flex min-h-12 items-center gap-2 rounded-xl border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                statusFilter === tab.key
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-foreground hover:bg-secondary",
-              )}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-base font-bold",
-                  statusFilter === tab.key
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground",
-                )}
-              >
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
-
+      {!quiet && (
         <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/work/events/${festivalSlug}/print-honors`}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold text-foreground hover:border-primary"
+          <button
+            type="button"
+            aria-pressed={shortlisted}
+            onClick={() => setShortlisted((v) => !v)}
+            className={cn(BUTTON, shortlisted ? DARK : LINE, "min-h-12")}
           >
+            {t("tabShortlisted")} ({counts.shortlisted})
+          </button>
+          <Link href={`/work/events/${festivalSlug}/print-honors`} className={cn(BUTTON, LINE, "min-h-12")}>
             <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
             {t("printCallingSheet")}
           </Link>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loading}
-            onClick={() => void loadNominations()}
-            className="min-h-12 text-base"
-          >
-            <RefreshCw
-              className={cn("h-5 w-5", loading && "animate-spin")}
-              aria-hidden="true"
-            />
-            {t("refresh")}
-          </Button>
         </div>
-      </div>
+      )}
 
       {error ? (
         <div
@@ -703,8 +677,7 @@ export function TalentNominationsPanel({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono font-bold">{other.reference_code}</span>
                             <Badge variant="outline" className="text-base">
-                              {statusTabs.find((tab) => tab.key === other.status)?.label ??
-                                other.status}
+                              {TAB_TEXT[other.status] ? t(TAB_TEXT[other.status]) : other.status}
                             </Badge>
                           </div>
                           <p className="font-semibold">
@@ -800,7 +773,7 @@ export function TalentNominationsPanel({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleReview(item, "APPROVED")}
-                      className="min-h-12 text-base"
+                      className="min-h-12 bg-foreground text-base font-bold text-background hover:bg-foreground hover:opacity-90"
                     >
                       <Check className="h-5 w-5 shrink-0" aria-hidden="true" />
                       {isBusy ? t("updating") : t("approveButton")}

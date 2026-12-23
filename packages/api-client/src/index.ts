@@ -24,6 +24,7 @@ export type WinnersPage = components["schemas"]["WinnersPage"];
 export type MemberMedals = components["schemas"]["MemberMedals"];
 export type Medal = components["schemas"]["Medal"];
 export type EventDashboard = components["schemas"]["EventDashboard"];
+export type EventChange = components["schemas"]["EventChange"];
 export type SetupResult = components["schemas"]["SetupResult"];
 export type FestivalList = components["schemas"]["FestivalList"];
 export type FestivalDetail = components["schemas"]["FestivalDetail"];

@@ -26,6 +26,12 @@ def local(day: date, hour: int, minute: int = 0) -> datetime:
     )
 
 
+def began_yesterday(event: m.Festival) -> None:
+    """Just after midnight, a tap of an hour ago was made on the day before."""
+    event.start_date -= timedelta(days=1)
+    event.save(update_fields=["start_date"])
+
+
 def make_event(starts_in: int = 0, *, status: str = "REGISTRATION_CLOSED") -> m.Festival:
     start = today() + timedelta(days=starts_in)
     return m.Festival.objects.create(

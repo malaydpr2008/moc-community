@@ -35,7 +35,7 @@ export function ReadyPanel({ slug, refreshKey }: { slug: string; refreshKey?: un
         ? `/events/${slug}/info`
         : item.target === "people"
           ? `/work/events/${slug}/people`
-        : `/work/events/${slug}?tab=details`;
+        : `/work/events/${slug}?tab=settings`;
   const values = (item: ReadinessItem) => ({
     game: pickField(locale, item, "module_name"),
     value: /^\d{4}-\d\d-\d\dT/.test(item.value)

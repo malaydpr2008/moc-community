@@ -5,6 +5,7 @@ import { ArrowLeft, Download, Phone, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { Pick } from "@/components/domain/event-desk/bits";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/people-api";
@@ -14,10 +15,12 @@ import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 const FILTERS: PeopleFilter[] = ["all", "same", "over", "several", "sharing", "nodob", "nophone"];
+/** So many people at once on the screen; paper gets all. */
+const FIRST = 30;
 const PLAIN_BUTTON =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60";
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600 disabled:opacity-60";
 const MAIN_BUTTON =
-  "inline-flex min-h-12 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-60";
+  "inline-flex min-h-12 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background disabled:opacity-60";
 
 function Games({ person }: { person: EventPerson }) {
   const t = useTranslations("eventPeople");
@@ -167,12 +170,28 @@ function Sharing({ data }: { data: EventPeople }) {
 }
 
 /** Spec 033 (FR-015): everyone once, with all their games, and who may be on the list twice. */
-export function EventPeoplePage({ slug }: { slug: string }) {
+export function EventPeoplePage({
+  slug,
+  embedded = false,
+  find = "",
+}: {
+  slug: string;
+  /** Under the tabs of Entries: without its own title and way back. */
+  embedded?: boolean;
+  /** A name that somebody looked for in the search box of the event. */
+  find?: string;
+}) {
   const t = useTranslations("eventPeople");
   const [data, setData] = useState<EventPeople | null>(null);
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
   const [filter, setFilter] = useState<PeopleFilter>("all");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(find);
+  useEffect(() => {
+    if (!find) return;
+    setWords(find);
+    setFilter("all");
+  }, [find]);
+  const [count, setCount] = useState(FIRST);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
 
@@ -248,15 +267,15 @@ export function EventPeoplePage({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 pb-10 print:max-w-none">
-      <Link
+    <div className={cn("space-y-5 print:max-w-none", !embedded && "mx-auto max-w-3xl pb-10")}>
+      {!embedded && <Link
         href={`/work/events/${slug}`}
-        className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground print:hidden"
+        className="desk-back inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground print:hidden"
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         {t("back")}
-      </Link>
-      <header className="space-y-1">
+      </Link>}
+      <header className={cn("space-y-1", embedded && "hidden print:block")}>
         <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
         <p className="text-base text-muted-foreground print:hidden">{t("hint")}</p>
       </header>
@@ -275,23 +294,19 @@ export function EventPeoplePage({ slug }: { slug: string }) {
 
       {data && counts && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:hidden">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-                className={cn(
-                  "min-h-12 rounded-lg border px-3 py-2 text-base font-semibold",
-                  filter === f
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card",
-                )}
-              >
-                {t(`filter.${f}`)} ({counts[f]})
+          <div className="flex flex-wrap gap-2.5 print:hidden">
+            <Pick
+              label={t("filterLabel")}
+              value={filter}
+              onChange={(v) => setFilter(v as PeopleFilter)}
+              className="flex-[1_1_240px] sm:max-w-sm"
+              options={FILTERS.map((f) => ({ value: f, text: `${t(`filter.${f}`)} (${counts[f]})` }))}
+            />
+            {counts.same > 0 && filter !== "same" && (
+              <button type="button" onClick={() => setFilter("same")} className={PLAIN_BUTTON}>
+                {t("lookAtSame", { count: counts.same })}
               </button>
-            ))}
+            )}
           </div>
 
           {message && (
@@ -375,10 +390,11 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {shown.map((person) => (
+                  {shown.map((person, i) => (
                     <li
                       key={person.member_id}
                       className={cn(
+                        i >= count && "hidden print:block",
                         "space-y-2 rounded-xl border bg-card p-3 print:break-inside-avoid",
                         person.over_limit ? "border-rose-400" : "border-border",
                       )}
@@ -393,6 +409,11 @@ export function EventPeoplePage({ slug }: { slug: string }) {
                     </li>
                   ))}
                 </ul>
+              )}
+              {shown.length > count && (
+                <button type="button" onClick={() => setCount(shown.length)} className={cn(PLAIN_BUTTON, "w-full print:hidden")}>
+                  {t("showAll", { count: shown.length })}
+                </button>
               )}
             </>
           )}

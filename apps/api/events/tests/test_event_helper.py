@@ -3,9 +3,24 @@
 from __future__ import annotations
 
 import pytest
+from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
-from events.models import ActivityType, Division, EventRegistration, Festival
+from core.history import record
+from core.models import HistoryEntry
+from events.models import (
+    ActivityModule,
+    ActivityType,
+    Division,
+    EventCategory,
+    EventRegistration,
+    Festival,
+    Match,
+    ScheduleBlock,
+    ScheduleTrack,
+    Team,
+    TeamMember,
+)
 from events.tests.test_site_layout import _client, _days, _member
 
 
@@ -132,3 +147,69 @@ def test_an_event_with_no_activities_shows_no_empty_tabs():
         assert sections[tab] is False, tab
     board = c.get(f"/api/v1/festivals/{slug}/dashboard/").json()
     assert board["groups"] == [] and not any(j["done"] for j in board["jobs"])
+
+
+def _entered(slug: str, name: str, **values):  # noqa: ANN003, ANN202
+    group = EventCategory.objects.filter(module__festival__slug=slug).first()
+    person = MemberProfile.objects.create(full_name=name, **values)
+    return EventRegistration.objects.create(category=group, member=person), group
+
+
+def _with_a_game(c, title: str) -> str:  # noqa: ANN001
+    slug = c.post("/api/v1/festivals/", {"title": title}, format="json").json()["slug"]
+    game = ActivityModule.objects.create(
+        festival=Festival.objects.get(slug=slug), name="Board", slug=f"board-{slug}"
+    )
+    EventCategory.objects.create(module=game, name="Open")
+    return slug
+
+
+@pytest.mark.django_db
+def test_today_counts_people_once_and_matches_without_a_time():
+    """Spec 039: a person with two entries is one person, and a finished match needs no time."""
+    c = _organizer()
+    slug = _with_a_game(c, "Meet")
+    one, group = _entered(slug, "Asha")
+    two, _ = _entered(slug, "Dev")
+    second = EventCategory.objects.create(module=group.module, name="Pairs")
+    team = Team.objects.create(name="Asha and Isha", category=second)
+    TeamMember.objects.create(team=team, member=one.member)
+    TeamMember.objects.create(team=team, member=MemberProfile.objects.create(full_name="Isha"))
+    EventRegistration.objects.create(category=second, team=team)
+    gone, _ = _entered(slug, "Gone")
+    EventRegistration.objects.filter(pk=gone.pk).update(status="WITHDRAWN")
+    sides = {"category": group, "side_a_registration": one, "side_b_registration": two}
+    Match.objects.create(**sides)
+    Match.objects.create(**sides, status=Match.Status.COMPLETED)
+    Match.objects.create(**sides, scheduled_at=timezone.now())
+    # The plan of the days gives a time through its places.
+    court = ScheduleTrack.objects.create(festival=group.module.festival, title="Court")
+    ScheduleBlock.objects.create(track=court, category=group, match=Match.objects.create(**sides))
+    board = c.get(f"/api/v1/festivals/{slug}/dashboard/").json()
+    assert board["people"] == 3
+    assert board["no_time"] == 1
+
+
+@pytest.mark.django_db
+def test_last_changes_are_of_this_event_and_hold_no_values():
+    c = _organizer()
+    slug, other = _with_a_game(c, "Meet"), _with_a_game(c, "Other meet")
+    mine, group = _entered(slug, "Asha", phone="9800000011")
+    theirs, _ = _entered(other, "Dev")
+    HistoryEntry.objects.all().delete()
+    actor = MemberProfile.objects.create(full_name="Meera")
+    record(actor, "entry.late", "registration", mine.pk, "Asha", {"phone": "9800000011"})
+    record(actor, "entry.late", "registration", theirs.pk, "Dev")
+    record(actor, "member.edit", "member", mine.member_id, "Asha")
+    record(actor, "draw.lock", "category", "not-a-number", "Lost")
+    record(actor, "event.podium.save", "category", group.pk, "Open")
+    res = c.get(f"/api/v1/festivals/{slug}/dashboard/")
+    changes = res.json()["changes"]
+    assert [(x["action"], x["label"], x["who"]) for x in changes] == [
+        ("event.podium.save", "Open", "Meera"),
+        ("entry.late", "Asha", "Meera"),
+    ]
+    assert "9800000011" not in res.content.decode()
+    for _ in range(6):
+        record(actor, "event.podium.save", "category", group.pk, "Open")
+    assert len(c.get(f"/api/v1/festivals/{slug}/dashboard/").json()["changes"]) == 5

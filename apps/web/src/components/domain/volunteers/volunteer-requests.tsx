@@ -210,7 +210,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
     <div className="mx-auto max-w-3xl space-y-5 pb-10">
       <Link
         href={data?.manages ? `/work/events/${slug}` : `/work/events/${slug}/control`}
-        className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
+        className="desk-back inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         {t(data?.manages ? "back" : "backControl")}

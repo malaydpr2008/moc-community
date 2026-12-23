@@ -127,16 +127,15 @@ export function EntrySettings({
         className="mt-1 h-5 w-5"
       />
       <span>
-        <span className="block text-sm font-semibold">{label}</span>
-        <span className="block text-sm text-muted-foreground">{hint}</span>
+        <span className="block text-base font-semibold">{label}</span>
+        <span className="block text-base text-muted-foreground">{hint}</span>
       </span>
     </label>
   );
 
   return (
-    <div className="space-y-3 rounded-lg border border-border p-4">
-      <h3 className="font-heading text-base font-bold">{t("settingsTitle")}</h3>
-      <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
+    <div className="space-y-3">
+      <div className="space-y-2">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="text-base font-semibold">{t("maxSportsLabel")}</span>
@@ -178,13 +177,13 @@ export function EntrySettings({
             />
           </label>
         </div>
-        <p className="text-sm text-muted-foreground">{t("capsHint")}</p>
+        <p className="text-base text-muted-foreground">{t("capsHint")}</p>
       </div>
       <details className="group rounded-lg border border-border bg-muted/20">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
           <span>
             <span className="block">{t("advancedTitle")}</span>
-            <span className="block text-sm font-normal text-muted-foreground">
+            <span className="block text-base font-normal text-muted-foreground">
               {t("advancedHint")}
             </span>
           </span>
@@ -199,7 +198,7 @@ export function EntrySettings({
           <div className="space-y-2">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("opensLabel")}</span>
+                <span className="text-base font-semibold">{t("opensLabel")}</span>
                 <input
                   type="datetime-local"
                   value={opens}
@@ -208,7 +207,7 @@ export function EntrySettings({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-semibold">{t("closesLabel")}</span>
+                <span className="text-base font-semibold">{t("closesLabel")}</span>
                 <input
                   type="date"
                   value={closes}
@@ -217,25 +216,25 @@ export function EntrySettings({
                 />
               </label>
             </div>
-            <p className="text-sm text-muted-foreground">{t("datesHint")}</p>
+            <p className="text-base text-muted-foreground">{t("datesHint")}</p>
           </div>
           {Boolean(festival.public_intake_open) && slug && (
             <div className="space-y-1.5 rounded-lg border border-primary/30 bg-primary/5 p-3">
-              <p className="text-sm font-semibold">{tIntake("publicToggleTitle")}</p>
+              <p className="text-base font-semibold">{tIntake("publicToggleTitle")}</p>
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                <code className="max-w-full break-all rounded bg-background px-2.5 py-1.5 text-sm">
+                <code className="max-w-full break-all rounded bg-background px-2.5 py-1.5 text-base">
                   {localePrefix}/events/{slug}/digitize
                 </code>
                 <button
                   type="button"
                   onClick={() => void copyRegisterLink()}
-                  className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm font-semibold hover:border-primary"
+                  className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
                 >
                   {copiedLink ? tIntake("copied") : tIntake("copyLink")}
                 </button>
               </div>
               {copyFailed && (
-                <p role="alert" className="text-sm font-medium text-rose-700 dark:text-rose-300">
+                <p role="alert" className="text-base font-medium text-rose-700 dark:text-rose-300">
                   {tIntake("copyFailed")}
                 </p>
               )}
@@ -247,7 +246,7 @@ export function EntrySettings({
         type="button"
         disabled={busy}
         onClick={save}
-        className="min-h-12 w-full rounded-lg bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-60 sm:w-auto"
+        className="min-h-12 w-full rounded-[10px] bg-foreground px-4 font-bold text-background disabled:opacity-60 sm:w-auto"
       >
         {t("saveSettings")}
       </button>

@@ -63,7 +63,7 @@ export function RallySettings({ game, name, onSaved }: { game: Game; name: strin
     ["last", 200],
   ] as const;
   return (
-    <details className="group rounded-2xl border border-border bg-card p-4">
+    <details className="group rounded-xl border border-border p-4">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-base font-bold">
         {t("title", { name })}
         <ChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -96,7 +96,7 @@ export function RallySettings({ game, name, onSaved }: { game: Game; name: strin
           {t("two")}
         </label>
         <p className="text-base text-muted-foreground">{t("started")}</p>
-        <Button type="button" disabled={busy} onClick={() => void save()}>
+        <Button type="button" className="min-h-12 bg-foreground text-base font-bold text-background hover:bg-foreground hover:opacity-90" disabled={busy} onClick={() => void save()}>
           {t("save")}
         </Button>
         {note && (

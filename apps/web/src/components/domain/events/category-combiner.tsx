@@ -440,7 +440,7 @@ export function CategoryCombiner({
                         markedForRemoval
                           ? "border-destructive bg-background"
                           : checked
-                            ? "border-primary bg-primary text-primary-foreground"
+                            ? "border-foreground bg-foreground text-background"
                             : "border-border bg-background",
                       )}
                     >
@@ -557,7 +557,7 @@ export function CategoryCombiner({
           "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg px-5 text-base font-semibold disabled:opacity-50 sm:w-auto",
           toRemove.length > 0 && toCreate.length === 0
             ? "bg-destructive text-white"
-            : "bg-primary text-primary-foreground",
+            : "bg-foreground text-background",
         )}
       >
         {toCreate.length > 0 && <Plus className="h-5 w-5" />}
@@ -639,7 +639,7 @@ function DimensionRow({
               className={cn(
                 "inline-flex min-h-12 items-center gap-2 rounded-full border px-4 text-base font-semibold transition-colors",
                 on
-                  ? "border-primary bg-primary text-primary-foreground"
+                  ? "border-foreground bg-foreground text-background"
                   : "border-border bg-background text-foreground hover:border-primary/60",
               )}
             >

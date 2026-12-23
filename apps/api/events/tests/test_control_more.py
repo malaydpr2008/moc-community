@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 
 import pytest
@@ -18,6 +18,7 @@ from events import models as m
 from events.services.control_board import ITEMS
 from events.tests.control_client import (
     act,
+    local,
     make_admin,
     make_entries,
     make_event,
@@ -120,7 +121,7 @@ def test_a_player_who_is_live_elsewhere_is_named(event, games, boss) -> None:  #
 def test_a_long_list_still_gives_the_end_of_the_day(event, boss) -> None:  # noqa: ANN001
     group = m.EventCategory.objects.create(module=make_game(event), name="Open")
     a, b = make_entries(group, 2)
-    noon = timezone.now().replace(hour=6, minute=30, second=0, microsecond=0)
+    noon = local(event.start_date, 12).astimezone(UTC)
     for n in range(ITEMS + 3):
         m.Match.objects.create(
             category=group,

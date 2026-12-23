@@ -15,9 +15,11 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Pick } from "@/components/domain/event-desk/bits";
 import { EditSuggestionsPanel } from "@/components/domain/events/edit-suggestions-panel";
 import { IdentityClaimsPanel } from "@/components/domain/events/identity-claims-panel";
 import { TalentNominationsPanel } from "@/components/domain/events/talent-nominations-panel";
+import { BUTTON, INPUT, LINE } from "@/components/domain/news/bits";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchCategoryDetail } from "@/lib/events/api";
@@ -38,6 +40,7 @@ import {
 import { localDb, type LocalRegistrationRequestRecord } from "@/lib/offline/db";
 import { enqueueRequestAction } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { cn } from "@/lib/utils";
 
 type StatusFilter = "WAITING" | "AUTO_ADDED" | "APPROVED" | "MERGED" | "REJECTED" | "UNDONE";
 type TypeFilter = "ALL" | "NEW" | "ADD_EVENTS" | "CORRECTION";
@@ -306,6 +309,15 @@ function toStaffRequest(r: LocalRegistrationRequestRecord): IntakeStaffRequest {
   };
 }
 
+type Kind = TypeFilter | "CLAIMS" | "NOMINATIONS";
+const STATES: readonly StatusFilter[] = ["WAITING", "APPROVED", "REJECTED", "AUTO_ADDED", "MERGED", "UNDONE"];
+/** The same state in the lists of corrections, "This is me" and nominations. */
+const OTHER_STATE: Partial<Record<StatusFilter, "PENDING" | "APPROVED" | "REJECTED">> = {
+  WAITING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+};
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -353,16 +365,16 @@ export function IntakeRequestsTab({
   onRefreshExtraCounts?: () => void | Promise<void>;
 }) {
   const t = useTranslations("requests");
-  const tEdits = useTranslations("editSuggestionsInbox");
-  const tNom = useTranslations("nominationsInbox");
   const tPrint = useTranslations("participantPrint");
   const tWork = useTranslations("work");
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
 
-  const [inboxSection, setInboxSection] = useState<
-    "intake" | "edits" | "claims" | "nominations"
-  >("intake");
+  const tDesk = useTranslations("desk.requests");
+  const [kind, setKind] = useState<Kind>("ALL");
+  /** The corrections, "This is me" and nominations on the screen, to know whether anything is there at all. */
+  const [others, setOthers] = useState<Record<string, number>>({});
+  const [again, setAgain] = useState(0);
   const [editPendingCount, setEditPendingCount] = useState<number>(pendingEditsCount);
   const [claimPendingCount, setClaimPendingCount] = useState<number>(pendingClaimsCount);
   const [nominationPendingCount, setNominationPendingCount] =
@@ -411,7 +423,18 @@ export function IntakeRequestsTab({
   );
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("WAITING");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
+  const typeFilter: TypeFilter = kind === "NEW" || kind === "ADD_EVENTS" || kind === "CORRECTION" ? kind : "ALL";
+  const showIntake = kind !== "CLAIMS" && kind !== "NOMINATIONS";
+  const otherState = OTHER_STATE[statusFilter];
+  const showEdits = Boolean(otherState) && (kind === "ALL" || kind === "CORRECTION");
+  const showClaims = Boolean(otherState) && (kind === "ALL" || kind === "CLAIMS");
+  const showNominations = Boolean(otherState) && (kind === "ALL" || kind === "NOMINATIONS");
+  const countOther = useCallback(
+    (what: string, n: number) => setOthers((old) => (old[what] === n ? old : { ...old, [what]: n })),
+    [],
+  );
+  const othersHere =
+    (showEdits ? (others.edits ?? 0) : 0) + (showClaims ? (others.claims ?? 0) : 0) + (showNominations ? (others.nominations ?? 0) : 0);
   const [search, setSearch] = useState("");
   const [counts, setCounts] = useState<FestivalRequestsResponse["counts"]>({
     waiting: 0,
@@ -1163,152 +1186,57 @@ export function IntakeRequestsTab({
     [t],
   );
 
-  const countMap: Record<StatusFilter, number> = {
-    WAITING: counts.waiting,
-    AUTO_ADDED: counts.auto_added,
-    APPROVED: counts.approved,
-    MERGED: counts.merged,
-    REJECTED: counts.rejected,
-    UNDONE: counts.undone,
-  };
+  const waitingAll = counts.waiting + editPendingCount + claimPendingCount + nominationPendingCount;
 
   return (
     <div className="space-y-4">
-      <div
-        role="tablist"
-        aria-label={tEdits("toggleLabel")}
-        className="grid grid-cols-1 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-2 lg:grid-cols-5"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inboxSection === "intake"}
-          onClick={() => setInboxSection("intake")}
-          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
-            inboxSection === "intake"
-              ? "bg-background text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {tEdits("togglePreRegistrations")} ({counts.waiting})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inboxSection === "edits"}
-          onClick={() => setInboxSection("edits")}
-          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
-            inboxSection === "edits"
-              ? "bg-background text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {tEdits("toggleEditSuggestions")} ({editPendingCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inboxSection === "claims"}
-          onClick={() => setInboxSection("claims")}
-          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
-            inboxSection === "claims"
-              ? "bg-background text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {tEdits("toggleIdentityClaims")} ({claimPendingCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inboxSection === "nominations"}
-          onClick={() => setInboxSection("nominations")}
-          className={`min-h-12 rounded-lg px-3 text-base font-bold transition-colors ${
-            inboxSection === "nominations"
-              ? "bg-background text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {tNom("inboxTab")} ({nominationPendingCount})
-        </button>
-      </div>
-
-      {inboxSection === "edits" ? (
-        <EditSuggestionsPanel
-          festivalSlug={slug}
-          canOverrideCap={Boolean(canOverrideCap)}
-          onCountsChange={handleEditCountsChange}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Pick
+          label={tDesk("kindLabel")}
+          value={kind}
+          onChange={(v) => setKind(v as Kind)}
+          className="flex-[1_1_240px] sm:max-w-[300px]"
+          options={[
+            { value: "ALL", text: tDesk("kind.ALL", { count: waitingAll }) },
+            { value: "NEW", text: tDesk("kind.NEW") },
+            { value: "ADD_EVENTS", text: tDesk("kind.ADD_EVENTS") },
+            { value: "CORRECTION", text: tDesk("kind.CORRECTION", { count: editPendingCount }) },
+            { value: "CLAIMS", text: tDesk("kind.CLAIMS", { count: claimPendingCount }) },
+            { value: "NOMINATIONS", text: tDesk("kind.NOMINATIONS", { count: nominationPendingCount }) },
+          ]}
         />
-      ) : inboxSection === "claims" ? (
-        <IdentityClaimsPanel
-          festivalSlug={slug}
-          onCountsChange={handleClaimCountsChange}
+        <Pick
+          label={tDesk("stateLabel")}
+          value={statusFilter}
+          onChange={(v) => setStatusFilter(v as StatusFilter)}
+          className="flex-[1_1_180px] sm:max-w-[240px]"
+          options={STATES.map((s) => ({ value: s, text: tDesk(`state.${s}`) }))}
         />
-      ) : inboxSection === "nominations" ? (
-        <TalentNominationsPanel
-          festivalSlug={slug}
-          onCountsChange={handleNominationCountsChange}
-        />
-      ) : (
-        <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {(["WAITING", "AUTO_ADDED", "APPROVED", "MERGED", "REJECTED", "UNDONE"] as StatusFilter[]).map(
-            (st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`min-h-12 rounded-full border px-4 text-sm font-semibold ${
-                  statusFilter === st
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card hover:bg-muted"
-                }`}
-              >
-                {t(`status.${st}`)} ({countMap[st]})
-              </button>
-            ),
-          )}
-        </div>
+        {showIntake && (
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label={t("searchPlaceholder")}
+            placeholder={t("searchPlaceholder")}
+            className={cn(INPUT, "min-h-12 min-w-0 flex-[1_1_220px]")}
+          />
+        )}
         <button
           type="button"
+          aria-label={t("refresh")}
+          title={t("refresh")}
           onClick={() => {
             void load();
+            setAgain((n) => n + 1);
             void onRefreshEditsCount?.();
             void onRefreshExtraCounts?.();
           }}
-          className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
+          className={cn(BUTTON, LINE, "min-h-12 w-12 shrink-0 px-0")}
         >
-          <RefreshCw className="h-4 w-4" />
-          {t("refresh")}
+          <RefreshCw className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
-
-      {/* Request type filter pills */}
-      <div className="flex flex-wrap gap-2">
-        {(["ALL", "NEW", "ADD_EVENTS", "CORRECTION"] as TypeFilter[]).map((tf) => (
-          <button
-            key={tf}
-            type="button"
-            onClick={() => setTypeFilter(tf)}
-            className={`min-h-12 rounded-full border px-3.5 text-sm font-semibold ${
-              typeFilter === tf
-                ? "border-foreground bg-foreground text-background"
-                : "border-border bg-background hover:bg-muted"
-            }`}
-          >
-            {t(`filterType.${tf}`)}
-          </button>
-        ))}
-      </div>
-
-      <input
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder={t("searchPlaceholder")}
-        className="min-h-12 w-full rounded-lg border border-border bg-background px-4 text-base"
-      />
 
       {notice && (
         <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-base text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
@@ -1321,12 +1249,14 @@ export function IntakeRequestsTab({
         </p>
       )}
 
-      {loading ? (
-        <div className="h-32 animate-pulse rounded-xl border border-border bg-card" />
+      {!showIntake ? null : loading ? (
+        <div className="h-32 animate-pulse rounded-xl bg-secondary" />
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-6 text-center text-base text-muted-foreground">
-          {t("empty")}
-        </div>
+        othersHere === 0 && (
+          <p role="status" className="rounded-xl bg-secondary p-5">
+            {statusFilter === "WAITING" && !search ? tDesk("nothingWaits") : t("empty")}
+          </p>
+        )
       ) : (
         <div className="space-y-4">
           {rows.map((req) => {
@@ -1349,15 +1279,15 @@ export function IntakeRequestsTab({
             const approveOpen = approvePanelId === req.id;
 
             return (
-              <div key={req.id} className="space-y-3 rounded-xl border border-border bg-card p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+              <div key={req.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-5 lg:[&>*]:order-4 lg:[&>*]:w-full">
+                <div className="min-w-0 lg:!order-1 lg:!w-auto lg:flex-[1_1_260px]">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-heading text-lg font-bold">{req.full_name}</h3>
                       <span className="rounded bg-muted px-2 py-0.5 font-mono text-sm">
                         {req.reference_code}
                       </span>
-                      <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary">
+                      <span className="rounded-md bg-secondary px-2 py-0.5 text-[15px] font-bold leading-6">
                         {t(`type.${req.request_type}`)}
                       </span>
                       {isSyncPending && (
@@ -1479,7 +1409,7 @@ export function IntakeRequestsTab({
                 )}
 
                 {items.length > 0 && (
-                  <ul className="space-y-1.5 text-base">
+                  <ul className="space-y-1.5 text-base lg:!order-2 lg:!w-auto lg:flex-[1_1_260px]">
                     {items.map((item, idx) => {
                       const pPhone = item.partner_phone || item.partner_phone_raw;
                       const pRawDiffers =
@@ -1629,7 +1559,7 @@ export function IntakeRequestsTab({
                                 req.request_type === "CORRECTION" ? "correction" : "merge",
                               )
                             }
-                            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                            className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90"
                           >
                             <GitMerge className="h-4 w-4" />
                             {req.request_type === "CORRECTION"
@@ -1830,7 +1760,7 @@ export function IntakeRequestsTab({
                             overrideCap: approveOverrideCap,
                           })
                         }
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-base font-semibold text-white disabled:opacity-60"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90 disabled:opacity-60"
                       >
                         <Check className="h-4 w-4" />
                         {t("confirmApprove")}
@@ -1862,7 +1792,7 @@ export function IntakeRequestsTab({
                         type="button"
                         disabled={manualSearching}
                         onClick={() => void searchManualMembers(manualQuery)}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90"
                       >
                         <Search className="h-4 w-4" />
                         {t("findMemberBtn")}
@@ -1892,7 +1822,7 @@ export function IntakeRequestsTab({
                                   req.request_type === "CORRECTION" ? "correction" : "merge",
                                 )
                               }
-                              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                              className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90"
                             >
                               <GitMerge className="h-4 w-4" />
                               {req.request_type === "CORRECTION"
@@ -1907,7 +1837,7 @@ export function IntakeRequestsTab({
                 )}
 
                 {/* Action row */}
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 empty:hidden lg:!order-3 lg:!w-auto lg:max-w-[290px] lg:justify-end">
                   {req.status === "WAITING" && (
                     <>
                       <button
@@ -1916,7 +1846,7 @@ export function IntakeRequestsTab({
                         onClick={() =>
                           needsChoices(req) ? openApprovePanel(req) : void runAction(req, "approve")
                         }
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-base font-semibold text-white disabled:opacity-60"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90 disabled:opacity-60"
                       >
                         <Check className="h-4 w-4" />
                         {t("approveNew")}
@@ -1929,7 +1859,7 @@ export function IntakeRequestsTab({
                           setManualQuery(req.full_name);
                           setManualResults([]);
                         }}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:bg-muted"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600"
                       >
                         <GitMerge className="h-4 w-4" />
                         {t("findExistingBtn")}
@@ -1941,7 +1871,7 @@ export function IntakeRequestsTab({
                           setRejectTarget(req);
                           setRejectNote("");
                         }}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-rose-300 px-4 text-base font-semibold text-rose-700"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600"
                       >
                         <X className="h-4 w-4" />
                         {t("rejectBtn")}
@@ -1958,7 +1888,7 @@ export function IntakeRequestsTab({
                           setManualQuery(req.full_name);
                           setManualResults([]);
                         }}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border px-4 text-base font-semibold hover:bg-muted"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600"
                       >
                         <GitMerge className="h-4 w-4" />
                         {t("findExistingBtn")}
@@ -1967,7 +1897,7 @@ export function IntakeRequestsTab({
                         type="button"
                         disabled={busyId === req.id}
                         onClick={() => setUndoTarget(req)}
-                        className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-rose-300 px-4 text-base font-semibold text-rose-700"
+                        className="inline-flex min-h-12 items-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600"
                       >
                         <Undo2 className="h-4 w-4" />
                         {t("undoAutoAdded")}
@@ -1980,6 +1910,39 @@ export function IntakeRequestsTab({
           })}
         </div>
       )}
+
+      {showEdits && otherState && (
+        <EditSuggestionsPanel
+          key={`edits${again}`}
+          festivalSlug={slug}
+          canOverrideCap={Boolean(canOverrideCap)}
+          onCountsChange={handleEditCountsChange}
+          status={otherState}
+          quiet={showIntake}
+          onShown={(n) => countOther("edits", n)}
+        />
+      )}
+      {showClaims && otherState && (
+        <IdentityClaimsPanel
+          key={`claims${again}`}
+          festivalSlug={slug}
+          onCountsChange={handleClaimCountsChange}
+          status={otherState}
+          quiet={showIntake}
+          onShown={(n) => countOther("claims", n)}
+        />
+      )}
+      {showNominations && otherState && (
+        <TalentNominationsPanel
+          key={`nominations${again}`}
+          festivalSlug={slug}
+          onCountsChange={handleNominationCountsChange}
+          status={otherState}
+          quiet={showIntake}
+          onShown={(n) => countOther("nominations", n)}
+        />
+      )}
+      {!showIntake && !otherState && <p className="rounded-xl bg-secondary p-5">{t("empty")}</p>}
 
       {/* Side-by-side Merge / Correction Modal */}
       {mergeTarget && (
@@ -2231,7 +2194,7 @@ export function IntakeRequestsTab({
                 type="button"
                 onClick={() => void submitMerge()}
                 disabled={busyId === mergeTarget.req.id || unresolvedConflicts.length > 0}
-                className="min-h-12 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground disabled:opacity-50"
+                className="min-h-12 rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90 disabled:opacity-50"
               >
                 {mergeTarget.mode === "correction" ? t("applyCorrection") : t("confirmMerge")}
               </button>
@@ -2362,14 +2325,14 @@ export function IntakeRequestsTab({
                     setAddAfterDraw(null);
                     addAfterDraw();
                   }}
-                  className="min-h-12 flex-1 rounded-lg bg-amber-600 px-4 text-base font-semibold text-white"
+                  className="min-h-12 flex-1 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold dark:border-stone-600"
                 >
                   {t("addAnyway")}
                 </button>
               )}
               <Link
-                href={`/work/events/${slug}?tab=brackets`}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
+                href={`/work/events/${slug}?tab=games`}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background hover:opacity-90"
               >
                 {t("openDrawsLink")}
               </Link>
@@ -2386,8 +2349,6 @@ export function IntakeRequestsTab({
             </div>
           </div>
         </div>
-      )}
-        </>
       )}
     </div>
   );

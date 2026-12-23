@@ -175,7 +175,7 @@ export function VerificationSummaryPanel({
             onClick={() => setGroupBy("activity")}
             className={`min-h-12 rounded-lg border px-4 text-base font-semibold ${
               groupBy === "activity"
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "border-foreground bg-foreground text-background"
                 : "border-border bg-card"
             }`}
           >
@@ -186,7 +186,7 @@ export function VerificationSummaryPanel({
             onClick={() => setGroupBy("village")}
             className={`min-h-12 rounded-lg border px-4 text-base font-semibold ${
               groupBy === "village"
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "border-foreground bg-foreground text-background"
                 : "border-border bg-card"
             }`}
           >
@@ -197,7 +197,7 @@ export function VerificationSummaryPanel({
           <button
             type="button"
             onClick={() => void copyShare()}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
+            className="inline-flex min-h-12 items-center gap-2 rounded-[10px] bg-foreground px-4 text-base font-bold text-background"
           >
             <Share2 className="h-4 w-4" />
             {copied ? t("copied") : t("copyShare")}

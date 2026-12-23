@@ -48,7 +48,7 @@ export function Head({
           {arrow}
         </button>
       ) : (
-        <Link href={back ?? "/work"} aria-label={t("back")} className={shape}>
+        <Link href={back ?? "/work"} aria-label={t("back")} className={cn(shape, back && "desk-back")}>
           {arrow}
         </Link>
       )}

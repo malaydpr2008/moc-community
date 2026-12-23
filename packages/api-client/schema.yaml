@@ -12335,6 +12335,28 @@ components:
       - version
       - winners_published
       - winners_published_at
+    EventChange:
+      type: object
+      description: 'Spec 039: one of the last changes, with who made it. Never the
+        values.'
+      properties:
+        id:
+          type: integer
+        action:
+          type: string
+        label:
+          type: string
+        who:
+          type: string
+        at:
+          type: string
+          format: date-time
+      required:
+      - action
+      - at
+      - id
+      - label
+      - who
     EventDashboard:
       type: object
       description: 'Spec 011 Part D: the event''s jobs in order.'
@@ -12359,11 +12381,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DashboardGroup'
+        people:
+          type: integer
+        no_time:
+          type: integer
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventChange'
       required:
       - activities
+      - changes
       - groups
       - is_published
       - jobs
+      - no_time
+      - people
       - setup_step
       - slug
       - title

@@ -23,6 +23,7 @@ from events.services.standings import compute_category_standings
 from events.services.winners import category_podium
 from events.tests.control_client import (
     act,
+    began_yesterday,
     code_of,
     make_admin,
     make_entries,
@@ -359,6 +360,7 @@ def test_names_are_only_for_event_admins(event, games, boss) -> None:  # noqa: A
 
 
 def test_a_step_made_without_internet_shows_both_times(event, games, boss) -> None:  # noqa: ANN001
+    began_yesterday(event)
     at = timezone.now() - timedelta(minutes=40)
     act(boss, "START", games["one"], at=at)
     [step] = row(boss, games["one"])["steps"]
@@ -417,6 +419,7 @@ def test_every_member_reads_starts_soon(event, games, boss) -> None:  # noqa: AN
 def test_phones_ring_once_for_each_time(
     event, games, boss, other, django_capture_on_commit_callbacks
 ) -> None:  # noqa: ANN001
+    began_yesterday(event)
     one = games["one"]
     m.PushSubscription.objects.create(
         festival=event,

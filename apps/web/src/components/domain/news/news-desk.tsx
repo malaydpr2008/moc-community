@@ -211,7 +211,7 @@ export function NewsDesk({ slug }: { slug: string }) {
       <header>
         <Link
           href="/work"
-          className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
+          className="desk-back inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           {t("workspace")}

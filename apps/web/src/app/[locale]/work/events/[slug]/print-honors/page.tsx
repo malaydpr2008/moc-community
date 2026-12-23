@@ -103,7 +103,7 @@ export default function PrintHonorsCallingSheetPage() {
     <div className="mx-auto max-w-4xl space-y-6 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
-          href={`/work/events/${slug}?tab=requests`}
+          href={`/work/events/${slug}?tab=entries`}
           className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 import { Award, Check, Plus, Search, Trash2, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { orOffline } from "@/lib/connection";
@@ -12,7 +12,8 @@ import {
   localDb,
   type LocalCategoryPodiumPlaceRecord,
 } from "@/lib/offline/db";
-import { enqueueCategoryPodiumSave, runSyncNow } from "@/lib/offline/sync-client";
+import { dismissRejectedMutation, enqueueCategoryPodiumSave, runSyncNow } from "@/lib/offline/sync-client";
+import { cn } from "@/lib/utils";
 import { pick } from "@/lib/pick";
 
 export interface PodiumParticipantOption {
@@ -95,12 +96,114 @@ function matchesSearch(
  * tied ranks up to 4 per rank / 12 total, optional 2nd/3rd, and optional result remark)
  * using a searchable bilingual picker. Saves offline-first to Dexie + `sync_outbox`.
  */
+/** Three lines, one for each place. What is asked rarely, a remark or a shared place, opens with a tap. */
+function PlainPlaces({
+  slots,
+  nameOf,
+  rankLabel,
+  full,
+  onPick,
+  onRemove,
+  onNote,
+  onShare,
+}: {
+  slots: readonly PodiumSlotDraft[];
+  nameOf: (id: string) => { name: string; village: string } | null;
+  rankLabel: (rank: 1 | 2 | 3) => string;
+  full: boolean;
+  onPick: (key: string) => void;
+  onRemove: (key: string) => void;
+  onNote: (key: string, note: string) => void;
+  onShare: (rank: 1 | 2 | 3) => void;
+}) {
+  const t = useTranslations("quickPodium");
+  const [notes, setNotes] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const showNotes = notes || slots.some((s) => s.result_note);
+  const line = "inline-flex min-h-12 items-center justify-center gap-2 rounded-[10px] border border-stone-400 bg-card px-4 text-base font-bold hover:border-primary dark:border-stone-600";
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y divide-border border-y border-border">
+        {slots.map((slot) => {
+          const who = slot.registration_id ? nameOf(slot.registration_id) : null;
+          const shared = slots.filter((s) => s.rank === slot.rank).length > 1;
+          return (
+            <li key={slot.key} className="space-y-2 py-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-secondary text-lg font-bold" aria-label={rankLabel(slot.rank)}>
+                  {slot.rank}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <strong className={cn("block break-words text-[17px] leading-6", !who && "font-normal text-muted-foreground")}>{who?.name ?? t("nobodyYet")}</strong>
+                  {who?.village && <span className="block break-words text-muted-foreground">{who.village}</span>}
+                </div>
+                <button type="button" className={line} aria-label={`${t(who ? "changeName" : "chooseName")}: ${rankLabel(slot.rank)}`} onClick={() => onPick(slot.key)}>
+                  {t(who ? "changeName" : "chooseName")}
+                </button>
+                {shared && (
+                  <button type="button" aria-label={t("removeWinner")} onClick={() => onRemove(slot.key)} className={cn(line, "w-12 shrink-0 px-0")}>
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {showNotes && (
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={slot.result_note}
+                  onChange={(e) => onNote(slot.key, e.target.value)}
+                  aria-label={`${t("resultNoteLabel")}: ${rankLabel(slot.rank)}`}
+                  placeholder={t("resultNotePlaceholder")}
+                  className="min-h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base sm:ml-[52px] sm:w-[calc(100%-52px)]"
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {sharing && (
+        <div role="group" aria-label={t("shareWhich")} className="space-y-2 rounded-xl bg-secondary p-3.5">
+          <p className="font-semibold">{t("shareWhich")}</p>
+          <div className="flex flex-wrap gap-2.5">
+            {([1, 2, 3] as const).map((rank) => (
+              <button
+                key={rank}
+                type="button"
+                className={line}
+                onClick={() => {
+                  onShare(rank);
+                  setSharing(false);
+                }}
+              >
+                {rankLabel(rank)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2.5">
+        {!full && (
+          <button type="button" aria-expanded={sharing} className={line} onClick={() => setSharing((v) => !v)}>
+            {t("sharedPlace")}
+          </button>
+        )}
+        {!showNotes && (
+          <button type="button" className={line} onClick={() => setNotes(true)}>
+            {t("addRemark")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function QuickPodiumPanel({
   categoryId,
   listName,
   onChanged,
   initialEntries,
   initialBaseVersion,
+  plain = false,
 }: {
   categoryId: string;
   listName: string;
@@ -109,6 +212,8 @@ export function QuickPodiumPanel({
   initialEntries?: PodiumParticipantOption[];
   /** Optional known EventCategory.version for offline base_version tracking. */
   initialBaseVersion?: number;
+  /** On the page of the game, which has its own title. */
+  plain?: boolean;
 }) {
   const t = useTranslations("quickPodium");
   const replyError = useReplyError();
@@ -116,7 +221,8 @@ export function QuickPodiumPanel({
 
   const [entries, setEntries] = useState<PodiumParticipantOption[]>(initialEntries ?? []);
   const [slots, setSlots] = useState<PodiumSlotDraft[]>(() => makeDefaultSlots([]));
-  const [baseVersion, setBaseVersion] = useState<number>(initialBaseVersion ?? 1);
+  // Not a state: a new version must not start the loading again, which sets the version itself.
+  const baseVersion = useRef<number>(initialBaseVersion ?? 1);
   const [published, setPublished] = useState(false);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false,
@@ -127,6 +233,8 @@ export function QuickPodiumPanel({
   const [confirmClear, setConfirmClear] = useState(false);
   // Spec 030 T026: changing a podium that is already public asks first (true = re-publish).
   const [confirmPublishedSave, setConfirmPublishedSave] = useState<boolean | null>(null);
+  // The game is not live: an organizer may save all the same, but is asked first (true = publish).
+  const [confirmNotLive, setConfirmNotLive] = useState<boolean | null>(null);
   const [activePickerKey, setActivePickerKey] = useState<string | null>(null);
   const [pickerSearch, setPickerSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -150,7 +258,7 @@ export function QuickPodiumPanel({
 
   useEffect(() => {
     if (typeof initialBaseVersion === "number" && initialBaseVersion > 0) {
-      setBaseVersion(initialBaseVersion);
+      baseVersion.current = initialBaseVersion;
     }
   }, [initialBaseVersion]);
 
@@ -169,7 +277,7 @@ export function QuickPodiumPanel({
 
       setHasQueuedEdit(pendingCount > 0);
       if (localCat?.version && localCat.version > 0) {
-        setBaseVersion(localCat.version);
+        baseVersion.current = localCat.version;
       }
 
       const activeLocalRegs = localRegs
@@ -197,7 +305,7 @@ export function QuickPodiumPanel({
         setPublished(Boolean(localPod.winners_published));
         setSlots(makeDefaultSlots(localPod.podium_places ?? []));
         if (localPod.version && localPod.version > 0) {
-          setBaseVersion(localPod.version);
+          baseVersion.current = localPod.version;
         }
         return { hadPending: pendingCount > 0, hadLocalPod: true };
       }
@@ -231,7 +339,7 @@ export function QuickPodiumPanel({
     if (detailRes.ok && detailRes.data) {
       const detailObj = detailRes.data as unknown as Record<string, unknown>;
       if (typeof detailObj.version === "number" && detailObj.version > 0) {
-        setBaseVersion(detailObj.version);
+        baseVersion.current = detailObj.version;
       }
       const regs = (detailRes.data.registrations ?? []) as Array<Record<string, unknown>>;
       const active = regs
@@ -266,7 +374,7 @@ export function QuickPodiumPanel({
       const places = podData.places ?? [];
       setSlots(makeDefaultSlots(places));
       if (typeof podData.category_version === "number" && podData.category_version > 0) {
-        setBaseVersion(podData.category_version);
+        baseVersion.current = podData.category_version;
       }
       try {
         await localDb.category_podiums.put({
@@ -281,7 +389,7 @@ export function QuickPodiumPanel({
               result_note: p.result_note ?? "",
             })),
           winners_published: Boolean(podData.winners_published),
-          version: podData.category_version ?? baseVersion,
+          version: podData.category_version ?? baseVersion.current,
           updated_at: new Date().toISOString(),
         });
       } catch {
@@ -290,7 +398,7 @@ export function QuickPodiumPanel({
     }
 
     setLoading(false);
-  }, [baseVersion, categoryId, loadLocal]);
+  }, [categoryId, loadLocal]);
 
   useEffect(() => {
     setLoading(true);
@@ -368,7 +476,7 @@ export function QuickPodiumPanel({
     setSlots((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   };
 
-  const handleSave = async (publish: boolean, confirmed = false) => {
+  const handleSave = async (publish: boolean, confirmed = false, notLive = false) => {
     const filled = slots.filter((s) => Boolean(s.registration_id));
     if (filled.length === 0) {
       setError(t("pickAtLeastOne"));
@@ -389,6 +497,7 @@ export function QuickPodiumPanel({
       return;
     }
     setConfirmPublishedSave(null);
+    setConfirmNotLive(null);
 
     const podiumPlaces: LocalCategoryPodiumPlaceRecord[] = filled.map((p) => {
       const entry = entryMap.get(p.registration_id);
@@ -404,13 +513,15 @@ export function QuickPodiumPanel({
     setError(null);
     setNotice(null);
 
+    const before = published;
     try {
-      await enqueueCategoryPodiumSave({
+      const queued = await enqueueCategoryPodiumSave({
         categoryId,
-        baseVersion,
+        baseVersion: baseVersion.current,
         podiumPlaces,
         winnersPublished: publish,
         summary: `Podium (${listName})`,
+        overrideNotLive: notLive,
       });
       setPublished(publish);
       setHasQueuedEdit(true);
@@ -435,6 +546,14 @@ export function QuickPodiumPanel({
         (r) => r.entity_type === "CategoryPodium" && r.entity_id === categoryId,
       );
       if (rejected) {
+        // Refused is not waiting: what was public before is public still.
+        setPublished(before);
+        setHasQueuedEdit(false);
+        if (rejected.error_code === "activity_not_live_confirm_override") {
+          await dismissRejectedMutation(queued.mutation_id);
+          setConfirmNotLive(publish);
+          return;
+        }
         setError(replyError(syncRejectionReply(rejected), t("saveError")));
         setBusy(false);
         return;
@@ -450,7 +569,7 @@ export function QuickPodiumPanel({
         setNotice(t("queuedOffline"));
       } else {
         const refreshed = await localDb.category_podiums.get(categoryId);
-        if (refreshed?.version) setBaseVersion(refreshed.version);
+        if (refreshed?.version) baseVersion.current = refreshed.version;
         setNotice(publish ? t("publishedNote") : t("draftSavedNote"));
       }
       await onChanged?.();
@@ -501,9 +620,9 @@ export function QuickPodiumPanel({
   }
 
   return (
-    <section className="max-w-full space-y-4 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className={cn("max-w-full space-y-4 overflow-hidden", !plain && "rounded-2xl border border-border bg-card p-4 sm:p-5")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className={cn("min-w-0", plain && "hidden")}>
           <h3 className="flex flex-wrap items-center gap-2 font-heading text-lg font-bold break-words">
             <Award className="h-5 w-5 shrink-0 text-amber-500" />
             <span>{listName}</span>
@@ -533,7 +652,24 @@ export function QuickPodiumPanel({
         </p>
       ) : (
         <div className="space-y-4">
-          {([1, 2, 3] as const).map((rank) => {
+          {plain ? (
+            <PlainPlaces
+              slots={slots}
+              nameOf={(id) => {
+                const e = entryMap.get(id);
+                return e ? { name: pick(locale, e.display_name, e.display_name_hi), village: pick(locale, e.village_unit, e.village_unit_hi) } : null;
+              }}
+              rankLabel={rankLabel}
+              full={slots.length >= MAX_TOTAL_PLACES}
+              onPick={(key) => {
+                setPickerSearch("");
+                setActivePickerKey(key);
+              }}
+              onRemove={removeSlot}
+              onNote={(key, result_note) => updateSlot(key, { result_note })}
+              onShare={addTiedSlot}
+            />
+          ) : ([1, 2, 3] as const).map((rank) => {
             const rankSlots = slots.filter((s) => s.rank === rank);
             const canAddMore =
               rankSlots.length < MAX_PER_RANK && slots.length < MAX_TOTAL_PLACES;
@@ -675,7 +811,7 @@ export function QuickPodiumPanel({
             type="button"
             disabled={busy}
             onClick={() => void handleSave(true)}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-50 sm:flex-none"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[10px] bg-foreground px-5 text-base font-bold text-background disabled:opacity-50 sm:flex-none"
           >
             <Check className="h-5 w-5 shrink-0" />
             {t("saveAndPublish")}
@@ -822,7 +958,7 @@ export function QuickPodiumPanel({
                 onClick={() => void handleSave(confirmPublishedSave, true)}
                 className={
                   confirmPublishedSave
-                    ? "inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+                    ? "inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background disabled:opacity-50"
                     : "inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-destructive px-4 text-base font-bold text-white disabled:opacity-50"
                 }
               >
@@ -832,6 +968,33 @@ export function QuickPodiumPanel({
                 type="button"
                 onClick={() => setConfirmPublishedSave(null)}
                 className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmNotLive !== null && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="podium-not-live">
+          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
+            <p id="podium-not-live" className="text-base font-semibold">
+              {t("confirmNotLive", { list: listName })}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSave(confirmNotLive, true, true)}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background disabled:opacity-50"
+              >
+                {t("confirmNotLiveButton")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmNotLive(null)}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] border border-stone-400 px-4 text-base font-semibold dark:border-stone-600"
               >
                 {t("cancel")}
               </button>

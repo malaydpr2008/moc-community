@@ -737,8 +737,10 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
     def get_team_members(self, obj: EventRegistration) -> list[dict[str, Any]]:
         if obj.team is None:
             return []
+        loaded = "members" in getattr(obj.team, "_prefetched_objects_cache", {})
+        members = obj.team.members.all()
         return TeamMemberPublicSerializer(
-            obj.team.members.select_related("member").all(),
+            members if loaded else members.select_related("member"),
             many=True,
             context=self.context,
         ).data
@@ -778,7 +780,8 @@ class EventRegistrationPublicSerializer(serializers.ModelSerializer):
         return obj.category.squad_max or (game.squad_max if game is not None else None)
 
     def get_performance_summary(self, obj: EventRegistration) -> dict[str, Any] | None:
-        perf = obj.performance_entries.select_related("category").first()
+        # Lists load these ahead: .first() would ask the database again for every entry.
+        perf = next(iter(obj.performance_entries.all()), None)
         if perf is None:
             return None
         published = perf.category.winners_published
@@ -2056,6 +2059,16 @@ class DashboardGroupSerializer(serializers.Serializer):
     has_winners = serializers.BooleanField()
 
 
+class EventChangeSerializer(serializers.Serializer):
+    """Spec 039: one of the last changes, with who made it. Never the values."""
+
+    id = serializers.IntegerField()
+    action = serializers.CharField()
+    label = serializers.CharField(allow_blank=True)
+    who = serializers.CharField(allow_blank=True)
+    at = serializers.DateTimeField()
+
+
 class EventDashboardSerializer(serializers.Serializer):
     """Spec 011 Part D: the event's jobs in order."""
 
@@ -2067,6 +2080,9 @@ class EventDashboardSerializer(serializers.Serializer):
     activities = serializers.IntegerField()
     jobs = DashboardJobSerializer(many=True)
     groups = DashboardGroupSerializer(many=True)
+    people = serializers.IntegerField()
+    no_time = serializers.IntegerField()
+    changes = EventChangeSerializer(many=True)
 
 
 class MatchLiveBatterSerializer(serializers.Serializer):

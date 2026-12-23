@@ -64,7 +64,7 @@ export default function EventAwardsPageView() {
     <div className="mx-auto max-w-2xl space-y-6 pb-8">
       <Link
         href={`/work/events/${slug}`}
-        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground"
+        className="desk-back inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("back")}

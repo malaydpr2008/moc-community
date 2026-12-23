@@ -143,8 +143,8 @@ Points, counted by the site. Nobody can type them:
 
 1. **Given** Ravi asked for a match, **When** Sita opens it, **Then** she reads "Somebody already asked. You can ask too, or choose a free match", without a
    name. Matches nobody asked for stand first.
-2. **Given** both asked, **When** the admins are alerted, **Then** each admin gets one alert for the match. The second request changes its text to "2 people
-   want to score this match" and does not ring again.
+2. **Given** both asked, **When** the admins are alerted, **Then** each admin gets one alert for the match. The second request sends no new alert; the card
+   shows how many people want it.
 3. **Given** the alert is opened, **When** the page appears, **Then** there is one card for the match with both names and "Give" beside each. Who is free at that time
    stands first, then who asked first. The card says when somebody plays or scores elsewhere at that time.
 4. **Given** an admin taps "Give" beside Ravi, **When** it is saved, **Then** the card is gone for all admins. An admin who still has it open and taps Sita gets
@@ -174,8 +174,8 @@ Owner, 2026-12-23: "our admins should also be able to take job in case someone t
 3. **Given** "I score it myself", **When** it is tapped, **Then** the admin has the match with the points so far, and the volunteer reads "An admin scores this match now.
    Thank you". No blame, no warning.
 4. **Given** two admins tap "I score it myself" at the same moment, **When** the second arrives, **Then** they read who has it, as in story 1.
-5. **Given** the volunteer's phone sends points or a result after that, **When** they arrive, **Then** what was counted before the change is kept, and the rest goes to the
-   admins for a decision.
+5. **Given** the volunteer's phone sends points or a result after that, **When** they arrive, **Then** what was counted before the change is kept. What was
+   tapped after it is not counted, and the volunteer reads that somebody else scores this match now.
 6. **Given** a match was taken over, **When** the owner opens the record, **Then** the volunteer has no points for it, and the line says "taken over".
 
 ### Edge Cases
@@ -189,7 +189,7 @@ Owner, 2026-12-23: "our admins should also be able to take job in case someone t
 - Two different results for one match, one of them later from a phone without internet: the first confirmed one stays public. The admins see both side
   by side and choose. Nothing is lost, and nothing is replaced silently.
 - The match was moved to Sita while Ravi's phone was offline: points Ravi counted before the move are taken over. A result Ravi confirms after it is
-  kept aside for the admins.
+  not counted, and Ravi is told so.
 - An admin undoes a confirmed result: the match is open again and goes back to the same person, if nobody else has it.
 - An admin loses the connection while giving a match: the page asks the server who has it before it says "given".
 - Two people with the same scoring task from before this feature: these tasks for a half day end when it goes live, and matches are given anew. Nobody has

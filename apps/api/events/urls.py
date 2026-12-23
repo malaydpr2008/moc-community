@@ -200,6 +200,7 @@ from events.views_teams import (
     TeamPlayerDetailView,
     TeamPlayersView,
 )
+from events.views_volunteer_work import VolunteerRecordSheetView, VolunteerRecordView
 from events.views_volunteers import (
     DecideVolunteersView,
     GiveTaskView,
@@ -822,6 +823,12 @@ urlpatterns = [
         "talent-nominations/<uuid:nomination_id>/unpublish/",
         TalentNominationUnpublishView.as_view(),
         name="talent-nomination-unpublish",
+    ),
+    path("admin/volunteer-record/", VolunteerRecordView.as_view(), name="volunteer-record"),
+    path(
+        "admin/volunteer-record/sheet/",
+        VolunteerRecordSheetView.as_view(),
+        name="volunteer-record-sheet",
     ),
     path(
         "festivals/<slug:slug>/scoring/",

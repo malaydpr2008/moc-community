@@ -145,6 +145,12 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 132 | The repository becomes private, but not before the home server can read a private one | The owner wants it. Today the server reads the code and the checks without a login, so updates would stop | Replaced by 134 | home-cloud, gate |
 | 133 | Admins can take a match from its scorer at any time, and score it themselves. The volunteer is thanked, not warned | Somebody may take a job and not do it | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 6 |
 | 134 | The repository stays public | The owner's answer after hearing that the home server needs it | Decided | |
+| 135 | A page "Scorers" in Control lists every match without a scorer, so that matches can be given the evening before | Giving them one by one during the day would be too slow | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 136 | What a volunteer tapped before an admin took over still counts. What came after does not, and the volunteer is told | The admin's result must not be overwritten by a phone that was offline | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 6 |
+| 137 | Only people approved as volunteers get points. Event admins and site admins do not, and the practice event never counts | It is a record of volunteers | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 138 | The record names game, group, round and court, but no players | It must stay brief and private | Our choice | 055 FR-014 |
+| 139 | A member card with a record is never deleted, also not by "Start fresh" | The record must survive every deletion | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 140 | May the volunteer page say in one line that a short record of the work is kept? | People may ask what is stored about them | Open, owner | 055 |
 
 ## 2026-12-22, made while building volunteers
 

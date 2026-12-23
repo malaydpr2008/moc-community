@@ -423,6 +423,39 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/volunteer-record/:
+    get:
+      operationId: getVolunteerRecord
+      summary: What each volunteer did, for site admins only
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VolunteerRecord'
+          description: ''
+  /api/v1/admin/volunteer-record/sheet/:
+    get:
+      operationId: getVolunteerRecordSheet
+      summary: The same record as a sheet (.xlsx)
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/auth/logout/:
     post:
       operationId: logoutSession
@@ -22733,6 +22766,56 @@ components:
       - under_18
       - village_unit
       - village_unit_hi
+    VolunteerRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        points:
+          type: integer
+        scored:
+          type: integer
+        live:
+          type: integer
+        started:
+          type: integer
+        performances:
+          type: integer
+        news:
+          type: integer
+        taken_over:
+          type: integer
+        last_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerWorkLine'
+      required:
+      - id
+      - last_at
+      - lines
+      - live
+      - name
+      - name_hi
+      - news
+      - performances
+      - points
+      - scored
+      - started
+      - taken_over
+      - village_unit
+      - village_unit_hi
     VolunteerRoleEnum:
       enum:
       - SCORER
@@ -22779,6 +22862,44 @@ components:
           maxItems: 5
       required:
       - tasks_off
+    VolunteerWorkLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        work:
+          $ref: '#/components/schemas/WorkEnum'
+        event_name:
+          type: string
+          maxLength: 200
+        event_name_hi:
+          type: string
+          maxLength: 200
+        game_name:
+          type: string
+          maxLength: 200
+        game_name_hi:
+          type: string
+          maxLength: 200
+        what:
+          type: string
+          maxLength: 200
+        points:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        undone:
+          type: boolean
+        done_at:
+          type: string
+          format: date-time
+      required:
+      - done_at
+      - id
+      - work
     WhoCanJoinEnum:
       enum:
       - MEMBERS
@@ -22860,6 +22981,24 @@ components:
       - assigned_cultural_categories
       - festivals
       - matches
+    WorkEnum:
+      enum:
+      - STARTED
+      - RESULT
+      - LIVE
+      - PERFORMANCE
+      - NEWS
+      - TAKEN_OVER
+      - GAVE_BACK
+      type: string
+      description: |-
+        * `STARTED` - Started a match
+        * `RESULT` - Entered a result
+        * `LIVE` - Scored a match live
+        * `PERFORMANCE` - Kept the stage list
+        * `NEWS` - News that was posted
+        * `TAKEN_OVER` - An admin took over
+        * `GAVE_BACK` - Gave a match back
   securitySchemes:
     cookieAuth:
       type: apiKey

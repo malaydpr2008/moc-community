@@ -227,6 +227,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/volunteer-record/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each volunteer did, for site admins only */
+        get: operations["getVolunteerRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/volunteer-record/sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same record as a sheet (.xlsx) */
+        get: operations["getVolunteerRecordSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout/": {
         parameters: {
             query?: never;
@@ -9886,6 +9920,24 @@ export interface components {
             /** @description Roles with an end, given as a task. */
             given: components["schemas"]["GivenTask"][];
         };
+        VolunteerRecord: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            points: number;
+            scored: number;
+            live: number;
+            started: number;
+            performances: number;
+            news: number;
+            taken_over: number;
+            /** Format: date-time */
+            last_at: string;
+            lines: components["schemas"]["VolunteerWorkLine"][];
+        };
         /**
          * @description * `SCORER` - Scorer
          *     * `JUDGE` - Judge
@@ -9912,6 +9964,21 @@ export interface components {
         VolunteerTaskEnum: "SCORER" | "MEDIA" | "PLACE" | "STAGE" | "HELP";
         VolunteerTasksOff: {
             tasks_off: components["schemas"]["VolunteerTaskEnum"][];
+        };
+        VolunteerWorkLine: {
+            /** Format: uuid */
+            readonly id: string;
+            work: components["schemas"]["WorkEnum"];
+            event_name?: string;
+            event_name_hi?: string;
+            game_name?: string;
+            game_name_hi?: string;
+            what?: string;
+            /** Format: int64 */
+            points?: number;
+            undone?: boolean;
+            /** Format: date-time */
+            done_at: string;
         };
         /**
          * @description * `MEMBERS` - Members join themselves
@@ -9946,6 +10013,17 @@ export interface components {
             matches: components["schemas"]["MatchPublic"][];
             assigned_cultural_categories: components["schemas"]["AssignedCulturalCategory"][];
         };
+        /**
+         * @description * `STARTED` - Started a match
+         *     * `RESULT` - Entered a result
+         *     * `LIVE` - Scored a match live
+         *     * `PERFORMANCE` - Kept the stage list
+         *     * `NEWS` - News that was posted
+         *     * `TAKEN_OVER` - An admin took over
+         *     * `GAVE_BACK` - Gave a match back
+         * @enum {string}
+         */
+        WorkEnum: "STARTED" | "RESULT" | "LIVE" | "PERFORMANCE" | "NEWS" | "TAKEN_OVER" | "GAVE_BACK";
     };
     responses: never;
     parameters: never;
@@ -10317,6 +10395,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getVolunteerRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerRecord"][];
+                };
+            };
+        };
+    };
+    getVolunteerRecordSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
             };
         };
     };

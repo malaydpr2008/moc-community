@@ -72,3 +72,12 @@ touched. This must be live before event admins hand out jobs from 28 December.
 3. Trusted scorer and trusted journalist. Team leader after the event.
 
 Pictures are shown to the owner before anything goes live.
+
+## As built (2026-12-23)
+
+- One field `scope_item_id` holds the match or the group of a race, so one constraint is enough.
+- A finished job is not deleted: it gets an end and `done`, so that Undo can give it back.
+- One alert for each match. Its text is not changed later; the card shows the number of people.
+- A match that is late or too long keeps its one card, and the card shows who scores it or how many asked.
+- Only half-day tasks for scoring end at the migration. Other tasks stay until the permanent controls are built.
+- `VolunteerWork` has no `began_at`; one time for each line is enough.

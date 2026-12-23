@@ -11,23 +11,25 @@
 
 ## Stories 1, 2, 5 and 6: scoring jobs
 
-- [ ] T010 Role `MATCH_SCORER` for one match or group, with the unique constraints; old half-day tasks end
-- [ ] T011 Give, move, give back, finish, undo; "the next matches here too"
-- [ ] T012 Test on PostgreSQL with two connections: 50 clashes, one scorer, one alert
-- [ ] T013 Rights for this match only, also through the offline queue; two different results go to the admins
-- [ ] T014 Clash page for the second admin with its three ways on
-- [ ] T015 Page of the volunteer: my match, "Confirm result", "I can score this", "I cannot do this"
-- [ ] T017 Several requests for one match: one card, one alert, reserve (story 5)
-- [ ] T016 "Needs you" for a silent match, and "I score it myself" (story 6)
+- [x] T010 Role `MATCH_SCORER` for one match or group, with the unique constraints; old half-day tasks end
+- [x] T011 Give, move, give back, finish, undo; "the next matches here too"
+- [x] T012 Test on PostgreSQL with two connections: 50 clashes, one scorer, one alert
+- [ ] T013 Rights for this match only, also through the offline queue; two different results go to the admins. Built: rights for one match, also offline. Open: both results side by side; today the first one stays and the second person is told
+- [x] T014 Clash page for the second admin with its three ways on
+- [x] T015 Page of the volunteer: my match, "Confirm result", "I can score this", "I cannot do this"
+- [x] T017 Several requests for one match: one card, one alert, reserve (story 5)
+- [x] T016 "Needs you" for a silent match, and "I score it myself" (story 6)
 
 ## Story 4: record
 
-- [ ] T020 `VolunteerWork`, counted in the services, undone work taken out
-- [ ] T021 Test: every way of deleting on the site leaves the lines
-- [ ] T022 Test: nobody but a site admin sees it, in any reply
-- [ ] T023 Page and sheet for the owner
+- [x] T020 `VolunteerWork`, counted in the services, undone work taken out
+- [x] T021 Test: every way of deleting on the site leaves the lines
+- [x] T022 Test: nobody but a site admin sees it, in any reply
+- [x] T023 Page and sheet for the owner
 
 ## Story 3: controls
+
+  Today a journalist, a judge and a match starter are given as before, on the Volunteers page, until the event ends.
 
 - [ ] T030 Journalist, match starter, stage list and website help as switches
 - [ ] T031 Trusted journalist and trusted scorer, only from the owner
@@ -35,5 +37,5 @@
 
 ## Finish
 
-- [ ] T040 Pictures in both languages at 360 px for the owner
+- [x] T040 Pictures in both languages at 360 px for the owner
 - [ ] T041 Checks on PostgreSQL, `just ci`, then ask before it goes live

@@ -312,3 +312,45 @@ class RoleAssignment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.member.full_name} — {self.role}"
+
+
+class VolunteerWork(models.Model):
+    """What a volunteer did, for the site admins only (spec 055, ADR 0019).
+
+    It must outlive every deletion on the site. So it copies the names, and its only link is the
+    person, whose card cannot be deleted while a line exists. Never add another foreign key.
+    """
+
+    class Work(models.TextChoices):
+        STARTED = "STARTED", "Started a match"
+        RESULT = "RESULT", "Entered a result"
+        LIVE = "LIVE", "Scored a match live"
+        PERFORMANCE = "PERFORMANCE", "Kept the stage list"
+        NEWS = "NEWS", "News that was posted"
+        TAKEN_OVER = "TAKEN_OVER", "An admin took over"
+        GAVE_BACK = "GAVE_BACK", "Gave a match back"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    member = models.ForeignKey(
+        MemberProfile, on_delete=models.PROTECT, related_name="volunteer_work"
+    )
+    work = models.CharField(max_length=12, choices=Work.choices)
+    key = models.CharField(max_length=60, db_index=True)
+    event_id = models.UUIDField(null=True, blank=True)
+    event_name = models.CharField(max_length=200, blank=True)
+    event_name_hi = models.CharField(max_length=200, blank=True)
+    game_name = models.CharField(max_length=200, blank=True)
+    game_name_hi = models.CharField(max_length=200, blank=True)
+    what = models.CharField(max_length=200, blank=True)
+    points = models.PositiveSmallIntegerField(default=0)
+    undone = models.BooleanField(default=False)
+    done_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-done_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["member", "work", "key"], name="work_counted_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.member.full_name} — {self.work}"

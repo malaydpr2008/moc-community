@@ -31,7 +31,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
-from events.services import push
+from events.services import push, volunteer_work
 from events.services.control_board import forget, places_of, planned_items, planned_start
 
 Role = RoleAssignment.Role
@@ -286,6 +286,7 @@ def give(
         if also_next:
             given += _also_next(festival, key, member, actor)
         if before is not None:
+            volunteer_work.job_left(before.member, item, own=before.member_id == actor.pk)
             record(
                 actor,
                 "scoring.move",
@@ -382,6 +383,7 @@ def take_back(festival: Festival, item_id: UUID, member_id: UUID, actor: MemberP
         )
         if not own:
             transaction.on_commit(lambda: _tell(festival, member_id, "gone", str(item_id), item))
+        volunteer_work.job_left(row.member, item, own=own)
         transaction.on_commit(lambda: forget(festival.pk))
 
 

@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Model, Q, QuerySet
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile, RoleAssignment, VolunteerWork
 from core.history import record
 from core.models import HistoryEntry
 from events.models import (
@@ -186,6 +186,10 @@ def _delete_files(files: Iterable[Any]) -> None:
 
 
 def _delete_people(people: QuerySet[MemberProfile]) -> None:
+    # The record of volunteers outlives everything, and so does the card it belongs to (ADR 0019).
+    worked = VolunteerWork.objects.values("member_id")
+    people = MemberProfile.objects.filter(pk__in=list(people.values_list("pk", flat=True)))
+    people = people.exclude(pk__in=worked)
     _delete_files(p.avatar for p in people.exclude(avatar="").exclude(avatar__isnull=True))
     people.delete()
 

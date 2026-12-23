@@ -212,6 +212,7 @@ def merge_guest_into_profile(
         TeamMember,
     )
     from events.services.pairing import answer_text
+    from events.services.volunteer_work import move as move_work
 
     active_statuses = (
         EventRegistration.Status.REGISTERED,
@@ -533,6 +534,7 @@ def merge_guest_into_profile(
 
     # Invalidate claim code and retire duplicate Guest profile
     guest_locked.claim_code = None
+    move_work(guest_locked, target_locked)
     guest_locked.delete()
 
     if target_locked.user is not None:

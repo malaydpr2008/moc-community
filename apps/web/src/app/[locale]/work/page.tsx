@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CalendarRange,
   ChevronRight,
+  ClipboardList,
   GitBranch,
   Library,
   Mic2,
@@ -47,6 +48,7 @@ export default function WorkspacePage() {
   const t = useTranslations("work");
   const tSimple = useTranslations("workSimple");
   const tCleanUp = useTranslations("cleanUp");
+  const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
@@ -290,6 +292,7 @@ export default function WorkspacePage() {
               <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
               <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
               <WorkRow href="/work/settings/practice" icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
+              <WorkRow href="/work/settings/volunteer-record" icon={<ClipboardList className="h-4 w-4" />} label={tRecord("title")} />
             </CardContent>
           </Card>
         )}

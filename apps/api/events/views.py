@@ -146,6 +146,7 @@ from events.services import (
     news,
     push,
     setup,
+    volunteer_work,
     volunteers,
 )
 from events.services import innings as innings_svc
@@ -2176,6 +2177,7 @@ class MatchDetailUpdateView(APIView):
             Match.Status.WALKOVER,
         ) and new_status in (Match.Status.COMPLETED, Match.Status.WALKOVER):
             mark_linked_blocks_completed(match_id=match.id, ended_at=timezone.now())
+        volunteer_work.match_changed(profile, match, prev_status)
 
         return Response(MatchPublicSerializer(match, context={"request": request}).data)
 

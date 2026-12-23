@@ -33,6 +33,7 @@ from events.permissions import (
     can_manage_festival,
     can_score_module,
 )
+from events.services import volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -382,6 +383,9 @@ class MatchSyncHandler:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
 
         return instance
+
+    def after_change(self, actor: MemberProfile, before: dict[str, Any], updated: Match) -> None:
+        volunteer_work.match_changed(actor, updated, before["status"])
 
 
 class EventRegistrationSyncHandler:

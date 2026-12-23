@@ -5720,5 +5720,37 @@
     "lockedTitle": "The final lists are locked",
     "lockedStaff": "Only a site admin can change entries. People can still send requests, and check-in works as usual.",
     "lockedAdmin": "Only you and other site admins can change entries. People can still send requests."
+  },
+  "volunteerRecord": {
+    "title": "Volunteer record",
+    "lead": "Who did how much. Only site admins see this page. The record stays when a match, a game or an event is deleted.",
+    "denied": "Only site admins can see this page.",
+    "empty": "Nothing yet. Lines appear by themselves when volunteers score matches, keep the stage list or send news.",
+    "sheet": "Save as sheet",
+    "scored": "{count, plural, one {# result} other {# results}}",
+    "live": "{count} counted live",
+    "started": "{count} started",
+    "performances": "{count, plural, one {# performance} other {# performances}}",
+    "news": "{count} news",
+    "takenOver": "{count} taken over",
+    "lastAt": "Last active {when}",
+    "points": "{count, plural, one {point} other {points}}",
+    "work": {
+      "STARTED": "Started a match",
+      "RESULT": "Entered a result",
+      "LIVE": "Counted a match live and entered the result",
+      "PERFORMANCE": "Kept the stage list",
+      "NEWS": "News that was posted",
+      "TAKEN_OVER": "An admin took the match over",
+      "GAVE_BACK": "Gave the match back"
+    },
+    "undone": "undone, not counted",
+    "how": "The site counts by itself: starting a match 1, a result 2, a match counted live 5, a performance 1, posted news 3. Work in the practice event and work of site admins are not counted.",
+    "back": "Back to Workspace",
+    "tryAgain": "Try again",
+    "problem": {
+      "offline": "No internet right now. This page needs it.",
+      "failed": "That did not work. Please try again."
+    }
   }
 }

@@ -342,3 +342,4 @@ export type ScorerChoice = components["schemas"]["ScorerChoice"];
 export type GiveMatch = components["schemas"]["GiveMatch"];
 export type MatchToScore = components["schemas"]["MatchToScore"];
 export type MyScoring = components["schemas"]["MyScoring"];
+export type VolunteerRecord = components["schemas"]["VolunteerRecord"];

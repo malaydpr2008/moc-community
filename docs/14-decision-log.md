@@ -137,7 +137,7 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 124 | Journalist, match starter, stage list and website help are permanent controls. Who does well gets more controls; there are no levels | Owner: permanent and temporary controls. A control says exactly what a person may do | Decided, without levels is our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 | 125 | Points and the record are seen by the owner only, not by the volunteer or an event admin. No rewards | The owner's wish | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 | 126 | No "Thank you" points from admins | They would show admins that points exist | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
-| 127 | Should the volunteer page say that a short record is kept? The points stay hidden either way | It is honest, and people may ask. Recommended | Open | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 127 | Should the volunteer page say that a short record is kept? The points stay hidden either way | It is honest, and people may ask. Recommended | Answered by 140 | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
 | 128 | Scoring jobs first, then the record, then controls. Team leader after the event | Work on 2 and 3 January must be kept from the first match | Our choice | 055 plan |
 | 129 | The record has no link to anything that can be deleted, and the database refuses to delete a person who has one | It must survive deletions | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 | 130 | When several volunteers ask for one match, the admins get one card and one alert with all names, not one for each person | Two alerts for one match lead two admins to two different answers | Our choice after the owner's question | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 5 |
@@ -150,7 +150,8 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 137 | Only people approved as volunteers get points. Event admins and site admins do not, and the practice event never counts | It is a record of volunteers | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
 | 138 | The record names game, group, round and court, but no players | It must stay brief and private | Our choice | 055 FR-014 |
 | 139 | A member card with a record is never deleted, also not by "Start fresh" | The record must survive every deletion | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 140 | May the volunteer page say in one line that a short record of the work is kept? | People may ask what is stored about them | Open, owner | 055 |
+| 140 | The volunteer page does not mention the record | The owner's answer: keep the page short and easy | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 141 | "A particular game" means one match: a scoring job is for one match and ends with its result | The owner's answer | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
 
 ## 2026-12-22, made while building volunteers
 

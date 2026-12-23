@@ -256,13 +256,13 @@ Owner, 2026-12-23: "our admins should also be able to take job in case someone t
 
 ## Assumptions
 
-- "A particular game till it is done" means one match, because a result is confirmed for a match. A whole game can have a hundred.
+- "A particular game till it is done" means one match, because a result is confirmed for a match. A whole game can have a hundred. Confirmed by the owner on 2026-12-23.
 - The owner is the only site admin (decision 0016). Another site admin would see the record too.
-- Event admins and others who work on the site have a record as well. The owner's own work is not counted.
+- Only people approved as volunteers have a record. The work of event admins and site admins is not counted (decision 137).
+- The volunteer page does not mention the record (the owner, 2026-12-23).
 
 ## Open points for the owner
 
-- Should the volunteer page say in one line that the site keeps a short record of volunteers' work? The points stay hidden either way. Recommended.
 - The numbers of points, and who gives which control.
 
 ## Out of scope

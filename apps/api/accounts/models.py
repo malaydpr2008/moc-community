@@ -258,6 +258,8 @@ class RoleAssignment(models.Model):
         EVENT_ADMIN = "EVENT_ADMIN", "Event admin"
         # Starts and finishes matches of one event or game, and enters who won.
         MATCH_STARTER = "MATCH_STARTER", "Match starter"
+        # Spec 055: scores one match, until its result is confirmed. One open row for each match.
+        MATCH_SCORER = "MATCH_SCORER", "Scorer of one match"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -270,6 +272,10 @@ class RoleAssignment(models.Model):
     scope_festival_id = models.UUIDField(null=True, blank=True)
     scope_module_id = models.UUIDField(null=True, blank=True)
     scope_team_id = models.UUIDField(null=True, blank=True)
+    # A match, or the group of a race: only for MATCH_SCORER.
+    scope_item_id = models.UUIDField(null=True, blank=True, db_index=True)
+    # MATCH_SCORER: it ended with a result, so Undo of the result brings it back.
+    done = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Area(models.TextChoices):
@@ -295,6 +301,14 @@ class RoleAssignment(models.Model):
 
     class Meta:
         ordering = ["role", "created_at"]
+        constraints = [
+            # Two admins may tap at the same moment; the database decides who was first.
+            models.UniqueConstraint(
+                fields=["scope_item_id"],
+                condition=models.Q(role="MATCH_SCORER", ends_at__isnull=True),
+                name="one_scorer_for_each_match",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.member.full_name} — {self.role}"

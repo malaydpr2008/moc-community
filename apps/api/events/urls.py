@@ -154,6 +154,13 @@ from events.views_people import (
     MyChildView,
     MyFamilyView,
 )
+from events.views_scoring import (
+    AskForMatchView,
+    GiveUpMatchView,
+    MatchScorerView,
+    MyScoringView,
+    TakeMatchBackView,
+)
 from events.views_sheet import (
     AdminDirectEditParticipantRowView,
     EditSuggestionApproveView,
@@ -815,6 +822,31 @@ urlpatterns = [
         "talent-nominations/<uuid:nomination_id>/unpublish/",
         TalentNominationUnpublishView.as_view(),
         name="talent-nomination-unpublish",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/",
+        MyScoringView.as_view(),
+        name="festival-my-scoring",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/<uuid:item_id>/",
+        MatchScorerView.as_view(),
+        name="festival-match-scorer",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/<uuid:item_id>/take-back/",
+        TakeMatchBackView.as_view(),
+        name="festival-match-take-back",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/<uuid:item_id>/ask/",
+        AskForMatchView.as_view(),
+        name="festival-match-ask",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/<uuid:item_id>/give-up/",
+        GiveUpMatchView.as_view(),
+        name="festival-match-give-up",
     ),
     path(
         "festivals/<slug:slug>/volunteer/",

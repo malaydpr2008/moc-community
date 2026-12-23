@@ -25,6 +25,7 @@ from events.permissions import (
     can_post_notice,
     can_print_paperwork_module,
     can_score_module,
+    can_start_module,
     event_admin_phase,
 )
 from events.services.event_days import event_days
@@ -268,7 +269,7 @@ def test_timed_roles_are_not_given_on_the_people_page(owner) -> None:  # noqa: A
 LIST = "/api/v1/festivals/fair/volunteers/"
 
 
-def _give(client: Any, row: Any, role: str = "SCORER", **more: Any) -> Any:
+def _give(client: Any, row: Any, role: str = "MATCH_STARTER", **more: Any) -> Any:
     body = {"id": str(row.pk), "role": role, "half_day": "ALL", **more}
     return client.post(f"{LIST}give-task/", body, format="json")
 
@@ -288,9 +289,9 @@ def test_approve_and_give_a_task_in_one_step() -> None:
     person = res.json()["people"][0]
     assert person["status"] == "APPROVED"
     assert [(g["role"], g["place"], g["half_day"]) for g in person["given"]] == [
-        ("SCORER", "Net game", "ALL")
+        ("MATCH_STARTER", "Net game", "ALL")
     ]
-    assert can_score_module(nirali, game) and not can_score_module(nirali, other)
+    assert can_start_module(nirali, game) and not can_start_module(nirali, other)
     task = RoleAssignment.everything.get(member=nirali)
     assert task.ends_at == event_days(event).ends_at
     # The same again changes nothing; taking it back ends it, and the person stays in the team.
@@ -298,7 +299,7 @@ def test_approve_and_give_a_task_in_one_step() -> None:
     assert RoleAssignment.everything.filter(member=nirali).count() == 1
     res = client.delete(f"{LIST}given-tasks/{task.pk}/")
     assert (res.json()["people"][0]["given"], res.json()["people"][0]["status"]) == ([], "APPROVED")
-    assert not can_score_module(nirali, game)
+    assert not can_start_module(nirali, game)
 
 
 def test_a_half_day_is_only_that_half_day() -> None:
@@ -309,7 +310,7 @@ def test_a_half_day_is_only_that_half_day() -> None:
     assert _give(boss, row, module_id=str(game.pk), half_day="1M").status_code == 200
     for hour, holds in ((3, False), (9, True), (14, True), (16, False)):
         with at(local(event.start_date, hour)):
-            assert can_score_module(nirali, game) is holds, hour
+            assert can_start_module(nirali, game) is holds, hour
     assert _give(boss, row, half_day="3M").json()["code"] == "bad_task"
 
 
@@ -321,7 +322,7 @@ def test_nobody_gives_a_task_to_themselves_or_more_than_a_task() -> None:
     )
     assert _give(client, own).json()["code"] == "not_yourself"
     _, _, row = _offer(event)
-    for role in ("ADMIN", "ORGANIZER", "EVENT_ADMIN", "MEMBER_MANAGER"):
+    for role in ("ADMIN", "ORGANIZER", "EVENT_ADMIN", "MEMBER_MANAGER", "MATCH_SCORER"):
         assert _give(client, row, role).status_code == 400
     assert not RoleAssignment.everything.exclude(role=Role.EVENT_ADMIN).exists()
 
@@ -344,12 +345,12 @@ def test_a_role_an_admin_gives_has_no_end() -> None:
     event = make_event(0)
     client, _ = make_admin(event)
     _, nirali, row = _offer(event)
-    _give(client, row)
-    role = assign_role(nirali, Role.SCORER, scope_festival_id=event.pk)
+    _give(client, row, "JUDGE")
+    role = assign_role(nirali, Role.JUDGE, scope_festival_id=event.pk)
     role.refresh_from_db()
     assert (role.starts_at, role.ends_at, role.half_day) == (None, None, "")
     # Giving it as a task later does not shorten it.
-    _give(client, row)
+    _give(client, row, "JUDGE")
     assert RoleAssignment.everything.filter(member=nirali).count() == 1
 
 

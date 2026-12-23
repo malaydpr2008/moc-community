@@ -47,11 +47,13 @@ from events.models import (
     ScheduleBlock,
     ScheduleBreak,
     ScheduleTrack,
+    ScoringRequest,
     TalentNomination,
     Team,
     TeamMember,
     VolunteerRequest,
 )
+from events.services.scoring_jobs import forget_gone
 from sync_engine.models import SyncConflict
 
 EVENT_DELETED = "event.delete"
@@ -83,6 +85,7 @@ ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
     (RegistrationImport, "festival"),
     (PushSubscription, "festival"),
     (VolunteerRequest, "festival"),
+    (ScoringRequest, "festival"),
     (NewsPost, "festival"),
 )
 SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)
@@ -213,6 +216,7 @@ def _drop_loose_roles() -> None:
         RoleAssignment.everything.filter(**{f"{field}__isnull": False}).exclude(
             **{f"{field}__in": model.objects.values("pk")}
         ).delete()
+    forget_gone()
 
 
 # ---- One event -----------------------------------------------------------------------------

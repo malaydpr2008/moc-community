@@ -30,6 +30,8 @@ Role = RoleAssignment.Role
 MOST = 5
 # A volunteer's task is one of these roles, always with an end.
 TASK_ROLES = (Role.SCORER, Role.JUDGE, Role.EDITOR, Role.MATCH_STARTER)
+# Scoring is given match by match (scoring_jobs.py, ADR 0019), so that nobody gets the same one.
+GIVEN = (Role.JUDGE, Role.EDITOR, Role.MATCH_STARTER)
 
 TEXTS = {
     "en": {
@@ -256,7 +258,7 @@ def give_task(
     from events.services import volunteers
 
     days = _days_of(festival)
-    if role not in TASK_ROLES or half_day not in (WHOLE_EVENT, *known_half_days(festival)):
+    if role not in GIVEN or half_day not in (WHOLE_EVENT, *known_half_days(festival)):
         raise EventAdminError("bad_task")
     row = (
         VolunteerRequest.objects.select_for_update(of=("self",))
@@ -330,6 +332,9 @@ def take_task(festival: Festival, task_id: UUID, actor: MemberProfile) -> None:
 
 def drop_tasks(festival: Festival, member_id: UUID) -> int:
     """Somebody who is not in the team any more has no task either."""
+    from events.services.scoring_jobs import drop_all
+
+    drop_all(festival, member_id)
     return tasks(festival).filter(member_id=member_id).delete()[0]
 
 

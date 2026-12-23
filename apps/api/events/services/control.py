@@ -37,8 +37,9 @@ from events.permissions import (
     can_move_times,
     can_start_module,
     event_admin_phase,
+    scores_item,
 )
-from events.services import push
+from events.services import push, scoring_jobs
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -105,6 +106,8 @@ TARGETS = {
 }
 TIMES = (Kind.SHIFT, Kind.BREAK, Kind.GO_ON)
 # After the last evening only results can still be put right.
+# What the scorer of one match may do with it (spec 055).
+OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
 CORRECTIONS = (Kind.RESULT, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
 
 
@@ -827,8 +830,13 @@ class ControlActionSyncHandler:
             if phase not in (LIVE, CORRECT):
                 raise ForbiddenSyncError("forbidden")
             return
-        if module is None or not (phase or can_start_module(actor, module)):
+        if module is None:
             raise ForbiddenSyncError("forbidden")
+        if not (phase or can_start_module(actor, module)):
+            item = action.match_id or action.category_id
+            if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
+                had = scoring_jobs.had(actor, item)
+                raise ForbiddenSyncError("not_your_match" if had else "forbidden")
         days = event_days(festival)
         now = acting_time()
         if days is None or now < days.live_from:
@@ -844,6 +852,10 @@ class ControlActionSyncHandler:
             return
         if instance.made_by_id != actor.pk and not _leads(actor, instance.festival):
             raise ForbiddenSyncError("forbidden")
+        if instance.made_by_id == actor.pk and scoring_jobs.just_done(
+            actor, instance.match_id or instance.category_id
+        ):
+            return  # The job ended with this tap. It can still be taken back for a moment.
         self._check(actor, instance)
 
     def create_instance(

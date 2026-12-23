@@ -182,6 +182,7 @@ def merge_guest_into_profile(
             role=role_row.role,
             scope_festival_id=role_row.scope_festival_id,
             scope_module_id=role_row.scope_module_id,
+            scope_item_id=role_row.scope_item_id,
             half_day=role_row.half_day,
         ).exists()
         if not exists:

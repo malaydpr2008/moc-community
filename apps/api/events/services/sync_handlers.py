@@ -148,6 +148,13 @@ class MatchSyncHandler:
 
         if not can_edit_match(actor, instance):
             raise ForbiddenSyncError("You do not have permission to score or edit this match.")
+        if not can_score_module(actor, instance.category.module) and (
+            {"court_or_table", "round_label", "scheduled_at"} & set(payload)
+            or str(payload.get("status") or "").upper() == Match.Status.CANCELLED
+        ):
+            # Spec 055: the scorer of one match scores it. Time and place are not theirs.
+            if not instance.category.module.festival.is_casual_bucket:
+                raise ForbiddenSyncError("not_your_match")
         if (
             "score_payload" in payload
             and decision_changed(instance.score_payload, payload["score_payload"])

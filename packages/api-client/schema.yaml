@@ -4782,6 +4782,191 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScheduleTrack'
           description: ''
+  /api/v1/festivals/{slug}/scoring/:
+    get:
+      operationId: getMyScoring
+      summary: The matches I score, and matches without a scorer
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyScoring'
+          description: ''
+  /api/v1/festivals/{slug}/scoring/{item_id}/:
+    get:
+      operationId: getMatchScorers
+      summary: Who scores this match, and who else could
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchScorers'
+          description: ''
+    post:
+      operationId: giveMatch
+      summary: Give the match to one person, or move it; 409 says who has it
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveMatch'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveMatch'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveMatch'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchGiven'
+          description: ''
+  /api/v1/festivals/{slug}/scoring/{item_id}/ask/:
+    post:
+      operationId: askForMatch
+      summary: I can score this match, or not after all; it reserves nothing
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskForMatch'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AskForMatch'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AskForMatch'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyScoring'
+          description: ''
+  /api/v1/festivals/{slug}/scoring/{item_id}/give-up/:
+    post:
+      operationId: giveUpMatch
+      summary: I cannot score this match; it is free again
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyScoring'
+          description: ''
+  /api/v1/festivals/{slug}/scoring/{item_id}/take-back/:
+    post:
+      operationId: takeMatchBack
+      summary: Take the match from its scorer; it is free again
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakeMatchBack'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TakeMatchBack'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TakeMatchBack'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/festivals/{slug}/sections/:
     get:
       operationId: getFestivalSections
@@ -8569,6 +8754,12 @@ components:
           type: boolean
           default: false
           description: Add the person although the draw is made.
+    AskForMatch:
+      type: object
+      properties:
+        wants:
+          type: boolean
+          default: true
     AssignedCulturalCategory:
       type: object
       properties:
@@ -9823,8 +10014,17 @@ components:
           items:
             $ref: '#/components/schemas/ControlEntry'
           description: 'Only for a race: who takes part.'
+        scorer:
+          allOf:
+          - $ref: '#/components/schemas/ControlScorer'
+          nullable: true
+          description: Only shown to the admins.
+        asked:
+          type: integer
+          description: Volunteers who want to score it; for the admins.
       required:
       - also_playing
+      - asked
       - category_id
       - entries
       - group_name
@@ -9839,6 +10039,7 @@ components:
       - planned_at
       - round_label
       - round_label_hi
+      - scorer
       - side_a
       - side_b
       - sides_known
@@ -9972,6 +10173,7 @@ components:
       - LATE
       - LONG
       - GROUPS
+      - ASKED
       - WINNERS
       - NEWS
       type: string
@@ -9980,6 +10182,7 @@ components:
         * `LATE` - LATE
         * `LONG` - LONG
         * `GROUPS` - GROUPS
+        * `ASKED` - ASKED
         * `WINNERS` - WINNERS
         * `NEWS` - NEWS
     ControlPlace:
@@ -10092,6 +10295,20 @@ components:
       - phase
       - start
       - times
+    ControlScorer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
     CulturalResultEntry:
       type: object
       properties:
@@ -12896,6 +13113,26 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GiveMatch:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Empty: I score it myself.'
+        instead_of:
+          type: string
+          format: uuid
+          nullable: true
+          description: Who has it now, as this phone shows it.
+        sure:
+          type: boolean
+          default: false
+        also_next:
+          type: boolean
+          default: false
+          description: The next free matches at this place too, five at most.
     GiveTask:
       type: object
       properties:
@@ -14912,6 +15149,16 @@ components:
       required:
       - side_a_registration_id
       - side_b_registration_id
+    MatchGiven:
+      type: object
+      properties:
+        item_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - item_ids
     MatchLive:
       type: object
       description: |-
@@ -15298,6 +15545,30 @@ components:
       - festival_title_hi
       - match
       - players
+    MatchScorers:
+      type: object
+      properties:
+        holder:
+          allOf:
+          - $ref: '#/components/schemas/Scorer'
+          nullable: true
+        given_by:
+          allOf:
+          - $ref: '#/components/schemas/Scorer'
+          nullable: true
+        given_at:
+          type: string
+          format: date-time
+          nullable: true
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScorerChoice'
+      required:
+      - given_at
+      - given_by
+      - holder
+      - people
     MatchSideEnum:
       enum:
       - A
@@ -15321,6 +15592,46 @@ components:
         * `COMPLETED` - Completed
         * `WALKOVER` - Walkover
         * `CANCELLED` - Cancelled
+    MatchToScore:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        game:
+          type: string
+        game_hi:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        live:
+          type: boolean
+        asked_by_me:
+          type: boolean
+        asked_by_others:
+          type: boolean
+      required:
+      - asked_by_me
+      - asked_by_others
+      - game
+      - game_hi
+      - id
+      - live
+      - place
+      - place_hi
+      - planned_at
+      - side_a
+      - side_b
     MaybeSamePair:
       type: object
       properties:
@@ -15651,6 +15962,28 @@ components:
       required:
       - cards
       - people
+    MyScoring:
+      type: object
+      properties:
+        approved:
+          type: boolean
+          description: Approved for scoring at this event.
+        mine:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchToScore'
+        free:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchToScore'
+        somebody_else:
+          type: boolean
+          description: A match I asked for went to somebody else.
+      required:
+      - approved
+      - free
+      - mine
+      - somebody_else
     MySheetClaim:
       type: object
       properties:
@@ -20299,6 +20632,7 @@ components:
       - TEAM_MANAGER
       - EVENT_ADMIN
       - MATCH_STARTER
+      - MATCH_SCORER
       - MEMBER
       type: string
       description: |-
@@ -20311,6 +20645,7 @@ components:
         * `TEAM_MANAGER` - Team manager
         * `EVENT_ADMIN` - Event admin
         * `MATCH_STARTER` - Match starter
+        * `MATCH_SCORER` - Scorer of one match
         * `MEMBER` - Member
     RoundName:
       type: object
@@ -20716,6 +21051,56 @@ components:
         display_order:
           type: integer
           minimum: 0
+    Scorer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
+    ScorerChoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        asked:
+          type: boolean
+          description: Wants to score this match.
+        scores_then:
+          type: boolean
+          description: Scores another match at that time.
+        plays_then:
+          type: boolean
+          description: Plays at that time.
+        has:
+          type: integer
+          description: How many open matches this person has.
+      required:
+      - asked
+      - has
+      - id
+      - name
+      - name_hi
+      - plays_then
+      - scores_then
+      - village_unit
+      - village_unit_hi
     ScorerGuest:
       type: object
       description: Walk-in Guest serializer for Scorers — never exposes address or
@@ -21457,6 +21842,15 @@ components:
             $ref: '#/components/schemas/SyncMutationResult'
       required:
       - results
+    TakeMatchBack:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          description: Who has it now, as this phone shows it.
+      required:
+      - member_id
     TalentNominationCounts:
       type: object
       properties:

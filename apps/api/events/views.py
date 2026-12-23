@@ -2327,6 +2327,7 @@ class WorkAssignmentsView(APIView):
                     # The same for these two: their matches are on the Control page.
                     RoleAssignment.Role.EVENT_ADMIN,
                     RoleAssignment.Role.MATCH_STARTER,
+                    RoleAssignment.Role.MATCH_SCORER,
                 ],
             )
             has_global_scorer = roles.filter(

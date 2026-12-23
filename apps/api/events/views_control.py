@@ -46,7 +46,7 @@ from events.serializers_control import (
     ControlCountSerializer,
     ControlLimitsSerializer,
 )
-from events.services import event_admins, match_day, needs, news, volunteers
+from events.services import event_admins, match_day, needs, news, scoring_jobs, volunteers
 from events.services.control_board import places_of
 from events.services.current import phase_of
 from events.services.event_days import event_days
@@ -91,12 +91,54 @@ def _tell(festival: Festival) -> None:
 
 
 def _needs_for(
-    festival: Festival, leads: bool, mine: set[str], now: datetime
+    festival: Festival, leads: bool, mine: set[str], now: datetime, jobs: set[str]
 ) -> list[dict[str, Any]]:
     rows = needs_of(festival, now)
     if leads:
         return rows
-    return [n for n in rows if n["kind"] in ("LATE", "LONG") and n["module_id"] in mine]
+    return [
+        n
+        for n in rows
+        if n["kind"] in ("LATE", "LONG") and (n["module_id"] in mine or n["item_id"] in jobs)
+    ]
+
+
+def _only_mine(
+    places: list[dict[str, Any]], mine: set[str], jobs: set[str]
+) -> list[dict[str, Any]]:
+    """Whole games for those who have them, else only the matches that are this person's job."""
+    out = []
+    for place in places:
+        if place["module_id"] in mine:
+            out.append(place)
+        elif items := [i for i in place["items"] if i["id"] in jobs]:
+            out.append({**place, "items": items, "left": len(items), "done": 0})
+    return out
+
+
+def _with_scorers(
+    festival: Festival, places: list[dict[str, Any]], leads: bool
+) -> list[dict[str, Any]]:
+    """Who scores each match, and how many asked for it: only for the admins."""
+    ids = [i["id"] for p in places for i in p["items"] if i["kind"] in ("MATCH", "RACE")]
+    taken = scoring_jobs.holders(ids) if leads else {}
+    waiting = scoring_jobs.asked(festival) if leads else {}
+    return [
+        {
+            **p,
+            "items": [
+                {
+                    **i,
+                    "scorer": scoring_jobs.person(taken[i["id"]].member)
+                    if i["id"] in taken
+                    else None,
+                    "asked": len(waiting.get(i["id"], [])),
+                }
+                for i in p["items"]
+            ],
+        }
+        for p in places
+    ]
 
 
 def _area(festival: Festival, member: MemberProfile) -> str:
@@ -112,17 +154,19 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     phase = event_admin_phase(member, festival.pk)
     leads = manages or bool(phase)
     mine = {str(pk) for pk in startable_modules(member, festival)}
-    if not leads and not mine:
+    jobs = scoring_jobs.items_of(member, festival)
+    if not leads and not mine and not jobs:
         return None
     now = timezone.now()
     days = event_days(festival)
     event_runs = days is not None and days.live_from <= now < days.live_until
     places, numbers = places_of(festival)
-    waiting = _needs_for(festival, leads, mine, now)
+    waiting = _needs_for(festival, leads, mine, now, jobs)
     actions = ControlAction.objects.filter(festival=festival).select_related("made_by")
     if not leads:
-        places = [p for p in places if p["module_id"] in mine]
+        places = _only_mine(places, mine, jobs)
         actions = actions.filter(made_by=member)
+    places = _with_scorers(festival, places, leads)
     pause = ScheduleBreak.objects.filter(
         festival=festival, state=ScheduleBreak.State.ACTIVE
     ).first()
@@ -138,7 +182,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
             "manages": manages,
             "phase": phase,
             "area": _area(festival, member),
-            "start": manages or (event_runs and (phase == LIVE or bool(mine))),
+            "start": manages or (event_runs and (phase == LIVE or bool(mine or jobs))),
             "times": can_move_times(member, festival.pk),
             "people": can_decide_volunteers(member, festival.pk),
             "news": can_post_notice(member, festival.pk),
@@ -214,10 +258,11 @@ class ControlCountView(APIView):
             event_admin_phase(member, festival.pk)
         )
         mine = {str(pk) for pk in startable_modules(member, festival)}
-        if not leads and not mine:
+        jobs = scoring_jobs.items_of(member, festival)
+        if not leads and not mine and not jobs:
             return _forbidden()
         _tell(festival)
-        rows = _needs_for(festival, leads, mine, timezone.now())
+        rows = _needs_for(festival, leads, mine, timezone.now(), jobs)
         area = _area(festival, member)
         return _private({"count": sum(1 for n in rows if not area or n["area"] == area)})
 

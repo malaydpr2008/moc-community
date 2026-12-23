@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.core.cache import cache
-from django.db.models import Min
+from django.db.models import Min, Q
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
@@ -21,7 +21,7 @@ from events.models import (
     ScheduleBreak,
     VolunteerRequest,
 )
-from events.services import push
+from events.services import push, scoring_jobs
 from events.services.control_board import places_of
 from events.services.current import phase_of
 
@@ -38,6 +38,7 @@ AREAS = {
     "LATE": Area.GAMES,
     "LONG": Area.GAMES,
     "GROUPS": Area.GAMES,
+    "ASKED": Area.GAMES,
     "WINNERS": Area.STAGE,
     "NEWS": Area.STAGE,
 }
@@ -47,6 +48,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "LATE": "Not started yet: {what}",
         "LONG": "Is it over? {what}",
         "GROUPS": "All group matches are done: {what}",
+        "ASKED": "Who scores this match? {what}",
         "WINNERS": "The winners can be posted: {what}",
         "NEWS": "News waits for an OK",
         "VOLUNTEERS": "People want to help",
@@ -57,6 +59,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "LATE": "अभी शुरू नहीं हुआ: {what}",
         "LONG": "क्या यह ख़त्म हो गया? {what}",
         "GROUPS": "ग्रुप के सभी मैच हो गए: {what}",
+        "ASKED": "इस मैच का स्कोर कौन रखेगा? {what}",
         "WINNERS": "विजेता प्रकाशित कर सकते हैं: {what}",
         "NEWS": "समाचार मंज़ूरी के इंतज़ार में है",
         "VOLUNTEERS": "लोग सेवा देना चाहते हैं",
@@ -107,6 +110,7 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
     if count := news.count():
         since = news.aggregate(first=Min("created_at"))["first"]
         out.append(_need("NEWS", since.isoformat(), since, count=count))
+    out += _asked(festival)
     if phase_of(festival) != "during":
         return out
 
@@ -158,6 +162,33 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
     return out
 
 
+def _asked(festival: Festival) -> list[dict[str, Any]]:
+    """Spec 055 story 5: one thing for each match, however many volunteers want to score it."""
+    waiting = scoring_jobs.asked(festival)
+    if not waiting:
+        return []
+    out = []
+    places, _ = places_of(festival)
+    for place in places:
+        for item in place["items"]:
+            if rows := waiting.get(item["id"]):
+                what, what_hi = _what(place, item)
+                out.append(
+                    _need(
+                        "ASKED",
+                        item["id"],
+                        rows[0].asked_at,
+                        place=place["key"],
+                        module_id=place["module_id"],
+                        item_id=item["id"],
+                        what=what,
+                        what_hi=what_hi,
+                        count=len(rows),
+                    )
+                )
+    return out
+
+
 def _first_seen(key: str, now: datetime) -> datetime:
     """For things that no field dates: when we first noticed them."""
     name = f"moc_community:need-seen:{key}"
@@ -200,8 +231,10 @@ def _groups_done(festival: Festival, now: datetime) -> list[dict[str, Any]]:
 # ---- Alerts --------------------------------------------------------------------------------
 
 
-def _helpers(festival: Festival, module_id: str | None) -> list[PushSubscription]:
-    """Scorers and match starters of this game with a task: they stand next to it."""
+def _helpers(
+    festival: Festival, module_id: str | None, item_id: str | None
+) -> list[PushSubscription]:
+    """The scorer of the match, and who has a task in its game: they stand next to it."""
     if not module_id:
         return []
     roles = RoleAssignment.objects.filter(
@@ -210,7 +243,11 @@ def _helpers(festival: Festival, module_id: str | None) -> list[PushSubscription
         ends_at__isnull=False,
     )
     return list(
-        PushSubscription.objects.filter(festival=festival, member_id__in=roles.values("member_id"))
+        PushSubscription.objects.filter(
+            Q(member_id__in=roles.values("member_id"))
+            | Q(member_id__in=[h.member_id for h in scoring_jobs.holders([item_id]).values()]),
+            festival=festival,
+        )
     )
 
 
@@ -245,7 +282,9 @@ def _first(
         found = {p.pk: p for p in push.first_phones(festival, area)}
         for need in new:
             if need["kind"] in ("LATE", "LONG"):
-                found.update({p.pk: p for p in _helpers(festival, need["module_id"])})
+                found.update(
+                    {p.pk: p for p in _helpers(festival, need["module_id"], need["item_id"])}
+                )
         return list(found.values())
 
     return phones

@@ -21,9 +21,9 @@
 
 ## Left for later
 
-- [ ] T020 Alert to the organizers when news waits
+- [x] T020 Alert to the organizers when news waits
 - [ ] T021 Drafts written by the results (story 4)
-- [ ] T022 News on the front page (with spec 044)
+- [x] T022 News on the front page (with spec 044)
 - [ ] T023 "Post from this person without asking me" (story 6)
 - [ ] T024 A way to news from a match that has just ended, with the match chosen already
 - [ ] T025 One line about the channel at the end of each news, and ready texts for the channel (spec 053, T020 and T021)

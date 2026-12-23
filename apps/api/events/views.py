@@ -135,11 +135,13 @@ from events.serializers import (
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
+from events.serializers_news import NewsPostSerializer
 from events.services import (
     category_modules,
     draws,
     eligibility,
     innings_stats,
+    news,
     push,
     setup,
     volunteers,
@@ -3139,6 +3141,7 @@ class HomeView(APIView):
             "upcoming": FestivalListSerializer(upcoming, many=True, context=ctx).data,
             "finished": FestivalListSerializer(finished, many=True, context=ctx).data,
             "latest_winners": CategoryWinnersSerializer(latest_winners(6, request), many=True).data,
+            "latest_news": NewsPostSerializer(news.latest(3), many=True).data,
             # Spec 019 US8: "4 matches live" on the events index.
             "live_counts": [{"slug": f.slug, **live_counts(f)} for f in live_now],
             "rankings": stats_rankings(limit=3)["games"],
@@ -3213,6 +3216,7 @@ class FestivalLiveFeedView(APIView):
         feed = cached_feed(festival)
         push.check_soon(festival)
         volunteers.tell_organizers(festival)
+        news.tell_waiting(festival)
         live_mods = list(
             ActivityModule.objects.filter(
                 festival=festival,

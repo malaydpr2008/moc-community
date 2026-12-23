@@ -21,6 +21,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import RoleAssignment
 from events.models import (
     EventNotice,
     EventRegistration,
@@ -251,6 +252,35 @@ def notify_notice(notice: EventNotice) -> None:
         deliver(PushSubscription.objects.filter(festival=festival), f"notice:{item.id}", build)
 
     _run_later(job)
+
+
+def something_new(kind: str, festival: Festival) -> None:
+    """Remember that there is something to tell the staff of this event about."""
+    cache.set(f"moc_community:{kind}-new:{festival.pk}", 1, 24 * 3600)
+
+
+def time_to_tell(kind: str, festival: Festival, every: int) -> bool:
+    """True when there is something new and the last alert of this kind is `every` seconds old.
+    What came in between is told by the next call, which the live page makes."""
+    fresh = f"moc_community:{kind}-new:{festival.pk}"
+    if not enabled() or not cache.get(fresh):
+        return False
+    if not cache.add(f"moc_community:{kind}-told:{festival.pk}", 1, every):
+        return False
+    cache.delete(fresh)
+    return True
+
+
+def staff_phones(festival: Festival, *, editors: bool = False) -> list[PushSubscription]:
+    """Phones of the people who run this event; with `editors` also of the site's Editors."""
+    managers = Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.pk)
+    who = managers & Q(role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER])
+    if editors:
+        who |= Q(role=RoleAssignment.Role.EDITOR, scope_festival_id__isnull=True)
+    roles = RoleAssignment.objects.filter(who, scope_module_id__isnull=True)
+    return list(
+        PushSubscription.objects.filter(festival=festival, member_id__in=roles.values("member_id"))
+    )
 
 
 def check_soon(festival: Festival) -> None:

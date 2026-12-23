@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { CategoryWinners, FestivalDetail, FestivalSections } from "@moc-community/api-client";
+import type { CategoryWinners, FestivalDetail, FestivalSections, NewsPost } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { HeroTools } from "@/components/domain/event-site/hero-tools";
@@ -12,6 +12,7 @@ import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
+import { HomeNews } from "@/components/domain/news/home-news";
 import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
 import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
 import { InviteBox } from "@/components/domain/site/invite";
@@ -290,11 +291,13 @@ export function EventHome({
   initial = null,
   sections = null,
   winners = [],
+  news = [],
 }: {
   slug: string;
   initial?: FestivalDetail | null;
   sections?: FestivalSections | null;
   winners?: CategoryWinners[];
+  news?: NewsPost[];
 }) {
   const t = useTranslations("eventHome");
   const tEvents = useTranslations("events");
@@ -346,6 +349,9 @@ export function EventHome({
       </TextLink>
     </section>
   );
+
+  const after = plan.phase === "after";
+  const newsBlock = <HomeNews key={festival.slug} slug={festival.slug} first={news} lead={after} live={during} />;
 
   const results = medals.length > 0 && (
     <section>
@@ -429,6 +435,7 @@ export function EventHome({
             </section>
           )}
           {during && <div className="lg:hidden">{people}</div>}
+          {during && newsBlock}
           {finished.length > 0 && (
             <section>
               <h2 className={H2}>{t("justFinished")}</h2>
@@ -449,7 +456,9 @@ export function EventHome({
               </PlainList>
             </section>
           )}
+          {after && newsBlock}
           {results}
+          {plan.phase === "before" && newsBlock}
           {!during && <ChannelBox />}
           {games}
           {festival.volunteers_open && <VolunteerBox slug={festival.slug} />}

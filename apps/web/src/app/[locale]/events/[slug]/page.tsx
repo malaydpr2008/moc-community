@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import type { CategoryWinners, FestivalDetail, FestivalSections } from "@moc-community/api-client";
+import type { CategoryWinners, FestivalDetail, FestivalSections, NewsPage } from "@moc-community/api-client";
 
 import { EventHome } from "@/components/domain/event-site/event-home";
+import { newsListPath } from "@/lib/events/news-api";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
 
@@ -22,13 +23,17 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
     fetchPublicJson<FestivalDetail>(`${path}/`, 30),
     fetchPublicJson<FestivalSections>(`${path}/sections/`, 30),
   ]);
-  const winners = sections?.winners ? await fetchPublicJson<CategoryWinners[]>(`${path}/winners/`, 30) : null;
+  const [winners, news] = await Promise.all([
+    sections?.winners ? fetchPublicJson<CategoryWinners[]>(`${path}/winners/`, 30) : null,
+    sections?.news ? fetchPublicJson<NewsPage>(newsListPath(slug), 15) : null,
+  ]);
   return (
     <EventHome
       slug={detail?.slug ?? slug}
       initial={detail}
       sections={sections}
       winners={winners ?? []}
+      news={news?.posts}
     />
   );
 }

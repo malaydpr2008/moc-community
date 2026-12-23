@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 from typing import Any
 from uuid import UUID
 
@@ -33,12 +34,14 @@ from events.models import (
     PunchLine,
 )
 from events.permissions import can_post_notice, can_send_news
+from events.services import push
 from events.services.winners import category_podium
 
 State = NewsPost.State
 PLACES = ("winner", "champion", "name", "village", "game", "group", "score")
 PLACE = re.compile(r"\{([^{}]*)\}")
 SUBJECTS = 40
+TELL_EVERY = 10 * 60
 SMALL_SIDE = 640
 PAGE = 20
 # What each kind of news is about.
@@ -48,6 +51,14 @@ ABOUT: dict[str, tuple[str, ...]] = {
     NewsKind.STAGE: ("performance",),
     NewsKind.MOMENT: (),
     NewsKind.NOTICE: (),
+}
+TEXTS = {
+    "en": {"one": "News to look at", "many": "News to look at: {count}", "tap": "Tap to post it."},
+    "hi": {
+        "one": "नया समाचार देखें",
+        "many": "देखने के लिए समाचार: {count}",
+        "tap": "प्रकाशित करने के लिए दबाएँ।",
+    },
 }
 Values = dict[str, tuple[str, str]]
 
@@ -388,7 +399,37 @@ def send(
     except Exception:
         _drop_files(post)
         raise
+    if post.state == State.WAITING:
+        push.something_new("news", festival)
+        tell_waiting(festival)
     return post, True
+
+
+def tell_waiting(festival: Festival) -> None:
+    """An alert to those who decide: at once, then at most every 10 minutes for all that waits. The
+    live page calls it too, so that news which came right after an alert is not forgotten."""
+    if not push.time_to_tell("news", festival, TELL_EVERY):
+        return
+
+    def job() -> None:
+        waiting = list(NewsPost.objects.filter(festival=festival, state=State.WAITING)[:100])
+        if not waiting:
+            return
+
+        def build(language: str) -> dict[str, Any]:
+            text = TEXTS[language]
+            one = waiting[0] if len(waiting) == 1 else None
+            line = one and push._pick(language, one.line, one.line_hi)
+            return {
+                "title": text["one"] if one else text["many"].format(count=len(waiting)),
+                "body": line or text["tap"],
+                "url": f"{'/hi' if language == 'hi' else ''}/work/events/{festival.slug}/news",
+                "tag": f"news:{festival.pk}",
+            }
+
+        push.deliver(push.staff_phones(festival, editors=True), f"news:{time.time_ns()}", build)
+
+    push._run_later(job)
 
 
 def _drop_files(post: NewsPost) -> None:
@@ -474,6 +515,14 @@ _SHOWN = (
 
 def posted(festival: Festival) -> QuerySet[NewsPost]:
     return NewsPost.objects.filter(festival=festival, state=State.POSTED).select_related(*_SHOWN)
+
+
+def latest(limit: int) -> list[dict[str, Any]]:
+    """The newest of all public events, for the first page between two events."""
+    posts = NewsPost.objects.filter(
+        state=State.POSTED, festival__is_published=True, festival__is_casual_bucket=False
+    )
+    return [shown(p) for p in posts.select_related(*_SHOWN)[:limit]]
 
 
 def _about(post: NewsPost) -> EventCategory | None:

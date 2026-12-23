@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { AlertsCard } from "@/components/domain/live/my-event";
 import { BUTTON, DARK, INPUT, LINE, PROBLEM, troubleOf, useSignedIn, type Trouble } from "@/components/domain/news/bits";
 import { WaitingNewsList } from "@/components/domain/news/waiting-news-list";
 import { TextLink } from "@/components/domain/site/plain-list";
@@ -252,6 +253,7 @@ export function NewsDesk({ slug }: { slug: string }) {
               {waiting.length ? <ul className="space-y-3">{waiting.map(card)}</ul> : <p className="rounded-xl bg-secondary p-4">{t("nothingWaits")}</p>}
             </section>
           )}
+          {data.can_post && <AlertsCard slug={slug} purpose={t("alerts")} />}
           {others.length > 0 && (
             <section className="space-y-3">
               <h2 className="font-heading text-xl font-bold">{t(data.can_post ? "earlier" : "yours")}</h2>

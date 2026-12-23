@@ -12,12 +12,11 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile
 from core.history import diff, record
 from core.whatsapp import LinkError, group_link
 from events.models import (
@@ -213,7 +212,7 @@ def offer(
         row.status = Status.APPROVED
     row.save()
     if new:
-        cache.set(f"moc_community:volunteers-new:{festival.pk}", 1, 24 * 3600)
+        push.something_new("volunteers", festival)
         tell_organizers(festival)
 
 
@@ -338,19 +337,6 @@ def set_group_link(festival: Festival, raw: str, actor: MemberProfile) -> None:
 # ---- Alerts --------------------------------------------------------------------------------
 
 
-def _organizer_phones(festival: Festival) -> list[PushSubscription]:
-    organizers = RoleAssignment.objects.filter(
-        Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.pk),
-        role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
-        scope_module_id__isnull=True,
-    )
-    return list(
-        PushSubscription.objects.filter(
-            festival=festival, member_id__in=organizers.values("member_id")
-        )
-    )
-
-
 def _page(festival: Festival, language: str, staff: bool) -> str:
     prefix = "/hi" if language == "hi" else ""
     if staff:
@@ -365,12 +351,8 @@ def _words(tasks: Iterable[str], language: str) -> str:
 def tell_organizers(festival: Festival) -> None:
     """One alert for all new requests, at most every 15 minutes. The live page calls it too, so
     that requests which came right after an alert are not forgotten."""
-    fresh = f"moc_community:volunteers-new:{festival.pk}"
-    if not push.enabled() or not cache.get(fresh):
+    if not push.time_to_tell("volunteers", festival, TELL_EVERY):
         return
-    if not cache.add(f"moc_community:volunteers-told:{festival.pk}", 1, TELL_EVERY):
-        return
-    cache.delete(fresh)
 
     def job() -> None:
         waiting = list(
@@ -398,7 +380,7 @@ def tell_organizers(festival: Festival) -> None:
                 "tag": f"volunteers:{festival.pk}",
             }
 
-        push.deliver(_organizer_phones(festival), f"volunteers:{time.time_ns()}", build)
+        push.deliver(push.staff_phones(festival), f"volunteers:{time.time_ns()}", build)
 
     push._run_later(job)
 
@@ -420,7 +402,7 @@ def _tell_gone(festival: Festival, member: MemberProfile) -> None:
 
     push._run_later(
         lambda: push.deliver(
-            _organizer_phones(festival), f"volunteer-gone:{member.pk}:{time.time_ns()}", build
+            push.staff_phones(festival), f"volunteer-gone:{member.pk}:{time.time_ns()}", build
         )
     )
 

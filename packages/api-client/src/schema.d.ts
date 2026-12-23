@@ -5376,6 +5376,8 @@ export interface components {
             upcoming: components["schemas"]["FestivalList"][];
             finished: components["schemas"]["FestivalList"][];
             latest_winners: components["schemas"]["CategoryWinners"][];
+            /** @description The newest three of all events. */
+            latest_news: components["schemas"]["NewsPost"][];
             rankings: components["schemas"]["GameRanking"][];
             live_counts: components["schemas"]["EventLiveCount"][];
         };

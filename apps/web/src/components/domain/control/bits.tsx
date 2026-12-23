@@ -8,6 +8,7 @@ import * as React from "react";
 import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
+import { AlertTriangle } from "lucide-react";
 import { minutesLate, minutesOver, nowAndNext } from "@/lib/control";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -181,8 +182,34 @@ export interface ItemDo {
   open: (view: string) => void;
 }
 
+/** Somebody of this match is live at another place. Start works all the same. */
+function AlsoPlaying({ item }: { item: ControlItem }) {
+  const t = useTranslations("control");
+  const locale = useLocale();
+  if (!item.also_playing?.length) return null;
+  return (
+    <ul className="space-y-1 rounded-lg bg-amber-100 px-3 py-2 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">
+      {item.also_playing.map((x) => (
+        <li key={`${x.name}${x.place}`} className="flex items-start gap-2 break-words">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          {t("alsoPlaying", { name: pickField(locale, x, "name"), place: pickField(locale, x, "place") })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The buttons that fit to what runs or waits: one large one, and what is needed beside it. */
-export function ItemActions({ item, place, act }: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
+export function ItemActions(props: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
+  return (
+    <>
+      <AlsoPlaying item={props.item} />
+      <Buttons {...props} />
+    </>
+  );
+}
+
+function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
   const t = useTranslations("control");
   const names = useNames();
   const about = names.item(item, place);
@@ -320,6 +347,7 @@ export function NeedCard({
   may,
   act,
   onLater,
+  children,
 }: {
   need: ControlNeed;
   slug: string;
@@ -329,6 +357,7 @@ export function NeedCard({
   may: boolean;
   act: ItemDo;
   onLater: () => void;
+  children?: React.ReactNode;
 }) {
   const t = useTranslations("control");
   const locale = useLocale();
@@ -397,6 +426,7 @@ export function NeedCard({
         </>
       )}
       {item && place && !long && may && <ItemActions item={item} place={place} act={act} />}
+      {children}
     </li>
   );
 }

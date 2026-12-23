@@ -22,6 +22,11 @@ It is a command and not a record to edit: it is not pulled to phones.
 - Finals keep their time unless the organizer ticks them. Someone with a task for one game cannot move other matches.
 - A race without a draw takes its places from taps. A stage program with judges takes them only from complete marks without a tie.
 
+- What is late or too long comes with each match (`late_after`, `long_after`), from two fields of the event.
+- `also_playing` names who is live elsewhere. Races are left out: they last too long to say where somebody is.
+- A place sends 12 items at most. `more_today` has the number and the end of the rest, for the end of the day.
+- The black button asks `control/count/` once a minute. This also starts the alerts, so they go out while any staff page is open.
+
 ## On the phone
 
 - `useControl` shows the last board with the waiting taps on top (`withWaiting` in `lib/control.ts`). The board is kept in

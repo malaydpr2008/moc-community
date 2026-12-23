@@ -5,10 +5,13 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import ceil
 from statistics import median
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -20,6 +23,7 @@ from events.models import (
     Match,
     PerformanceEntry,
     ScheduleBlock,
+    TeamMember,
 )
 from events.services.brackets import needs_winner
 from events.services.caps import ACTIVE_STATUSES
@@ -31,6 +35,7 @@ LEARN_FROM = 5  # FR-007: finished matches of a game before their real length co
 ITEMS = 12  # What one place shows; more than one phone needs without internet.
 RACE_ENTRIES = 120
 CACHE_SECONDS = 3
+NO_MORE = {"count": 0, "finals": 0, "ends_at": None, "finals_end_at": None}
 
 MATCH_RELATED = (
     "category__module",
@@ -139,6 +144,9 @@ def _item(kind: str, pk: Any, **more: Any) -> dict[str, Any]:
         "planned_at": None,
         "started_at": None,
         "usual_minutes": USUAL_MINUTES,
+        "late_after": 5,
+        "long_after": USUAL_MINUTES,
+        "also_playing": [],
         "needs_winner": False,
         "sides_known": True,
         "is_final": False,
@@ -224,6 +232,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 "name_hi": name_hi,
                 "items": [],
                 "done": 0,
+                "more_today": NO_MORE,
                 "winners_ready": False,
                 "category_id": None,
             },
@@ -349,9 +358,90 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         for spot in sorted(places[module.pk].values(), key=lambda s: (s["name"], s["key"])):
             spot["items"].sort(key=lambda i: _order(i, far))
             spot["left"] = len(spot["items"])
+            spot["more_today"] = _more_today(spot["items"][ITEMS:], now)
             spot["items"] = spot["items"][:ITEMS]
+            for item in spot["items"]:
+                item["late_after"] = festival.late_minutes
+                item["long_after"] = ceil(
+                    item["usual_minutes"] * (100 + festival.long_percent) / 100
+                )
             rows.append(spot)
+    regs = {m.pk: (m.side_a_registration, m.side_b_registration) for m in matches}
+    regs |= {p.pk: (p.registration,) for p in performances}
+    _mark_people_in_two_places(rows, regs)
     return rows, {"done": done}
+
+
+def _more_today(items: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """What the phone does not get of a long list, for "the day ends at" before times are moved."""
+    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
+    out = dict(NO_MORE)
+    for item in items:
+        start = item["planned_at"]
+        if item["status"] != "READY" or start is None:
+            continue
+        if start.astimezone(zone).date() != now.astimezone(zone).date():
+            continue
+        count, ends = ("finals", "finals_end_at") if item["is_final"] else ("count", "ends_at")
+        end = start + timedelta(minutes=item["usual_minutes"])
+        out[count] += 1
+        out[ends] = max(out[ends] or end, end)
+    return out
+
+
+def _mark_people_in_two_places(
+    rows: list[dict[str, Any]], regs: dict[UUID, tuple[EventRegistration | None, ...]]
+) -> None:
+    """Whoever plays or performs right now, on their other matches: Start works, with a warning."""
+    shown = [
+        (row, item)
+        for row in rows
+        for item in row["items"]
+        if item["kind"] in ("MATCH", "PERFORMANCE")
+    ]
+    if not any(item["status"] == "LIVE" for _, item in shown):
+        return
+    sides = {item["id"]: [r for r in regs[UUID(item["id"])] if r] for _, item in shown}
+    squads: dict[UUID, dict[UUID, tuple[str, str]]] = defaultdict(dict)
+    teams = {r.team_id for found in sides.values() for r in found if r.team_id}
+    for team_id, *person in TeamMember.objects.filter(
+        team__in=teams, member__isnull=False
+    ).values_list("team_id", "member_id", "member__full_name", "member__full_name_hi"):
+        squads[team_id][person[0]] = (person[1], person[2])
+
+    def people(item: dict[str, Any]) -> dict[UUID, tuple[str, str]]:
+        out: dict[UUID, tuple[str, str]] = {}
+        for reg in sides[item["id"]]:
+            if reg.member_id and reg.member:
+                out[reg.member_id] = (reg.member.full_name, reg.member.full_name_hi)
+            if reg.team_id:
+                out |= squads[reg.team_id]
+        return out
+
+    of = {item["id"]: people(item) for _, item in shown}
+    playing: dict[UUID, list[tuple[dict[str, Any], str]]] = defaultdict(list)
+    for row, item in shown:
+        if item["status"] == "LIVE":
+            for pk in of[item["id"]]:
+                playing[pk].append((row, item["id"]))
+    for _, item in shown:
+        found = [
+            {
+                "name": names[0],
+                "name_hi": names[1],
+                "place": _spot_name(row, ""),
+                "place_hi": _spot_name(row, "_hi"),
+            }
+            for pk, names in of[item["id"]].items()
+            for row, other in playing.get(pk, [])
+            if other != item["id"]
+        ]
+        item["also_playing"] = found[:3]
+
+
+def _spot_name(row: dict[str, Any], suffix: str) -> str:
+    game = row[f"module_name{suffix}"] or row["module_name"] or row["module_name_hi"]
+    return " · ".join(p for p in (game, row[f"name{suffix}"] or row["name"]) if p)
 
 
 def places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]:

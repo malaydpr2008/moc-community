@@ -100,6 +100,12 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 87 | Made-up people have no phone number and the village "Practice" | A call must not reach a stranger, and staff see who is made up | Our choice | 054 FR-009 |
 | 88 | "Start over" keeps the event admins and their alerts | Nobody has to be named or turn alerts on again | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
 | 89 | Practice matches stay out of the lists of site admins; Control has a "Practice" mark | Nobody mixes them up with the real event | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
+| 90 | The practice event goes live | The owner said yes after the pictures | Decided | PR 74 |
+| 91 | Quick control is finished before helpers and the plan of both days | Three people practise with it this week | Our choice after "do what is recommended" | 046 tasks |
+| 92 | Control is a round black button on every page, with the number of the first tab. Not on scoring pages | One tap from everywhere, but it must not cover the buttons of a scorer | Our choice | [046 plan](../specs/046-quick-control/plan.md) |
+| 93 | A player who is live at two places gives a warning before Start, never a refusal | The person at the court knows better than the site | Our choice | 046 edge cases |
+| 94 | Only the organizer sets when something is late or too long, for the whole event | Event admins would get different alerts otherwise | Our choice | 046 FR-008 |
+| 95 | The owner can call an event admin who did not answer. The number shows only for the call, and the call is kept | The same rule as for players | Our choice | 054 T011 |
 
 ## 2026-12-22, made while building volunteers
 

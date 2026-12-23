@@ -73,7 +73,10 @@ from events.views_clean_up import EventDeleteView, FreshStartView, PracticeEvent
 from events.views_control import (
     CallPlayerView,
     ControlBoardView,
+    ControlCountView,
+    ControlLimitsView,
     ControlPeopleView,
+    EventAdminCallView,
     EventAdminPeopleView,
     EventAdminsView,
     EventAdminView,
@@ -860,6 +863,16 @@ urlpatterns = [
     ),
     path("festivals/<slug:slug>/control/", ControlBoardView.as_view(), name="festival-control"),
     path(
+        "festivals/<slug:slug>/control/count/",
+        ControlCountView.as_view(),
+        name="festival-control-count",
+    ),
+    path(
+        "festivals/<slug:slug>/control/limits/",
+        ControlLimitsView.as_view(),
+        name="festival-control-limits",
+    ),
+    path(
         "festivals/<slug:slug>/control/matches/<uuid:match_id>/players/",
         MatchPlayersView.as_view(),
         name="festival-control-players",
@@ -884,6 +897,11 @@ urlpatterns = [
         "festivals/<slug:slug>/event-admins/people/",
         EventAdminPeopleView.as_view(),
         name="festival-admins-people",
+    ),
+    path(
+        "festivals/<slug:slug>/event-admins/<uuid:role_id>/call/",
+        EventAdminCallView.as_view(),
+        name="festival-admin-call",
     ),
     path(
         "festivals/<slug:slug>/event-admins/<uuid:role_id>/",

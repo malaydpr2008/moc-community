@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -40,7 +41,11 @@ from events.serializers_admins import (
     PlayerPhoneSerializer,
     StopEventAdminsSerializer,
 )
-from events.serializers_control import ControlBoardSerializer
+from events.serializers_control import (
+    ControlBoardSerializer,
+    ControlCountSerializer,
+    ControlLimitsSerializer,
+)
 from events.services import event_admins, match_day, needs, news, volunteers
 from events.services.control_board import places_of
 from events.services.current import phase_of
@@ -78,6 +83,29 @@ def _person(member: MemberProfile) -> dict[str, Any]:
 # ---- Control ---------------------------------------------------------------------------------
 
 
+def _tell(festival: Festival) -> None:
+    """The live page does this too, but nobody may be looking at it, or it is hidden."""
+    volunteers.tell_organizers(festival)
+    news.tell_waiting(festival)
+    needs.tick(festival)
+
+
+def _needs_for(
+    festival: Festival, leads: bool, mine: set[str], now: datetime
+) -> list[dict[str, Any]]:
+    rows = needs_of(festival, now)
+    if leads:
+        return rows
+    return [n for n in rows if n["kind"] in ("LATE", "LONG") and n["module_id"] in mine]
+
+
+def _area(festival: Festival, member: MemberProfile) -> str:
+    role = RoleAssignment.objects.filter(
+        member=member, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=festival.pk
+    ).first()
+    return role.area if role else ""
+
+
 def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     """Only what this person works with; None for people without any work here."""
     manages = can_manage_festival(member, festival.pk)
@@ -90,17 +118,13 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     days = event_days(festival)
     event_runs = days is not None and days.live_from <= now < days.live_until
     places, numbers = places_of(festival)
-    needs = needs_of(festival, now)
+    waiting = _needs_for(festival, leads, mine, now)
     actions = ControlAction.objects.filter(festival=festival).select_related("made_by")
     if not leads:
         places = [p for p in places if p["module_id"] in mine]
-        needs = [n for n in needs if n["kind"] in ("LATE", "LONG") and n["module_id"] in mine]
         actions = actions.filter(made_by=member)
     pause = ScheduleBreak.objects.filter(
         festival=festival, state=ScheduleBreak.State.ACTIVE
-    ).first()
-    role = RoleAssignment.objects.filter(
-        member=member, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=festival.pk
     ).first()
     return {
         "festival_id": festival.pk,
@@ -113,15 +137,19 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         "rights": {
             "manages": manages,
             "phase": phase,
-            "area": role.area if role else "",
+            "area": _area(festival, member),
             "start": manages or (event_runs and (phase == LIVE or bool(mine))),
             "times": can_move_times(member, festival.pk),
             "people": can_decide_volunteers(member, festival.pk),
             "news": can_post_notice(member, festival.pk),
             "call": can_run_event(member, festival.pk),
         },
+        "limits": {
+            "late_minutes": festival.late_minutes,
+            "long_percent": festival.long_percent,
+        },
         "places": places,
-        "needs": needs,
+        "needs": waiting,
         "pause": {
             "title": pause.title,
             "title_hi": pause.title_hi,
@@ -160,13 +188,59 @@ class ControlBoardView(APIView):
         profile = _request_profile(request)
         payload = board(festival, profile) if profile else None
         if payload is not None:
-            # The live page does this too, but nobody may be looking at it, or it is hidden.
-            volunteers.tell_organizers(festival)
-            news.tell_waiting(festival)
-            needs.tick(festival)
+            _tell(festival)
         if payload is None:
             return _forbidden()
         return _private(ControlBoardSerializer(payload).data)
+
+
+class ControlCountView(APIView):
+    """For the button on every page: small, because each phone of the staff asks once a minute."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="countControlNeeds",
+        summary="How many things need this person now",
+        tags=["Control"],
+        responses={200: ControlCountSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _event(slug)
+        member = _request_profile(request)
+        if member is None:
+            return _forbidden()
+        leads = can_manage_festival(member, festival.pk) or bool(
+            event_admin_phase(member, festival.pk)
+        )
+        mine = {str(pk) for pk in startable_modules(member, festival)}
+        if not leads and not mine:
+            return _forbidden()
+        _tell(festival)
+        rows = _needs_for(festival, leads, mine, timezone.now())
+        area = _area(festival, member)
+        return _private({"count": sum(1 for n in rows if not area or n["area"] == area)})
+
+
+class ControlLimitsView(APIView):
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="setControlLimits",
+        summary="When something is late, and when a match takes too long (Organizer)",
+        tags=["Control"],
+        request=ControlLimitsSerializer,
+        responses={200: ControlLimitsSerializer},
+    )
+    def put(self, request: Request, slug: str) -> Response:
+        festival = _event(slug)
+        member = _request_profile(request)
+        if member is None or not can_manage_festival(member, festival.pk):
+            return _forbidden()
+        body = ControlLimitsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        match_day.set_limits(festival, **body.validated_data, actor=member)
+        return _private(body.validated_data)
 
 
 # ---- A player is missing, a player is late -----------------------------------------------------
@@ -323,7 +397,13 @@ def _team_payload(festival: Festival) -> dict[str, Any]:
         "live_from": days.live_from if days else None,
         "ends_at": days.ends_at if days else None,
         "people": [
-            {**_person(r.member), "id": r.pk, "member_id": r.member_id, "area": r.area}
+            {
+                **_person(r.member),
+                "id": r.pk,
+                "member_id": r.member_id,
+                "area": r.area,
+                "can_call": bool(r.member.phone),
+            }
             for r in rows
         ],
         "did": [line(r) for r in did],
@@ -392,6 +472,27 @@ class EventAdminView(_OwnerView):
         festival = _event(slug)
         event_admins.remove(festival, role_id, _owner(request))
         return self.answer(festival)
+
+
+class EventAdminCallView(_OwnerView):
+    throttle_scope = "control_call"
+
+    def get_throttles(self) -> list[BaseThrottle]:
+        return [ScopedRateThrottle()]
+
+    @extend_schema(
+        operation_id="callEventAdmin",
+        summary="The number of an event admin who does not answer, for this call",
+        tags=["Event admins"],
+        request=None,
+        responses={200: PlayerPhoneSerializer},
+    )
+    def post(self, request: Request, slug: str, role_id: UUID) -> Response:
+        try:
+            phone = event_admins.phone_of(_event(slug), role_id, _owner(request))
+        except event_admins.EventAdminError as exc:
+            return _refused(exc)
+        return _private({"phone": phone})
 
 
 class EventAdminPeopleView(_OwnerView):

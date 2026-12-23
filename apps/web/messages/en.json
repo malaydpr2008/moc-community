@@ -5313,7 +5313,8 @@
     "help": {
       "offlineCall": "No internet right now. Calling and alerts need it. You can still tap who did not come.",
       "callFailed": "That did not work. Please try again.",
-      "tooManyCalls": "Too many calls in a short time. Please wait a little."
+      "tooManyCalls": "Too many calls in a short time. Please wait a little.",
+      "offlineLimits": "No internet right now. This needs it."
     },
     "lateQuestion": "Someone came late and wants to play?",
     "lateOnlyFree": "Possible only while the group has room.",
@@ -5425,7 +5426,24 @@
       "sides_unknown": "It is not known yet who plays.",
       "who_goes_on": "Somebody has to go on from this match."
     },
-    "practice": "Practice"
+    "practice": "Practice",
+    "openControlCount": "{count, plural, one {Open Control. # thing needs you} other {Open Control. # things need you}}",
+    "limits": "When is it late?",
+    "lateAfter": "A match is late after",
+    "longAfter": "A match takes too long after",
+    "longer": {
+      "25": "A quarter more than usual",
+      "33": "One third more than usual",
+      "50": "Half more than usual",
+      "100": "Twice as long as usual"
+    },
+    "longExample": "Usual {usual} min: too long after {n} min",
+    "limitsHint": "Then it comes under “Needs you”, and the alert goes out. It counts for the whole event.",
+    "saveLimits": "Save",
+    "limitsSaved": "Saved. It counts from now on.",
+    "alsoPlaying": "{name} is playing now: {place}",
+    "endStays": "The last match still ends at about {time}.",
+    "endMoves": "The last match then ends at about {then}, not {now}."
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5531,7 +5549,8 @@
       "event_over": "The event is over.",
       "must_sign_in_first": "This person has to sign in on the website once.",
       "too_many": "More than five event admins are not possible."
-    }
+    },
+    "callAdmin": "Call {name}"
   },
   "practice": {
     "back": "Workspace",

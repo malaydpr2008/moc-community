@@ -2723,6 +2723,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlayerPhone'
           description: ''
+  /api/v1/festivals/{slug}/control/count/:
+    get:
+      operationId: countControlNeeds
+      description: 'For the button on every page: small, because each phone of the
+        staff asks once a minute.'
+      summary: How many things need this person now
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlCount'
+          description: ''
   /api/v1/festivals/{slug}/control/late/:
     get:
       operationId: listLateGroups
@@ -2779,6 +2802,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LatePlayerResult'
+          description: ''
+  /api/v1/festivals/{slug}/control/limits/:
+    put:
+      operationId: setControlLimits
+      summary: When something is late, and when a match takes too long (Organizer)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControlLimits'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ControlLimits'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ControlLimits'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlLimits'
           description: ''
   /api/v1/festivals/{slug}/control/matches/{match_id}/players/:
     get:
@@ -3088,6 +3144,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventAdminTeam'
+          description: ''
+  /api/v1/festivals/{slug}/event-admins/{role_id}/call/:
+    post:
+      operationId: callEventAdmin
+      summary: The number of an event admin who does not answer, for this call
+      parameters:
+      - in: path
+        name: role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerPhone'
           description: ''
   /api/v1/festivals/{slug}/event-admins/people/:
     get:
@@ -9515,6 +9598,22 @@ components:
         * `ACCEPTED` - ACCEPTED
         * `REVERTED` - REVERTED
         * `MANUALLY_EDITED` - MANUALLY_EDITED
+    ControlAlsoPlaying:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - place
+      - place_hi
     ControlBoard:
       type: object
       properties:
@@ -9538,6 +9637,8 @@ components:
           format: date-time
         rights:
           $ref: '#/components/schemas/ControlRights'
+        limits:
+          $ref: '#/components/schemas/ControlLimits'
         places:
           type: array
           items:
@@ -9563,6 +9664,7 @@ components:
       - done
       - event_phase
       - festival_id
+      - limits
       - live
       - needs
       - pause
@@ -9588,6 +9690,14 @@ components:
       - since
       - title
       - title_hi
+    ControlCount:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: What needs this person now.
+      required:
+      - count
     ControlDone:
       type: object
       properties:
@@ -9665,6 +9775,17 @@ components:
           nullable: true
         usual_minutes:
           type: integer
+        late_after:
+          type: integer
+          description: Minutes after the planned time.
+        long_after:
+          type: integer
+          description: Minutes after the start.
+        also_playing:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlAlsoPlaying'
+          description: Who of this match is live at another place right now.
         needs_winner:
           type: boolean
         sides_known:
@@ -9680,6 +9801,7 @@ components:
             $ref: '#/components/schemas/ControlEntry'
           description: 'Only for a race: who takes part.'
       required:
+      - also_playing
       - category_id
       - entries
       - group_name
@@ -9687,7 +9809,9 @@ components:
       - id
       - is_final
       - kind
+      - late_after
       - live_points
+      - long_after
       - needs_winner
       - planned_at
       - round_label
@@ -9747,6 +9871,40 @@ components:
         * `SHIFT` - Move times
         * `BREAK` - Break
         * `GO_ON` - Go on after a break
+    ControlLimits:
+      type: object
+      properties:
+        late_minutes:
+          type: integer
+          maximum: 60
+          minimum: 1
+        long_percent:
+          type: integer
+          maximum: 200
+          minimum: 10
+      required:
+      - late_minutes
+      - long_percent
+    ControlMoreToday:
+      type: object
+      properties:
+        count:
+          type: integer
+        finals:
+          type: integer
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        finals_end_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - count
+      - ends_at
+      - finals
+      - finals_end_at
     ControlNeed:
       type: object
       properties:
@@ -9831,6 +9989,10 @@ components:
           type: integer
         done:
           type: integer
+        more_today:
+          allOf:
+          - $ref: '#/components/schemas/ControlMoreToday'
+          description: Today's matches beyond `items`.
         winners_ready:
           type: boolean
         category_id:
@@ -9849,6 +10011,7 @@ components:
       - module_name
       - module_name_hi
       - module_slug
+      - more_today
       - name
       - name_hi
       - winners_ready
@@ -10869,8 +11032,11 @@ components:
           type: string
         area:
           $ref: '#/components/schemas/EventAdminAreaEnum'
+        can_call:
+          type: boolean
       required:
       - area
+      - can_call
       - id
       - member_id
       - name

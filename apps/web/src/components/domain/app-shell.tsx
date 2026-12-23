@@ -38,6 +38,7 @@ import {
 } from "@/lib/nav";
 import { siteInitials, siteName } from "@/lib/site/shared";
 import { useAuth } from "@/components/domain/auth-provider";
+import { ControlButton } from "@/components/domain/control/control-button";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { SyncStatusPill } from "@/components/domain/sync-status-pill";
@@ -353,6 +354,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Space so the phone bottom bar never covers the footer */}
       {!registering && <div aria-hidden="true" className="h-20 bg-secondary lg:hidden print:hidden" />}
+
+      <ControlButton />
 
       <nav
         aria-label={tNav("phoneMenu")}

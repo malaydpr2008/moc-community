@@ -17,6 +17,7 @@ class EventAdminSerializer(serializers.Serializer):
     village_unit = serializers.CharField()
     village_unit_hi = serializers.CharField()
     area = serializers.ChoiceField(choices=Area.choices)
+    can_call = serializers.BooleanField()
 
 
 class DidSerializer(serializers.Serializer):

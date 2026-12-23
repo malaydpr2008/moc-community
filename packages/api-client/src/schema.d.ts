@@ -1204,6 +1204,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/control/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quick control: every place, what needs somebody, and what was done last */
+        get: operations["getControlBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/call/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The number of one missing player, for this call; every call is kept
+         * @description Organizers always, event admins on the event days.
+         */
+        post: operations["callPlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/late/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Groups for one person, and whether a place is free
+         * @description Organizers always, event admins on the event days.
+         */
+        get: operations["listLateGroups"];
+        put?: never;
+        /**
+         * Add a late player while a place is free
+         * @description Organizers always, event admins on the event days.
+         */
+        post: operations["addLatePlayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/matches/{match_id}/players/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The players of a match, and whether they can be called; never a number
+         * @description Organizers always, event admins on the event days.
+         */
+        get: operations["listMatchPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a person by name or village; only name and village come back
+         * @description Organizers always, event admins on the event days.
+         */
+        get: operations["findPerson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -1260,6 +1361,59 @@ export interface paths {
          * @description AllowAny POST (rate-limited) to suggest row edits; staff-only GET review list.
          */
         post: operations["submitRegistrationEditSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/event-admins/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The event admins of an event and what they did (site admin only) */
+        get: operations["listEventAdmins"];
+        /** Stop all event admins of this event at once, or let them go on */
+        put: operations["stopEventAdmins"];
+        /** Make a member event admin of this event, or change their area */
+        post: operations["chooseEventAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/event-admins/{role_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take the role of an event admin away */
+        delete: operations["removeEventAdmin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/event-admins/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Members who have signed in, by name or village */
+        get: operations["findFutureEventAdmin"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2194,7 +2348,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who wants to help at an event (organizers only) */
+        /**
+         * Who wants to help at an event (organizers and event admins)
+         * @description Also for event admins (ADR 0016).
+         */
         get: operations["listVolunteers"];
         put?: never;
         post?: never;
@@ -2213,9 +2370,52 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve or decline requests to help, or undo it */
+        /**
+         * Approve or decline requests to help, or undo it
+         * @description Also for event admins (ADR 0016).
+         */
         post: operations["decideVolunteers"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/volunteers/give-task/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a volunteer and give them a task with an end, in one step
+         * @description Also for event admins (ADR 0016).
+         */
+        post: operations["giveVolunteerTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/volunteers/given-tasks/{task_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a task back; the person stays in the team
+         * @description Also for event admins (ADR 0016).
+         */
+        delete: operations["takeVolunteerTask"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3999,6 +4199,12 @@ export interface components {
             already: number;
             skipped: number;
         };
+        CallPlayer: {
+            /** Format: uuid */
+            match_id: string;
+            /** Format: uuid */
+            member_id: string;
+        };
         CallingQueueConfig: {
             ordered_entry_ids?: string[];
             calling_queue_locked?: boolean;
@@ -4199,6 +4405,11 @@ export interface components {
             division_slug: string;
             year: number | null;
         };
+        ChooseEventAdmin: {
+            /** Format: uuid */
+            member_id: string;
+            area: components["schemas"]["EventAdminAreaEnum"];
+        };
         ClaimActivity: {
             /** Format: uuid */
             registration_id: string;
@@ -4271,6 +4482,174 @@ export interface components {
          * @enum {string}
          */
         ConflictResolveRequestActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
+        ControlBoard: {
+            title: string;
+            title_hi: string;
+            /** Format: date */
+            start_date: string | null;
+            event_phase: components["schemas"]["EventPhaseEnum"];
+            /** Format: date-time */
+            server_now: string;
+            rights: components["schemas"]["ControlRights"];
+            places: components["schemas"]["ControlPlace"][];
+            needs: components["schemas"]["ControlNeed"][];
+            pause: components["schemas"]["ControlBreak"] | null;
+            live: number;
+            done: number;
+            actions: components["schemas"]["ControlDone"][];
+        };
+        ControlBreak: {
+            title: string;
+            title_hi: string;
+            /** Format: date-time */
+            since: string | null;
+        };
+        ControlDone: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ControlKindEnum"];
+            label: string;
+            data: {
+                [key: string]: unknown;
+            };
+            who: string;
+            /** Format: date-time */
+            at: string;
+            undone: boolean;
+        };
+        ControlEntry: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ControlItem: {
+            kind: components["schemas"]["ControlItemKindEnum"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            category_id: string | null;
+            group_name: string;
+            group_name_hi: string;
+            round_label: string;
+            round_label_hi: string;
+            side_a: string;
+            side_b: string;
+            status: components["schemas"]["ControlItemStatusEnum"];
+            version: number;
+            /** Format: date-time */
+            planned_at: string | null;
+            /** Format: date-time */
+            started_at: string | null;
+            usual_minutes: number;
+            needs_winner: boolean;
+            sides_known: boolean;
+            is_final: boolean;
+            /** @description Points or innings are being scored. */
+            live_points: boolean;
+            /** @description Only for a race: who takes part. */
+            entries: components["schemas"]["ControlEntry"][];
+        };
+        /**
+         * @description * `MATCH` - Match
+         *     * `PERFORMANCE` - Performance
+         *     * `RACE` - Race or fun game
+         *     * `GAME` - The game as a whole
+         * @enum {string}
+         */
+        ControlItemKindEnum: "MATCH" | "PERFORMANCE" | "RACE" | "GAME";
+        /**
+         * @description * `READY` - Ready
+         *     * `LIVE` - Live
+         *     * `ASIDE` - Put aside
+         * @enum {string}
+         */
+        ControlItemStatusEnum: "READY" | "LIVE" | "ASIDE";
+        /**
+         * @description * `START` - Start
+         *     * `RESULT` - Result
+         *     * `NOT_HERE` - Not here
+         *     * `BACK` - Bring back
+         *     * `DONE` - Done
+         *     * `PODIUM` - First three
+         *     * `PUBLISH` - Post the winners
+         *     * `CALL_BOTH` - Alert both again
+         *     * `SHIFT` - Move times
+         *     * `BREAK` - Break
+         *     * `GO_ON` - Go on after a break
+         * @enum {string}
+         */
+        ControlKindEnum: "START" | "RESULT" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlNeed: {
+            key: string;
+            kind: components["schemas"]["ControlNeedKindEnum"];
+            area: components["schemas"]["EventAdminAreaEnum"];
+            /** Format: date-time */
+            since: string;
+            place: string;
+            item_id: string | null;
+            /** Format: uuid */
+            module_id: string | null;
+            what: string;
+            what_hi: string;
+            count: number;
+        };
+        /**
+         * @description * `VOLUNTEERS` - VOLUNTEERS
+         *     * `LATE` - LATE
+         *     * `LONG` - LONG
+         *     * `GROUPS` - GROUPS
+         *     * `WINNERS` - WINNERS
+         *     * `NEWS` - NEWS
+         * @enum {string}
+         */
+        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "WINNERS" | "NEWS";
+        ControlPlace: {
+            key: string;
+            kind: components["schemas"]["ControlPlaceKindEnum"];
+            /** Format: uuid */
+            module_id: string;
+            module_name: string;
+            module_name_hi: string;
+            module_slug: string;
+            module_live: components["schemas"]["ActivityLiveStatusEnum"];
+            name: string;
+            name_hi: string;
+            items: components["schemas"]["ControlItem"][];
+            left: number;
+            done: number;
+            winners_ready: boolean;
+            /** Format: uuid */
+            category_id: string | null;
+        };
+        /**
+         * @description * `MATCHES` - Matches
+         *     * `STAGE` - Stage
+         *     * `RACE` - Race
+         *     * `GAME` - Game
+         * @enum {string}
+         */
+        ControlPlaceKindEnum: "MATCHES" | "STAGE" | "RACE" | "GAME";
+        ControlRights: {
+            /** @description An Organizer or Admin of this event. */
+            manages: boolean;
+            /**
+             * @description Only for event admins.
+             *
+             *     * `PREPARE` - Prepare
+             *     * `LIVE` - Event days
+             *     * `CORRECT` - Correct
+             */
+            phase: components["schemas"]["PhaseEnum"] | components["schemas"]["BlankEnum"];
+            area: components["schemas"]["EventAdminAreaEnum"] | components["schemas"]["BlankEnum"];
+            /** @description May start and finish now. */
+            start: boolean;
+            times: boolean;
+            /** @description Volunteers and their tasks. */
+            people: boolean;
+            news: boolean;
+            /** @description May call players and add late ones now. */
+            call: boolean;
+        };
         CulturalResultEntry: {
             performance: components["schemas"]["PerformanceEntry"];
             submitted_judges_count: number;
@@ -4327,6 +4706,28 @@ export interface components {
          * @enum {string}
          */
         DependencyStatusEnum: "ok" | "error";
+        /** @description One line of "what they did": who, when and what, as a code the page puts into words. */
+        Did: {
+            id: number;
+            /** Format: date-time */
+            at: string;
+            who: string;
+            action: string;
+            about: string;
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: uuid
+             * @description Quick control: undo this.
+             */
+            undo_control: string | null;
+            /**
+             * Format: uuid
+             * @description A task that can be taken back.
+             */
+            undo_task: string | null;
+        };
         /**
          * @description * `FORMAT` - Play format
          *     * `GROUP` - Group
@@ -4630,6 +5031,37 @@ export interface components {
          * @enum {string}
          */
         EntryTypeEnum: "SOLO" | "DOUBLES" | "TEAM" | "GROUP";
+        EventAdmin: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            member_id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            area: components["schemas"]["EventAdminAreaEnum"];
+        };
+        /**
+         * @description * `PEOPLE` - People and volunteers
+         *     * `GAMES` - Games and schedule
+         *     * `STAGE` - Stage and news
+         * @enum {string}
+         */
+        EventAdminAreaEnum: "PEOPLE" | "GAMES" | "STAGE";
+        EventAdminTeam: {
+            title: string;
+            title_hi: string;
+            stopped: boolean;
+            /** Format: date-time */
+            prepare_from: string | null;
+            /** Format: date-time */
+            live_from: string | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            people: components["schemas"]["EventAdmin"][];
+            did: components["schemas"]["Did"][];
+        };
         EventAward: {
             /** Format: uuid */
             readonly id: string;
@@ -4854,6 +5286,14 @@ export interface components {
             fun: components["schemas"]["PersonGame"][];
             over_limit: boolean;
         };
+        /**
+         * @description * `before` - before
+         *     * `during` - during
+         *     * `after` - after
+         *     * `undated` - undated
+         * @enum {string}
+         */
+        EventPhaseEnum: "before" | "during" | "after" | "undated";
         EventRegistrationCreate: {
             /** Format: uuid */
             member_id?: string | null;
@@ -5255,6 +5695,15 @@ export interface components {
             own: string[];
             items: components["schemas"]["LiveItem"][];
         };
+        /** @description No phone number, email, age or address. */
+        FoundPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+        };
         FreshStart: {
             keep: string;
             /** @default false */
@@ -5263,6 +5712,12 @@ export interface components {
             accounts: boolean;
             confirm: string;
             seen: string;
+        };
+        GameChoice: {
+            name: string;
+            name_hi: string;
+            /** Format: uuid */
+            id: string;
         };
         GameRanking: {
             module_slug: string;
@@ -5287,6 +5742,27 @@ export interface components {
          * @enum {string}
          */
         GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+        GiveTask: {
+            /**
+             * Format: uuid
+             * @description The person's request to help.
+             */
+            id: string;
+            role: components["schemas"]["VolunteerRoleEnum"];
+            /** Format: uuid */
+            module_id?: string | null;
+            half_day: string;
+        };
+        GivenTask: {
+            /** Format: uuid */
+            id: string;
+            role: components["schemas"]["VolunteerRoleEnum"];
+            /** @description A game. Empty: the whole event. */
+            place: string;
+            place_hi: string;
+            /** @description "ALL", "1M" or "2A". */
+            half_day: string;
+        };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
@@ -5963,6 +6439,34 @@ export interface components {
             manager_name: string;
             can_manage: boolean;
         };
+        LateGroup: {
+            /** Format: uuid */
+            id: string;
+            module_name: string;
+            module_name_hi: string;
+            name: string;
+            name_hi: string;
+            problem: components["schemas"]["ProblemEnum"] | components["schemas"]["BlankEnum"];
+            /** @description Null: no limit. */
+            free: number | null;
+        };
+        LatePlayer: {
+            /** Format: uuid */
+            category_id: string;
+            /** Format: uuid */
+            member_id?: string | null;
+            /** @default  */
+            name: string;
+            /** @default  */
+            village_unit: string;
+            /** @default  */
+            phone: string;
+        };
+        LatePlayerResult: {
+            /** Format: uuid */
+            registration_id: string;
+            name: string;
+        };
         Leader: {
             member_id: string;
             name: string;
@@ -6142,6 +6646,17 @@ export interface components {
         MatchLiveSet: {
             a: number;
             b: number;
+        };
+        /** @description No phone number, email, age or address. */
+        MatchPlayer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            side: components["schemas"]["MatchSideEnum"];
+            can_call: boolean;
         };
         /**
          * @description Privacy-safe Match serializer for public brackets, standings, casual board & touch scorer.
@@ -7645,6 +8160,13 @@ export interface components {
             group_hi: string;
         };
         /**
+         * @description * `PREPARE` - Prepare
+         *     * `LIVE` - Event days
+         *     * `CORRECT` - Correct
+         * @enum {string}
+         */
+        PhaseEnum: "PREPARE" | "LIVE" | "CORRECT";
+        /**
          * @description * `NONE` - No photo
          *     * `MEMBERS` - Members only
          *     * `EVERYONE` - Everyone
@@ -7662,6 +8184,9 @@ export interface components {
          * @enum {string}
          */
         PlaceEnum: "winner" | "champion" | "name" | "village" | "game" | "group" | "score";
+        PlayerPhone: {
+            phone: string;
+        };
         PodiumPlace: {
             rank: number;
             registration_id: string;
@@ -7680,6 +8205,14 @@ export interface components {
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "hi";
+        /**
+         * @description * `` -
+         *     * `draw_made` - Draw made
+         *     * `full` - Full
+         *     * `over` - Over
+         * @enum {string}
+         */
+        ProblemEnum: "draw_made" | "full" | "over";
         PublicCoordinatorOption: {
             name: string;
             name_hi: string;
@@ -8179,6 +8712,11 @@ export interface components {
             scope_module_id?: string | null;
             /** Format: uuid */
             scope_team_id?: string | null;
+            readonly area: components["schemas"]["EventAdminAreaEnum"];
+            /** Format: date-time */
+            readonly starts_at: string | null;
+            /** Format: date-time */
+            readonly ends_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -8190,10 +8728,12 @@ export interface components {
          *     * `EDITOR` - Editor
          *     * `MEMBER_MANAGER` - Member manager
          *     * `TEAM_MANAGER` - Team manager
+         *     * `EVENT_ADMIN` - Event admin
+         *     * `MATCH_STARTER` - Match starter
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -8541,6 +9081,9 @@ export interface components {
             title: string;
             title_hi: string;
             year: number | null;
+        };
+        StopEventAdmins: {
+            stopped: boolean;
         };
         /**
          * @description * `match` - A match
@@ -8999,7 +9542,11 @@ export interface components {
             people: components["schemas"]["VolunteerPerson"][];
             waiting: number;
             tasks_off: components["schemas"]["VolunteerTaskEnum"][];
+            /** @description Only for organizers. */
             group_link: string;
+            /** @description May change the settings of this page. */
+            manages: boolean;
+            games: components["schemas"]["GameChoice"][];
         };
         /** @description What an organizer needs to decide. No phone number, email or age. */
         VolunteerPerson: {
@@ -9017,7 +9564,18 @@ export interface components {
             plays: components["schemas"]["Named"][];
             under_18: boolean;
             age_known: boolean;
+            is_me: boolean;
+            /** @description Roles with an end, given as a task. */
+            given: components["schemas"]["GivenTask"][];
         };
+        /**
+         * @description * `SCORER` - Scorer
+         *     * `JUDGE` - Judge
+         *     * `EDITOR` - News writer
+         *     * `MATCH_STARTER` - Match starter
+         * @enum {string}
+         */
+        VolunteerRoleEnum: "SCORER" | "JUDGE" | "EDITOR" | "MATCH_STARTER";
         /**
          * @description * `WAITING` - Waiting
          *     * `APPROVED` - Approved
@@ -11366,6 +11924,147 @@ export interface operations {
             };
         };
     };
+    getControlBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlBoard"];
+                };
+            };
+        };
+    };
+    callPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallPlayer"];
+                "application/x-www-form-urlencoded": components["schemas"]["CallPlayer"];
+                "multipart/form-data": components["schemas"]["CallPlayer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerPhone"];
+                };
+            };
+        };
+    };
+    listLateGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LateGroup"][];
+                };
+            };
+        };
+    };
+    addLatePlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LatePlayer"];
+                "application/x-www-form-urlencoded": components["schemas"]["LatePlayer"];
+                "multipart/form-data": components["schemas"]["LatePlayer"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatePlayerResult"];
+                };
+            };
+        };
+    };
+    listMatchPlayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchPlayer"][];
+                };
+            };
+        };
+    };
+    findPerson: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundPerson"][];
+                };
+            };
+        };
+    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -11481,6 +12180,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationEditSuggestionReceipt"];
+                };
+            };
+        };
+    };
+    listEventAdmins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAdminTeam"];
+                };
+            };
+        };
+    };
+    stopEventAdmins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopEventAdmins"];
+                "application/x-www-form-urlencoded": components["schemas"]["StopEventAdmins"];
+                "multipart/form-data": components["schemas"]["StopEventAdmins"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAdminTeam"];
+                };
+            };
+        };
+    };
+    chooseEventAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseEventAdmin"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChooseEventAdmin"];
+                "multipart/form-data": components["schemas"]["ChooseEventAdmin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAdminTeam"];
+                };
+            };
+        };
+    };
+    removeEventAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAdminTeam"];
+                };
+            };
+        };
+    };
+    findFutureEventAdmin: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundPerson"][];
                 };
             };
         };
@@ -12961,6 +13780,55 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["DecideVolunteers"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
+                };
+            };
+        };
+    };
+    giveVolunteerTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveTask"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveTask"];
+                "multipart/form-data": components["schemas"]["GiveTask"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerList"];
+                };
+            };
+        };
+    };
+    takeVolunteerTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

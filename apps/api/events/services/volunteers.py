@@ -1,6 +1,6 @@
 """Spec 051, stories 1 and 2: members offer to help, organizers say yes or no.
 
-An approved request gives no rights. Rights begin with a place and a time (ADR 0014, spec 047).
+An approved request gives no rights. Rights begin with a task (event_admins.give_task, ADR 0016).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, RoleAssignment
 from core.history import diff, record
 from core.whatsapp import LinkError, group_link
 from events.models import (
@@ -30,9 +30,11 @@ from events.services import push
 from events.services.caps import ACTIVE_STATUSES
 from events.services.current import phase_of, today
 from events.services.eligibility import effective_age
+from events.services.event_days import day_count, known_half_days
 
 Task = VolunteerRequest.Task
 Status = VolunteerRequest.Status
+Area = RoleAssignment.Area
 TELL_EVERY = 15 * 60
 UNDO_SECONDS = 10
 
@@ -96,12 +98,6 @@ def offered(festival: Festival) -> list[str]:
     return [t for t in Task.values if t not in off]
 
 
-def day_count(festival: Festival) -> int:
-    if festival.start_date is None or festival.end_date is None:
-        return 1
-    return min(max((festival.end_date - festival.start_date).days + 1, 1), 9)
-
-
 def _event(festival: Festival) -> dict[str, Any]:
     return {
         "title": festival.title,
@@ -112,7 +108,7 @@ def _event(festival: Festival) -> dict[str, Any]:
 
 
 def _half_days(festival: Festival, wanted: Iterable[str]) -> list[str]:
-    known = [f"{d}{part}" for d in range(1, day_count(festival) + 1) for part in "MA"]
+    known = known_half_days(festival)
     if set(wanted) - set(known):
         raise VolunteerError("bad_half_day")
     return [h for h in known if h in set(wanted)]
@@ -182,6 +178,8 @@ def offer(
     festival: Festival, member: MemberProfile, tasks: Iterable[str], half_days: Iterable[str]
 ) -> None:
     """Set the tasks a person offers. No tasks: the offer is taken back."""
+    from events.services.event_admins import drop_tasks
+
     # One person, two taps: the second waits for the first.
     MemberProfile.objects.select_for_update().get(pk=member.pk)
     row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
@@ -198,6 +196,7 @@ def offer(
             approved = row.status == Status.APPROVED
             row.delete()
             if approved:
+                drop_tasks(festival, member.pk)
                 _tell_gone(festival, member)
         return
     now = timezone.now()
@@ -216,21 +215,47 @@ def offer(
         tell_organizers(festival)
 
 
-def listed(festival: Festival) -> dict[str, Any]:
-    """For organizers: who waits, who is in the team, who was told no."""
+def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[str, Any]:
+    """Who waits, who is in the team, who was told no. Only Organizers (`manages`) see and change
+    the settings of the page: the group link and the tasks nobody is needed for."""
+    from events.services.event_admins import tasks
+
     rows = list(
         VolunteerRequest.objects.filter(
             festival=festival, member__deleted_at__isnull=True
         ).select_related("member")
     )
     games = _games_of(festival, [r.member_id for r in rows])
-    people = [_person(festival, r, games[r.member_id]) for r in rows]
+    modules = list(festival.modules.order_by("display_order", "name"))
+    names = {m.pk: (m.name, m.name_hi) for m in modules}
+    given: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    for task in tasks(festival).order_by("starts_at", "created_at"):
+        place, place_hi = names.get(task.scope_module_id, ("", ""))
+        given[task.member_id].append(
+            {
+                "id": task.pk,
+                "role": task.role,
+                "place": place,
+                "place_hi": place_hi,
+                "half_day": task.half_day,
+            }
+        )
+    people = [
+        {
+            **_person(festival, r, games[r.member_id]),
+            "given": given[r.member_id],
+            "is_me": r.member_id == viewer.pk,
+        }
+        for r in rows
+    ]
     return {
         **_event(festival),
         "people": people,
         "waiting": sum(1 for r in rows if r.status == Status.WAITING),
         "tasks_off": [t for t in Task.values if t in (festival.volunteer_tasks_off or [])],
-        "group_link": festival.volunteer_group_link,
+        "group_link": festival.volunteer_group_link if manages else "",
+        "manages": manages,
+        "games": [{"id": m.pk, "name": m.name, "name_hi": m.name_hi} for m in modules],
     }
 
 
@@ -258,6 +283,8 @@ def _person(
 @transaction.atomic
 def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: MemberProfile) -> int:
     """Approve or decline requests, or undo the last decision. Returns how many changed."""
+    from events.services.event_admins import drop_tasks
+
     rows = VolunteerRequest.objects.select_for_update(of=("self",)).select_related("member")
     changed: list[VolunteerRequest] = []
     for row in rows.filter(festival=festival, pk__in=list(ids)):
@@ -290,6 +317,8 @@ def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: Member
             row.member.full_name,
             {"tasks": row.tasks},
         )
+        if row.status != Status.APPROVED:
+            drop_tasks(festival, row.member_id)
         if decision == "APPROVE":
             _tell_approved(festival, row)
     return len(changed)
@@ -380,7 +409,9 @@ def tell_organizers(festival: Festival) -> None:
                 "tag": f"volunteers:{festival.pk}",
             }
 
-        push.deliver(push.staff_phones(festival), f"volunteers:{time.time_ns()}", build)
+        push.deliver(
+            push.first_phones(festival, Area.PEOPLE), f"volunteers:{time.time_ns()}", build
+        )
 
     push._run_later(job)
 
@@ -402,7 +433,9 @@ def _tell_gone(festival: Festival, member: MemberProfile) -> None:
 
     push._run_later(
         lambda: push.deliver(
-            push.staff_phones(festival), f"volunteer-gone:{member.pk}:{time.time_ns()}", build
+            push.first_phones(festival, Area.PEOPLE),
+            f"volunteer-gone:{member.pk}:{time.time_ns()}",
+            build,
         )
     )
 

@@ -57,6 +57,7 @@ from accounts.services.guests import (
 from accounts.services.person_numbers import read_number
 from accounts.services.phones import normalize_phone
 from accounts.services.roles import (
+    TIMED_ROLES,
     assign_role,
     member_has_workspace_access,
     member_is_global_admin,
@@ -364,6 +365,8 @@ def _scope_problem(role: str, festival_id: Any) -> str | None:
     """Which roles can be limited to one event; and that event must exist."""
     if role == RoleAssignment.Role.TEAM_MANAGER:
         return "Team managers are chosen on the team's page."
+    if role in TIMED_ROLES:
+        return "This role is given on the pages of the event."
     if festival_id is None:
         return None
     if role not in EVENT_SCOPED_ROLES:

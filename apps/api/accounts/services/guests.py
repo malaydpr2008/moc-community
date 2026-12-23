@@ -176,12 +176,13 @@ def merge_guest_into_profile(
             timestamps["email"] = now_iso
 
     # Transfer any RoleAssignments from Guest to Target (deduplicated)
-    for role_row in RoleAssignment.objects.filter(member=guest_locked):
-        exists = RoleAssignment.objects.filter(
+    for role_row in RoleAssignment.everything.filter(member=guest_locked):
+        exists = RoleAssignment.everything.filter(
             member=target_locked,
             role=role_row.role,
             scope_festival_id=role_row.scope_festival_id,
             scope_module_id=role_row.scope_module_id,
+            half_day=role_row.half_day,
         ).exists()
         if not exists:
             role_row.member = target_locked

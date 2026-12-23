@@ -208,6 +208,8 @@ REST_FRAMEWORK = {
         "claim_code": "15/hour",
         "talent_nominations": "10/hour",
         "news_send": "60/hour",  # Per person; a phone that was offline sends several at once.
+        "control_people": "120/min",  # Per person: search as you type on match day.
+        "control_call": "60/hour",  # Per person: each call shows one phone number to one phone.
         "volunteer": "60/hour",  # Per person: each tap on a task is one call.
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
@@ -238,6 +240,10 @@ SPECTACULAR_SETTINGS = {
         "VolunteerStatusEnum": "events.models.VolunteerRequest.Status",
         "NewsKindEnum": "events.models.NewsKind",
         "NewsStateEnum": "events.models.NewsPost.State",
+        "RoleEnum": "accounts.models.RoleAssignment.Role",
+        "EventAdminAreaEnum": "accounts.models.RoleAssignment.Area",
+        "VolunteerRoleEnum": "events.serializers_volunteers.TASK_ROLES",
+        "ControlKindEnum": "events.models.ControlAction.Kind",
         "PerformanceEntryStatusEnum": "events.models.PerformanceEntry.Status",
         "CasualMatchStatusEnum": [
             ("IN_PROGRESS", "In Progress"),

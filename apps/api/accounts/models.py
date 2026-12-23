@@ -16,6 +16,8 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from accounts.role_time import HoldingRoles
+
 E164_REGEX = re.compile(r"^\+[1-9]\d{6,14}$")
 
 
@@ -252,6 +254,10 @@ class RoleAssignment(models.Model):
         MEMBER_MANAGER = "MEMBER_MANAGER", "Member manager"
         # Spec 017: runs one team (scope_team_id): its squad, entries and playing lineups.
         TEAM_MANAGER = "TEAM_MANAGER", "Team manager"
+        # ADR 0016: runs one event for its days. Every right is opened one by one, never by default.
+        EVENT_ADMIN = "EVENT_ADMIN", "Event admin"
+        # Starts and finishes matches of one event or game, and enters who won.
+        MATCH_STARTER = "MATCH_STARTER", "Match starter"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -265,6 +271,27 @@ class RoleAssignment(models.Model):
     scope_module_id = models.UUIDField(null=True, blank=True)
     scope_team_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Area(models.TextChoices):
+        PEOPLE = "PEOPLE", "People and volunteers"
+        GAMES = "GAMES", "Games and schedule"
+        STAGE = "STAGE", "Stage and news"
+
+    # Empty: no beginning or no end. A role that is over opens nothing (accounts/role_time.py).
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    paused_at = models.DateTimeField(null=True, blank=True)
+    # A task of a volunteer: "ALL", or a half day such as "1M" or "2A".
+    half_day = models.CharField(max_length=3, blank=True, default="")
+    # Event admins: which alerts come to them first. It gives no other rights.
+    area = models.CharField(max_length=8, choices=Area.choices, blank=True, default="")
+    given_by = models.ForeignKey(
+        MemberProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    objects = HoldingRoles()
+    # Also roles that have not begun, are over or are stopped: only for the pages that list them.
+    everything = models.Manager()
 
     class Meta:
         ordering = ["role", "created_at"]

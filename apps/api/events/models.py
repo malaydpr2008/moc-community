@@ -756,6 +756,10 @@ class Match(models.Model):
         blank=True,
         related_name="recorded_matches",
     )
+    # Spec 046: set by quick control. `aside_at`: nobody came, so the next match goes first.
+    started_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    aside_at = models.DateTimeField(null=True, blank=True)
     # Spec 018: one Scorer edits the scorecard at a time (others may take it over).
     scoring_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -2156,3 +2160,61 @@ class NewsPost(models.Model):
 
     def __str__(self) -> str:
         return self.heading or self.line
+
+
+class ControlAction(models.Model):
+    """Spec 046: one tap of quick control. It keeps what it changed, so that Undo takes exactly that
+    back. A phone makes it, also without internet, and sends it through the sync queue."""
+
+    class Kind(models.TextChoices):
+        START = "START", "Start"
+        RESULT = "RESULT", "Result"
+        NOT_HERE = "NOT_HERE", "Not here"
+        BACK = "BACK", "Bring back"
+        DONE = "DONE", "Done"
+        PODIUM = "PODIUM", "First three"
+        PUBLISH = "PUBLISH", "Post the winners"
+        CALL_BOTH = "CALL_BOTH", "Alert both again"
+        SHIFT = "SHIFT", "Move times"
+        BREAK = "BREAK", "Break"
+        GO_ON = "GO_ON", "Go on after a break"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="control_actions")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    # What it was done to: at most one of these.
+    match = models.ForeignKey(
+        Match, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    performance = models.ForeignKey(
+        PerformanceEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    category = models.ForeignKey(
+        EventCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    module = models.ForeignKey(
+        ActivityModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    label = models.CharField(max_length=200, blank=True, default="")
+    data = models.JSONField(default=dict, blank=True)
+    # [{"model", "pk", "fields": {name: [before, after]}, "must"}]
+    changes = models.JSONField(default=list, blank=True)
+    made_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    made_at = models.DateTimeField()
+    undone_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    undone_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    field_updated_at = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-made_at", "-created_at"]
+        indexes = [models.Index(fields=["festival", "-made_at"], name="idx_control_fest_made")]
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.label}"

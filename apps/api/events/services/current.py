@@ -173,7 +173,9 @@ def _has_info(festival: Festival) -> bool:
 def live_counts(festival: Festival) -> dict[str, Any]:
     """Spec 022 FR-007: count only live innings-style (single-ground) matches, and since spec 032
     those scored point by point."""
-    matches = Match.objects.filter(live_scored(), category__module__festival=festival)
+    matches = Match.objects.filter(
+        live_scored() | Q(started_at__isnull=False), category__module__festival=festival
+    )
     return {
         "matches_live": matches.filter(status=Match.Status.IN_PROGRESS).count(),
         "performances_live": 0,

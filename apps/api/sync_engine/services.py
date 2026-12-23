@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
+from accounts.role_time import acting_at
 from accounts.serializers import (
     AdminMemberProfileSerializer,
     DirectoryMemberSerializer,
@@ -34,6 +35,21 @@ _SYNC_ERROR_CODES = {
     "casual_bucket_forbidden",
     "live_innings_only",
     "next_match_decided",
+    # Quick control (events/services/control.py, spec 046).
+    "already_done",
+    "bad_action",
+    "changed_since",
+    "event_over",
+    "forbidden",
+    "has_points",
+    "marks_equal",
+    "marks_missing",
+    "newer_result",
+    "next_match_started",
+    "not_found",
+    "not_yet",
+    "sides_unknown",
+    "who_goes_on",
 }
 
 
@@ -292,13 +308,26 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
     }
 
 
+def _made_at(mut: dict[str, Any]) -> datetime | None:
+    """When the phone made this change; roles are judged by that time (accounts/role_time.py)."""
+    times = []
+    for raw in mut["field_timestamps"].values():
+        try:
+            at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        times.append(at if at.tzinfo else at.replace(tzinfo=UTC))
+    return max(times, default=None)
+
+
 def process_push_batch(
     actor: MemberProfile, mutations: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     results = []
     for mut in mutations:
         try:
-            results.append(_apply_single_mutation(actor, mut))
+            with acting_at(_made_at(mut)):
+                results.append(_apply_single_mutation(actor, mut))
         except IntegrityError:
             # On a weak signal a phone sends again before the first try has finished. The first
             # one won and this one was rolled back, so it is simply already applied.

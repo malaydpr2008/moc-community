@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from events.models import BracketTemplate, Draw, EventCategory, Match
-from events.permissions import can_manage_festival
+from events.permissions import can_manage_festival, can_run_event
 from events.serializers import EventRegistrationPublicSerializer
 from events.services import draws as svc
 
@@ -115,11 +115,14 @@ def _profile(request: Request) -> Any:
     return getattr(request.user, "member_profile", None)
 
 
-def _category(request: Request, category_id: str) -> tuple[EventCategory | None, Response | None]:
+def _category(
+    request: Request, category_id: str, *, event_admins: bool = False
+) -> tuple[EventCategory | None, Response | None]:
     category = get_object_or_404(
         EventCategory.objects.select_related("module__festival"), pk=category_id
     )
-    if not can_manage_festival(_profile(request), category.module.festival_id):
+    allowed = can_run_event if event_admins else can_manage_festival
+    if not allowed(_profile(request), category.module.festival_id):
         return None, Response(
             {"detail": "Only the event's Organizers can make the draw.", "code": "forbidden"},
             status=status.HTTP_403_FORBIDDEN,
@@ -290,7 +293,8 @@ def _action(name: str, summary: str, request_serializer: Any = None) -> type[API
             responses=STATE_RESPONSES,
         )
         def post(self, request: Request, category_id: str) -> Response:
-            category, denied = _category(request, category_id)
+            # ADR 0016: event admins make no draw, but let the winners of the groups go on.
+            category, denied = _category(request, category_id, event_admins=name == "advanceDraw")
             if denied:
                 return denied
             assert category is not None

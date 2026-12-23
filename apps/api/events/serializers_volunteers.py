@@ -8,6 +8,13 @@ from events.models import VolunteerRequest
 from events.serializers_people import NamedSerializer
 
 Task = VolunteerRequest.Task
+# Fixed here and not taken from the role's choices: a task can never be more than this.
+TASK_ROLES = [
+    ("SCORER", "Scorer"),
+    ("JUDGE", "Judge"),
+    ("EDITOR", "News writer"),
+    ("MATCH_STARTER", "Match starter"),
+]
 
 
 def _tasks(**kwargs) -> serializers.ListField:  # noqa: ANN003
@@ -50,6 +57,25 @@ class OfferHelpSerializer(serializers.Serializer):
     half_days = _half_days(required=False, default=list)
 
 
+class GivenTaskSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    role = serializers.ChoiceField(choices=TASK_ROLES)
+    place = serializers.CharField(allow_blank=True, help_text="A game. Empty: the whole event.")
+    place_hi = serializers.CharField(allow_blank=True)
+    half_day = serializers.CharField(help_text='"ALL", "1M" or "2A".')
+
+
+class GiveTaskSerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text="The person's request to help.")
+    role = serializers.ChoiceField(choices=TASK_ROLES)
+    module_id = serializers.UUIDField(allow_null=True, required=False, default=None)
+    half_day = serializers.RegexField(r"^(ALL|[1-9][MA])$")
+
+
+class GameChoiceSerializer(NamedSerializer):
+    id = serializers.UUIDField()
+
+
 class VolunteerPersonSerializer(serializers.Serializer):
     """What an organizer needs to decide. No phone number, email or age."""
 
@@ -65,13 +91,17 @@ class VolunteerPersonSerializer(serializers.Serializer):
     plays = NamedSerializer(many=True)
     under_18 = serializers.BooleanField()
     age_known = serializers.BooleanField()
+    is_me = serializers.BooleanField()
+    given = GivenTaskSerializer(many=True, help_text="Roles with an end, given as a task.")
 
 
 class VolunteerListSerializer(_EventSerializer):
     people = VolunteerPersonSerializer(many=True)
     waiting = serializers.IntegerField()
     tasks_off = _tasks()
-    group_link = serializers.CharField(allow_blank=True)
+    group_link = serializers.CharField(allow_blank=True, help_text="Only for organizers.")
+    manages = serializers.BooleanField(help_text="May change the settings of this page.")
+    games = GameChoiceSerializer(many=True)
 
 
 class DecideVolunteersSerializer(serializers.Serializer):

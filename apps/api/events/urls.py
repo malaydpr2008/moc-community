@@ -70,6 +70,16 @@ from events.views import (
 )
 from events.views_brackets import BracketTemplateDetailView, BracketTemplateListView
 from events.views_clean_up import EventDeleteView, FreshStartView
+from events.views_control import (
+    CallPlayerView,
+    ControlBoardView,
+    ControlPeopleView,
+    EventAdminPeopleView,
+    EventAdminsView,
+    EventAdminView,
+    LatePlayerView,
+    MatchPlayersView,
+)
 from events.views_draws import (
     DrawAdvanceView,
     DrawFillView,
@@ -182,7 +192,9 @@ from events.views_teams import (
 )
 from events.views_volunteers import (
     DecideVolunteersView,
+    GiveTaskView,
     MyVolunteeringView,
+    TakeTaskView,
     VolunteerGroupView,
     VolunteerListView,
     VolunteerTasksView,
@@ -835,4 +847,46 @@ urlpatterns = [
     path("news/<uuid:post_id>/photo/", NewsPhotoView.as_view(), name="news-photo"),
     path("news-lines/", PunchLinesView.as_view(), name="news-lines"),
     path("news-lines/<uuid:line_id>/", PunchLineView.as_view(), name="news-line"),
+    path(
+        "festivals/<slug:slug>/volunteers/give-task/",
+        GiveTaskView.as_view(),
+        name="festival-volunteer-give-task",
+    ),
+    path(
+        "festivals/<slug:slug>/volunteers/given-tasks/<uuid:task_id>/",
+        TakeTaskView.as_view(),
+        name="festival-volunteer-take-task",
+    ),
+    path("festivals/<slug:slug>/control/", ControlBoardView.as_view(), name="festival-control"),
+    path(
+        "festivals/<slug:slug>/control/matches/<uuid:match_id>/players/",
+        MatchPlayersView.as_view(),
+        name="festival-control-players",
+    ),
+    path(
+        "festivals/<slug:slug>/control/call/",
+        CallPlayerView.as_view(),
+        name="festival-control-call",
+    ),
+    path(
+        "festivals/<slug:slug>/control/late/",
+        LatePlayerView.as_view(),
+        name="festival-control-late",
+    ),
+    path(
+        "festivals/<slug:slug>/control/people/",
+        ControlPeopleView.as_view(),
+        name="festival-control-people",
+    ),
+    path("festivals/<slug:slug>/event-admins/", EventAdminsView.as_view(), name="festival-admins"),
+    path(
+        "festivals/<slug:slug>/event-admins/people/",
+        EventAdminPeopleView.as_view(),
+        name="festival-admins-people",
+    ),
+    path(
+        "festivals/<slug:slug>/event-admins/<uuid:role_id>/",
+        EventAdminView.as_view(),
+        name="festival-admin",
+    ),
 ]

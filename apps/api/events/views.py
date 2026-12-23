@@ -141,6 +141,7 @@ from events.services import (
     draws,
     eligibility,
     innings_stats,
+    needs,
     news,
     push,
     setup,
@@ -2032,6 +2033,8 @@ class MatchDetailUpdateView(APIView):
         if (
             new_status == Match.Status.IN_PROGRESS
             and match.category.module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS
+            # Spec 046: started in Control, a match is live without points.
+            and not (prev_status == Match.Status.IN_PROGRESS and match.started_at)
             and not may_go_live(
                 raw_payload, match.score_payload, match.category.module.template_config
             )
@@ -2294,6 +2297,9 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.JUDGE,
                     # Only to find the event they send news of (spec 013): no matches come with it.
                     RoleAssignment.Role.EDITOR,
+                    # The same for these two: their matches are on the Control page.
+                    RoleAssignment.Role.EVENT_ADMIN,
+                    RoleAssignment.Role.MATCH_STARTER,
                 ],
             )
             has_global_scorer = roles.filter(
@@ -3217,6 +3223,7 @@ class FestivalLiveFeedView(APIView):
         push.check_soon(festival)
         volunteers.tell_organizers(festival)
         news.tell_waiting(festival)
+        needs.tick(festival)
         live_mods = list(
             ActivityModule.objects.filter(
                 festival=festival,

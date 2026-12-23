@@ -185,7 +185,8 @@ def build_feed(festival: Festival) -> dict[str, Any]:
     live = [
         match_item(m, now)
         for m in matches.filter(status=Match.Status.IN_PROGRESS)
-        .filter(live_scored())
+        # Spec 046: and to every match started in Control, with or without points.
+        .filter(live_scored() | Q(started_at__isnull=False))
         .filter(
             Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
             | Q(category__module__festival__is_casual_bucket=True)

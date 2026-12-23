@@ -143,6 +143,7 @@ def create_casual_match(
         is_knockout=False,
         status=status,
         explicit_winner_side=winner_side,
+        must_be_final=False,
     )
 
     winner_reg = None

@@ -34,7 +34,7 @@ from events.permissions import (
     can_manage_festival,
     can_score_module,
 )
-from events.services import other_results, scoring_jobs, volunteer_work
+from events.services import match_rules, match_steps, other_results, scoring_jobs, volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -61,6 +61,8 @@ from events.services.templates import (
     validate_criterion_scores,
 )
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
+
+FINISHED = match_rules.FINISHED
 
 MATCH_UPDATE_FIELDS = {
     "score_payload",
@@ -153,6 +155,7 @@ class MatchSyncHandler:
                 other_results.keep_sent(instance, actor, payload)
                 raise ForbiddenSyncError("not_your_match")
             raise ForbiddenSyncError("You do not have permission to score or edit this match.")
+        instance._sync_actor = actor  # type: ignore[attr-defined]
         if not can_score_module(actor, instance.category.module) and (
             {"court_or_table", "round_label", "scheduled_at"} & set(payload)
             or str(payload.get("status") or "").upper() == Match.Status.CANCELLED
@@ -328,10 +331,7 @@ class MatchSyncHandler:
         ):
             raise InvalidSyncPayloadError("live_innings_only")
 
-        clearing = (
-            prev_status in (Match.Status.COMPLETED, Match.Status.WALKOVER)
-            and new_status == Match.Status.SCHEDULED
-        )
+        clearing = prev_status in FINISHED and new_status not in FINISHED
         if clearing:
             try:
                 assert_can_clear_match_result(instance)
@@ -350,9 +350,19 @@ class MatchSyncHandler:
                 explicit_winner_side=explicit_winner,
                 explicit_is_draw=explicit_draw,
                 lineups=lineups_of(instance),
+                must_be_final=match_rules.must_be_final(instance, raw_payload),
+            )
+            match_rules.check(
+                instance._sync_actor,  # type: ignore[attr-defined]
+                instance,
+                new_status,
+                normalized_payload,
+                inferred_winner,
             )
         except DjangoValidationError as exc:
             raise InvalidSyncPayloadError(exc.messages[0]) from exc
+        except match_rules.MatchRuleError as exc:
+            raise InvalidSyncPayloadError(exc.code) from exc
 
         instance.score_payload = normalized_payload
         instance.status = new_status
@@ -368,6 +378,7 @@ class MatchSyncHandler:
         for simple_field in ("court_or_table", "round_label", "scheduled_at", "notes"):
             if simple_field in cleaned:
                 setattr(instance, simple_field, cleaned[simple_field])
+        match_rules.stamp(instance, prev_status)
 
         instance.version += 1
         instance.field_updated_at = timestamps
@@ -381,10 +392,7 @@ class MatchSyncHandler:
         ):
             advance_knockout_winner(instance)
 
-        if prev_status not in (
-            Match.Status.COMPLETED,
-            Match.Status.WALKOVER,
-        ) and new_status in (Match.Status.COMPLETED, Match.Status.WALKOVER):
+        if prev_status not in FINISHED and new_status in FINISHED:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
 
         return instance
@@ -392,7 +400,10 @@ class MatchSyncHandler:
     def stands_against(self, actor: MemberProfile, instance: Match, payload: dict[str, Any]) -> str:
         """The phone did not know that this match has a result. Another winner is kept for the
         admins and does not replace the first (spec 055 FR-007)."""
-        if other_results.last_by(instance)[0] == actor:
+        if other_results.last_by(instance)[0] == actor and (
+            match_rules.leads(actor, instance.category.module.festival_id)
+            or match_rules.own_moment(actor, instance)
+        ):
             return ""  # Two taps of one phone, both sent later: they put their own result right.
         if not other_results.says_something_else(instance, payload):
             return ""
@@ -401,6 +412,7 @@ class MatchSyncHandler:
 
     def after_change(self, actor: MemberProfile, before: dict[str, Any], updated: Match) -> None:
         volunteer_work.match_changed(actor, updated, before["status"])
+        match_steps.changed(updated, actor, before)
 
 
 class EventRegistrationSyncHandler:

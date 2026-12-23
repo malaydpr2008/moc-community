@@ -117,7 +117,7 @@ function TvItem({ item }: { item: LiveItem }) {
         )}
       </div>
       <p className="mt-4 text-[28px] font-semibold text-white/70">
-        {[item.place, item.scheduled_at && !finished ? clockTime(locale, item.scheduled_at) : "", state === "delayed" ? t("state.delayed") : ""]
+        {[item.place, item.scheduled_at && !finished ? clockTime(locale, item.scheduled_at) : ""]
           .filter(Boolean)
           .join(" · ")}
       </p>

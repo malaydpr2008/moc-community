@@ -21,6 +21,7 @@ from events.tests.control_client import (
     make_game,
     make_knockout,
     undo,
+    won,
 )
 from events.tests.test_scoring_jobs import give, volunteer
 
@@ -84,8 +85,8 @@ def starter(event: m.Festival, name: str) -> Any:
 def test_the_first_stays_and_the_admin_takes_the_other(event, games, boss) -> None:  # noqa: ANN001
     ravi, _ = starter(event, "Ravi")
     sita, _ = starter(event, "Sita")
-    assert code_of(act(ravi, "RESULT", games["one"], winner="A")) == "APPLIED"
-    assert code_of(act(sita, "RESULT", games["one"], winner="B")) == "other_result"
+    assert code_of(act(ravi, "RESULT", games["one"], **won("A"))) == "APPLIED"
+    assert code_of(act(sita, "RESULT", games["one"], **won("B"))) == "other_result"
     match = games["one"]
     match.refresh_from_db()
     assert match.winner_side == "A"
@@ -114,8 +115,8 @@ def test_keeping_the_first_ends_the_question(event, games, boss) -> None:  # noq
     other_admin, _ = make_admin(event, "Om")
     ravi, _ = starter(event, "Ravi")
     sita, _ = starter(event, "Sita")
-    act(ravi, "RESULT", games["one"], winner="A")
-    act(sita, "RESULT", games["one"], winner="B")
+    act(ravi, "RESULT", games["one"], **won("A"))
+    act(sita, "RESULT", games["one"], **won("B"))
     pk = results(boss[0])[1]["id"]
     done = act(boss[0], "RESULT", games["one"], other=pk, keep=True)
     assert code_of(done) == "APPLIED" and results(boss[0]) == []
@@ -131,8 +132,8 @@ def test_keeping_the_first_ends_the_question(event, games, boss) -> None:  # noq
 def test_the_same_winner_is_no_question(event, games, boss) -> None:  # noqa: ANN001
     ravi, _ = starter(event, "Ravi")
     sita, _ = starter(event, "Sita")
-    act(ravi, "RESULT", games["one"], winner="A")
-    assert code_of(act(sita, "RESULT", games["one"], winner="A")) == "APPLIED"
+    act(ravi, "RESULT", games["one"], **won("A"))
+    assert code_of(act(sita, "RESULT", games["one"], **won("A"))) == "APPLIED"
     assert code_of(act(sita, "NOT_HERE", games["one"], side="B")) == "already_done"
     assert results(boss[0]) == []
     assert code_of(act(sita, "NOT_HERE", games["one"], side="A")) == "other_result"
@@ -211,8 +212,8 @@ def test_one_card_for_many_and_it_goes_with_the_event(event, games, boss) -> Non
     for n, winner in enumerate("ABB"):
         phone, _ = starter(event, f"Person{n}")
         made = timezone.now() + timedelta(seconds=0)
-        act(phone, "RESULT", games["one"], at=made, winner=winner)
-        act(phone, "RESULT", games["one"], at=made, winner=winner)
+        act(phone, "RESULT", games["one"], at=made, **won(winner))
+        act(phone, "RESULT", games["one"], at=made, **won(winner))
     assert [r["winner"] for r in results(boss[0])] == ["A", "B", "B"]
     clean_up.remove_event(event)
     assert not m.OtherResult.objects.exists()

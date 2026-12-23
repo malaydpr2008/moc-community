@@ -76,6 +76,7 @@ from events.views_control import (
     ControlBoardView,
     ControlCountView,
     ControlLimitsView,
+    ControlMatchesView,
     ControlPeopleView,
     EventAdminCallView,
     EventAdminPeopleView,
@@ -912,6 +913,11 @@ urlpatterns = [
         name="festival-volunteer-take-task",
     ),
     path("festivals/<slug:slug>/control/", ControlBoardView.as_view(), name="festival-control"),
+    path(
+        "festivals/<slug:slug>/control/matches/",
+        ControlMatchesView.as_view(),
+        name="festival-control-matches",
+    ),
     path(
         "festivals/<slug:slug>/control/count/",
         ControlCountView.as_view(),

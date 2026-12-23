@@ -127,7 +127,11 @@ def _knockout_places(category: EventCategory, request: Any) -> list[dict[str, An
 
 def _league_places(category: EventCategory, request: Any) -> list[dict[str, Any]]:
     matches = Match.objects.filter(category=category).exclude(score_payload__has_key="bye")
-    if not matches.exists() or matches.exclude(status__in=DONE).exists():
+    if (
+        not matches.exists()
+        or matches.exclude(status__in=DONE).exists()
+        or matches.filter(score_payload__has_key="result_later").exists()
+    ):
         return []
     rows = compute_category_standings(category)[:3]
     found = EventRegistration.objects.select_related("member", "team").in_bulk(

@@ -2930,6 +2930,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ControlLimits'
           description: ''
+  /api/v1/festivals/{slug}/control/matches/:
+    get:
+      operationId: listControlMatches
+      description: 'With the names of who moved each match: for event admins and the
+        owner, nobody else.'
+      summary: Every match with its state, what is missing and who moved it (event
+        admins)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlMatches'
+          description: ''
   /api/v1/festivals/{slug}/control/matches/{match_id}/players/:
     get:
       operationId: listMatchPlayers
@@ -10159,6 +10183,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/ControlScoring'
           description: For the admins; else zero.
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlGame'
+          description: How the matches shown here are scored.
         places:
           type: array
           items:
@@ -10175,6 +10204,9 @@ components:
           type: integer
         done:
           type: integer
+        missing:
+          type: integer
+          description: Finished without a result; for the admins.
         actions:
           type: array
           items:
@@ -10184,8 +10216,10 @@ components:
       - done
       - event_phase
       - festival_id
+      - games
       - limits
       - live
+      - missing
       - needs
       - pause
       - places
@@ -10258,11 +10292,48 @@ components:
       required:
       - id
       - name
+    ControlGame:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        style:
+          $ref: '#/components/schemas/StyleEnum'
+        rules:
+          allOf:
+          - $ref: '#/components/schemas/ControlSetRules'
+          nullable: true
+        unit:
+          type: string
+        may_draw:
+          type: boolean
+        higher_wins:
+          type: boolean
+        overs:
+          type: integer
+        players:
+          type: integer
+      required:
+      - higher_wins
+      - id
+      - may_draw
+      - name
+      - name_hi
+      - overs
+      - players
+      - rules
+      - style
+      - unit
     ControlItem:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/ControlItemKindEnum'
+          $ref: '#/components/schemas/KindA5bEnum'
         id:
           type: string
           format: uuid
@@ -10283,7 +10354,18 @@ components:
         side_b:
           type: string
         status:
-          $ref: '#/components/schemas/ControlItemStatusEnum'
+          $ref: '#/components/schemas/StatusD36Enum'
+        state:
+          allOf:
+          - $ref: '#/components/schemas/StateBe0Enum'
+          description: |-
+            Only for matches. Scoring and results follow from the points.
+
+            * `UPCOMING` - UPCOMING
+            * `LIVE` - LIVE
+            * `SCORING` - SCORING
+            * `RESULTS` - RESULTS
+            * `FINISHED` - FINISHED
         version:
           type: integer
         planned_at:
@@ -10298,7 +10380,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: '"Get ready" was tapped: the match begins in a few minutes.'
+          description: '"Starts soon" was tapped: the match looks for its scorer.'
+        soon_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: About when it was announced.
         usual_minutes:
           type: integer
         late_after:
@@ -10337,6 +10424,11 @@ components:
         may_count:
           type: boolean
           description: This person may count its points live.
+        last:
+          allOf:
+          - $ref: '#/components/schemas/ControlLastStep'
+          nullable: true
+          description: Who moved the match last; only for the admins.
       required:
       - also_playing
       - asked
@@ -10347,6 +10439,7 @@ components:
       - id
       - is_final
       - kind
+      - last
       - late_after
       - live_points
       - long_after
@@ -10360,37 +10453,18 @@ components:
       - side_a
       - side_b
       - sides_known
+      - soon_at
       - started_at
+      - state
       - status
       - usual_minutes
       - version
-    ControlItemKindEnum:
-      enum:
-      - MATCH
-      - PERFORMANCE
-      - RACE
-      - GAME
-      type: string
-      description: |-
-        * `MATCH` - Match
-        * `PERFORMANCE` - Performance
-        * `RACE` - Race or fun game
-        * `GAME` - The game as a whole
-    ControlItemStatusEnum:
-      enum:
-      - READY
-      - LIVE
-      - ASIDE
-      type: string
-      description: |-
-        * `READY` - Ready
-        * `LIVE` - Live
-        * `ASIDE` - Put aside
     ControlKindEnum:
       enum:
       - READY
       - START
       - RESULT
+      - REOPEN
       - NOT_HERE
       - BACK
       - DONE
@@ -10402,9 +10476,10 @@ components:
       - GO_ON
       type: string
       description: |-
-        * `READY` - Get ready
+        * `READY` - Starts soon
         * `START` - Start
         * `RESULT` - Result
+        * `REOPEN` - Open again
         * `NOT_HERE` - Not here
         * `BACK` - Bring back
         * `DONE` - Done
@@ -10414,6 +10489,36 @@ components:
         * `SHIFT` - Move times
         * `BREAK` - Break
         * `GO_ON` - Go on after a break
+    ControlLastStep:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/Kind3fdEnum'
+        who:
+          allOf:
+          - $ref: '#/components/schemas/ControlScorer'
+          nullable: true
+        note:
+          type: string
+        made_at:
+          type: string
+          format: date-time
+        came_at:
+          type: string
+          format: date-time
+          description: Later than `made_at` without internet.
+        scorers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlScorer'
+          description: Who counted, for a finished match.
+      required:
+      - came_at
+      - kind
+      - made_at
+      - note
+      - scorers
+      - who
     ControlLimits:
       type: object
       properties:
@@ -10428,6 +10533,210 @@ components:
       required:
       - late_minutes
       - long_percent
+    ControlMatch:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/KindA5bEnum'
+        id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_name:
+          type: string
+        group_name_hi:
+          type: string
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        status:
+          $ref: '#/components/schemas/StatusD36Enum'
+        state:
+          allOf:
+          - $ref: '#/components/schemas/StateBe0Enum'
+          description: |-
+            Only for matches. Scoring and results follow from the points.
+
+            * `UPCOMING` - UPCOMING
+            * `LIVE` - LIVE
+            * `SCORING` - SCORING
+            * `RESULTS` - RESULTS
+            * `FINISHED` - FINISHED
+        version:
+          type: integer
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        ready_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: '"Starts soon" was tapped: the match looks for its scorer.'
+        soon_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: About when it was announced.
+        usual_minutes:
+          type: integer
+        late_after:
+          type: integer
+          description: Minutes after the planned time.
+        long_after:
+          type: integer
+          description: Minutes after the start.
+        also_playing:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlAlsoPlaying'
+          description: Who of this match is live at another place right now.
+        needs_winner:
+          type: boolean
+        sides_known:
+          type: boolean
+        is_final:
+          type: boolean
+        live_points:
+          type: boolean
+          description: Points or innings are being scored.
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlEntry'
+          description: 'Only for a race: who takes part.'
+        scorer:
+          allOf:
+          - $ref: '#/components/schemas/ControlScorer'
+          nullable: true
+          description: Only shown to the admins.
+        asked:
+          type: integer
+          description: Volunteers who want to score it; for the admins.
+        may_count:
+          type: boolean
+          description: This person may count its points live.
+        last:
+          allOf:
+          - $ref: '#/components/schemas/ControlLastStep'
+          nullable: true
+          description: Who moved the match last; only for the admins.
+        module_id:
+          type: string
+          format: uuid
+        place_key:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+        missing:
+          type: boolean
+          description: Finished, and the result comes later.
+        winner:
+          oneOf:
+          - $ref: '#/components/schemas/WinnerEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        level:
+          type: boolean
+        walkover:
+          type: boolean
+        score:
+          type: string
+        reason:
+          type: string
+        counted:
+          type: boolean
+          description: Points or balls were counted one by one.
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
+        blocked_by:
+          type: string
+          description: The next match has begun, so this one stays finished.
+        posted:
+          type: boolean
+          description: The winners of its group are posted.
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlStep'
+      required:
+      - also_playing
+      - asked
+      - blocked_by
+      - category_id
+      - counted
+      - ended_at
+      - entries
+      - group_name
+      - group_name_hi
+      - id
+      - is_final
+      - kind
+      - last
+      - late_after
+      - level
+      - live_points
+      - long_after
+      - may_count
+      - missing
+      - module_id
+      - needs_winner
+      - place
+      - place_hi
+      - place_key
+      - planned_at
+      - posted
+      - ready_at
+      - reason
+      - round_label
+      - round_label_hi
+      - score
+      - scorer
+      - side_a
+      - side_b
+      - sides_known
+      - soon_at
+      - started_at
+      - state
+      - status
+      - steps
+      - usual_minutes
+      - version
+      - walkover
+      - winner
+    ControlMatches:
+      type: object
+      properties:
+        server_now:
+          type: string
+          format: date-time
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlGame'
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlMatch'
+      required:
+      - games
+      - matches
+      - server_now
     ControlMoreToday:
       type: object
       properties:
@@ -10495,8 +10804,6 @@ components:
     ControlNeedKindEnum:
       enum:
       - VOLUNTEERS
-      - LATE
-      - LONG
       - GROUPS
       - RESULTS
       - WINNERS
@@ -10504,8 +10811,6 @@ components:
       type: string
       description: |-
         * `VOLUNTEERS` - VOLUNTEERS
-        * `LATE` - LATE
-        * `LONG` - LONG
         * `GROUPS` - GROUPS
         * `RESULTS` - RESULTS
         * `WINNERS` - WINNERS
@@ -10597,6 +10902,9 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         winner_name:
           type: string
+        missing:
+          type: boolean
+          description: It was finished without a result.
         walkover:
           type: boolean
         score:
@@ -10611,6 +10919,7 @@ components:
       required:
       - at
       - id
+      - missing
       - score
       - walkover
       - who
@@ -10685,6 +10994,54 @@ components:
       required:
       - no_match
       - waiting
+    ControlSetRules:
+      type: object
+      properties:
+        best_of:
+          type: integer
+        points:
+          type: integer
+        last_points:
+          type: integer
+        win_by_two:
+          type: boolean
+        cap:
+          type: integer
+          description: 'The highest score of a set. 0: it goes on.'
+        open_end:
+          type: boolean
+          description: The last points may go beyond the target.
+      required:
+      - best_of
+      - cap
+      - last_points
+      - open_end
+      - points
+      - win_by_two
+    ControlStep:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/Kind3fdEnum'
+        who:
+          allOf:
+          - $ref: '#/components/schemas/ControlScorer'
+          nullable: true
+        note:
+          type: string
+        made_at:
+          type: string
+          format: date-time
+        came_at:
+          type: string
+          format: date-time
+          description: Later than `made_at` without internet.
+      required:
+      - came_at
+      - kind
+      - made_at
+      - note
+      - who
     CulturalResultEntry:
       type: object
       properties:
@@ -15131,6 +15488,44 @@ components:
         * `RACE` - RACE
         * `STAGE` - STAGE
         * `GUESS` - GUESS
+    Kind3fdEnum:
+      enum:
+      - SOON
+      - START
+      - SCORER
+      - SCORED
+      - FINISH
+      - RESULT
+      - CORRECT
+      - ASIDE
+      - BACK
+      - REOPEN
+      - UNDO
+      type: string
+      description: |-
+        * `SOON` - Starts soon
+        * `START` - Started
+        * `SCORER` - Got a scorer
+        * `SCORED` - Counted points
+        * `FINISH` - Finished
+        * `RESULT` - Added the result
+        * `CORRECT` - Changed the result
+        * `ASIDE` - Put aside
+        * `BACK` - Brought back
+        * `REOPEN` - Opened again
+        * `UNDO` - Took back
+    KindA5bEnum:
+      enum:
+      - MATCH
+      - PERFORMANCE
+      - RACE
+      - GAME
+      type: string
+      description: |-
+        * `MATCH` - Match
+        * `PERFORMANCE` - Performance
+        * `RACE` - Race or fun game
+        * `GAME` - The game as a whole
     LanguageEnum:
       enum:
       - en
@@ -15958,6 +16353,18 @@ components:
           type: string
           format: date-time
           nullable: true
+        soon_at:
+          type: string
+          format: date-time
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        ended_at:
+          type: string
+          format: date-time
+          nullable: true
         court_or_table:
           type: string
           maxLength: 64
@@ -16004,8 +16411,11 @@ components:
         recorded_by_id:
           type: string
           format: uuid
-          readOnly: true
           nullable: true
+          description: |-
+            Only for games between friends. In an event the event admins see who did what, and
+            nobody else (spec 057 FR-014).
+          readOnly: true
         version:
           type: integer
           maximum: 9223372036854775807
@@ -16422,6 +16832,9 @@ components:
           type: string
         practice:
           type: boolean
+        mine:
+          type: boolean
+          description: An announced match in which this person plays.
         event:
           type: string
           description: The slug of its event.
@@ -16439,6 +16852,7 @@ components:
       - id
       - item_id
       - kind
+      - mine
       - place
       - place_hi
       - practice
@@ -16455,6 +16869,7 @@ components:
       - SCORE_NEXT
       - CAN_SCORE
       - ASKED
+      - STARTS_SOON
       - PLAY_NOW
       - PLAY_NEXT
       - WATCH_NOW
@@ -16470,6 +16885,7 @@ components:
         * `SCORE_NEXT` - A match I am going to score
         * `CAN_SCORE` - A match that begins soon needs a scorer
         * `ASKED` - I asked to score a match that begins soon
+        * `STARTS_SOON` - An event admin announced that a match starts soon
         * `PLAY_NOW` - My own match is live
         * `PLAY_NEXT` - My own match begins soon
         * `WATCH_NOW` - A match I wait for is live
@@ -22552,6 +22968,20 @@ components:
       - event_types
       - linked_activities
       - linked_groups
+    StateBe0Enum:
+      enum:
+      - UPCOMING
+      - LIVE
+      - SCORING
+      - RESULTS
+      - FINISHED
+      type: string
+      description: |-
+        * `UPCOMING` - UPCOMING
+        * `LIVE` - LIVE
+        * `SCORING` - SCORING
+        * `RESULTS` - RESULTS
+        * `FINISHED` - FINISHED
     StatsEvent:
       type: object
       properties:
@@ -22569,6 +22999,18 @@ components:
       - title
       - title_hi
       - year
+    StatusD36Enum:
+      enum:
+      - READY
+      - LIVE
+      - ASIDE
+      - DONE
+      type: string
+      description: |-
+        * `READY` - Ready
+        * `LIVE` - Live
+        * `ASIDE` - Put aside
+        * `DONE` - Done
     StopEventAdmins:
       type: object
       properties:
@@ -22576,6 +23018,22 @@ components:
           type: boolean
       required:
       - stopped
+    StyleEnum:
+      enum:
+      - SETS_POINTS
+      - WIN_DRAW_LOSS
+      - CRICKET_INNINGS
+      - GENERIC_SCORE
+      - JUDGE_RUBRIC
+      - PARTICIPATION
+      type: string
+      description: |-
+        * `SETS_POINTS` - Sets & Points
+        * `WIN_DRAW_LOSS` - Win / Draw / Loss
+        * `CRICKET_INNINGS` - Cricket Innings
+        * `GENERIC_SCORE` - Generic Score
+        * `JUDGE_RUBRIC` - Judge Rubric
+        * `PARTICIPATION` - Participation
     SubjectTypeEnum:
       enum:
       - match

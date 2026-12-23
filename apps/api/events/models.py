@@ -784,6 +784,8 @@ class Match(models.Model):
     aside_at = models.DateTimeField(null=True, blank=True)
     # Spec 056: "Get ready" was tapped a few minutes before play. The match looks for a scorer.
     ready_at = models.DateTimeField(null=True, blank=True)
+    # Spec 057: "Starts soon" was announced. About when the match begins.
+    soon_at = models.DateTimeField(null=True, blank=True)
     # Spec 018: one Scorer edits the scorecard at a time (others may take it over).
     scoring_by = models.ForeignKey(
         "accounts.MemberProfile",
@@ -2231,9 +2233,10 @@ class ControlAction(models.Model):
     back. A phone makes it, also without internet, and sends it through the sync queue."""
 
     class Kind(models.TextChoices):
-        READY = "READY", "Get ready"
+        READY = "READY", "Starts soon"
         START = "START", "Start"
         RESULT = "RESULT", "Result"
+        REOPEN = "REOPEN", "Open again"
         NOT_HERE = "NOT_HERE", "Not here"
         BACK = "BACK", "Bring back"
         DONE = "DONE", "Done"
@@ -2283,6 +2286,42 @@ class ControlAction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind}: {self.label}"
+
+
+class MatchStep(models.Model):
+    """Spec 057: who moved a match, and when. Steps are only added, never changed or removed, and
+    their names are for the event admins and the owner only."""
+
+    class Kind(models.TextChoices):
+        SOON = "SOON", "Starts soon"
+        START = "START", "Started"
+        SCORER = "SCORER", "Got a scorer"
+        SCORED = "SCORED", "Counted points"
+        FINISH = "FINISH", "Finished"
+        RESULT = "RESULT", "Added the result"
+        CORRECT = "CORRECT", "Changed the result"
+        ASIDE = "ASIDE", "Put aside"
+        BACK = "BACK", "Brought back"
+        REOPEN = "REOPEN", "Opened again"
+        UNDO = "UNDO", "Took back"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="steps")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # The minutes, the name of the scorer, the reason, or the kind that was taken back.
+    note = models.CharField(max_length=200, blank=True, default="")
+    made_at = models.DateTimeField()
+    came_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["came_at"]
+        indexes = [models.Index(fields=["match", "came_at"], name="idx_match_step")]
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.match_id}"
 
 
 class OtherResult(models.Model):

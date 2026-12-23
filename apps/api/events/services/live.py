@@ -28,7 +28,6 @@ from events.services.current import phase_of, today
 from events.services.innings import slim_score
 from events.services.rally import live_scored
 
-DELAYED_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(minutes=20)
 LIST_SIZE = 8
 NOTICES_SIZE = 20
@@ -76,11 +75,7 @@ def match_item(match: Match, now: Any) -> dict[str, Any]:
         "place": match.court_or_table,
         "scheduled_at": scheduled.isoformat() if scheduled else None,
         "status": match.status,
-        "delayed": bool(
-            match.status == Match.Status.SCHEDULED
-            and scheduled
-            and now - scheduled >= DELAYED_AFTER
-        ),
+        "delayed": False,  # ADR 0020: a match stays "Upcoming" until a person starts it.
         "stale": bool(
             match.status == Match.Status.IN_PROGRESS and now - match.updated_at >= STALE_AFTER
         ),

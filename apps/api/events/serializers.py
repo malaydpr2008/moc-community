@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Q
@@ -930,7 +931,7 @@ class MatchPublicSerializer(serializers.ModelSerializer):
     side_b_registration_id = serializers.UUIDField(read_only=True, allow_null=True)
     winner_registration_id = serializers.UUIDField(read_only=True, allow_null=True)
     next_match_id = serializers.UUIDField(read_only=True, allow_null=True)
-    recorded_by_id = serializers.UUIDField(read_only=True, allow_null=True)
+    recorded_by_id = serializers.SerializerMethodField()
     side_a_name = serializers.CharField(read_only=True)
     side_b_name = serializers.CharField(read_only=True)
     side_a_seed = serializers.SerializerMethodField()
@@ -964,6 +965,9 @@ class MatchPublicSerializer(serializers.ModelSerializer):
             "next_match_id",
             "next_match_slot",
             "scheduled_at",
+            "soon_at",
+            "started_at",
+            "ended_at",
             "court_or_table",
             "side_a_registration_id",
             "side_b_registration_id",
@@ -981,6 +985,11 @@ class MatchPublicSerializer(serializers.ModelSerializer):
             "version",
             "updated_at",
         ]
+
+    def get_recorded_by_id(self, obj: Match) -> UUID | None:
+        """Only for games between friends. In an event the event admins see who did what, and
+        nobody else (spec 057 FR-014)."""
+        return obj.recorded_by_id if obj.category.module.festival.is_casual_bucket else None
 
     def get_side_a_seed(self, obj: Match) -> int | None:
         return obj.side_a_registration.seed_number if obj.side_a_registration else None

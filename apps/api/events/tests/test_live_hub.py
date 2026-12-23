@@ -72,7 +72,7 @@ def test_feed_lists_live_up_next_and_just_finished():
     assert data["live"][0]["score_summary"] == "12–9"
     assert data["live"][0]["module_name_hi"] == "पारी कप"
     assert [i["id"] for i in data["up_next"]] == [str(m["late"].id), str(m["later"].id)]
-    assert data["up_next"][0]["delayed"] is True
+    assert data["up_next"][0]["delayed"] is False  # It waits for a person, not for the clock.
     assert data["up_next"][1]["delayed"] is False
     assert [i["id"] for i in data["just_finished"]] == [str(m["done"].id)]  # the bye is left out
     _no_private(data)

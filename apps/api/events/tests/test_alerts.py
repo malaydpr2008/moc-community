@@ -12,6 +12,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from events.models import EventNotice, Follow, Match, PushSent, PushSubscription
+from events.services import push
 from events.tests.test_live_hub import _event_with_matches
 from events.tests.test_site_layout import _client, _member
 
@@ -180,14 +181,28 @@ def test_important_notice_alerts_every_subscriber_once(django_capture_on_commit_
 
 
 @pytest.mark.django_db
-def test_soon_alert_on_feed_read_and_expired_subscriptions_removed(
+def test_no_alert_comes_from_the_clock(django_capture_on_commit_callbacks):
+    _, fest, _, m = _event_with_matches()
+    match = m["later"]
+    match.scheduled_at = timezone.now() + timedelta(minutes=8)
+    match.save()
+    _subscribe(fest.slug, "https://push.test/ok", follows=[match.side_a_registration_id])
+    cache.clear()
+    with mock.patch("pywebpush.webpush") as sender:
+        with django_capture_on_commit_callbacks(execute=True):
+            _client().get(f"/api/v1/festivals/{fest.slug}/live/")
+    assert sender.call_count == 0
+
+
+@pytest.mark.django_db
+def test_an_announced_match_rings_and_expired_subscriptions_are_removed(
     django_capture_on_commit_callbacks,
 ):
     from pywebpush import WebPushException
 
     _, fest, _, m = _event_with_matches()
     match = m["later"]
-    match.scheduled_at = timezone.now() + timedelta(minutes=8)
+    match.soon_at = timezone.now() + timedelta(minutes=15)
     match.save()
     reg = match.side_a_registration_id
     _subscribe(fest.slug, "https://push.test/ok", follows=[reg])
@@ -200,17 +215,17 @@ def test_soon_alert_on_feed_read_and_expired_subscriptions_removed(
             raise gone
 
     with mock.patch("pywebpush.webpush", side_effect=send) as sender:
-        with django_capture_on_commit_callbacks(execute=True):
-            _client().get(f"/api/v1/festivals/{fest.slug}/live/")
-        with django_capture_on_commit_callbacks(execute=True):
-            _client().get(f"/api/v1/festivals/{fest.slug}/live/")  # checked at most once a minute
+        for _ in range(2):  # Once for each time that was announced.
+            with django_capture_on_commit_callbacks(execute=True):
+                push.notify_soon(match.pk, match.soon_at)
     assert sender.call_count == 2
     ok = [
         c
         for c in sender.call_args_list
         if c.kwargs["subscription_info"]["endpoint"].endswith("/ok")
     ]
-    assert json.loads(ok[0].kwargs["data"])["title"] == "In 10 minutes: Player 4 vs Player 5"
+    title = json.loads(ok[0].kwargs["data"])["title"]
+    assert title.startswith("Starts soon, about ") and title.endswith(": Player 4 vs Player 5")
     assert list(PushSubscription.objects.values_list("endpoint", flat=True)) == [
         "https://push.test/ok"
     ]

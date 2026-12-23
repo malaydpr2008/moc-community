@@ -7,6 +7,7 @@ from typing import Any
 from django.db.models import Q
 
 from events.models import EventRegistration, LastingTeam, Match
+from events.services.final_score import is_missing
 from events.services.team_entries import ACTIVE
 from events.services.teams import manager_of, squad
 from events.services.winners import category_podium
@@ -24,7 +25,7 @@ def _record(entry: EventRegistration) -> dict[str, int]:
         Q(side_a_registration=entry) | Q(side_b_registration=entry), status__in=DONE
     )
     for m in matches:
-        if m.score_payload and m.score_payload.get("bye"):
+        if m.score_payload and (m.score_payload.get("bye") or is_missing(m.score_payload)):
             continue
         played += 1
         side = "A" if m.side_a_registration_id == entry.pk else "B"

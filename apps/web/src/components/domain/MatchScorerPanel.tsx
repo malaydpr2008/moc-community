@@ -1,9 +1,11 @@
 "use client";
 
-import { CheckCircle2, Crown, Plus, Save, Trash2 } from "lucide-react";
+import { Check, Crown, Plus, Save, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { useScoreNeeds } from "@/components/domain/score-needs";
+import { finalRules, inningsAreOver, setsProblem } from "@/lib/final-score";
 import {
   computeClientScoreSummary,
   type CricketInningsEntry,
@@ -20,6 +22,10 @@ interface MatchScorerPanelProps {
   initialPayload: Record<string, unknown>;
   initialNotes?: string;
   isKnockout?: boolean;
+  /** Between friends nobody checks whether the score is the end of the match (spec 057). */
+  mustBeFinal?: boolean;
+  /** Runs the event, so an innings may also end early. */
+  leads?: boolean;
   saving?: boolean;
   onSave: (result: {
     score_payload: Record<string, unknown>;
@@ -40,10 +46,16 @@ export function MatchScorerPanel({
   initialPayload,
   initialNotes = "",
   isKnockout = false,
+  mustBeFinal = false,
+  leads = false,
   saving = false,
   onSave,
 }: MatchScorerPanelProps) {
   const t = useTranslations("scorer");
+  const tFinal = useTranslations("finalScore");
+  const needs = useScoreNeeds();
+  const [askAgain, setAskAgain] = useState(false);
+  const [askStopped, setAskStopped] = useState(false);
 
   // SETS_POINTS state
   const initSets: SetScore[] =
@@ -100,7 +112,7 @@ export function MatchScorerPanel({
 
   const buildPayload = (): Record<string, unknown> => {
     if (templateType === "SETS_POINTS") {
-      return { sets };
+      return { sets: mustBeFinal ? sets.filter((s, i) => i === 0 || s.a || s.b) : sets };
     }
     if (templateType === "WIN_DRAW_LOSS") {
       return {
@@ -167,6 +179,19 @@ export function MatchScorerPanel({
       notes,
     });
   };
+
+  // A set that was only opened is not part of the score.
+  const played = sets.filter((s) => s.a || s.b);
+  const rules = finalRules(templateConfig);
+  const missing = !mustBeFinal
+    ? ""
+    : templateType === "SETS_POINTS" && setsProblem(played, rules)
+      ? `${tFinal("whenWon")} ${needs(rules)}`
+      : templateType === "CRICKET_INNINGS" && !fullCard && !leads && !inningsAreOver(innings, templateConfig)
+        ? tFinal("inningsNeeds")
+        : "";
+  // No rule can tell that the time is up, so the screen asks once.
+  const byTheClock = mustBeFinal && templateType === "GENERIC_SCORE";
 
   const currentSet = sets[activeSetIdx] ?? { a: 0, b: 0 };
 
@@ -512,47 +537,81 @@ export function MatchScorerPanel({
         </div>
       )}
 
-      {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div className="flex flex-wrap gap-2">
+      {/* Finish first, large and with what is still missing */}
+      <div className="space-y-3 border-t border-border pt-4">
+        {askAgain ? (
+          <div role="alert" className="space-y-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4">
+            <p className="text-lg font-bold">
+              {tFinal("timeUp", { a: sideAName, b: sideBName, score: `${scoreA} – ${scoreB}` })}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setAskAgain(false);
+                  void handleSubmit("COMPLETED");
+                }}
+                className="min-h-12 rounded-lg bg-primary px-3 text-base font-bold text-primary-foreground"
+              >
+                {t("completeMatch")}
+              </button>
+              <button type="button" onClick={() => setAskAgain(false)} className="min-h-12 rounded-lg border border-border bg-card px-3 text-base font-semibold">
+                {tFinal("notYet")}
+              </button>
+            </div>
+          </div>
+        ) : (
           <button
             type="button"
-            disabled={saving}
-            onClick={() => handleSubmit("WALKOVER", "A")}
-            className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground hover:border-amber-400"
+            disabled={saving || Boolean(missing)}
+            aria-describedby={missing ? "finish-needs" : undefined}
+            onClick={() => (byTheClock ? setAskAgain(true) : void handleSubmit("COMPLETED"))}
+            className={`inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-4 text-lg font-bold ${
+              missing ? "bg-secondary text-muted-foreground" : "bg-primary text-primary-foreground disabled:opacity-50"
+            }`}
           >
-            {t("walkoverSide", { name: sideAName })}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSubmit("WALKOVER", "B")}
-            className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground hover:border-amber-400"
-          >
-            {t("walkoverSide", { name: sideBName })}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSubmit("IN_PROGRESS")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted"
-          >
-            <Save className="h-4 w-4" />
-            {t("saveDraft")}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => handleSubmit("COMPLETED")}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            <CheckCircle2 className="h-4 w-4" />
+            <Check className="h-5 w-5" strokeWidth={3} aria-hidden="true" />
             {t("completeMatch")}
           </button>
-        </div>
+        )}
+        {missing && (
+          <p id="finish-needs" className="rounded-xl bg-secondary p-3 text-base">
+            {missing}
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => handleSubmit("IN_PROGRESS")}
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold hover:bg-muted"
+        >
+          <Save className="h-5 w-5" aria-hidden="true" />
+          {t("saveDraft")}
+        </button>
+        <button
+          type="button"
+          aria-expanded={askStopped}
+          onClick={() => setAskStopped(!askStopped)}
+          className="min-h-12 text-left text-base font-semibold text-primary underline underline-offset-4"
+        >
+          {tFinal("stopped")}
+        </button>
+        {askStopped && (
+          <div className="grid gap-2">
+            {(["A", "B"] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                disabled={saving}
+                onClick={() => handleSubmit("WALKOVER", side)}
+                className="min-h-12 rounded-lg border border-border bg-card px-3 text-base font-semibold hover:border-primary"
+              >
+                {t("walkoverSide", { name: side === "A" ? sideAName : sideBName })}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

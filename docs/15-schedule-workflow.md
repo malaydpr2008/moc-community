@@ -1,7 +1,7 @@
 # The schedule: how a match goes through the day
 
 Draft of 2026-12-23. For the owner and the event admins. Why it works this way: [decision 0020](adr/0020-people-run-the-schedule.md).
-What will be built: [spec 057](../specs/057-schedule-run-by-people/spec.md). Until it is built, the site works as before.
+Built as [spec 057](../specs/057-schedule-run-by-people/spec.md).
 
 **In one sentence**: the plan gives the order, people move the matches, and everybody sees who moved them.
 
@@ -11,11 +11,11 @@ What will be built: [spec 057](../specs/057-schedule-run-by-people/spec.md). Unt
 flowchart LR
   U[Upcoming] -->|Start| L[Live]
   L -->|first point| S[Scoring]
-  S -->|play is over| R[Results]
+  S -->|the score is final| R[Results]
   R -->|Finish| F[Finished]
   L -->|Finish| F
   U -->|missed: Finish| F
-  F -.->|Open again, owner says yes| L
+  F -.->|Open again| L
 ```
 
 | Step | It means | Who moves it on | Members see |
@@ -23,10 +23,15 @@ flowchart LR
 | Upcoming | In the order, with an "about" time | Event admin: "Starts soon", then "Start" | Upcoming |
 | Live | They play. Nobody counts points | Event admin: "Finish" | Live |
 | Scoring | The scorer counts points | Scorer | Live, with points |
-| Results | The points say it is over. Somebody checks the result | Scorer or event admin: "Finish" | Live, "result is being checked" |
-| Finished | Over | Nobody, or the owner opens it again | Finished, with the result or "Result will follow" |
+| Results | The score is final | The scorer: "Finish", at once. An event admin can do it too | Live, with the final score |
+| Finished | Over | Nobody. An event admin can open it again | Finished, with the result if there is one |
 
-Scoring and Results come by themselves from the points. A match without a scorer goes from Live to Finished.
+Scoring and Results come by themselves from the points. A match without a scorer goes from Live to Finished. A match that nobody has touched stays
+Upcoming, also when its time has passed.
+
+**When Finish works**: only with a final score. The score screen knows the rules of the game and says what is missing, for example "21 points and 2
+more than the other". Nobody checks the result again. If a game has no such rule, such as goals until the time is up, the screen shows the
+score and the winner, and the scorer says "Yes, time is up".
 
 ## Before the event
 
@@ -40,7 +45,7 @@ Scoring and Results come by themselves from the points. A match without a scorer
    players, the followers and the scorer ring.
 2. **They are there**: "Start". The match is live for everyone.
 3. **They play**: the scorer counts, or nobody does.
-4. **It is over**: "Finish". The winner goes on to the next round.
+4. **It is over**: the scorer taps "Finish". Without a scorer, the event admin does. The winner goes on to the next round.
 
 If it starts later than announced, tap "Starts soon" again with the new time. The old line is replaced.
 
@@ -49,29 +54,29 @@ If it starts later than announced, tap "Starts soon" again with the new time. Th
 | What happened | What the event admin does |
 |---|---|
 | The match was played and nobody started it on the site | "Finish", then choose the winner, with or without a score |
-| It was played, and nobody knows the result yet | "Finish", then "Result later". It stands under "Result missing" until somebody adds it |
+| It was played, and nobody knows the result yet | "Finish", then "Result later". Visitors see "Finished". Admins see "No score yet" until somebody adds it |
+| A match ends early: rain, injury, one side stops | The scorer or event admin says who stopped. For anything else the event admin chooses the winner and writes the reason |
 | One side did not come | "Not here", as today |
 | Nobody came | Put it aside, as today, and bring it back later |
 | Another match goes first | Start that one. The order is only a help |
 | The whole day runs late | "Running late" moves the times, by hand |
-| Finished by mistake, a moment ago | "Undo" within 2 minutes |
-| Finished by mistake, noticed later | The same button, now "Open again": the site warns, asks for a reason and sends it to the owner |
-| Wrong score, right winner | Correct the score. This needs no yes, and stands in the list with the name |
-| Wrong winner | Within 2 minutes "Undo". Later the owner decides |
+| Finished by mistake | The same button, now "Open again". The site warns, and after "Yes" the match goes on |
+| Wrong score, right winner | Correct the score. It stands in the list with your name |
+| Wrong winner | "Open again", then "Finish" with the right winner |
 
-## What the owner does with a request
+## What opening again does
 
-1. The phone rings: "Open again? Match, finished by A at 11:20, asked by B at 11:45: reason".
-2. The page shows all steps of this match with names and times.
-3. "Yes, open it": the match is live again with its old points, or upcoming if it was never started. Or "No, it stays finished".
-4. Both people see the answer in their bell.
+1. The site asks: "Open this match again?" and says that the result is taken back and the winner leaves the next round.
+2. After "Yes" the match is live again with its old points, or upcoming if it was never started.
+3. The tiny line says who opened it. The owner sees it in the list of steps.
 
-If the next match of the winner has already begun, the site says so first. That match has to be settled before this one can be opened.
+If the next match of the winner has already begun, the site names that match and changes nothing. That one has to be settled first.
 
 ## Who did what
 
-On each match in Control, in small letters: "Started by A, 10:05. Finished by B, 10:41". One tap shows every step, also what was
-undone or refused. All event admins and the owner see it. Volunteers, members and visitors do not.
+On each match in Control, in one tiny line: "Scored and finished by B, 10:41" or "Opened again by C, 10:50". If two people did it, it
+says "Scored by A, finished by B". One tap shows every step.
+All event admins and the owner see it. Volunteers, members and visitors do not.
 
 If somebody misuses the schedule, the owner opens "Event admins" and takes the person out. Their rights end at once. What they did stays in
 the list, and the owner can put it right.

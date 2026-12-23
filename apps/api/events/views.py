@@ -146,6 +146,8 @@ from events.services import (
     draws,
     eligibility,
     innings_stats,
+    match_rules,
+    match_steps,
     needs,
     news,
     push,
@@ -2077,10 +2079,8 @@ class MatchDetailUpdateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        clearing = (
-            prev_status in (Match.Status.COMPLETED, Match.Status.WALKOVER)
-            and new_status == Match.Status.SCHEDULED
-        )
+        before = match_steps.look(match)
+        clearing = prev_status in match_rules.FINISHED and new_status not in match_rules.FINISHED
         if clearing:
             try:
                 assert_can_clear_match_result(match)
@@ -2105,7 +2105,11 @@ class MatchDetailUpdateView(APIView):
                 explicit_winner_side=explicit_winner,
                 explicit_is_draw=explicit_draw,
                 lineups=innings_svc.lineups_of(match),
+                must_be_final=match_rules.must_be_final(match, raw_payload),
             )
+            match_rules.check(profile, match, new_status, normalized_payload, inferred_winner)
+        except match_rules.MatchRuleError as exc:
+            return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         except innings_svc.ScorecardError as exc:
             # Spec 018: the scorecard does not add up; the phone shows each problem in plain words.
             return Response(
@@ -2120,6 +2124,11 @@ class MatchDetailUpdateView(APIView):
                         "code": msg,
                         "detail": "The match is not over yet: play the remaining points first.",
                     },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if msg in ("score_needed", "score_not_final"):
+                return Response(
+                    {"code": msg, "detail": "This score does not end the match yet."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if msg == "draw_not_allowed":
@@ -2163,6 +2172,7 @@ class MatchDetailUpdateView(APIView):
             timestamps["score_payload"] = now_iso
             timestamps["status"] = now_iso
             timestamps["winner_side"] = now_iso
+            match_rules.stamp(match, prev_status)
             match.recorded_by = profile
             match.version += 1
             match.field_updated_at = timestamps
@@ -2182,6 +2192,7 @@ class MatchDetailUpdateView(APIView):
         ) and new_status in (Match.Status.COMPLETED, Match.Status.WALKOVER):
             mark_linked_blocks_completed(match_id=match.id, ended_at=timezone.now())
         volunteer_work.match_changed(profile, match, prev_status)
+        match_steps.changed(match, profile, before)
 
         return Response(MatchPublicSerializer(match, context={"request": request}).data)
 
@@ -3270,7 +3281,6 @@ class FestivalLiveFeedView(APIView):
         if festival is None:
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         feed = cached_feed(festival)
-        push.check_soon(festival)
         volunteers.tell_organizers(festival)
         news.tell_waiting(festival)
         needs.tick(festival)

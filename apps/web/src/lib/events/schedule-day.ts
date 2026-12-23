@@ -80,18 +80,6 @@ export function dayItems(
   });
 }
 
-/** Items that start at the same minute are one row of the page; those without a time come last. */
-export function groupByTime(items: readonly DayItem[]): { start: string | null; items: DayItem[] }[] {
-  const groups = new Map<string, DayItem[]>();
-  for (const item of items) {
-    const key = item.start ? item.start.slice(0, 16) : "";
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  return [...groups]
-    .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
-    .map(([, found]) => ({ start: found[0]?.start ?? null, items: found }));
-}
-
 export interface PlayedEntry {
   registrationId: string;
   categoryId: string;

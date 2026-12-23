@@ -1398,6 +1398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/control/matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every match with its state, what is missing and who moved it (event admins)
+         * @description With the names of who moved each match: for event admins and the owner, nobody else.
+         */
+        get: operations["listControlMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/control/matches/{match_id}/players/": {
         parameters: {
             query?: never;
@@ -4829,11 +4849,15 @@ export interface components {
             limits: components["schemas"]["ControlLimits"];
             /** @description For the admins; else zero. */
             scoring: components["schemas"]["ControlScoring"];
+            /** @description How the matches shown here are scored. */
+            games: components["schemas"]["ControlGame"][];
             places: components["schemas"]["ControlPlace"][];
             needs: components["schemas"]["ControlNeed"][];
             pause: components["schemas"]["ControlBreak"] | null;
             live: number;
             done: number;
+            /** @description Finished without a result; for the admins. */
+            missing: number;
             actions: components["schemas"]["ControlDone"][];
         };
         ControlBreak: {
@@ -4864,8 +4888,21 @@ export interface components {
             id: string;
             name: string;
         };
+        ControlGame: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            style: components["schemas"]["StyleEnum"];
+            rules: components["schemas"]["ControlSetRules"] | null;
+            unit: string;
+            may_draw: boolean;
+            higher_wins: boolean;
+            overs: number;
+            players: number;
+        };
         ControlItem: {
-            kind: components["schemas"]["ControlItemKindEnum"];
+            kind: components["schemas"]["KindA5bEnum"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4876,7 +4913,17 @@ export interface components {
             round_label_hi: string;
             side_a: string;
             side_b: string;
-            status: components["schemas"]["ControlItemStatusEnum"];
+            status: components["schemas"]["StatusD36Enum"];
+            /**
+             * @description Only for matches. Scoring and results follow from the points.
+             *
+             *     * `UPCOMING` - UPCOMING
+             *     * `LIVE` - LIVE
+             *     * `SCORING` - SCORING
+             *     * `RESULTS` - RESULTS
+             *     * `FINISHED` - FINISHED
+             */
+            state: components["schemas"]["StateBe0Enum"];
             version: number;
             /** Format: date-time */
             planned_at: string | null;
@@ -4884,9 +4931,14 @@ export interface components {
             started_at: string | null;
             /**
              * Format: date-time
-             * @description "Get ready" was tapped: the match begins in a few minutes.
+             * @description "Starts soon" was tapped: the match looks for its scorer.
              */
             ready_at: string | null;
+            /**
+             * Format: date-time
+             * @description About when it was announced.
+             */
+            soon_at: string | null;
             usual_minutes: number;
             /** @description Minutes after the planned time. */
             late_after: number;
@@ -4907,26 +4959,14 @@ export interface components {
             asked: number;
             /** @description This person may count its points live. */
             may_count: boolean;
+            /** @description Who moved the match last; only for the admins. */
+            last: components["schemas"]["ControlLastStep"] | null;
         };
         /**
-         * @description * `MATCH` - Match
-         *     * `PERFORMANCE` - Performance
-         *     * `RACE` - Race or fun game
-         *     * `GAME` - The game as a whole
-         * @enum {string}
-         */
-        ControlItemKindEnum: "MATCH" | "PERFORMANCE" | "RACE" | "GAME";
-        /**
-         * @description * `READY` - Ready
-         *     * `LIVE` - Live
-         *     * `ASIDE` - Put aside
-         * @enum {string}
-         */
-        ControlItemStatusEnum: "READY" | "LIVE" | "ASIDE";
-        /**
-         * @description * `READY` - Get ready
+         * @description * `READY` - Starts soon
          *     * `START` - Start
          *     * `RESULT` - Result
+         *     * `REOPEN` - Open again
          *     * `NOT_HERE` - Not here
          *     * `BACK` - Bring back
          *     * `DONE` - Done
@@ -4938,10 +4978,112 @@ export interface components {
          *     * `GO_ON` - Go on after a break
          * @enum {string}
          */
-        ControlKindEnum: "READY" | "START" | "RESULT" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlKindEnum: "READY" | "START" | "RESULT" | "REOPEN" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlLastStep: {
+            kind: components["schemas"]["Kind3fdEnum"];
+            who: components["schemas"]["ControlScorer"] | null;
+            note: string;
+            /** Format: date-time */
+            made_at: string;
+            /**
+             * Format: date-time
+             * @description Later than `made_at` without internet.
+             */
+            came_at: string;
+            /** @description Who counted, for a finished match. */
+            scorers: components["schemas"]["ControlScorer"][];
+        };
         ControlLimits: {
             late_minutes: number;
             long_percent: number;
+        };
+        ControlMatch: {
+            kind: components["schemas"]["KindA5bEnum"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            category_id: string | null;
+            group_name: string;
+            group_name_hi: string;
+            round_label: string;
+            round_label_hi: string;
+            side_a: string;
+            side_b: string;
+            status: components["schemas"]["StatusD36Enum"];
+            /**
+             * @description Only for matches. Scoring and results follow from the points.
+             *
+             *     * `UPCOMING` - UPCOMING
+             *     * `LIVE` - LIVE
+             *     * `SCORING` - SCORING
+             *     * `RESULTS` - RESULTS
+             *     * `FINISHED` - FINISHED
+             */
+            state: components["schemas"]["StateBe0Enum"];
+            version: number;
+            /** Format: date-time */
+            planned_at: string | null;
+            /** Format: date-time */
+            started_at: string | null;
+            /**
+             * Format: date-time
+             * @description "Starts soon" was tapped: the match looks for its scorer.
+             */
+            ready_at: string | null;
+            /**
+             * Format: date-time
+             * @description About when it was announced.
+             */
+            soon_at: string | null;
+            usual_minutes: number;
+            /** @description Minutes after the planned time. */
+            late_after: number;
+            /** @description Minutes after the start. */
+            long_after: number;
+            /** @description Who of this match is live at another place right now. */
+            also_playing: components["schemas"]["ControlAlsoPlaying"][];
+            needs_winner: boolean;
+            sides_known: boolean;
+            is_final: boolean;
+            /** @description Points or innings are being scored. */
+            live_points: boolean;
+            /** @description Only for a race: who takes part. */
+            entries: components["schemas"]["ControlEntry"][];
+            /** @description Only shown to the admins. */
+            scorer: components["schemas"]["ControlScorer"] | null;
+            /** @description Volunteers who want to score it; for the admins. */
+            asked: number;
+            /** @description This person may count its points live. */
+            may_count: boolean;
+            /** @description Who moved the match last; only for the admins. */
+            last: components["schemas"]["ControlLastStep"] | null;
+            /** Format: uuid */
+            module_id: string;
+            place_key: string;
+            place: string;
+            place_hi: string;
+            /** @description Finished, and the result comes later. */
+            missing: boolean;
+            winner: components["schemas"]["WinnerEnum"] | components["schemas"]["BlankEnum"];
+            level: boolean;
+            walkover: boolean;
+            score: string;
+            reason: string;
+            /** @description Points or balls were counted one by one. */
+            counted: boolean;
+            /** Format: date-time */
+            ended_at: string | null;
+            /** @description The next match has begun, so this one stays finished. */
+            blocked_by: string;
+            /** @description The winners of its group are posted. */
+            posted: boolean;
+            steps: components["schemas"]["ControlStep"][];
+        };
+        ControlMatches: {
+            /** Format: date-time */
+            server_now: string;
+            games: components["schemas"]["ControlGame"][];
+            matches: components["schemas"]["ControlMatch"][];
         };
         ControlMoreToday: {
             count: number;
@@ -4969,15 +5111,13 @@ export interface components {
         };
         /**
          * @description * `VOLUNTEERS` - VOLUNTEERS
-         *     * `LATE` - LATE
-         *     * `LONG` - LONG
          *     * `GROUPS` - GROUPS
          *     * `RESULTS` - RESULTS
          *     * `WINNERS` - WINNERS
          *     * `NEWS` - NEWS
          * @enum {string}
          */
-        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "RESULTS" | "WINNERS" | "NEWS";
+        ControlNeedKindEnum: "VOLUNTEERS" | "GROUPS" | "RESULTS" | "WINNERS" | "NEWS";
         ControlPlace: {
             key: string;
             kind: components["schemas"]["ControlPlaceKindEnum"];
@@ -5020,6 +5160,8 @@ export interface components {
              */
             winner: components["schemas"]["WinnerEnum"] | components["schemas"]["BlankEnum"];
             winner_name: string;
+            /** @description It was finished without a result. */
+            missing: boolean;
             walkover: boolean;
             score: string;
             who: string;
@@ -5059,6 +5201,28 @@ export interface components {
             waiting: number;
             /** @description Those of them who chose no match yet. */
             no_match: number;
+        };
+        ControlSetRules: {
+            best_of: number;
+            points: number;
+            last_points: number;
+            win_by_two: boolean;
+            /** @description The highest score of a set. 0: it goes on. */
+            cap: number;
+            /** @description The last points may go beyond the target. */
+            open_end: boolean;
+        };
+        ControlStep: {
+            kind: components["schemas"]["Kind3fdEnum"];
+            who: components["schemas"]["ControlScorer"] | null;
+            note: string;
+            /** Format: date-time */
+            made_at: string;
+            /**
+             * Format: date-time
+             * @description Later than `made_at` without internet.
+             */
+            came_at: string;
         };
         CulturalResultEntry: {
             performance: components["schemas"]["PerformanceEntry"];
@@ -6857,6 +7021,29 @@ export interface components {
          */
         Kind13cEnum: "MATCH" | "RACE" | "STAGE" | "GUESS";
         /**
+         * @description * `SOON` - Starts soon
+         *     * `START` - Started
+         *     * `SCORER` - Got a scorer
+         *     * `SCORED` - Counted points
+         *     * `FINISH` - Finished
+         *     * `RESULT` - Added the result
+         *     * `CORRECT` - Changed the result
+         *     * `ASIDE` - Put aside
+         *     * `BACK` - Brought back
+         *     * `REOPEN` - Opened again
+         *     * `UNDO` - Took back
+         * @enum {string}
+         */
+        Kind3fdEnum: "SOON" | "START" | "SCORER" | "SCORED" | "FINISH" | "RESULT" | "CORRECT" | "ASIDE" | "BACK" | "REOPEN" | "UNDO";
+        /**
+         * @description * `MATCH` - Match
+         *     * `PERFORMANCE` - Performance
+         *     * `RACE` - Race or fun game
+         *     * `GAME` - The game as a whole
+         * @enum {string}
+         */
+        KindA5bEnum: "MATCH" | "PERFORMANCE" | "RACE" | "GAME";
+        /**
          * @description * `en` - en
          *     * `hi` - hi
          * @enum {string}
@@ -7190,6 +7377,12 @@ export interface components {
             next_match_slot?: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
             /** Format: date-time */
             scheduled_at?: string | null;
+            /** Format: date-time */
+            soon_at?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
             court_or_table?: string;
             /** Format: uuid */
             readonly side_a_registration_id: string | null;
@@ -7206,7 +7399,11 @@ export interface components {
             is_draw?: boolean;
             status?: components["schemas"]["MatchStatusEnum"];
             notes?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Only for games between friends. In an event the event admins see who did what, and
+             *     nobody else (spec 057 FR-014).
+             */
             readonly recorded_by_id: string | null;
             /** Format: int64 */
             version?: number;
@@ -7373,6 +7570,8 @@ export interface components {
             side_a: string;
             side_b: string;
             practice: boolean;
+            /** @description An announced match in which this person plays. */
+            mine: boolean;
             /** @description The slug of its event. */
             event: string;
             /**
@@ -7387,6 +7586,7 @@ export interface components {
          *     * `SCORE_NEXT` - A match I am going to score
          *     * `CAN_SCORE` - A match that begins soon needs a scorer
          *     * `ASKED` - I asked to score a match that begins soon
+         *     * `STARTS_SOON` - An event admin announced that a match starts soon
          *     * `PLAY_NOW` - My own match is live
          *     * `PLAY_NEXT` - My own match begins soon
          *     * `WATCH_NOW` - A match I wait for is live
@@ -7397,7 +7597,7 @@ export interface components {
          *     * `NEWS_POSTED` - My news is on the site
          * @enum {string}
          */
-        MyAlertKindEnum: "SCORE_NOW" | "SCORE_SOON" | "SCORE_NEXT" | "CAN_SCORE" | "ASKED" | "PLAY_NOW" | "PLAY_NEXT" | "WATCH_NOW" | "NEEDS" | "SCORERS" | "IN_TEAM" | "CONTROLS" | "NEWS_POSTED";
+        MyAlertKindEnum: "SCORE_NOW" | "SCORE_SOON" | "SCORE_NEXT" | "CAN_SCORE" | "ASKED" | "STARTS_SOON" | "PLAY_NOW" | "PLAY_NEXT" | "WATCH_NOW" | "NEEDS" | "SCORERS" | "IN_TEAM" | "CONTROLS" | "NEWS_POSTED";
         MyAlerts: {
             items: components["schemas"]["MyAlert"][];
             /** @description Ask again after so many seconds. */
@@ -9832,15 +10032,42 @@ export interface components {
             linked_activities: number;
             linked_groups: number;
         };
+        /**
+         * @description * `UPCOMING` - UPCOMING
+         *     * `LIVE` - LIVE
+         *     * `SCORING` - SCORING
+         *     * `RESULTS` - RESULTS
+         *     * `FINISHED` - FINISHED
+         * @enum {string}
+         */
+        StateBe0Enum: "UPCOMING" | "LIVE" | "SCORING" | "RESULTS" | "FINISHED";
         StatsEvent: {
             slug: string;
             title: string;
             title_hi: string;
             year: number | null;
         };
+        /**
+         * @description * `READY` - Ready
+         *     * `LIVE` - Live
+         *     * `ASIDE` - Put aside
+         *     * `DONE` - Done
+         * @enum {string}
+         */
+        StatusD36Enum: "READY" | "LIVE" | "ASIDE" | "DONE";
         StopEventAdmins: {
             stopped: boolean;
         };
+        /**
+         * @description * `SETS_POINTS` - Sets & Points
+         *     * `WIN_DRAW_LOSS` - Win / Draw / Loss
+         *     * `CRICKET_INNINGS` - Cricket Innings
+         *     * `GENERIC_SCORE` - Generic Score
+         *     * `JUDGE_RUBRIC` - Judge Rubric
+         *     * `PARTICIPATION` - Participation
+         * @enum {string}
+         */
+        StyleEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
         /**
          * @description * `match` - A match
          *     * `category` - A result
@@ -13057,6 +13284,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlLimits"];
+                };
+            };
+        };
+    };
+    listControlMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlMatches"];
                 };
             };
         };

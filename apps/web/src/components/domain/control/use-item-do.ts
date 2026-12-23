@@ -5,8 +5,10 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useNames, type ItemDo } from "@/components/domain/control/bits";
+import type { Finished } from "@/components/domain/control/finish-panel";
 import type { Control, Target } from "@/components/domain/control/use-control";
 import { orOffline } from "@/lib/connection";
+import { announcedFor } from "@/lib/control-matches";
 import { drawAction } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 
@@ -15,8 +17,6 @@ export interface LastTap {
   id: string | null;
   text: string;
   what: string;
-  /** A match whose score can be added now. */
-  score?: string;
 }
 
 const target = (item: ControlItem): Target =>
@@ -36,10 +36,10 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
   const [last, setLast] = React.useState<LastTap | null>(null);
   const [trouble, setTrouble] = React.useState<string | null>(null);
 
-  const tap = async (kind: ControlKind, on: Target, data: Record<string, unknown>, what: string, text: string, score?: string) => {
+  const tap = async (kind: ControlKind, on: Target, data: Record<string, unknown>, what: string, text: string) => {
     const id = await control.act(kind, on, data, what);
     setTrouble(null);
-    setLast({ id: kind === "CALL_BOTH" ? null : id, text, what, score });
+    setLast({ id: kind === "CALL_BOTH" ? null : id, text, what });
     close();
   };
 
@@ -54,18 +54,30 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
 
   // `open`: this page only offers matches that are not over. If somebody else was faster, the server
   // keeps both results for the admins instead of replacing the first.
-  const result = (item: ControlItem, place: ControlPlace, winner: "A" | "B" | "", note = "") => {
-    const text = winner
-      ? t("won", { name: names.side(winner === "A" ? item.side_a : item.side_b) })
-      : t("said.LEVEL", { what: names.item(item, place) });
-    void tap("RESULT", target(item), { winner, note: note.trim(), open: true }, label(item, place), text, note.trim() ? undefined : item.id);
+  const finish = (item: ControlItem, place: ControlPlace, out: Finished | null) => {
+    const what = names.item(item, place);
+    const text = !out
+      ? t("said.FINISHED", { what })
+      : out.winner
+        ? t("won", { name: names.side(out.winner === "A" ? item.side_a : item.side_b) })
+        : t("said.LEVEL", { what });
+    void tap("RESULT", target(item), { ...out, open: true }, label(item, place), text);
   };
 
+  const leads = Boolean(control.board && (control.board.rights.manages || control.board.rights.phase));
   const act: ItemDo = {
+    leads,
+    games: control.board?.games ?? [],
     open,
-    ready: (item, place) => void tap("READY", target(item), {}, label(item, place), t("said.READY", { what: names.item(item, place) })),
+    soon: (item, place, minutes) => {
+      const time = names.time(announcedFor(new Date(control.now).toISOString(), minutes));
+      void tap("READY", target(item), { minutes }, label(item, place), t("said.READY", { what: names.item(item, place), time }));
+    },
     start,
-    winner: (item, place, side) => result(item, place, side),
+    finish,
+    later: (item, place) =>
+      void tap("RESULT", target(item), { later: true }, label(item, place), t("said.LATER", { what: names.item(item, place) })),
+    reopen: (item, place) => void tap("REOPEN", target(item), {}, label(item, place), t("said.REOPEN", { what: names.item(item, place) })),
     done: (item, place, next) =>
       void tap("DONE", target(item), next ? { next: true } : {}, label(item, place), t("said.DONE", { what: names.item(item, place) })),
     absent: (item, place) =>
@@ -96,5 +108,5 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
   const shown = last && !control.refused.some((r) => r.tap === last.id) ? last : null;
   const waits = Boolean(shown?.id && control.problem === "offline" && control.isWaiting(shown.id));
 
-  return { act, start, result, tap, label, last: shown, waits, setLast, undoLast, trouble };
+  return { act, start, tap, label, last: shown, waits, setLast, undoLast, trouble };
 }

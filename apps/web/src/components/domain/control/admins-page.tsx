@@ -16,7 +16,7 @@ import { BUTTON, DARK, DONE, LINE, PROBLEM, useSignedIn } from "@/components/dom
 import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { findItem, minutesLate, needsFor } from "@/lib/control";
+import { findItem, needsFor } from "@/lib/control";
 import { callEventAdmin, chooseEventAdmin, fetchEventAdmins, removeEventAdmin, stopEventAdmins } from "@/lib/events/control-api";
 import { dayAndTime } from "@/lib/events/event-home";
 import { takeVolunteerTask } from "@/lib/events/volunteer-api";
@@ -457,7 +457,6 @@ function Glance({
     (view) => window.location.assign(`${locale === "hi" ? "/hi" : ""}/work/events/${slug}/control#${view}`),
     () => {},
   );
-  const [later, setLater] = React.useState<Record<string, number>>({});
   const [gone, setGone] = React.useState<number[]>([]);
   const { board, now } = control;
 
@@ -475,9 +474,8 @@ function Glance({
     setGone((old) => [...old, d.id]);
   };
 
-  const needs = board ? needsFor(board, "all").filter((n) => now - Date.parse(n.since) >= TEN_MINUTES && (later[n.key] ?? 0) < now) : [];
+  const needs = board ? needsFor(board, "all").filter((n) => now - Date.parse(n.since) >= TEN_MINUTES) : [];
   const withThem = board ? needsFor(board, "all").length - needs.length : 0;
-  const late = board ? board.places.filter((p) => p.items.some((i) => minutesLate(i, now) > 0) && !p.items.some((i) => i.status === "LIVE")).length : 0;
   const today = dayOf(new Date(now).toISOString());
 
   return (
@@ -516,7 +514,6 @@ function Glance({
                     now={now}
                     may={board.rights.start}
                     act={act}
-                    onLater={() => setLater((old) => ({ ...old, [n.key]: now + 15 * 60_000 }))}
                   >
                     <CallAdmin slug={slug} people={data.people} area={n.area} />
                   </NeedCard>
@@ -527,7 +524,7 @@ function Glance({
         ))}
       {board && (
         <dl className="grid grid-cols-3 gap-2">
-          {([["live", board.live], ["done", board.done], ["late", late]] as const).map(([k, n]) => (
+          {([["live", board.live], ["done", board.done], ["missing", board.missing]] as const).map(([k, n]) => (
             <div key={k} className={cn(SOFT, "flex flex-col-reverse")}>
               <dt className="text-muted-foreground">{t(`count.${k}`)}</dt>
               <dd className="font-heading text-2xl font-extrabold tabular-nums">{n}</dd>

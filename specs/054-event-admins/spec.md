@@ -8,7 +8,7 @@
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. Story 3 also gets a list of steps for each match that all event admins
-see, and the owner answers requests to open a finished match. Scenario 1 no longer holds for late and long matches. FR-007 (at most five) was dropped earlier (decision 169).
+see. They may open a finished match again without the owner. Scenario 1 no longer holds for late and long matches. FR-007 (at most five) was dropped earlier (decision 169).
 
 **Input**: Owner, 2026-12-23: "I would like to provide full controls for events and assign 3 people to do most of admin's work
 while I'll keep full site control overall … approval tasks of volunteers and assigning them roles can be done by these three

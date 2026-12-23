@@ -9,7 +9,6 @@ import {
   daysUntil,
   hidesControlButton,
   howManyMove,
-  minutesLate,
   minutesOver,
   needsFor,
   nowAndNext,
@@ -37,6 +36,9 @@ const item = (id: string, more: Partial<ControlItem> = {}): ControlItem => ({
   planned_at: iso(0),
   started_at: null,
   ready_at: null,
+  soon_at: null,
+  state: "UPCOMING",
+  last: null,
   usual_minutes: 30,
   late_after: 5,
   long_after: 40,
@@ -82,7 +84,9 @@ const board = (places: ControlPlace[], more: Partial<ControlBoard> = {}): Contro
   event_phase: "during",
   server_now: iso(0),
   rights: { manages: false, phase: "LIVE", area: "GAMES", start: true, times: true, people: true, news: true, call: true },
+  games: [],
   places,
+  missing: 0,
   needs: [],
   pause: null,
   live: 0,
@@ -103,20 +107,19 @@ const tap = (kind: string, target: Record<string, unknown>, data: Record<string,
   };
 };
 
-test("get ready shows at once, starts nothing, and a late match stays late", () => {
-  const late = { key: "LATE:a", kind: "LATE", area: "GAMES", since: iso(5), item_id: "a" } as ControlBoard["needs"][number];
-  const out = withWaiting(board([place("Court 1", [item("a")])], { needs: [late] }), [tap("READY", { match_id: "a" }, {}, 6)]);
-  const [first] = out.places[0]!.items;
+test("starts soon shows at once and starts nothing", () => {
+  const b = board([place("Court 1", [item("a")])]);
+  const [first] = withWaiting(b, [tap("READY", { match_id: "a" }, { minutes: 30 }, 6)]).places[0]!.items;
   assert.equal(first?.status, "READY");
   assert.equal(first?.ready_at, iso(6));
-  assert.equal(out.live, 0);
-  assert.equal(out.needs.length, 1);
+  assert.equal(first?.soon_at, iso(36));
+  assert.equal(withWaiting(b, [tap("READY", { match_id: "a" }, { minutes: 30 }, 6)]).live, 0);
 });
 
 test("the first page asks to call the next match of each place", () => {
   const soon = (id: string, minutes: number, more: Partial<ControlItem> = {}) => item(id, { planned_at: iso(minutes), ...more });
   const ids = (b: ControlBoard, gives = true) => startsSoon(b, T0, gives).map((s) => s.item.id);
-  const called = { ready_at: iso(-1) };
+  const called = { ready_at: iso(-1), soon_at: iso(14) };
   assert.deepEqual(ids(board([place("1", [soon("a", 14), soon("b", 15)]), place("2", [soon("c", 5)]), place("3", [soon("d", 16)])])), ["c", "a"]);
   // The court is busy: the next one is called all the same. Unknown sides wait.
   assert.deepEqual(ids(board([place("1", [soon("a", -30, { status: "LIVE" }), soon("b", 10)]), place("2", [soon("c", 5, { sides_known: false })])])), ["b"]);
@@ -125,15 +128,11 @@ test("the first page asks to call the next match of each place", () => {
   assert.deepEqual(ids(board([place("1", [soon("a", 5, called)])]), false), []);
   const scorer = { name: "Asha" } as unknown as ControlItem["scorer"];
   assert.deepEqual(ids(board([place("1", [soon("a", 5, { ...called, scorer })])])), []);
-  // Late already: it is a need.
-  const late = { key: "LATE:a", kind: "LATE", area: "GAMES", since: iso(0), item_id: "a" } as ControlBoard["needs"][number];
-  assert.deepEqual(ids(board([place("1", [soon("a", -7)])], { needs: [late] })), []);
+  // Its time is over: nothing happens by itself, it only stays in the list.
+  assert.deepEqual(ids(board([place("1", [soon("a", -7)])])), ["a"]);
 });
 
-test("late and too long are said only when they are clear", () => {
-  assert.equal(minutesLate(item("x"), T0 + 4 * 60_000), 0);
-  assert.equal(minutesLate(item("x"), T0 + 6 * 60_000), 6);
-  assert.equal(minutesLate(item("x", { sides_known: false }), T0 + 60 * 60_000), 0);
+test("a long match is said only when it is clear", () => {
   const live = item("x", { status: "LIVE", started_at: iso(0) });
   assert.equal(minutesOver(live, T0 + 39 * 60_000), 0);
   assert.equal(minutesOver(live, T0 + 41 * 60_000), 11);
@@ -215,7 +214,7 @@ test("starting early can bring the rest forward", () => {
 });
 
 test("a need goes away once somebody acted, and mine are those of my area", () => {
-  const need = (kind: "LATE" | "NEWS", area: "GAMES" | "STAGE", id: string | null, since: number) => ({
+  const need = (kind: "RESULTS" | "NEWS", area: "GAMES" | "STAGE", id: string | null, since: number) => ({
     key: `${kind}:${id}`,
     kind,
     area,
@@ -229,10 +228,10 @@ test("a need goes away once somebody acted, and mine are those of my area", () =
     results: [],
   });
   const b = board([place("Court 1", [item("one")])], {
-    needs: [need("NEWS", "STAGE", null, 5), need("LATE", "GAMES", "one", 1)],
+    needs: [need("NEWS", "STAGE", null, 5), need("RESULTS", "GAMES", "one", 1)],
   });
-  assert.deepEqual(needsFor(b, "mine").map((x) => x.kind), ["LATE"]);
-  assert.deepEqual(needsFor(b, "all").map((x) => x.kind), ["LATE", "NEWS"]);
+  assert.deepEqual(needsFor(b, "mine").map((x) => x.kind), ["RESULTS"]);
+  assert.deepEqual(needsFor(b, "all").map((x) => x.kind), ["RESULTS", "NEWS"]);
   assert.deepEqual(withWaiting(b, [tap("START", { match_id: "one" })]).needs.map((x) => x.kind), ["NEWS"]);
   assert.equal(withWaiting(b, [tap("CALL_BOTH", { match_id: "one" })]).needs.length, 2);
 });
@@ -276,11 +275,12 @@ test("the end of the day follows the matches that move, also those the phone doe
 });
 
 test("the limits of the organizer count, and an old copy without them still works", () => {
-  assert.equal(minutesLate(item("x", { late_after: 10 }), T0 + 8 * 60_000), 0);
   const live = item("x", { status: "LIVE", started_at: iso(0), long_after: 60 });
   assert.equal(minutesOver(live, T0 + 50 * 60_000), 0);
-  const old = { ...item("x"), late_after: undefined } as unknown as ControlItem;
-  assert.equal(minutesLate(old, T0 + 6 * 60_000), 6);
+  // An old copy has no limit of its own: a third longer than usual counts.
+  const old = { ...live, long_after: undefined } as unknown as ControlItem;
+  assert.equal(minutesOver(old, T0 + 29 * 60_000), 0);
+  assert.equal(minutesOver(old, T0 + 40 * 60_000), 10);
 });
 
 test("the black button is on every page but where it would be in the way", () => {

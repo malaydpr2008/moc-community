@@ -104,6 +104,13 @@ def normalize_template_config(
             if last < 1 or last > 200:
                 raise ValidationError("last_set_points must be between 1 and 200.")
             merged["last_set_points"] = last
+        if merged.get("points_cap") in (None, ""):
+            merged.pop("points_cap", None)
+        else:
+            cap = int(merged["points_cap"])
+            if cap < 0 or cap > 400:
+                raise ValidationError("points_cap must be between 0 and 400.")
+            merged["points_cap"] = cap
     elif template_type == ActivityModule.TemplateType.WIN_DRAW_LOSS:
         merged["allow_draw"] = bool(merged.get("allow_draw", True))
         merged["points_win"] = float(merged.get("points_win", 1.0))
@@ -263,11 +270,17 @@ def validate_and_normalize_score_payload(
     explicit_winner_side: str = "",
     explicit_is_draw: bool = False,
     lineups: dict[str, list[str]] | None = None,
+    must_be_final: bool = True,
 ) -> tuple[dict[str, Any], str, bool]:
-    """Validate score_payload and return (normalized_payload, inferred_winner_side, is_draw)."""
+    """Validate score_payload and return (normalized_payload, inferred_winner_side, is_draw).
+    `must_be_final`: typed sets of a finished match must end it (spec 057 FR-021)."""
     config = normalize_template_config(template_type, template_config)
     payload = dict(score_payload or {})
     rally = template_type == ActivityModule.TemplateType.SETS_POINTS and is_rally(payload)
+
+    if payload.get("result_later") and status == "COMPLETED":
+        return {"result_later": True, "summary": ""}, "", False
+    payload.pop("result_later", None)
 
     if payload.get("bye"):
         return {"bye": True, "summary": "BYE"}, explicit_winner_side or "A", False
@@ -334,6 +347,12 @@ def validate_and_normalize_score_payload(
                 sets_won_a += 1
             elif b > a:
                 sets_won_b += 1
+
+        if status == "COMPLETED" and must_be_final and cleaned_sets:
+            from events.services.final_score import rules_of, sets_problem
+
+            if code := sets_problem(cleaned_sets, rules_of(config)):
+                raise ValidationError(code)
 
         set_parts = ", ".join(f"{s['a']}-{s['b']}" for s in cleaned_sets)
         summary = f"{sets_won_a}–{sets_won_b}" + (f" ({set_parts})" if set_parts else "")

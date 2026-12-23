@@ -13,7 +13,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Iterable
-from datetime import timedelta
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -32,14 +32,15 @@ from events.models import (
     Follow,
     Match,
     MatchFollow,
+    MatchStep,
     PushSent,
     PushSubscription,
 )
+from events.services.final_score import is_missing
 
 logger = logging.getLogger(__name__)
 
 ACTIVE = [EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN]
-SOON_MINUTES = 10
 DONE = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 
 TEXTS: dict[str, dict[str, str]] = {
@@ -47,7 +48,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "live": "Playing now: {a} vs {b}",
         "come": "Please come: {a} vs {b}",
         "moved": "New time {time}: {a} vs {b}",
-        "soon": "In {minutes} minutes: {a} vs {b}",
+        "soon": "Starts soon, about {soon}: {a} vs {b}",
         "result": "Result: {a} vs {b}",
         "won": "{winner} won",
         "draw": "Draw",
@@ -57,7 +58,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "live": "अभी खेल रहे हैं: {a} बनाम {b}",
         "come": "कृपया आइए: {a} बनाम {b}",
         "moved": "नया समय {time}: {a} बनाम {b}",
-        "soon": "{minutes} मिनट में: {a} बनाम {b}",
+        "soon": "जल्द शुरू, लगभग {soon}: {a} बनाम {b}",
         "result": "परिणाम: {a} बनाम {b}",
         "won": "{winner} जीते",
         "draw": "बराबरी",
@@ -193,20 +194,22 @@ def _game(match: Match, language: str) -> str:
     return " · ".join(p for p in parts if p)
 
 
+def _clock(at: datetime | None) -> str:
+    if at is None:
+        return ""
+    at = timezone.localtime(at, ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+    return f"{at.hour % 12 or 12}:{at.minute:02d}"
+
+
 def _match_payload(
     match: Match, kind: str, language: str, *, own_page: bool = False
 ) -> dict[str, Any]:
     text = TEXTS[language]
-    at = (
-        timezone.localtime(match.scheduled_at, ZoneInfo(settings.COMMUNITY_TIME_ZONE))
-        if (match.scheduled_at)
-        else None
-    )
     names = {
         "a": match.side_a_name,
         "b": match.side_b_name,
-        "minutes": SOON_MINUTES,
-        "time": f"{at.hour % 12 or 12}:{at.minute:02d}" if at else "",
+        "time": _clock(match.scheduled_at),
+        "soon": _clock(match.soon_at),
     }
     body = _game(match, language)
     if kind == "result":
@@ -244,7 +247,7 @@ STILL = {"live": [Match.Status.IN_PROGRESS], "result": list(DONE)}
 
 
 def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> None:
-    """Queue a "live", "result" or "soon" alert for the followers of a match's players. With `wait`
+    """Queue a "live" or "result" alert for the followers of a match's players. With `wait`
     seconds for Undo: it goes out only if it is still true then."""
     if not enabled():
         return
@@ -259,22 +262,56 @@ def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> N
             return
         if wait and match.status not in STILL.get(kind, [match.status]):
             return
+        alert = key or f"{kind}:{match.id}"
+        if kind == "result" and not key:
+            if is_missing(match.score_payload):
+                return
+            # Opened again: whoever heard a wrong result hears the right one too.
+            again = match.steps.filter(kind=MatchStep.Kind.REOPEN).count()
+            alert += f":{again}" if again else ""
         if kind == "live":
             # First these: their alert opens the match itself. Nobody gets two.
             deliver(
                 waiting_for(match),
-                key or f"{kind}:{match.id}",
+                alert,
                 lambda language: _match_payload(match, kind, language, own_page=True),
             )
         deliver(
             match_subscribers(match),
-            key or f"{kind}:{match.id}",
+            alert,
             lambda language: _match_payload(match, kind, language),
         )
         if kind == "live":
             from events.services.scoring_jobs import tell_live
 
             tell_live(match)
+
+    _run_later(job)
+
+
+def notify_soon(match_id: Any, begins: datetime, *, wait: int = 0) -> None:
+    """An event admin announced it (spec 057): the phones of its players, of their followers and of
+    everybody who chose this match ring once for each time that was announced."""
+    if not enabled():
+        return
+
+    def job() -> None:
+        if wait and not settings.WEBPUSH_INLINE:
+            time.sleep(wait)
+        match = (
+            Match.objects.select_related("category__module__festival").filter(id=match_id).first()
+        )
+        if match is None or match.soon_at != begins or match.status != Match.Status.SCHEDULED:
+            return  # Taken back, announced for another time, or on already.
+        key = f"starts-soon:{match.id}:{begins:%d%H%M}"
+        for phones, own_page in ((waiting_for(match), True), (match_subscribers(match), False)):
+            deliver(
+                phones,
+                key,
+                lambda language, own=own_page: _match_payload(
+                    match, "soon", language, own_page=own
+                ),
+            )
 
     _run_later(job)
 
@@ -381,21 +418,6 @@ def first_phones(festival: Festival, area: str, *, editors: bool = False) -> lis
         or event_admin_phones(festival)
         or staff_phones(festival, editors=editors)
     )
-
-
-def check_soon(festival: Festival) -> None:
-    """At most once a minute per event, alert followers of matches starting within 10 minutes."""
-    if not enabled() or not cache.add(f"moc_community:push-soon:{festival.id}", 1, 60):
-        return
-    now = timezone.now()
-    soon = Match.objects.filter(
-        category__module__festival=festival,
-        status=Match.Status.SCHEDULED,
-        scheduled_at__gt=now,
-        scheduled_at__lte=now + timedelta(minutes=SOON_MINUTES),
-    ).values_list("id", flat=True)
-    for match_id in soon:
-        notify_match(match_id, "soon")
 
 
 # --- signal receivers: a followed match going live or getting a result ---------------------------

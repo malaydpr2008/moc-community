@@ -1,16 +1,19 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, CloudOff, Lock, RotateCcw, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, CloudOff, Lock, RotateCcw, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { ScoredByMe } from "@/components/domain/scored-by-me";
+import { useScoreNeeds } from "@/components/domain/score-needs";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { Link } from "@/i18n/routing";
 import { ballId, ballsLeftOut } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
+import { leadsEvent } from "@/lib/leads";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { dismissRejectedMutation, enqueueMatchBallsMutation, pullDeltaFromServer } from "@/lib/offline/sync-client";
@@ -48,6 +51,8 @@ export default function PointByPointPage() {
   const t = useTranslations("rally");
   const tLive = useTranslations("live");
   const tReq = useTranslations("requests");
+  const tFinal = useTranslations("finalScore");
+  const needs = useScoreNeeds();
   const locale = useLocale();
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
@@ -61,6 +66,7 @@ export default function PointByPointPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [askWalkover, setAskWalkover] = useState(false);
   const [refused, setRefused] = useState<Change | null>(null);
+  const [finishedAt, setFinishedAt] = useState<string | null>(null);
 
   // The match as it is after the last tap: the next tap builds on it, not on what was drawn.
   const latest = useRef<LocalMatchRecord | null>(null);
@@ -87,12 +93,15 @@ export default function PointByPointPage() {
     const before = latest.current;
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if (!m) await pullDeltaFromServer().catch(() => null);
       if ((await mySaves("QUEUED", "RETRYING")).length === 0) {
         const res = await fetchMatchDetail(matchId).catch(() => null);
         if (res?.ok && res.data) m = res.data as unknown as LocalMatchRecord;
       }
-      m = m ?? (await localDb.matches.get(matchId));
+      if (!m) {
+        // The match itself comes first: a new phone may need long for everything else.
+        await pullDeltaFromServer().catch(() => null);
+        m = await localDb.matches.get(matchId);
+      }
     }
     // A point tapped while this was loading must stay on the screen.
     if (latest.current === before && !unsent.current && (m || !before)) {
@@ -178,7 +187,8 @@ export default function PointByPointPage() {
     await load();
   });
 
-  if (isLoading || !session.authenticated || !loaded) return null;
+  if (isLoading || !session.authenticated) return null;
+  if (!loaded) return <div aria-busy="true" className="mx-auto h-96 max-w-xl animate-pulse rounded-xl bg-secondary" />;
   if (!match) return <p className="rounded-xl border border-border bg-card p-5 text-base">{t("notFound")}</p>;
 
   const payload = (match.score_payload ?? {}) as Record<string, unknown>;
@@ -260,6 +270,7 @@ export default function PointByPointPage() {
   const walkover = (side: Side) => {
     const c = current();
     setAskWalkover(false);
+    setFinishedAt(new Date().toISOString());
     saveRally(c.points, c.setup ?? { ...rules, serves: [] }, "WALKOVER", side);
   };
 
@@ -392,15 +403,31 @@ export default function PointByPointPage() {
           {!finished && !live.match_over && <p className="text-center text-base text-muted-foreground">{t("tapHint")}</p>}
 
           {live.match_over && !finished && (
-            <section className="space-y-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4">
-              <p className="text-xl font-bold">
-                {live.winner ? t("won", { side: label(live.winner), summary: result.summary }) : t("drawn", { summary: result.summary })}
-              </p>
-              <button type="button" className={primary} disabled={blocked} onClick={() => saveRally(points, setup, "COMPLETED")}>
-                <CheckCircle2 className="h-5 w-5" />
+            <p className="text-center text-xl font-bold">
+              {live.winner ? t("won", { side: label(live.winner), summary: result.summary }) : t("drawn", { summary: result.summary })}
+            </p>
+          )}
+          {!finished && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                className={cn(primary, !live.match_over && "bg-secondary text-muted-foreground disabled:opacity-100")}
+                disabled={blocked || !live.match_over}
+                aria-describedby={live.match_over ? undefined : "finish-needs"}
+                onClick={() => {
+                  setFinishedAt(new Date().toISOString());
+                  saveRally(points, setup, "COMPLETED");
+                }}
+              >
+                <Check className="h-5 w-5" strokeWidth={3} aria-hidden="true" />
                 {t("finish")}
               </button>
-            </section>
+              {!live.match_over && (
+                <p id="finish-needs" className="rounded-xl bg-secondary p-3 text-base">
+                  {tFinal("whenWon")} {needs(setup)}
+                </p>
+              )}
+            </div>
           )}
           {!finished && (
             <button type="button" className={cn(small, "w-full")} disabled={blocked || points.length === 0} onClick={undo}>
@@ -418,6 +445,7 @@ export default function PointByPointPage() {
             : t("finished", { summary: String(payload.summary ?? "") })}
         </p>
       )}
+      {finished && <ScoredByMe at={finishedAt} />}
 
       {(setup || waiting) && (
         <p role="status" className="flex items-center gap-2 text-base text-muted-foreground">
@@ -426,15 +454,22 @@ export default function PointByPointPage() {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4">
         {!finished && (
-          <button type="button" className={small} disabled={blocked} onClick={() => setAskWalkover(true)}>
+          <button
+            type="button"
+            className="min-h-12 text-left text-base font-semibold text-primary underline underline-offset-4 disabled:opacity-40"
+            disabled={blocked}
+            onClick={() => setAskWalkover(true)}
+          >
             {t("walkover")}
           </button>
         )}
-        <Link href={`/work/score/${match.id}`} className={small}>
-          {t("typeSets")}
-        </Link>
+        {(!finished || leadsEvent(session, match.festival_id)) && (
+          <Link href={`/work/score/${match.id}`} className={small}>
+            {t("typeSets")}
+          </Link>
+        )}
       </div>
 
       {(askWalkover || refused) && (

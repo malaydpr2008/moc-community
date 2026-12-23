@@ -5,7 +5,7 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from accounts.models import RoleAssignment
-from events.models import ActivityModule, ControlAction
+from events.models import ActivityModule, ControlAction, MatchStep
 from events.services.needs import AREAS
 
 ITEM_KINDS = [
@@ -50,6 +50,18 @@ class ControlScorerSerializer(serializers.Serializer):
     name_hi = serializers.CharField(allow_blank=True)
 
 
+class ControlStepSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=MatchStep.Kind.choices)
+    who = ControlScorerSerializer(allow_null=True)
+    note = serializers.CharField(allow_blank=True)
+    made_at = serializers.DateTimeField()
+    came_at = serializers.DateTimeField(help_text="Later than `made_at` without internet.")
+
+
+class ControlLastStepSerializer(ControlStepSerializer):
+    scorers = ControlScorerSerializer(many=True, help_text="Who counted, for a finished match.")
+
+
 class ControlItemSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ITEM_KINDS)
     id = serializers.UUIDField()
@@ -61,14 +73,19 @@ class ControlItemSerializer(serializers.Serializer):
     side_a = serializers.CharField(allow_blank=True)
     side_b = serializers.CharField(allow_blank=True)
     status = serializers.ChoiceField(
-        choices=[("READY", "Ready"), ("LIVE", "Live"), ("ASIDE", "Put aside")]
+        choices=[("READY", "Ready"), ("LIVE", "Live"), ("ASIDE", "Put aside"), ("DONE", "Done")]
+    )
+    state = serializers.ChoiceField(
+        choices=[(s, s) for s in ("UPCOMING", "LIVE", "SCORING", "RESULTS", "FINISHED")],
+        help_text="Only for matches. Scoring and results follow from the points.",
     )
     version = serializers.IntegerField()
     planned_at = serializers.DateTimeField(allow_null=True)
     started_at = serializers.DateTimeField(allow_null=True)
     ready_at = serializers.DateTimeField(
-        allow_null=True, help_text='"Get ready" was tapped: the match begins in a few minutes.'
+        allow_null=True, help_text='"Starts soon" was tapped: the match looks for its scorer.'
     )
+    soon_at = serializers.DateTimeField(allow_null=True, help_text="About when it was announced.")
     usual_minutes = serializers.IntegerField()
     late_after = serializers.IntegerField(help_text="Minutes after the planned time.")
     long_after = serializers.IntegerField(help_text="Minutes after the start.")
@@ -83,6 +100,9 @@ class ControlItemSerializer(serializers.Serializer):
     scorer = ControlScorerSerializer(allow_null=True, help_text="Only shown to the admins.")
     asked = serializers.IntegerField(help_text="Volunteers who want to score it; for the admins.")
     may_count = serializers.BooleanField(help_text="This person may count its points live.")
+    last = ControlLastStepSerializer(
+        allow_null=True, help_text="Who moved the match last; only for the admins."
+    )
 
 
 class ControlPlaceSerializer(serializers.Serializer):
@@ -116,6 +136,7 @@ class ControlResultSerializer(serializers.Serializer):
         choices=[("A", "A"), ("B", "B")], allow_blank=True, help_text="Empty: level."
     )
     winner_name = serializers.CharField(allow_blank=True)
+    missing = serializers.BooleanField(help_text="It was finished without a result.")
     walkover = serializers.BooleanField()
     score = serializers.CharField(allow_blank=True)
     who = serializers.CharField(allow_blank=True)
@@ -175,6 +196,28 @@ class ControlScoringSerializer(serializers.Serializer):
     no_match = serializers.IntegerField(help_text="Those of them who chose no match yet.")
 
 
+class ControlSetRulesSerializer(serializers.Serializer):
+    best_of = serializers.IntegerField()
+    points = serializers.IntegerField()
+    last_points = serializers.IntegerField()
+    win_by_two = serializers.BooleanField()
+    cap = serializers.IntegerField(help_text="The highest score of a set. 0: it goes on.")
+    open_end = serializers.BooleanField(help_text="The last points may go beyond the target.")
+
+
+class ControlGameSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField(allow_blank=True)
+    name_hi = serializers.CharField(allow_blank=True)
+    style = serializers.ChoiceField(choices=ActivityModule.TemplateType.choices)
+    rules = ControlSetRulesSerializer(allow_null=True)
+    unit = serializers.CharField(allow_blank=True)
+    may_draw = serializers.BooleanField()
+    higher_wins = serializers.BooleanField()
+    overs = serializers.IntegerField()
+    players = serializers.IntegerField()
+
+
 class ControlBoardSerializer(serializers.Serializer):
     festival_id = serializers.UUIDField()
     practice = serializers.BooleanField()
@@ -188,9 +231,37 @@ class ControlBoardSerializer(serializers.Serializer):
     rights = ControlRightsSerializer()
     limits = ControlLimitsSerializer()
     scoring = ControlScoringSerializer(help_text="For the admins; else zero.")
+    games = ControlGameSerializer(many=True, help_text="How the matches shown here are scored.")
     places = ControlPlaceSerializer(many=True)
     needs = ControlNeedSerializer(many=True)
     pause = ControlBreakSerializer(allow_null=True)
     live = serializers.IntegerField()
     done = serializers.IntegerField()
+    missing = serializers.IntegerField(help_text="Finished without a result; for the admins.")
     actions = ControlDoneSerializer(many=True)
+
+
+class ControlMatchSerializer(ControlItemSerializer):
+    module_id = serializers.UUIDField()
+    place_key = serializers.CharField()
+    place = serializers.CharField(allow_blank=True)
+    place_hi = serializers.CharField(allow_blank=True)
+    missing = serializers.BooleanField(help_text="Finished, and the result comes later.")
+    winner = serializers.ChoiceField(choices=[("A", "A"), ("B", "B")], allow_blank=True)
+    level = serializers.BooleanField()
+    walkover = serializers.BooleanField()
+    score = serializers.CharField(allow_blank=True)
+    reason = serializers.CharField(allow_blank=True)
+    counted = serializers.BooleanField(help_text="Points or balls were counted one by one.")
+    ended_at = serializers.DateTimeField(allow_null=True)
+    blocked_by = serializers.CharField(
+        allow_blank=True, help_text="The next match has begun, so this one stays finished."
+    )
+    posted = serializers.BooleanField(help_text="The winners of its group are posted.")
+    steps = ControlStepSerializer(many=True)
+
+
+class ControlMatchesSerializer(serializers.Serializer):
+    server_now = serializers.DateTimeField()
+    games = ControlGameSerializer(many=True)
+    matches = ControlMatchSerializer(many=True)

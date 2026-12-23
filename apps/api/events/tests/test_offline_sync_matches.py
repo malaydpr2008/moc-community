@@ -77,7 +77,7 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
                     "base_version": 1,
                     "payload": {
                         "status": "COMPLETED",
-                        "score_payload": {"sets": [{"a": 11, "b": 6}, {"a": 11, "b": 8}]},
+                        "score_payload": {"sets": [{"a": 21, "b": 6}, {"a": 21, "b": 8}]},
                     },
                     "field_timestamps": {
                         "status": "2026-12-18T02:00:00Z",
@@ -131,7 +131,7 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
                     "base_version": 1,
                     "payload": {
                         "status": "COMPLETED",
-                        "score_payload": {"sets": [{"a": 11, "b": 9}, {"a": 11, "b": 7}]},
+                        "score_payload": {"sets": [{"a": 21, "b": 9}, {"a": 21, "b": 7}]},
                     },
                     "field_timestamps": {
                         "status": "2026-12-18T02:05:00Z",

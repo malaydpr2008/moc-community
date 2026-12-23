@@ -7,7 +7,6 @@ test("states people see", () => {
   assert.equal(itemState({ status: "IN_PROGRESS" }), "live");
   assert.equal(itemState({ status: "IN_PROGRESS", stale: true }), "waiting");
   assert.equal(itemState({ status: "PERFORMING" }), "live");
-  assert.equal(itemState({ status: "SCHEDULED", delayed: true }), "delayed");
   assert.equal(itemState({ status: "SCHEDULED" }), "upcoming");
   assert.equal(itemState({ status: "WALKOVER" }), "finished");
   assert.equal(itemState({ status: "CANCELLED" }), "cancelled");

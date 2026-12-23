@@ -24,7 +24,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0017](0017-final-lists-locked.md) | Final lists are imported and locked | Accepted 2026-12-23 |
 | [0018](0018-signed-up-members-are-never-deleted.md) | Signed-up members are never deleted | Accepted 2026-12-23 |
 | [0019](0019-volunteer-jobs-levels-and-record.md) | One scorer for one match, permanent controls, and a record only the owner sees | Accepted 2026-12-23 |
-| [0020](0020-people-run-the-schedule.md) | People run the schedule, not the clock | Accepted 2026-12-23; three details open |
+| [0020](0020-people-run-the-schedule.md) | People run the schedule, not the clock | Accepted 2026-12-23; one detail open |
 
 ## Rules
 

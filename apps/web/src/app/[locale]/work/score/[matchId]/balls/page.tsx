@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { ScoredByMe } from "@/components/domain/scored-by-me";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { Link } from "@/i18n/routing";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/offline/db";
 import { dismissRejectedMutation, enqueueMatchBallsMutation, localRegistration, pullDeltaFromServer } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { leadsEvent } from "@/lib/leads";
 import { cn } from "@/lib/utils";
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
@@ -63,6 +65,7 @@ export default function BallByBallPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
+  const [finishedAt, setFinishedAt] = useState<string | null>(null);
   const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
@@ -164,7 +167,8 @@ export default function BallByBallPage() {
   }, [regs]);
   const nameOf = (id: string) => names.get(id) ?? t("unknownPlayer");
 
-  if (isLoading || !session.authenticated || !loaded) return null;
+  if (isLoading || !session.authenticated) return null;
+  if (!loaded) return <div aria-busy="true" className="mx-auto h-96 max-w-xl animate-pulse rounded-xl bg-secondary" />;
   if (!match) return <p className="rounded-xl border border-border bg-card p-5 text-base">{t("notFound")}</p>;
 
   const config = (match.module_template_config ?? {}) as Record<string, unknown>;
@@ -410,6 +414,7 @@ export default function BallByBallPage() {
 
   const finishMatch = () => {
     setConfirm(null);
+    setFinishedAt(new Date().toISOString());
     void persist(balls, setup, true);
   };
 
@@ -973,7 +978,8 @@ export default function BallByBallPage() {
               {t("finish")}
             </button>
           )}
-          {!live.match_over && balls.length > 0 && (
+          {/* Before somebody has won, only those who run the event end a match (spec 057). */}
+          {!live.match_over && balls.length > 0 && leadsEvent(session, match.festival_id) && (
             <button type="button" className={small} disabled={saving} onClick={() => setConfirm("finish")}>
               {t("finishEarly")}
             </button>
@@ -986,7 +992,15 @@ export default function BallByBallPage() {
           )}
         </div>
       )}
-      {finished && <p className="rounded-lg bg-muted px-3 py-2 text-base">{t("finished")}</p>}
+      {!finished && !live.match_over && balls.length > 0 && !leadsEvent(session, match.festival_id) && (
+        <p className="rounded-xl bg-secondary p-3 text-base">{t("finishNeeds")}</p>
+      )}
+      {finished && (
+        <>
+          <p className="rounded-lg bg-muted px-3 py-2 text-base font-semibold">{t("finished")}</p>
+          <ScoredByMe at={finishedAt} />
+        </>
+      )}
 
       {toast && (
         <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">

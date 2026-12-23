@@ -47,9 +47,19 @@ from events.serializers_control import (
     ControlBoardSerializer,
     ControlCountSerializer,
     ControlLimitsSerializer,
+    ControlMatchesSerializer,
 )
-from events.services import event_admins, match_day, needs, news, scoring_jobs, volunteers
+from events.services import (
+    event_admins,
+    match_day,
+    match_steps,
+    needs,
+    news,
+    scoring_jobs,
+    volunteers,
+)
 from events.services.control_board import places_of
+from events.services.control_matches import games_of, matches_of
 from events.services.current import phase_of
 from events.services.event_days import event_days
 from events.services.find_people import find
@@ -92,32 +102,18 @@ def _tell(festival: Festival) -> None:
     needs.tick(festival)
 
 
-def _needs_for(
-    festival: Festival, leads: bool, mine: set[str], now: datetime, jobs: set[str]
-) -> list[dict[str, Any]]:
-    rows = needs_of(festival, now)
-    if leads:
-        return rows
-    return [
-        n
-        for n in rows
-        if n["kind"] in ("LATE", "LONG") and (n["module_id"] in mine or n["item_id"] in jobs)
-    ]
+def _leads(festival: Festival, member: MemberProfile) -> bool:
+    return can_manage_festival(member, festival.pk) or bool(event_admin_phase(member, festival.pk))
 
 
-def needs_count(
-    festival: Festival, member: MemberProfile, now: datetime, *, own_match: bool = True
-) -> int | None:
-    """What needs this person now; None for people without any work here. The bell has its own line
-    for a match somebody scores, so there it does not count again (`own_match`)."""
-    leads = can_manage_festival(member, festival.pk) or bool(event_admin_phase(member, festival.pk))
-    mine = _games_of(member, festival)
-    jobs = scoring_jobs.items_of(member, festival) if own_match else set()
-    if not leads and not mine and not jobs:
-        return None
+def needs_count(festival: Festival, member: MemberProfile, now: datetime) -> int | None:
+    """What needs this person now; None for people without any work here. Only event admins are
+    asked for something (spec 057: nobody is asked because of the time)."""
+    if not _leads(festival, member):
+        works = _games_of(member, festival) or scoring_jobs.items_of(member, festival)
+        return 0 if works else None
     area = _area(festival, member)
-    rows = _needs_for(festival, leads, mine, now, jobs)
-    return sum(1 for n in rows if not area or n["area"] == area)
+    return sum(1 for n in needs_of(festival, now) if not area or n["area"] == area)
 
 
 def _games_of(member: MemberProfile, festival: Festival) -> set[str]:
@@ -156,6 +152,12 @@ def _with_scorers(
     ids = [i["id"] for p in places for i in p["items"] if i["kind"] in ("MATCH", "RACE")]
     taken = scoring_jobs.holders(ids) if leads else {}
     waiting = scoring_jobs.asked(festival) if leads else {}
+    # Names of who moved a match are for the event admins and the owner only (spec 057 FR-014).
+    steps = (
+        match_steps.of(UUID(i["id"]) for p in places for i in p["items"] if i["kind"] == "MATCH")
+        if leads
+        else {}
+    )
     return [
         {
             **p,
@@ -166,6 +168,7 @@ def _with_scorers(
                     if i["id"] in taken
                     else None,
                     "asked": len(waiting.get(i["id"], [])),
+                    "last": match_steps.last_of(steps.get(UUID(i["id"]), [])),
                     "may_count": i["kind"] == "MATCH"
                     and (p["module_id"] in counts or i["id"] in jobs),
                 }
@@ -196,7 +199,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     days = event_days(festival)
     event_runs = days is not None and days.live_from <= now < days.live_until
     places, numbers = places_of(festival)
-    waiting = _needs_for(festival, leads, mine, now, jobs)
+    waiting = needs_of(festival, now) if leads else []
     actions = ControlAction.objects.filter(festival=festival).select_related("made_by")
     if not leads:
         places = _only_mine(places, mine, jobs)
@@ -230,6 +233,11 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         "scoring": scoring_jobs.waiting_people(festival)
         if leads
         else {"waiting": 0, "no_match": 0},
+        "games": games_of(
+            festival.modules.filter(
+                pk__in={p["module_id"] for p in places if p["kind"] == "MATCHES"}
+            )
+        ),
         "places": places,
         "needs": waiting,
         "pause": {
@@ -241,6 +249,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         else None,
         "live": sum(1 for p in places if any(i["status"] == "LIVE" for i in p["items"])),
         "done": numbers["done"] if leads else sum(p["done"] for p in places),
+        "missing": numbers["missing"] if leads else 0,
         "actions": [
             {
                 "id": a.pk,
@@ -274,6 +283,25 @@ class ControlBoardView(APIView):
         if payload is None:
             return _forbidden()
         return _private(ControlBoardSerializer(payload).data)
+
+
+class ControlMatchesView(APIView):
+    """With the names of who moved each match: for event admins and the owner, nobody else."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="listControlMatches",
+        summary="Every match with its state, what is missing and who moved it (event admins)",
+        tags=["Control"],
+        responses={200: ControlMatchesSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _event(slug)
+        member = _request_profile(request)
+        if member is None or not _leads(festival, member):
+            return _forbidden()
+        return _private(ControlMatchesSerializer(matches_of(festival, member)).data)
 
 
 class ControlCountView(APIView):

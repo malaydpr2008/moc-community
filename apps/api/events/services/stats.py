@@ -49,7 +49,8 @@ def _tally(category: EventCategory, year: int) -> list[dict[str, Any]]:
         category=category,
         status__in=[Match.Status.COMPLETED, Match.Status.WALKOVER],
         created_at__year=year,
-    ).select_related(
+    )
+    matches = matches.exclude(score_payload__has_key="result_later").select_related(
         "side_a_registration__member",
         "side_a_registration__team",
         "side_b_registration__member",

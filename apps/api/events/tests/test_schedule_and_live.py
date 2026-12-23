@@ -343,7 +343,7 @@ def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
         f"/api/v1/matches/{env['match_a1'].id}/",
         {
             "status": Match.Status.COMPLETED,
-            "score_payload": {"sets": [{"a": 11, "b": 4}, {"a": 11, "b": 6}]},
+            "score_payload": {"sets": [{"a": 21, "b": 4}, {"a": 21, "b": 6}]},
         },
         format="json",
     )
@@ -593,7 +593,7 @@ def test_offline_sync_live_guard_module_and_schedule_entities():
                     "base_version": env["match_a1"].version,
                     "payload": {
                         "status": "COMPLETED",
-                        "score_payload": {"sets": [{"a": 11, "b": 4}, {"a": 11, "b": 6}]},
+                        "score_payload": {"sets": [{"a": 21, "b": 4}, {"a": 21, "b": 6}]},
                         "override_not_live": True,
                     },
                     "field_timestamps": {

@@ -34,3 +34,8 @@ export function liveJob<T extends Alert>(items: readonly T[], pathname: string):
   if (/^\/work\/(score|scorecard|podium)\//.test(pathname) || /\/control$/.test(pathname)) return null;
   return items.find((i) => i.kind === "SCORE_NOW") ?? null;
 }
+
+/** Whole minutes until an announced match, 0 once its time has come. */
+export function minutesUntil(at: string, now: number): number {
+  return Math.max(0, Math.ceil((Date.parse(at) - now) / 60_000));
+}

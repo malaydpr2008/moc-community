@@ -12,7 +12,7 @@ The owner set the order, and changed it on 22 December: the site must first let 
 | 4b. Event admins and quick control | [054](../specs/054-event-admins/spec.md), [046](../specs/046-quick-control/spec.md) | Live since 23 December | 20 results by one person, each under 5 seconds |
 | 5. One scorer for each match, permanent controls, the owner's record | [055](../specs/055-volunteer-jobs-and-record/spec.md), [047](../specs/047-helpers/spec.md), rest of 051 ("being played now"; story 6 is replaced by event admins, story 5 is dropped) | 25 to 27 December | Every match has at most one scorer |
 | 6. Plan the days | [041](../specs/041-schedule-without-clashes/plan.md) | Built on 23 December, not online yet | The plan of both days is made in 10 minutes |
-| 6b. A schedule that people run | [057](../specs/057-schedule-run-by-people/spec.md) | 24 to 28 December, most important steps first | Every match has a name for start and finish, and a match is found in 10 seconds |
+| 6b. A schedule that people run | [057](../specs/057-schedule-run-by-people/spec.md) | Built on 23 December, not online yet | Every match has a name for start and finish, and a match is found in 10 seconds |
 | 7. Alerts and "Start the event" | [048](../specs/048-alerts/spec.md) | 28 December | Three test phones get the alert within a minute |
 | 8. Cricket page | [050](../specs/050-cricket-pages/spec.md) | 28 to 29 December | Numbers equal a hand count |
 | 9. Monitor | [049](../specs/049-monitor/spec.md) | 29 December, if time is left | 8 places on one laptop screen |

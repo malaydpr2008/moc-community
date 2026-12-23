@@ -4388,6 +4388,91 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/festivals/{slug}/plan/:
+    get:
+      operationId: getDayPlan
+      summary: The plan with the last settings, and clashes in the saved schedule
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayPlan'
+          description: ''
+    post:
+      operationId: tryDayPlan
+      summary: The plan with other settings; keeps the settings, not the plan
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayPlan'
+          description: ''
+    put:
+      operationId: saveDayPlan
+      summary: Make this plan the schedule of the event
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Schedule & Live
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanSettings'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayPlan'
+          description: ''
   /api/v1/festivals/{slug}/readiness/:
     get:
       operationId: getFestivalReadiness
@@ -10703,6 +10788,59 @@ components:
       - done
       - key
       - total
+    DayPlan:
+      type: object
+      properties:
+        settings:
+          $ref: '#/components/schemas/PlanSettings'
+        first_day:
+          type: string
+          format: date
+        can_save:
+          type: boolean
+        begun:
+          type: boolean
+          description: 'A match was played: too late for a new plan.'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanGame'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanDay'
+        clashes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanClash'
+        maybe:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanClash'
+        maybe_count:
+          type: integer
+        saved:
+          type: boolean
+          description: There is a schedule already.
+        saved_clashes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanClash'
+        saved_maybe_count:
+          type: integer
+      required:
+      - begun
+      - can_save
+      - clashes
+      - days
+      - first_day
+      - games
+      - maybe
+      - maybe_count
+      - saved
+      - saved_clashes
+      - saved_maybe_count
+      - settings
     DecideVolunteers:
       type: object
       properties:
@@ -14981,6 +15119,18 @@ components:
         * `staff` - staff
         * `results` - results
         * `winners` - winners
+    Kind13cEnum:
+      enum:
+      - MATCH
+      - RACE
+      - STAGE
+      - GUESS
+      type: string
+      description: |-
+        * `MATCH` - MATCH
+        * `RACE` - RACE
+        * `STAGE` - STAGE
+        * `GUESS` - GUESS
     LanguageEnum:
       enum:
       - en
@@ -17002,7 +17152,7 @@ components:
       type: object
       properties:
         place:
-          $ref: '#/components/schemas/PlaceEnum'
+          $ref: '#/components/schemas/NewsValuePlaceEnum'
         text:
           type: string
         text_hi:
@@ -17011,6 +17161,24 @@ components:
       - place
       - text
       - text_hi
+    NewsValuePlaceEnum:
+      enum:
+      - winner
+      - champion
+      - name
+      - village
+      - game
+      - group
+      - score
+      type: string
+      description: |-
+        * `winner` - winner
+        * `champion` - champion
+        * `name` - name
+        * `village` - village
+        * `game` - game
+        * `group` - group
+        * `score` - score
     NewsWriting:
       type: object
       properties:
@@ -19806,24 +19974,286 @@ components:
         * `NONE` - No photo
         * `MEMBERS` - Members only
         * `EVERYONE` - Everyone
-    PlaceEnum:
-      enum:
-      - winner
-      - champion
+    PlanClash:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        gap:
+          type: integer
+          description: Minutes between the two; below zero they overlap.
+        first:
+          $ref: '#/components/schemas/PlanWhat'
+        second:
+          $ref: '#/components/schemas/PlanWhat'
+      required:
+      - first
+      - gap
       - name
-      - village
-      - game
-      - group
-      - score
+      - name_hi
+      - second
+      - village_unit
+      - village_unit_hi
+    PlanDay:
+      type: object
+      properties:
+        day:
+          type: integer
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanPlace'
+      required:
+      - day
+      - places
+    PlanEnd:
+      type: object
+      properties:
+        day:
+          type: integer
+        at:
+          type: string
+          format: date-time
+      required:
+      - at
+      - day
+    PlanGame:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        items:
+          type: integer
+          description: Matches, races or performances.
+        guessed:
+          type: integer
+          description: Of these, matches that no draw has made yet.
+        on_stage:
+          type: boolean
+        ends:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanEnd'
+        over:
+          type: integer
+          description: Minutes after the hours of its last day.
+        late:
+          type: integer
+          description: How many end after the hours.
+      required:
+      - ends
+      - guessed
+      - id
+      - items
+      - late
+      - name
+      - name_hi
+      - on_stage
+      - over
+    PlanGameSettings:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        place:
+          $ref: '#/components/schemas/PlanGameSettingsPlaceEnum'
+        count:
+          type: integer
+          maximum: 12
+          minimum: 1
+        minutes:
+          type: integer
+          maximum: 360
+          minimum: 1
+        rest:
+          type: integer
+          maximum: 180
+          minimum: 0
+        days:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 31
+          minItems: 1
+        start:
+          type: string
+          nullable: true
+          description: Not before this time on its first day.
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        same_as:
+          type: string
+          format: uuid
+          nullable: true
+          description: Uses the places of this other game.
+      required:
+      - count
+      - days
+      - id
+      - minutes
+      - place
+      - rest
+      - same_as
+      - start
+    PlanGameSettingsPlaceEnum:
+      enum:
+      - COURT
+      - TABLE
+      - BOARD
+      - GROUND
+      - STAGE
       type: string
       description: |-
-        * `winner` - winner
-        * `champion` - champion
-        * `name` - name
-        * `village` - village
-        * `game` - game
-        * `group` - group
-        * `score` - score
+        * `COURT` - COURT
+        * `TABLE` - TABLE
+        * `BOARD` - BOARD
+        * `GROUND` - GROUND
+        * `STAGE` - STAGE
+    PlanHours:
+      type: object
+      properties:
+        start:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        end:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+      required:
+      - end
+      - start
+    PlanItem:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind13cEnum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        round:
+          type: string
+        round_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        over:
+          type: boolean
+          description: Ends after the hours of the day.
+      required:
+      - end
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - kind
+      - over
+      - round
+      - round_hi
+      - side_a
+      - side_b
+      - start
+    PlanPlace:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanItem'
+      required:
+      - items
+      - key
+      - name
+      - name_hi
+    PlanSettings:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanHours'
+        lunch:
+          allOf:
+          - $ref: '#/components/schemas/PlanHours'
+          nullable: true
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanGameSettings'
+      required:
+      - days
+      - games
+      - lunch
+    PlanWhat:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind13cEnum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        round:
+          type: string
+        round_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        start:
+          type: string
+          format: date-time
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - kind
+      - round
+      - round_hi
+      - side_a
+      - side_b
+      - start
     PlayerPhone:
       type: object
       properties:

@@ -7,6 +7,9 @@
 **Status**: Draft, waits for the owner's yes. Pictures: row "Alerts and news" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. "Starts soon" by an event admin takes the place of the alert
+that a followed match is near. "Come now" of story 2 is part of it. The site sends nothing because of the time, except the reminder to start the event (story 1, scenario 5).
+
 **Input**: Owner, 2026-12-22: "if would be greate if we can send alerts to people once event goes live on 2 jan … send alerts,
 announcements".
 

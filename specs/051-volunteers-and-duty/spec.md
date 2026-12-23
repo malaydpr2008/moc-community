@@ -7,6 +7,9 @@
 **Status**: Draft, approved by the owner on 2026-12-22. Pictures: rows "Volunteers" and "When you cannot see everything" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. Story 5 (a silent place is noticed by itself), FR-009, FR-010 and
+SC-003 are dropped: no questions go out by themselves. Story 8 ("it is being played now") stays, because a person says it.
+
 **Input**: Owner, 2026-12-22: "we should add volunteer option and associate roles with that, any person who click volunteer
 will pop tasks and pressing those tasks like media coverage, scorer will send a notification in admin's request list. I can
 approve from there quickly." And: "i might be missing and never know whats going on where … we definately need a team but i am

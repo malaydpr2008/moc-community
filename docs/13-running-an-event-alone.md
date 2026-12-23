@@ -86,6 +86,9 @@ lost, and nothing slips in unseen.
 
 ## When you do not know what is going on
 
+> Changed on 2026-12-23 by [decision 0020](adr/0020-people-run-the-schedule.md): points 1, 2 and 4 below no longer hold where the site acts by the
+> clock (forecast, next match, silence). Event admins do this by hand, see [the workflow](15-schedule-workflow.md).
+
 The organizer cannot know everything, and does not have to. Six things replace being everywhere.
 
 **1. A plan before, a forecast on the day.** By 31 December everyone sees possible times. On the day, the site calculates from what
@@ -166,7 +169,7 @@ The owner changed the order on 23 December; the [roadmap](12-roadmap-from-decemb
 | 2 | [051](../specs/051-volunteers-and-duty/spec.md) Volunteer and approve first; duties, leaders and silent places after 047 | Yes |
 | 3 | [046](../specs/046-quick-control/spec.md) Quick control, results, undo, running late | Yes, the most important |
 | 4 | [047](../specs/047-helpers/spec.md) Helpers | Yes: name and Allow, scan, place, end time |
-| 5 | [052](../specs/052-one-line-for-each-game/spec.md) One line for each game, "Does it fit?" | Yes |
+| 5 | [052](../specs/052-one-line-for-each-game/spec.md) One line for each game, "Does it fit?" | Only "Does it fit?"; the rest is dropped (0020) |
 | 6 | [048](../specs/048-alerts/spec.md) Alerts and "Start the event" | Yes |
 | 7 | [050](../specs/050-cricket-pages/spec.md) Cricket pages | Match page and "get ready" first, best players next |
 | 8 | [049](../specs/049-monitor/spec.md) Monitor | Yes, without "coming trouble" |

@@ -8,6 +8,9 @@
 [spec 047](../047-helpers/spec.md), and the organizer's screen is [spec 049](../049-monitor/spec.md). Only **story 4, the TV for the
 hall**, stays here, for after the event
 
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. The states of FR-001 are now those of 057, and FR-006 (undo) is
+replaced by its story 4. Only the TV stays here.
+
 **Input**: Owner request of 2026-12-22: "build a schedule display and allow admin to mark them done , live while upcoming will keep flowing till all matches pass through live and done pipeline … always allow admin full control while put a controller for admin on same page to provide controls to others and they get controller for them selves. This feature will come after ui ux redesign so just record this. live tv feature will show live cricket and volleyball status."
 
 **Related**: [Spec 038](../038-public-site-redesign/spec.md), [spec 039](../039-organizer-workspace-redesign/spec.md), [spec 041](../041-schedule-without-clashes/spec.md)

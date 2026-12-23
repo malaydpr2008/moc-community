@@ -4,6 +4,7 @@ import type { ActivityModule } from "@moc-community/api-client";
 import {
   ArrowDown,
   ArrowUp,
+  CalendarClock,
   Check,
   Clock,
   Coffee,
@@ -272,6 +273,7 @@ export function ScheduleLiveTab({
 }) {
   const t = useTranslations("schedule");
   const tLive = useTranslations("live");
+  const tPlan = useTranslations("dayPlan");
   const locale = useLocale();
   const { isOnline, refreshLocalState } = useSync();
 
@@ -999,6 +1001,17 @@ export function ScheduleLiveTab({
           {notice}
         </p>
       )}
+
+      <Link
+        href={`/work/events/${slug}/plan`}
+        className="flex min-h-14 items-center gap-3 rounded-xl bg-foreground px-4 py-3 text-background hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <CalendarClock className="h-6 w-6 shrink-0" aria-hidden="true" />
+        <span className="min-w-0">
+          <strong className="block text-lg leading-6">{tPlan("title")}</strong>
+          <span className="block leading-6">{tPlan("linkHint")}</span>
+        </span>
+      </Link>
 
       {/* Per-activity Mark Live switches (T040) */}
       <section className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">

@@ -6,6 +6,9 @@
 
 **Status**: All stories are built. Open: checks on a real phone (T007, T015, T019) and matches of children (T008)
 
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. "Get ready" (T009) becomes "Starts soon" with 30 or 15 minutes, and all
+members see it in the bell.
+
 **Input**: Owner, 2026-12-23: "we need a quick notification panel for our members where they get their concerning alerts and when
 our schedulling team make a game live then they'll see it and also open their scoring panel from notification area directly. we
 dont want people to search through website … this feature is a universal member feature and most of them wont get any notification

@@ -80,7 +80,8 @@ def planned_items(festival: Festival, now: datetime) -> dict[UUID, Planned]:
 def court_of(match: Match, plan: Planned | None) -> tuple[str, str]:
     """The court, table or ground. A track named like its game is no place of its own."""
     if match.court_or_table:
-        return match.court_or_table, ""
+        same = plan and plan.track_title == match.court_or_table
+        return match.court_or_table, plan.track_title_hi if same else ""
     module = match.category.module
     if plan and plan.track_title and plan.track_title not in (module.name, module.name_hi):
         return plan.track_title, plan.track_title_hi

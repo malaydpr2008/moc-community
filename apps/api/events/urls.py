@@ -155,6 +155,7 @@ from events.views_people import (
     MyChildView,
     MyFamilyView,
 )
+from events.views_plan import DayPlanView
 from events.views_scoring import (
     AskForMatchView,
     GiveUpMatchView,
@@ -833,6 +834,7 @@ urlpatterns = [
         VolunteerRecordSheetView.as_view(),
         name="volunteer-record-sheet",
     ),
+    path("festivals/<slug:slug>/plan/", DayPlanView.as_view(), name="festival-day-plan"),
     path("scoring/<uuid:item_id>/", MatchByCodeView.as_view(), name="match-by-code"),
     path(
         "festivals/<slug:slug>/scoring/",

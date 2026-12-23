@@ -4,8 +4,12 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft, waits for the owner's yes. Pictures: "Does it fit?", "One line" and "Plan and now" on the
+**Status**: Story 1 and the plan of story 5 (scenarios 1 and 2) are built with [spec 041](../041-schedule-without-clashes/plan.md).
+Most of the rest is dropped, see below. Pictures: "Does it fit?", "One line" and "Plan and now" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
+
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. Dropped: story 2 (the free court takes the next match), story 3
+(players are called by their place in the line), the warning of story 4, and story 6 (the forecast). Kept: story 1, story 5, and fixed times for finals as a note in the plan.
 
 **Input**: Owner, 2026-12-22: "the toughest part is schedulling properly because i might be missing and never know whats going on
 where … i am completely cluless for that situation".

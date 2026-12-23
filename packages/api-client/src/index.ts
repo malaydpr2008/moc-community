@@ -355,3 +355,12 @@ export type AccessList = components["schemas"]["AccessList"];
 export type PersonAccess = components["schemas"]["PersonAccess"];
 export type PersonRight = components["schemas"]["PersonRightEnum"];
 export type SwitchRight = components["schemas"]["SwitchRight"];
+
+/** Spec 041: courts, minutes and hours give a schedule in which nobody is needed twice. */
+export type DayPlan = components["schemas"]["DayPlan"];
+export type PlanClash = components["schemas"]["PlanClash"];
+export type PlanDay = components["schemas"]["PlanDay"];
+export type PlanGame = components["schemas"]["PlanGame"];
+export type PlanGameSettings = components["schemas"]["PlanGameSettings"];
+export type PlanSettings = components["schemas"]["PlanSettings"];
+export type PlanWhat = components["schemas"]["PlanWhat"];

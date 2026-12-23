@@ -98,6 +98,8 @@ class Festival(models.Model):
     nominations_open = models.BooleanField(default=False)
     # Spec 051: tasks the organizers need nobody for (VolunteerRequest.Task); all of them: closed.
     volunteer_tasks_off = models.JSONField(default=list, blank=True)
+    # Spec 041: hours, places and minutes, as they were set for the plan of the days.
+    plan_settings = models.JSONField(default=dict, blank=True)
     # Spec 053: private. Only organizers and approved adult volunteers may ever get it.
     volunteer_group_link = models.CharField(max_length=200, blank=True, default="")
     nominations_close_at = models.DateTimeField(null=True, blank=True)
@@ -1561,6 +1563,8 @@ class ScheduleTrack(models.Model):
     state = models.CharField(max_length=16, choices=State.choices, default=State.NOT_STARTED)
     planned_start_time = models.TimeField(null=True, blank=True)
     anchor_started_at = models.DateTimeField(null=True, blank=True)
+    # Spec 041: made by the plan of the days, so a new plan may replace it.
+    from_plan = models.BooleanField(default=False)
     active_offset_minutes = models.IntegerField(
         default=0,
         validators=[MinValueValidator(-360), MaxValueValidator(360)],

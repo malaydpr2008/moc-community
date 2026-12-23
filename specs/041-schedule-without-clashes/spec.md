@@ -4,7 +4,10 @@
 
 **Created**: 2026-12-22
 
-**Status**: Recorded. Planned after the redesign (specs 038 and 039)
+**Status**: Story 2 and most of story 1 are built (2026-12-23), see [tasks](tasks.md)
+
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. The plan stays as a help before the event. It is an order with
+"about" times, never a fixed timetable. FR-007 (ends corrected during the day) is dropped.
 
 **Input**: Owner request of 2026-12-22: "we need to provide everyone a unique id to prevent timing conflicts. we need to do all kinds of advance mathematical calculation on our spread sheets and analysis for scheduling."
 

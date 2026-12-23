@@ -2110,6 +2110,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/plan/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plan with the last settings, and clashes in the saved schedule */
+        get: operations["getDayPlan"];
+        /** Make this plan the schedule of the event */
+        put: operations["saveDayPlan"];
+        /** The plan with other settings; keeps the settings, not the plan */
+        post: operations["tryDayPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/readiness/": {
         parameters: {
             query?: never;
@@ -5076,6 +5095,23 @@ export interface components {
             total: number;
             done: boolean;
         };
+        DayPlan: {
+            settings: components["schemas"]["PlanSettings"];
+            /** Format: date */
+            first_day: string;
+            can_save: boolean;
+            /** @description A match was played: too late for a new plan. */
+            begun: boolean;
+            games: components["schemas"]["PlanGame"][];
+            days: components["schemas"]["PlanDay"][];
+            clashes: components["schemas"]["PlanClash"][];
+            maybe: components["schemas"]["PlanClash"][];
+            maybe_count: number;
+            /** @description There is a schedule already. */
+            saved: boolean;
+            saved_clashes: components["schemas"]["PlanClash"][];
+            saved_maybe_count: number;
+        };
         DecideVolunteers: {
             ids: string[];
             decision: components["schemas"]["DecideVolunteersDecisionEnum"];
@@ -6813,6 +6849,14 @@ export interface components {
          */
         KeyEnum: "entries" | "draws" | "schedule" | "staff" | "results" | "winners";
         /**
+         * @description * `MATCH` - MATCH
+         *     * `RACE` - RACE
+         *     * `STAGE` - STAGE
+         *     * `GUESS` - GUESS
+         * @enum {string}
+         */
+        Kind13cEnum: "MATCH" | "RACE" | "STAGE" | "GUESS";
+        /**
          * @description * `en` - en
          *     * `hi` - hi
          * @enum {string}
@@ -7634,10 +7678,21 @@ export interface components {
             values: components["schemas"]["NewsValue"][];
         };
         NewsValue: {
-            place: components["schemas"]["PlaceEnum"];
+            place: components["schemas"]["NewsValuePlaceEnum"];
             text: string;
             text_hi: string;
         };
+        /**
+         * @description * `winner` - winner
+         *     * `champion` - champion
+         *     * `name` - name
+         *     * `village` - village
+         *     * `game` - game
+         *     * `group` - group
+         *     * `score` - score
+         * @enum {string}
+         */
+        NewsValuePlaceEnum: "winner" | "champion" | "name" | "village" | "game" | "group" | "score";
         NewsWriting: {
             event_title: string;
             event_title_hi: string;
@@ -8740,17 +8795,113 @@ export interface components {
          * @enum {string}
          */
         PhotoEnum: "NONE" | "MEMBERS" | "EVERYONE";
+        PlanClash: {
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            /** @description Minutes between the two; below zero they overlap. */
+            gap: number;
+            first: components["schemas"]["PlanWhat"];
+            second: components["schemas"]["PlanWhat"];
+        };
+        PlanDay: {
+            day: number;
+            places: components["schemas"]["PlanPlace"][];
+        };
+        PlanEnd: {
+            day: number;
+            /** Format: date-time */
+            at: string;
+        };
+        PlanGame: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            /** @description Matches, races or performances. */
+            items: number;
+            /** @description Of these, matches that no draw has made yet. */
+            guessed: number;
+            on_stage: boolean;
+            ends: components["schemas"]["PlanEnd"][];
+            /** @description Minutes after the hours of its last day. */
+            over: number;
+            /** @description How many end after the hours. */
+            late: number;
+        };
+        PlanGameSettings: {
+            /** Format: uuid */
+            id: string;
+            place: components["schemas"]["PlanGameSettingsPlaceEnum"];
+            count: number;
+            minutes: number;
+            rest: number;
+            days: number[];
+            /** @description Not before this time on its first day. */
+            start: string | null;
+            /**
+             * Format: uuid
+             * @description Uses the places of this other game.
+             */
+            same_as: string | null;
+        };
         /**
-         * @description * `winner` - winner
-         *     * `champion` - champion
-         *     * `name` - name
-         *     * `village` - village
-         *     * `game` - game
-         *     * `group` - group
-         *     * `score` - score
+         * @description * `COURT` - COURT
+         *     * `TABLE` - TABLE
+         *     * `BOARD` - BOARD
+         *     * `GROUND` - GROUND
+         *     * `STAGE` - STAGE
          * @enum {string}
          */
-        PlaceEnum: "winner" | "champion" | "name" | "village" | "game" | "group" | "score";
+        PlanGameSettingsPlaceEnum: "COURT" | "TABLE" | "BOARD" | "GROUND" | "STAGE";
+        PlanHours: {
+            start: string;
+            end: string;
+        };
+        PlanItem: {
+            id: string;
+            kind: components["schemas"]["Kind13cEnum"];
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            round: string;
+            round_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @description Ends after the hours of the day. */
+            over: boolean;
+        };
+        PlanPlace: {
+            key: string;
+            name: string;
+            name_hi: string;
+            items: components["schemas"]["PlanItem"][];
+        };
+        PlanSettings: {
+            days: components["schemas"]["PlanHours"][];
+            lunch: components["schemas"]["PlanHours"] | null;
+            games: components["schemas"]["PlanGameSettings"][];
+        };
+        PlanWhat: {
+            id: string;
+            kind: components["schemas"]["Kind13cEnum"];
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            round: string;
+            round_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            start: string;
+        };
         PlayerPhone: {
             phone: string;
         };
@@ -14083,6 +14234,81 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    getDayPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPlan"];
+                };
+            };
+        };
+    };
+    saveDayPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanSettings"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlanSettings"];
+                "multipart/form-data": components["schemas"]["PlanSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPlan"];
+                };
+            };
+        };
+    };
+    tryDayPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanSettings"];
+                "application/x-www-form-urlencoded": components["schemas"]["PlanSettings"];
+                "multipart/form-data": components["schemas"]["PlanSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPlan"];
                 };
             };
         };

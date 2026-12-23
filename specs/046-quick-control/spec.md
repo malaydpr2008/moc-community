@@ -7,6 +7,9 @@
 **Status**: Approved by the owner on 2026-12-23 and live since that day, except the open [tasks](tasks.md). Pictures: Control, Schedule, Score, Lemon Race and Running late on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
+**Changed on 2026-12-23** by [decision 0020](../../docs/adr/0020-people-run-the-schedule.md), once [spec 057](../057-schedule-run-by-people/spec.md) is built. Replaced: story 2 and FR-006 for a match that has been
+finished for more than 2 minutes (the owner decides), story 3 scenarios 1 and 3 and FR-008 (no "late" and "too long" alerts), story 8 (the schedule page). New: finish without a result.
+
 **Input**: Owner, 2026-12-22: "I need to make super quick decisions and cant afford to go to workspace and search for
 buttons … making matches live within 1 second, post quick results within 5 seconds … a solo guy is handelling such thousand
 people hundred events alone."

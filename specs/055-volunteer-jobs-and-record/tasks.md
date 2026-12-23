@@ -39,4 +39,4 @@
 ## Finish
 
 - [x] T040 Pictures in both languages at 360 px for the owner
-- [ ] T041 Checks on PostgreSQL, `just ci`, then ask before it goes live
+- [X] T041 Checks on PostgreSQL, `just ci`, then ask before it goes live

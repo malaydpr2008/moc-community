@@ -17,6 +17,9 @@ Owner, 2026-12-22 (second message): "If i truct somebody then i can also give th
 [0014](../../docs/adr/0014-helpers-are-roles-with-a-place-and-an-end.md). Replaces story 3 of
 [spec 042](../042-live-schedule-and-controllers/spec.md).
 
+**Changed on 2026-12-23** by [spec 055](../055-volunteer-jobs-and-record/spec.md): "helper" in this spec means a volunteer. A right to
+score is for one match and one person, and ends with the result, not in the evening.
+
 ## What exists today
 
 - Roles for an event, a game or a team, given on a staff page. No role for one place, and none that ends by itself.
@@ -160,7 +163,7 @@ Now a spec of its own: [051](../051-volunteers-and-duty/spec.md), stories 1 and 
 
 ### Edge Cases
 
-- Two helpers at one place: both may act. For live points and balls one phone holds the match, and the other can take over.
+- Two volunteers at one place, for two different matches (spec 055): each acts in their own. For live points and balls one phone holds the match, and the other can take over.
 - A helper plays in a match at their own place: allowed, with a note in the history.
 - A helper is given a second place: both are shown, with a switch at the top.
 - A phone with a wrong clock: a change that seems to come from the future, or from before the right was given, is kept aside.

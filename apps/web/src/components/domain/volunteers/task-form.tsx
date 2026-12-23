@@ -12,7 +12,7 @@ import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 export const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
-const ROLES: VolunteerRole[] = ["SCORER", "MATCH_STARTER", "JUDGE", "EDITOR"];
+const ROLES: VolunteerRole[] = ["MATCH_STARTER", "JUDGE", "EDITOR"];
 
 /** Task, where and when: approve somebody and give them their place in one step (ADR 0016). */
 export function TaskForm({

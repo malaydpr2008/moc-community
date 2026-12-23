@@ -508,6 +508,7 @@ function Glance({
                     place={at?.place ?? board.places.find((p) => p.key === n.place) ?? null}
                     item={at?.item ?? null}
                     now={now}
+                    gives={false}
                     may={board.rights.start}
                     act={act}
                     onLater={() => setLater((old) => ({ ...old, [n.key]: now + 15 * 60_000 }))}

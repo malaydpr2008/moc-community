@@ -1,6 +1,8 @@
 # 0014: A helper is a role with a place and an end
 
-**Status**: Proposed 2026-12-22, together with [spec 047](../../specs/047-helpers/spec.md)
+**Status**: Proposed 2026-12-22, together with [spec 047](../../specs/047-helpers/spec.md).
+Since 2026-12-23 a helper is called a volunteer with a job, and point 6 is replaced by
+[0019](0019-volunteer-jobs-levels-and-record.md).
 
 ## Context
 

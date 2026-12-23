@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Model, Q, QuerySet
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile, RoleAssignment, VolunteerWork
 from core.history import record
 from core.models import HistoryEntry
 from events.models import (
@@ -47,11 +47,13 @@ from events.models import (
     ScheduleBlock,
     ScheduleBreak,
     ScheduleTrack,
+    ScoringRequest,
     TalentNomination,
     Team,
     TeamMember,
     VolunteerRequest,
 )
+from events.services.scoring_jobs import forget_gone
 from sync_engine.models import SyncConflict
 
 EVENT_DELETED = "event.delete"
@@ -83,6 +85,7 @@ ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
     (RegistrationImport, "festival"),
     (PushSubscription, "festival"),
     (VolunteerRequest, "festival"),
+    (ScoringRequest, "festival"),
     (NewsPost, "festival"),
 )
 SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)
@@ -183,6 +186,10 @@ def _delete_files(files: Iterable[Any]) -> None:
 
 
 def _delete_people(people: QuerySet[MemberProfile]) -> None:
+    # The record of volunteers outlives everything, and so does the card it belongs to (ADR 0019).
+    worked = VolunteerWork.objects.values("member_id")
+    people = MemberProfile.objects.filter(pk__in=list(people.values_list("pk", flat=True)))
+    people = people.exclude(pk__in=worked)
     _delete_files(p.avatar for p in people.exclude(avatar="").exclude(avatar__isnull=True))
     people.delete()
 
@@ -213,6 +220,7 @@ def _drop_loose_roles() -> None:
         RoleAssignment.everything.filter(**{f"{field}__isnull": False}).exclude(
             **{f"{field}__in": model.objects.values("pk")}
         ).delete()
+    forget_gone()
 
 
 # ---- One event -----------------------------------------------------------------------------

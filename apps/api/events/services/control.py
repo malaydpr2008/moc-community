@@ -37,8 +37,9 @@ from events.permissions import (
     can_move_times,
     can_start_module,
     event_admin_phase,
+    scores_item,
 )
-from events.services import push
+from events.services import push, scoring_jobs, volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -105,6 +106,8 @@ TARGETS = {
 }
 TIMES = (Kind.SHIFT, Kind.BREAK, Kind.GO_ON)
 # After the last evening only results can still be put right.
+# What the scorer of one match may do with it (spec 055).
+OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
 CORRECTIONS = (Kind.RESULT, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
 
 
@@ -607,6 +610,27 @@ _DO: dict[str, Callable[[_Run], None]] = {
 }
 
 
+def _count(action: ControlAction, actor: MemberProfile, before: str) -> None:
+    """For the record of volunteers, which only the site admins see (spec 055 story 4)."""
+    if action.match:
+        action.match.refresh_from_db(fields=["status", "score_payload"])
+        volunteer_work.match_changed(actor, action.match, before)
+    elif action.kind == Kind.PODIUM and action.category:
+        volunteer_work.race_done(actor, action.category)
+    elif action.kind in (Kind.START, Kind.DONE) and action.performance:
+        volunteer_work.performance_done(actor, action.performance)
+
+
+def _count_undone(action: ControlAction) -> None:
+    works = volunteer_work.Work
+    if action.match_id and action.kind == Kind.START:
+        volunteer_work.undone("match", action.match_id, (works.STARTED,))
+    elif action.category_id and action.kind == Kind.PODIUM:
+        volunteer_work.undone("race", action.category_id, (works.RESULT,))
+    elif action.performance_id:
+        volunteer_work.undone("performance", action.performance_id, (works.PERFORMANCE,))
+
+
 def _zone() -> Any:
     from zoneinfo import ZoneInfo
 
@@ -827,8 +851,13 @@ class ControlActionSyncHandler:
             if phase not in (LIVE, CORRECT):
                 raise ForbiddenSyncError("forbidden")
             return
-        if module is None or not (phase or can_start_module(actor, module)):
+        if module is None:
             raise ForbiddenSyncError("forbidden")
+        if not (phase or can_start_module(actor, module)):
+            item = action.match_id or action.category_id
+            if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
+                had = scoring_jobs.had(actor, item)
+                raise ForbiddenSyncError("not_your_match" if had else "forbidden")
         days = event_days(festival)
         now = acting_time()
         if days is None or now < days.live_from:
@@ -844,6 +873,10 @@ class ControlActionSyncHandler:
             return
         if instance.made_by_id != actor.pk and not _leads(actor, instance.festival):
             raise ForbiddenSyncError("forbidden")
+        if instance.made_by_id == actor.pk and scoring_jobs.just_done(
+            actor, instance.match_id or instance.category_id
+        ):
+            return  # The job ended with this tap. It can still be taken back for a moment.
         self._check(actor, instance)
 
     def create_instance(
@@ -875,7 +908,9 @@ class ControlActionSyncHandler:
                     run.watch.add(action.match, *MATCH_FIELDS, must=True)
                 if action.performance:
                     run.watch.add(action.performance, "status", must=True)
+                before = action.match.status if action.match else ""
                 _DO[action.kind](run)
+                _count(action, actor, before)
                 action.changes = run.watch.changes()
                 action.save(force_insert=True)
                 record(
@@ -921,6 +956,7 @@ class ControlActionSyncHandler:
                 if action.undone_at is None:
                     now = timezone.now()
                     _undo(action, actor, now)
+                    _count_undone(action)
                     action.undone_at, action.undone_by = now, actor
                     action.version += 1
                     action.save(update_fields=["undone_at", "undone_by", "version", "updated_at"])

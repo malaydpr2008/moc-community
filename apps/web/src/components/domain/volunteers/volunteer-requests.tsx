@@ -21,7 +21,7 @@ import {
   setVolunteerTasksOff,
   takeVolunteerTask,
 } from "@/lib/events/volunteer-api";
-import { canSeeGroup, forApproveAll, halfDays, TASKS, toggled } from "@/lib/events/volunteers";
+import { canSeeGroup, forApproveAll, halfDays, onlyScores, TASKS, toggled } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -249,24 +249,27 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                         <button
                           type="button"
                           disabled={busy}
-                          aria-label={`${t("approveTask")}: ${nameOf(p)}`}
-                          onClick={() => setOpen(p.id)}
+                          aria-label={`${t(onlyScores(p.tasks) ? "approve" : "approveTask")}: ${nameOf(p)}`}
+                          onClick={() => (onlyScores(p.tasks) ? void decide([p], "APPROVE") : setOpen(p.id))}
                           className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}
                         >
                           <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
-                          {t("approveTask")}
+                          {t(onlyScores(p.tasks) ? "approve" : "approveTask")}
                         </button>
                       ))}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`${t("onlyApprove")}: ${nameOf(p)}`}
-                        onClick={() => void decide([p], "APPROVE")}
-                        className={cn(BUTTON, LINE)}
-                      >
-                        {t("onlyApprove")}
-                      </button>
+                    {p.tasks.includes("SCORER") && <p className="text-muted-foreground">{t("scorerNext")}</p>}
+                    <div className={cn("grid gap-2", (p.is_me || !onlyScores(p.tasks)) && "grid-cols-2")}>
+                      {(p.is_me || !onlyScores(p.tasks)) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`${t("onlyApprove")}: ${nameOf(p)}`}
+                          onClick={() => void decide([p], "APPROVE")}
+                          className={cn(BUTTON, LINE)}
+                        >
+                          {t("onlyApprove")}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}

@@ -239,6 +239,7 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
                 RoleAssignment.Role.JUDGE,
                 RoleAssignment.Role.EVENT_ADMIN,
                 RoleAssignment.Role.MATCH_STARTER,
+                RoleAssignment.Role.MATCH_SCORER,
             ],
         )
         .filter(
@@ -250,6 +251,17 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
     )
 
 
+def scores_item(member: MemberProfile | None, item_id: UUID | None) -> bool:
+    """Spec 055: this match (or race) is the job of this person now."""
+    return (
+        member is not None
+        and item_id is not None
+        and RoleAssignment.objects.filter(
+            member=member, role=RoleAssignment.Role.MATCH_SCORER, scope_item_id=item_id
+        ).exists()
+    )
+
+
 def can_edit_match(member: MemberProfile | None, match: Match) -> bool:
     if member is None:
         return False
@@ -258,7 +270,7 @@ def can_edit_match(member: MemberProfile | None, match: Match) -> bool:
         if match.recorded_by_id == member.id:
             return True
         return is_global_admin_or_organizer(member)
-    return can_score_module(member, match.category.module)
+    return can_score_module(member, match.category.module) or scores_item(member, match.pk)
 
 
 def can_judge_module(member: MemberProfile | None, module: ActivityModule) -> bool:

@@ -34,7 +34,7 @@ from events.models import (
     PunchLine,
 )
 from events.permissions import can_post_notice, can_send_news
-from events.services import push
+from events.services import push, volunteer_work
 from events.services.winners import category_podium
 
 State = NewsPost.State
@@ -396,6 +396,7 @@ def send(
             post.save(force_insert=True)
             if may_post:
                 _record(author, "news.post", post)
+                volunteer_work.news_decided(post)
     except Exception:
         _drop_files(post)
         raise
@@ -482,6 +483,7 @@ def decide(post: NewsPost, decision: str, version: int, actor: MemberProfile) ->
     post.version += 1
     post.save()
     _record(actor, f"news.{decision.lower()}", post)
+    volunteer_work.news_decided(post)
     return post
 
 

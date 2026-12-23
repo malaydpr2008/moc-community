@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canSeeGroup, forApproveAll, halfDays, keepTask, keptTask, taskState, toggled, roleFor } from "./volunteers.ts";
+import { canSeeGroup, forApproveAll, halfDays, keepTask, keptTask, onlyScores, taskState, toggled, roleFor } from "./volunteers.ts";
 
 test("half days follow the days of the event", () => {
   const list = halfDays("2027-01-02", 2, "en");
@@ -51,7 +51,10 @@ test("the group is for approved adults, also while a new task waits", () => {
 });
 
 test("the offered work suggests the role", () => {
-  assert.equal(roleFor(["MEDIA", "SCORER"]), "SCORER");
+  assert.equal(roleFor(["MEDIA", "SCORER"]), "EDITOR");
+  assert.equal(onlyScores(["SCORER"]), true);
+  assert.equal(onlyScores(["SCORER", "MEDIA"]), false);
+  assert.equal(onlyScores([]), false);
   assert.equal(roleFor(["STAGE"]), "MATCH_STARTER");
   assert.equal(roleFor(["MEDIA"]), "EDITOR");
   assert.equal(roleFor(["HELP"]), "MATCH_STARTER");

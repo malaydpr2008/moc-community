@@ -227,6 +227,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/volunteer-record/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each volunteer did, for site admins only */
+        get: operations["getVolunteerRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/volunteer-record/sheet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same record as a sheet (.xlsx) */
+        get: operations["getVolunteerRecordSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout/": {
         parameters: {
             query?: never;
@@ -2324,6 +2358,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/scoring/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The matches I score, and matches without a scorer */
+        get: operations["getMyScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/scoring/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who scores this match, and who else could */
+        get: operations["getMatchScorers"];
+        put?: never;
+        /** Give the match to one person, or move it; 409 says who has it */
+        post: operations["giveMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/scoring/{item_id}/ask/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** I can score this match, or not after all; it reserves nothing */
+        post: operations["askForMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/scoring/{item_id}/give-up/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** I cannot score this match; it is free again */
+        post: operations["giveUpMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/scoring/{item_id}/take-back/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the match from its scorer; it is free again */
+        post: operations["takeMatchBack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/sections/": {
         parameters: {
             query?: never;
@@ -4149,6 +4269,10 @@ export interface components {
              */
             confirm_draw_made: boolean;
         };
+        AskForMatch: {
+            /** @default true */
+            wants: boolean;
+        };
         AssignedCulturalCategory: {
             /** Format: uuid */
             category_id: string;
@@ -4650,6 +4774,12 @@ export interface components {
             live_points: boolean;
             /** @description Only for a race: who takes part. */
             entries: components["schemas"]["ControlEntry"][];
+            /** @description Only shown to the admins. */
+            scorer: components["schemas"]["ControlScorer"] | null;
+            /** @description Volunteers who want to score it; for the admins. */
+            asked: number;
+            /** @description This person may count its points live. */
+            may_count: boolean;
         };
         /**
          * @description * `MATCH` - Match
@@ -4712,11 +4842,12 @@ export interface components {
          *     * `LATE` - LATE
          *     * `LONG` - LONG
          *     * `GROUPS` - GROUPS
+         *     * `ASKED` - ASKED
          *     * `WINNERS` - WINNERS
          *     * `NEWS` - NEWS
          * @enum {string}
          */
-        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "WINNERS" | "NEWS";
+        ControlNeedKindEnum: "VOLUNTEERS" | "LATE" | "LONG" | "GROUPS" | "ASKED" | "WINNERS" | "NEWS";
         ControlPlace: {
             key: string;
             kind: components["schemas"]["ControlPlaceKindEnum"];
@@ -4765,6 +4896,12 @@ export interface components {
             news: boolean;
             /** @description May call players and add late ones now. */
             call: boolean;
+        };
+        ControlScorer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
         };
         CulturalResultEntry: {
             performance: components["schemas"]["PerformanceEntry"];
@@ -5861,6 +5998,25 @@ export interface components {
          * @enum {string}
          */
         GenderF4eEnum: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+        GiveMatch: {
+            /**
+             * Format: uuid
+             * @description Empty: I score it myself.
+             */
+            member_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Who has it now, as this phone shows it.
+             */
+            instead_of?: string | null;
+            /** @default false */
+            sure: boolean;
+            /**
+             * @description The next free matches at this place too, five at most.
+             * @default false
+             */
+            also_next: boolean;
+        };
         GiveTask: {
             /**
              * Format: uuid
@@ -6703,6 +6859,9 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        MatchGiven: {
+            item_ids: string[];
+        };
         /**
          * @description Spec 031 Part D: a live match's score for the match page (names only). With
          *     ``unchanged`` true only ``version`` is sent.
@@ -6851,6 +7010,13 @@ export interface components {
             festival_title: string;
             festival_title_hi: string;
         };
+        MatchScorers: {
+            holder: components["schemas"]["Scorer"] | null;
+            given_by: components["schemas"]["Scorer"] | null;
+            /** Format: date-time */
+            given_at: string | null;
+            people: components["schemas"]["ScorerChoice"][];
+        };
         /**
          * @description * `` - None
          *     * `A` - Side A
@@ -6867,6 +7033,21 @@ export interface components {
          * @enum {string}
          */
         MatchStatusEnum: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER" | "CANCELLED";
+        MatchToScore: {
+            /** Format: uuid */
+            id: string;
+            game: string;
+            game_hi: string;
+            place: string;
+            place_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            planned_at: string | null;
+            live: boolean;
+            asked_by_me: boolean;
+            asked_by_others: boolean;
+        };
         MaybeSamePair: {
             one: components["schemas"]["EventPerson"];
             two: components["schemas"]["EventPerson"];
@@ -6995,6 +7176,14 @@ export interface components {
         MyFamily: {
             people: components["schemas"]["FamilyPerson"][];
             cards: components["schemas"]["FittingCard"][];
+        };
+        MyScoring: {
+            /** @description Approved for scoring at this event. */
+            approved: boolean;
+            mine: components["schemas"]["MatchToScore"][];
+            free: components["schemas"]["MatchToScore"][];
+            /** @description A match I asked for went to somebody else. */
+            somebody_else: boolean;
         };
         MySheetClaim: {
             /** Format: uuid */
@@ -8862,10 +9051,11 @@ export interface components {
          *     * `TEAM_MANAGER` - Team manager
          *     * `EVENT_ADMIN` - Event admin
          *     * `MATCH_STARTER` - Match starter
+         *     * `MATCH_SCORER` - Scorer of one match
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -9043,6 +9233,28 @@ export interface components {
             anchor_started_at?: string | null;
             active_offset_minutes?: number;
             display_order?: number;
+        };
+        Scorer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+        };
+        ScorerChoice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            /** @description Wants to score this match. */
+            asked: boolean;
+            /** @description Scores another match at that time. */
+            scores_then: boolean;
+            /** @description Plays at that time. */
+            plays_then: boolean;
+            /** @description How many open matches this person has. */
+            has: number;
         };
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
         ScorerGuest: {
@@ -9345,6 +9557,13 @@ export interface components {
         };
         SyncPushResponse: {
             results: components["schemas"]["SyncMutationResult"][];
+        };
+        TakeMatchBack: {
+            /**
+             * Format: uuid
+             * @description Who has it now, as this phone shows it.
+             */
+            member_id: string;
         };
         TalentNominationCounts: {
             pending: number;
@@ -9701,10 +9920,28 @@ export interface components {
             /** @description Roles with an end, given as a task. */
             given: components["schemas"]["GivenTask"][];
         };
+        VolunteerRecord: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            points: number;
+            scored: number;
+            live: number;
+            started: number;
+            performances: number;
+            news: number;
+            taken_over: number;
+            /** Format: date-time */
+            last_at: string;
+            lines: components["schemas"]["VolunteerWorkLine"][];
+        };
         /**
          * @description * `SCORER` - Scorer
          *     * `JUDGE` - Judge
-         *     * `EDITOR` - News writer
+         *     * `EDITOR` - Journalist
          *     * `MATCH_STARTER` - Match starter
          * @enum {string}
          */
@@ -9727,6 +9964,21 @@ export interface components {
         VolunteerTaskEnum: "SCORER" | "MEDIA" | "PLACE" | "STAGE" | "HELP";
         VolunteerTasksOff: {
             tasks_off: components["schemas"]["VolunteerTaskEnum"][];
+        };
+        VolunteerWorkLine: {
+            /** Format: uuid */
+            readonly id: string;
+            work: components["schemas"]["WorkEnum"];
+            event_name?: string;
+            event_name_hi?: string;
+            game_name?: string;
+            game_name_hi?: string;
+            what?: string;
+            /** Format: int64 */
+            points?: number;
+            undone?: boolean;
+            /** Format: date-time */
+            done_at: string;
         };
         /**
          * @description * `MEMBERS` - Members join themselves
@@ -9761,6 +10013,17 @@ export interface components {
             matches: components["schemas"]["MatchPublic"][];
             assigned_cultural_categories: components["schemas"]["AssignedCulturalCategory"][];
         };
+        /**
+         * @description * `STARTED` - Started a match
+         *     * `RESULT` - Entered a result
+         *     * `LIVE` - Scored a match live
+         *     * `PERFORMANCE` - Kept the stage list
+         *     * `NEWS` - News that was posted
+         *     * `TAKEN_OVER` - An admin took over
+         *     * `GAVE_BACK` - Gave a match back
+         * @enum {string}
+         */
+        WorkEnum: "STARTED" | "RESULT" | "LIVE" | "PERFORMANCE" | "NEWS" | "TAKEN_OVER" | "GAVE_BACK";
     };
     responses: never;
     parameters: never;
@@ -10132,6 +10395,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getVolunteerRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolunteerRecord"][];
+                };
+            };
+        };
+    };
+    getVolunteerRecordSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
             };
         };
     };
@@ -13825,6 +14126,154 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScheduleTrack"];
                 };
+            };
+        };
+    };
+    getMyScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyScoring"];
+                };
+            };
+        };
+    };
+    getMatchScorers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchScorers"];
+                };
+            };
+        };
+    };
+    giveMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GiveMatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveMatch"];
+                "multipart/form-data": components["schemas"]["GiveMatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchGiven"];
+                };
+            };
+        };
+    };
+    askForMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AskForMatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskForMatch"];
+                "multipart/form-data": components["schemas"]["AskForMatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyScoring"];
+                };
+            };
+        };
+    };
+    giveUpMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyScoring"];
+                };
+            };
+        };
+    };
+    takeMatchBack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeMatchBack"];
+                "application/x-www-form-urlencoded": components["schemas"]["TakeMatchBack"];
+                "multipart/form-data": components["schemas"]["TakeMatchBack"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

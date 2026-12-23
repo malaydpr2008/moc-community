@@ -33,6 +33,7 @@ from events.permissions import (
     can_manage_festival,
     can_score_module,
 )
+from events.services import volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -148,6 +149,13 @@ class MatchSyncHandler:
 
         if not can_edit_match(actor, instance):
             raise ForbiddenSyncError("You do not have permission to score or edit this match.")
+        if not can_score_module(actor, instance.category.module) and (
+            {"court_or_table", "round_label", "scheduled_at"} & set(payload)
+            or str(payload.get("status") or "").upper() == Match.Status.CANCELLED
+        ):
+            # Spec 055: the scorer of one match scores it. Time and place are not theirs.
+            if not instance.category.module.festival.is_casual_bucket:
+                raise ForbiddenSyncError("not_your_match")
         if (
             "score_payload" in payload
             and decision_changed(instance.score_payload, payload["score_payload"])
@@ -375,6 +383,9 @@ class MatchSyncHandler:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
 
         return instance
+
+    def after_change(self, actor: MemberProfile, before: dict[str, Any], updated: Match) -> None:
+        volunteer_work.match_changed(actor, updated, before["status"])
 
 
 class EventRegistrationSyncHandler:

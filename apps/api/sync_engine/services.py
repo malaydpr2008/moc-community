@@ -51,6 +51,7 @@ _SYNC_ERROR_CODES = {
     "next_match_started",
     "not_found",
     "not_yet",
+    "not_your_match",
     "sides_unknown",
     "who_goes_on",
 }

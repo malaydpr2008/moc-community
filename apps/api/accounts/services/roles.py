@@ -18,10 +18,15 @@ ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.MEMBER_MANAGER,
     RoleAssignment.Role.EVENT_ADMIN,
     RoleAssignment.Role.MATCH_STARTER,
+    RoleAssignment.Role.MATCH_SCORER,
 }
 
 # Roles that always belong to one event and have an end; only the event's pages give them.
-TIMED_ROLES = {RoleAssignment.Role.EVENT_ADMIN, RoleAssignment.Role.MATCH_STARTER}
+TIMED_ROLES = {
+    RoleAssignment.Role.EVENT_ADMIN,
+    RoleAssignment.Role.MATCH_STARTER,
+    RoleAssignment.Role.MATCH_SCORER,
+}
 
 # Spec 010: who may see private member details and add, edit, delete or import member cards.
 MEMBER_STAFF_ROLES = {

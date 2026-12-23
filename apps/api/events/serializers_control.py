@@ -44,6 +44,12 @@ class ControlCountSerializer(serializers.Serializer):
     count = serializers.IntegerField(help_text="What needs this person now.")
 
 
+class ControlScorerSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
+
+
 class ControlItemSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ITEM_KINDS)
     id = serializers.UUIDField()
@@ -71,6 +77,9 @@ class ControlItemSerializer(serializers.Serializer):
     is_final = serializers.BooleanField()
     live_points = serializers.BooleanField(help_text="Points or innings are being scored.")
     entries = ControlEntrySerializer(many=True, help_text="Only for a race: who takes part.")
+    scorer = ControlScorerSerializer(allow_null=True, help_text="Only shown to the admins.")
+    asked = serializers.IntegerField(help_text="Volunteers who want to score it; for the admins.")
+    may_count = serializers.BooleanField(help_text="This person may count its points live.")
 
 
 class ControlPlaceSerializer(serializers.Serializer):

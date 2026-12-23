@@ -2096,6 +2096,27 @@ class VolunteerRequest(models.Model):
         ]
 
 
+class ScoringRequest(models.Model):
+    """Spec 055: "I can score this". It gives no right and keeps nobody else away."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(
+        Festival, on_delete=models.CASCADE, related_name="scoring_requests"
+    )
+    # A match, or the group of a race.
+    item_id = models.UUIDField(db_index=True)
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="scoring_requests"
+    )
+    asked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["asked_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["item_id", "member"], name="ask_once_for_a_match")
+        ]
+
+
 class NewsKind(models.TextChoices):
     WINNER = "WINNER", "Winner"
     CLOSE = "CLOSE", "Close match"

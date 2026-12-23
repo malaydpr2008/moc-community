@@ -26,7 +26,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
-from events.services import push
+from events.services import push, scoring_jobs
 from events.services.caps import ACTIVE_STATUSES
 from events.services.current import phase_of, today
 from events.services.eligibility import effective_age
@@ -210,6 +210,8 @@ def offer(
     elif row.status == Status.WAITING and set(chosen) == set(row.approved_tasks):
         row.status = Status.APPROVED
     row.save()
+    if Task.SCORER in old and Task.SCORER not in chosen:
+        scoring_jobs.drop_all(festival, member.pk)
     if new:
         push.something_new("volunteers", festival)
         tell_organizers(festival)

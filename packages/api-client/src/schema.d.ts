@@ -9704,7 +9704,7 @@ export interface components {
         /**
          * @description * `SCORER` - Scorer
          *     * `JUDGE` - Judge
-         *     * `EDITOR` - News writer
+         *     * `EDITOR` - Journalist
          *     * `MATCH_STARTER` - Match starter
          * @enum {string}
          */

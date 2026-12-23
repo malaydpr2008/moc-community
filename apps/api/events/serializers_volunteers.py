@@ -12,7 +12,7 @@ Task = VolunteerRequest.Task
 TASK_ROLES = [
     ("SCORER", "Scorer"),
     ("JUDGE", "Judge"),
-    ("EDITOR", "News writer"),
+    ("EDITOR", "Journalist"),
     ("MATCH_STARTER", "Match starter"),
 ]
 

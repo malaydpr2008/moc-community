@@ -19,6 +19,9 @@ some people find which game is going and sent alerts so admin can make it live."
 [0014](../../docs/adr/0014-helpers-are-roles-with-a-place-and-an-end.md). Rights, codes and the helper's page are in
 [spec 047](../047-helpers/spec.md). This spec replaces its story 3. Schedule: [spec 052](../052-one-line-for-each-game/spec.md).
 
+**Changed on 2026-12-23** by [spec 055](../055-volunteer-jobs-and-record/spec.md): one job has one person, volunteers get activity points,
+a record and levels. FR-013 and "rewards" under "Out of scope" no longer hold. A "helper" is a volunteer with a job.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Volunteer with one tap (Priority: P1)
@@ -206,7 +209,7 @@ Replaced on 2026-12-23 by event admins ([spec 054](../054-event-admins/spec.md))
 - **FR-011**: A leader's right MUST be checked by the server for area, action and time.
 - **FR-012**: Leaders MUST NOT see private details, unless the organizer allows "may call players" for this leader. Then only the number of
   players with a match in the area on that day is reachable, and each use is in the history.
-- **FR-013**: Volunteers MUST NOT be rated. The site shows only facts for this event: confirmed, arrived, practised.
+- **FR-013**: Replaced by spec 055, FR-008 to FR-013: points come only from recorded work, and are not public.
 - **FR-014**: Requests and plans MUST NOT be public. Names of helpers at a place are shown to staff only.
 - **FR-015**: A report by someone without a right MUST NOT change anything that others see.
 - **FR-016**: Reports MUST need a signed-in person, and MUST be limited for each person. Names of reporters are for staff only.
@@ -239,4 +242,4 @@ Replaced on 2026-12-23 by event admins ([spec 054](../054-event-admins/spec.md))
 
 ## Out of scope
 
-- Chat, rewards, certificates for volunteers, and exact working hours.
+- Chat, certificates for volunteers, and exact working hours.

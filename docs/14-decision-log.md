@@ -118,6 +118,18 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 105 | Locking the lists, deleting a team and fewer warnings go live | The owner said yes after the pictures | Decided | PR 76 |
 | 106 | Accounts and data of people who signed up are never deleted. "Start fresh" loses its choice for accounts | The owner's rule | Decided | [0018](adr/0018-signed-up-members-are-never-deleted.md) |
 | 107 | The card of a child whose parent signed up counts as data of that parent and stays too | "Start fresh" would have deleted it, because it has no account of its own | Our choice | 0018 |
+| 108 | The rule "never delete who signed up" goes live | The owner said yes | Decided | PR 77 |
+| 109 | Everybody who helps is a "volunteer". "Helper" leaves the screen, and who writes news is a "journalist" | Two words for the same people confuse | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 110 | A job given to one person is not given to another | Two people with one job enter different results | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 111 | More people for the same work are numbered places, added on purpose. A taken job can be moved in one step; others who asked stay in reserve | Judges and photographers are often several, and people drop out | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 112 | Volunteers get levels: volunteer, senior volunteer, team leader. More trust gives more control | The owner wants to give more to people who do well | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 113 | The site only suggests a level. Event admins may make somebody senior; only the owner makes team leaders | Many small results do not show that somebody can lead | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 114 | Volunteers get activity points and a short record of their jobs. This replaces "volunteers are not rated" | To reward them later | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 115 | Points come only from recorded work and an admin's "Thank you". No minus points, and undone work does not count | Fair, and nobody can type a number | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 116 | The record stays when an event is deleted and with "Start fresh" | It is data of a member (0018), and rewards come after the event | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 117 | Points and records are seen by the person and the admins only | Some volunteers are children | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 118 | How many points for what, and which rights at each level | The tables in the spec are a proposal | Open | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 119 | Jobs and record are built first, then points. Team leader comes after the event | Work on 2 and 3 January that is not kept cannot be rewarded | Our choice | 055 plan |
 
 ## 2026-12-22, made while building volunteers
 

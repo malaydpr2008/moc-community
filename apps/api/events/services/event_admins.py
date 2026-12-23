@@ -39,7 +39,7 @@ TEXTS = {
         "roles": {
             Role.SCORER: "scorer",
             Role.JUDGE: "judge",
-            Role.EDITOR: "news writer",
+            Role.EDITOR: "journalist",
             Role.MATCH_STARTER: "match starter",
         },
         "all": "The whole event",
@@ -54,7 +54,7 @@ TEXTS = {
         "roles": {
             Role.SCORER: "स्कोरर",
             Role.JUDGE: "निर्णायक",
-            Role.EDITOR: "समाचार लेखक",
+            Role.EDITOR: "पत्रकार",
             Role.MATCH_STARTER: "मैच शुरू करना",
         },
         "all": "पूरा आयोजन",
@@ -251,7 +251,7 @@ def give_task(
     half_day: str,
     actor: MemberProfile,
 ) -> RoleAssignment:
-    """Approve a volunteer, if nobody did yet, and make them scorer, judge, news writer or match
+    """Approve a volunteer, if nobody did yet, and make them scorer, judge, journalist or match
     starter of the event or of one game."""
     from events.services import volunteers
 

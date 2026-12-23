@@ -1061,7 +1061,7 @@
   },
   "people": {
     "title": "People and roles",
-    "cardDesc": "Give helpers the right job: add participants, post notices, run an event, score or judge.",
+    "cardDesc": "Give people the right job: add participants, post notices, run an event, score or judge.",
     "open": "Open people and roles",
     "intro": "Find a person and tap a role card to give it. Each card says what the role allows.",
     "introViewOnly": "See who helps with what. Only Admins can change roles.",
@@ -2345,7 +2345,7 @@
     "eventsDesc": "Create an event, build game lists, generate brackets, enter results, and publish winners.",
     "newEvent": "New event",
     "peopleTitle": "People & Teams",
-    "peopleDesc": "Member list, Excel import, lasting teams, and helper roles.",
+    "peopleDesc": "Member list, Excel import, lasting teams, and roles.",
     "importExcel": "Import from Excel",
     "setupTitle": "Setup & Library",
     "setupDesc": "Games, Play formats, Groups, Age ranges, bracket shapes, and site details.",
@@ -2710,7 +2710,7 @@
     },
     "error": {
       "bracketLocked": "Cannot apply: a target draw is already locked.",
-      "alreadyReviewed": "Another helper already handled this request.",
+      "alreadyReviewed": "Someone else already handled this request.",
       "failed": "Action failed. Please try again.",
       "alreadyReviewedDetail": "Already handled by {name} ({status}) at {time}. List refreshed.",
       "resolveConflicts": "Please choose keep saved or use new for {count} differing field(s).",
@@ -2761,7 +2761,7 @@
     "syncError": "Could not save",
     "syncErrorCode": {
       "entry_limit_exceeded": "This person would exceed the event limit.",
-      "already_reviewed": "Another helper already handled this request.",
+      "already_reviewed": "Someone else already handled this request.",
       "bracket_locked": "A target draw is already locked. Unlock it first.",
       "already_entered": "This person or partner is already entered in this activity.",
       "override_cap_forbidden": "Only an event organizer can allow entries above the limit.",
@@ -4812,7 +4812,7 @@
     "freshText": "Deletes all entries, matches, results, teams, cards without an account and every other event. One event stays, ready for new entries.",
     "freshButton": "Delete all this and start fresh",
     "keepEvent": "The event that stays",
-    "whatStays": "Its name, dates, place, rules, contacts and limits stay. Organizers and other helpers keep their access. Everyone who signed up stays, with their account, profile and children's cards. This page never deletes them.",
+    "whatStays": "Its name, dates, place, rules, contacts and limits stay. Organizers and others with a role keep their access. Everyone who signed up stays, with their account, profile and children's cards. This page never deletes them.",
     "also": {
       "games": "Also delete the games of this event",
       "gamesHint": "Otherwise the games and their groups stay, without any players."
@@ -4838,7 +4838,7 @@
     "offline": "This needs the internet.",
     "deleting": "Deleting…",
     "done": "Deleted",
-    "doneHint": "Phones and computers of helpers drop their saved copies the next time they connect.",
+    "doneHint": "Phones and computers of the team drop their saved copies the next time they connect.",
     "error": {
       "wrong_name": "The name does not match. Nothing was deleted.",
       "changed": "Something was added meanwhile. Nothing was deleted. Please check the new list and confirm again.",
@@ -5023,7 +5023,7 @@
     "role": {
       "SCORER": "scorer",
       "JUDGE": "judge",
-      "EDITOR": "news writer",
+      "EDITOR": "journalist",
       "MATCH_STARTER": "match starter"
     },
     "roleAbout": {
@@ -5204,7 +5204,7 @@
     "today": "Today",
     "preparation": "Preparation",
     "eventAdmin": "event admin",
-    "helper": "helper",
+    "helper": "volunteer",
     "sentLater": "Saved on this phone. Others see it when your phone has internet again.",
     "undo": "Undo",
     "ok": "OK",

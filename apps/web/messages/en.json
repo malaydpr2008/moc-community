@@ -5424,7 +5424,8 @@
       "not_yet": "This opens on the day of the event.",
       "sides_unknown": "It is not known yet who plays.",
       "who_goes_on": "Somebody has to go on from this match."
-    }
+    },
+    "practice": "Practice"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5530,6 +5531,48 @@
       "event_over": "The event is over.",
       "must_sign_in_first": "This person has to sign in on the website once.",
       "too_many": "More than five event admins are not possible."
+    }
+  },
+  "practice": {
+    "back": "Workspace",
+    "title": "Practice event",
+    "adminsOnly": "Only Admins can use the practice event.",
+    "intro": "A hidden event with the games of the main event and made-up players. Try every button here before the real days.",
+    "make": "Make the practice event",
+    "making": "Making it…",
+    "wait": "Please wait…",
+    "ready": "Ready to practise",
+    "tag": "Practice",
+    "size": "{games, plural, one {# game} other {# games}} and {matches, plural, one {# match} other {# matches}}, for today and tomorrow.",
+    "over": "Its two days are over. Start over to practise again.",
+    "openControl": "Open Control",
+    "openAdmins": "Event admins",
+    "openVolunteers": "Volunteers",
+    "again": "Start over",
+    "remove": "Remove the practice event",
+    "ask": {
+      "again": "All practice results go and new matches begin from now. The event admins you chose stay.",
+      "remove": "The practice event goes with its made-up players and the rights given in it. The main event does not change."
+    },
+    "yes": {
+      "again": "Start over",
+      "remove": "Remove"
+    },
+    "no": "Keep as it is",
+    "offline": "This needs the internet.",
+    "note": {
+      "made": "The practice event is ready.",
+      "again": "Everything is new. The matches begin now.",
+      "removed": "The practice event is gone.",
+      "failed": "That did not work. Please try again."
+    },
+    "goodToKnow": "Good to know",
+    "know": {
+      "hidden": "Visitors and members never see it. It cannot be made public.",
+      "noPhones": "The made-up players have no phone number, so nobody is called by mistake.",
+      "alerts": "Alerts come to your phone like on the real days, if you turn them on in its Control.",
+      "updates": "Every improvement of the site appears here too. Start over to get new games of the main event.",
+      "removeBefore": "Remove it before the main event begins, so that nobody mixes them up."
     }
   }
 }

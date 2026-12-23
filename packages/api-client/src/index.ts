@@ -262,6 +262,7 @@ export type QuickPodiumWrite = components["schemas"]["QuickPodiumWrite"];
 // Spec 030 Phase 4: stage calling queue & backstage status stepping
 export type CallingQueueConfig = components["schemas"]["CallingQueueConfig"];
 export type CleanUpPreview = components["schemas"]["CleanUpPreview"];
+export type PracticeEvent = components["schemas"]["PracticeEvent"];
 export type CallingQueueResponse = components["schemas"]["CallingQueueResponse"];
 export type PerformanceStageStatus = components["schemas"]["PerformanceStageStatus"];
 export type PerformanceStageStatusResponse =

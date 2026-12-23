@@ -92,6 +92,14 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 79 | The owner's page says "All fine" while the event admins still have time to answer, and says how many things they have | The owner should be disturbed last, but not be misled | Our choice | 054 |
 | 80 | One change that makes the server fail no longer holds up the others. It stays on the phone and is tried again | A single fault must not stop a phone on match day | Our choice | 046 plan |
 | 81 | When something locks rows in the database, it is also tried on PostgreSQL | Our tests use SQLite, which hid a fault in calling the next performer | Our choice | 046 plan |
+| 82 | Event admins and quick control go live | The owner said yes after the checks | Decided | PR 73 |
+| 83 | A hidden practice event is prepared on this PC first and shown to the owner before it goes live | The owner said yes to it | Decided | 054 story 5 |
+| 84 | Practice uses the same pages and rules as the real event; only its people and matches are made up | Every upgrade is there by itself, and people learn the real buttons | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
+| 85 | It is a button for site admins in the Workspace, not a command on the server | The owner makes it, starts over and removes it alone, from a phone | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
+| 86 | There is one practice event at most, and the database refuses to make it public | A mistake must not show made-up matches to visitors | Our choice | 054 FR-008 |
+| 87 | Made-up people have no phone number and the village "Practice" | A call must not reach a stranger, and staff see who is made up | Our choice | 054 FR-009 |
+| 88 | "Start over" keeps the event admins and their alerts | Nobody has to be named or turn alerts on again | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
+| 89 | Practice matches stay out of the lists of site admins; Control has a "Practice" mark | Nobody mixes them up with the real event | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
 
 ## 2026-12-22, made while building volunteers
 

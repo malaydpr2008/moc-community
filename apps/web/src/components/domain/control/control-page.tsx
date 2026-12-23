@@ -207,6 +207,7 @@ export function ControlPage({ slug }: { slug: string }) {
         title={t(before ? "preparation" : board.event_phase === "during" ? "today" : "title")}
         sub={[me, role].filter(Boolean).join(", ") || pickField(locale, board, "title")}
       >
+        {board.practice && <Tag>{t("practice")}</Tag>}
         {board.pause && <Tag>{pickField(locale, board.pause, "title")}</Tag>}
       </Head>
       <ControlNotes control={control} trouble={trouble} />
@@ -270,7 +271,8 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
         {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
-        {page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
+        {/* The public pages of the hidden practice event do not open. */}
+        {!board.practice && page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
       </nav>
 
       {!rights.start && rights.phase === "PREPARE" && opens && (

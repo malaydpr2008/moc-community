@@ -499,6 +499,7 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "cover_url",
             "is_published",
             "is_casual_bucket",
+            "is_practice",
             "is_current",
             "phase",
             "status",
@@ -525,7 +526,14 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "version",
             "updated_at",
         ]
-        read_only_fields = ["id", "is_casual_bucket", "is_current", "version", "updated_at"]
+        read_only_fields = [
+            "id",
+            "is_casual_bucket",
+            "is_practice",
+            "is_current",
+            "version",
+            "updated_at",
+        ]
         extra_kwargs = {
             "slug": {"required": False, "allow_blank": True},
         }

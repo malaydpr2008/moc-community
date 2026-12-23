@@ -373,6 +373,12 @@ class FestivalDetailView(APIView):
         next_status = validated.get("status", prev_status)
         next_intake = validated.get("public_intake_open", festival.public_intake_open)
 
+        if festival.is_practice and (next_pub or next_intake):
+            return Response(
+                {"code": "practice_hidden", "detail": "The practice event always stays hidden."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if festival.is_casual_bucket and (
             (has_intake and next_intake)
             or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)
@@ -2284,7 +2290,9 @@ class WorkAssignmentsView(APIView):
         profile = _request_profile(request)
         assert profile is not None
 
-        if is_global_admin_or_organizer(profile):
+        # Made-up matches do not stand among the real ones, but for people with a task there.
+        hide_practice = is_global_admin_or_organizer(profile)
+        if hide_practice:
             festivals = Festival.objects.filter(is_casual_bucket=False)
             matches = Match.objects.filter(category__module__festival__is_casual_bucket=False)
         else:
@@ -2316,7 +2324,8 @@ class WorkAssignmentsView(APIView):
                 scope_festival_id__isnull=True,
                 scope_module_id__isnull=True,
             ).exists()
-            if has_global_scorer or has_global_judge:
+            hide_practice = has_global_scorer or has_global_judge
+            if hide_practice:
                 festivals = Festival.objects.filter(is_casual_bucket=False)
                 matches = (
                     Match.objects.filter(category__module__festival__is_casual_bucket=False)
@@ -2363,6 +2372,8 @@ class WorkAssignmentsView(APIView):
                     | Q(category__module_id__in=scorer_mod_ids)
                 )
 
+        if hide_practice:
+            matches = matches.filter(category__module__festival__is_practice=False)
         matches = (
             matches.select_related(
                 "category__module__festival",
@@ -2386,6 +2397,8 @@ class WorkAssignmentsView(APIView):
             .select_related("module__festival")
             .order_by("-module__festival__start_date", "module__display_order", "name")
         )
+        if hide_practice:
+            cultural_categories = cultural_categories.filter(module__festival__is_practice=False)
         assigned_cultural: list[dict] = []
         for cat in cultural_categories:
             if not can_judge_module(profile, cat.module):

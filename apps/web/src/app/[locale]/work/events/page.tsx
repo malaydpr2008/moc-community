@@ -25,7 +25,7 @@ export default function WorkEventsPage() {
     void fetchFestivals(true).then((res) => {
       const all = res.ok && res.data ? res.data : [];
       setEvents(
-        all.filter((f) => !f.is_casual_bucket && (scope.all || scope.eventIds.includes(f.id))),
+        all.filter((f) => !f.is_casual_bucket && !f.is_practice && (scope.all || scope.eventIds.includes(f.id))),
       );
     });
     // scope comes from the session's roles, which the session already covers.

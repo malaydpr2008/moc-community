@@ -40,6 +40,8 @@ class Festival(models.Model):
     venue_hi = models.CharField(max_length=200, blank=True, default="")
     is_published = models.BooleanField(default=False)
     is_casual_bucket = models.BooleanField(default=False)
+    # Spec 054 story 5: made-up people, to try everything. The database never lets it go public.
+    is_practice = models.BooleanField(default=False)
     # Spec 015: one event at a time is the "current" one shown in front; its cover and short name
     # are used by the home page, the menu and the event mini-site header.
     is_current = models.BooleanField(default=False)
@@ -127,6 +129,15 @@ class Festival(models.Model):
                 fields=["is_current"],
                 condition=Q(is_current=True),
                 name="unique_single_current_festival",
+            ),
+            models.UniqueConstraint(
+                fields=["is_practice"],
+                condition=Q(is_practice=True),
+                name="unique_single_practice_event",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_practice=False) | Q(is_published=False, is_current=False),
+                name="practice_event_stays_hidden",
             ),
         ]
 

@@ -1349,6 +1349,9 @@ class FestivalSyncHandler:
         next_status = cleaned.get("status", prev_status)
         next_intake = cleaned.get("public_intake_open", instance.public_intake_open)
 
+        if instance.is_practice and (next_pub or next_intake):
+            raise InvalidSyncPayloadError("practice_hidden")
+
         if instance.is_casual_bucket and (
             (has_intake and next_intake)
             or (has_status and next_status == Festival.Status.OPEN_FOR_REGISTRATION)

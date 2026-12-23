@@ -29,7 +29,7 @@ export default function FreshStartPage() {
   React.useEffect(() => {
     if (!session.is_global_admin) return;
     void fetchFestivals(true).then((res) => {
-      const found = (res.ok && res.data ? res.data : []).filter((f) => !f.is_casual_bucket);
+      const found = (res.ok && res.data ? res.data : []).filter((f) => !f.is_casual_bucket && !f.is_practice);
       setEvents(found);
       const main = found.find((f) => f.is_current) ?? found.find((f) => f.is_published) ?? found[0];
       if (main?.slug) setChoice((c) => ({ ...c, keep: main.slug ?? "" }));

@@ -42,8 +42,12 @@ MONEY = re.compile(
 )
 
 
+ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
 def _words(text: str) -> set[str]:
-    return {m.group(0) for m in MONEY.finditer(text)}
+    """Without the ids of records, which are random and now and then hold "fee"."""
+    return {m.group(0) for m in MONEY.finditer(ID.sub("", text))}
 
 
 def test_no_answer_and_no_field_of_the_server_is_about_money() -> None:

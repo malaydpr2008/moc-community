@@ -47,6 +47,7 @@ export interface LocalFestivalRecord {
   venue_hi?: string;
   is_published: boolean;
   is_casual_bucket?: boolean;
+  is_practice?: boolean;
   is_current?: boolean;
   short_name?: string;
   short_name_hi?: string;

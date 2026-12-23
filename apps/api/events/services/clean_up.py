@@ -56,6 +56,7 @@ from sync_engine.models import SyncConflict
 
 EVENT_DELETED = "event.delete"
 FRESH_START = "site.fresh_start"
+PRACTICE_MADE = "event.practice"
 
 # What people and helpers added to an event, and the way from each to its event. A fresh start
 # deletes these and keeps the event, its games, groups, rules and contacts.
@@ -97,7 +98,7 @@ class CleanUpError(Exception):
 def last_clearing() -> datetime | None:
     """Phones that last synced before this still hold deleted records."""
     return (
-        HistoryEntry.objects.filter(action__in=[EVENT_DELETED, FRESH_START])
+        HistoryEntry.objects.filter(action__in=[EVENT_DELETED, FRESH_START, PRACTICE_MADE])
         .order_by("-created_at")
         .values_list("created_at", flat=True)
         .first()
@@ -238,25 +239,60 @@ def delete_event(
     festival = Festival.objects.select_for_update().get(pk=festival.pk)
     preview = preview_event(festival)
     _check(festival, preview, confirm, seen)
-    _remove_event(festival)
+    remove_event(festival)
     record(actor, EVENT_DELETED, "festival", "", preview["events"][0], _numbers(preview))
     return preview
 
 
-def _remove_event(festival: Festival) -> None:
+def _all_in(festival: Festival, people: set[UUID], teams: set[UUID]) -> set[UUID]:
+    found = {festival.pk, *people, *teams, *_ids(festival.modules.all())}
+    for model, path in ADDED_TO_EVENT:
+        found |= _ids(model.objects.filter(**{path: festival}))
+    return found | _ids(EventCategory.objects.filter(module__festival=festival))
+
+
+def _forget_records(gone: set[UUID]) -> None:
+    HistoryEntry.objects.filter(target_id__in=[str(pk) for pk in gone]).delete()
+    SyncConflict.objects.filter(entity_id__in=gone).delete()
+
+
+def drop_tasks(festival: Festival, *, admins: bool = False) -> None:
+    """The roles people have here. Event admins stay unless asked."""
+    rows = RoleAssignment.everything.filter(
+        Q(scope_festival_id=festival.pk) | Q(scope_module_id__in=festival.modules.values("pk"))
+    )
+    if not admins:
+        rows = rows.exclude(role=RoleAssignment.Role.EVENT_ADMIN)
+    rows.delete()
+
+
+def empty_event(festival: Festival, *, keep: tuple[type[Model], ...] = ()) -> None:
+    """Only for the practice event: everything in it goes, the event and its admins stay."""
+    drop_tasks(festival)
     people = _ids(_people_only_in(festival))
     teams = _ids(_lasting_teams_only_in(festival))
-    gone = {festival.pk, *people, *teams, *_ids(festival.modules.all())}
+    gone = _all_in(festival, people, teams)
+    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=festival))
+    _delete_news_photos(NewsPost.objects.filter(festival=festival))
     for model, path in ADDED_TO_EVENT:
-        gone |= _ids(model.objects.filter(**{path: festival}))
-    gone |= _ids(EventCategory.objects.filter(module__festival=festival))
+        if model not in keep:
+            model.objects.filter(**{path: festival}).delete()
+    festival.modules.all().delete()
+    _delete_teams(LastingTeam.objects.filter(pk__in=teams))
+    _delete_people(MemberProfile.objects.filter(pk__in=people))
+    _forget_records(gone)
+
+
+def remove_event(festival: Festival) -> None:
+    people = _ids(_people_only_in(festival))
+    teams = _ids(_lasting_teams_only_in(festival))
+    gone = _all_in(festival, people, teams)
 
     _delete_events(Festival.objects.filter(pk=festival.pk))
     _delete_teams(LastingTeam.objects.filter(pk__in=teams))
     _delete_people(MemberProfile.objects.filter(pk__in=people))
     _drop_loose_roles()
-    HistoryEntry.objects.filter(target_id__in=[str(pk) for pk in gone]).delete()
-    SyncConflict.objects.filter(entity_id__in=gone).delete()
+    _forget_records(gone)
 
 
 def _numbers(preview: dict[str, Any]) -> dict[str, int]:

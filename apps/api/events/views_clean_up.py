@@ -16,8 +16,9 @@ from events.serializers_clean_up import (
     DeleteEventSerializer,
     FreshStartQuerySerializer,
     FreshStartSerializer,
+    PracticeEventSerializer,
 )
-from events.services import clean_up
+from events.services import clean_up, practice
 
 
 def _refused(error: clean_up.CleanUpError) -> Response:
@@ -94,3 +95,39 @@ class FreshStartView(APIView):
         except clean_up.CleanUpError as error:
             return _refused(error)
         return Response(gone)
+
+
+class PracticeEventView(APIView):
+    """Spec 054 story 5. Made again as often as wanted; it never touches the real event."""
+
+    permission_classes = [IsGlobalAdmin]
+
+    @extend_schema(
+        operation_id="getPracticeEvent",
+        summary="The hidden practice event, if there is one (Admin)",
+        tags=["Admin"],
+        responses={200: PracticeEventSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(PracticeEventSerializer(practice.summary()).data)
+
+    @extend_schema(
+        operation_id="makePracticeEvent",
+        summary="Make the practice event, or fill it again from the start (Admin)",
+        tags=["Admin"],
+        request=None,
+        responses={200: PracticeEventSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        practice.make(request.user.member_profile)
+        return Response(PracticeEventSerializer(practice.summary()).data)
+
+    @extend_schema(
+        operation_id="removePracticeEvent",
+        summary="Remove the practice event with its made-up people (Admin)",
+        tags=["Admin"],
+        responses={200: PracticeEventSerializer},
+    )
+    def delete(self, request: Request) -> Response:
+        practice.remove(request.user.member_profile)
+        return Response(PracticeEventSerializer(practice.summary()).data)

@@ -5,6 +5,14 @@ from __future__ import annotations
 from rest_framework import serializers
 
 
+class PracticeEventSerializer(serializers.Serializer):
+    slug = serializers.CharField(allow_null=True)
+    made_on = serializers.DateField(allow_null=True)
+    over = serializers.BooleanField()
+    games = serializers.IntegerField()
+    matches = serializers.IntegerField()
+
+
 class CleanUpPreviewSerializer(serializers.Serializer):
     """What goes. ``seen`` is sent back with the confirmation."""
 

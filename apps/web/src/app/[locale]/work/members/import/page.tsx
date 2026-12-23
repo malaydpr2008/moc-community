@@ -49,7 +49,7 @@ function ImportMembersContent() {
   React.useEffect(() => {
     void fetchFestivals(true).then((res) => {
       if (!res.ok || !res.data) return;
-      const list = res.data.filter((f) => !f.is_casual_bucket && f.status !== "ARCHIVED");
+      const list = res.data.filter((f) => !f.is_casual_bucket && !f.is_practice && f.status !== "ARCHIVED");
       setEvents(list);
       setEventSlug((old) => old || initialEvent || list.find((f) => f.is_current)?.slug || "");
     });

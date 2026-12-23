@@ -349,6 +349,8 @@ def set_festival_registration_state(
                     status=locked.status,
                     action=action,
                 )
+            if locked.is_practice:
+                raise CapError("practice_hidden", action=action)
             assert_ready_to_open(locked)
             if not locked.public_intake_open:
                 locked.public_intake_open = True

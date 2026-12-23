@@ -14,6 +14,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Trophy,
   Upload,
@@ -46,6 +47,7 @@ export default function WorkspacePage() {
   const t = useTranslations("work");
   const tSimple = useTranslations("workSimple");
   const tCleanUp = useTranslations("cleanUp");
+  const tPractice = useTranslations("practice");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tDirectPodium = useTranslations("directPodium");
@@ -63,6 +65,7 @@ export default function WorkspacePage() {
   const [assignedFestivals, setAssignedFestivals] = React.useState<
     Array<{ slug: string; title: string; title_hi: string }>
   >([]);
+  const [practiceSlug, setPracticeSlug] = React.useState<string | null>(null);
   const tRally = useTranslations("rally");
   const [quickMatch, setQuickMatch] = React.useState<LocalMatchRecord | null>(null);
 
@@ -72,9 +75,13 @@ export default function WorkspacePage() {
     }
   }, [isLoading, session.authenticated, router]);
 
+  const seesAll = Boolean(session.is_global_admin) || manageScope(session.profile?.roles).all;
+
   const loadAssignments = React.useCallback(async () => {
+    // Whoever sees every event has a separate way to the made-up matches of the practice event.
+    const practice = seesAll ? await localDb.festivals.filter((f) => Boolean(f.is_practice)).first().catch(() => undefined) : undefined;
     const cached = await localDb.matches
-      .filter((m) => !m.is_casual && !m.score_payload?.bye)
+      .filter((m) => !m.is_casual && !m.score_payload?.bye && (!practice || m.festival_id !== practice.id))
       .toArray();
     if (cached.length > 0) {
       setMatches(cached.slice(0, 20));
@@ -88,7 +95,7 @@ export default function WorkspacePage() {
       const mods = await localDb.modules.where("id").anyOf(modIds).toArray().catch(() => []);
       const modById = new Map(mods.map((m) => [m.id, m]));
       setDirectPodiumCats(
-        cachedPodiumCats.map((c) => {
+        cachedPodiumCats.filter((c) => !practice || modById.get(c.module_id)?.festival_id !== practice.id).map((c) => {
           const mod = modById.get(c.module_id);
           return {
             id: c.id,
@@ -108,7 +115,9 @@ export default function WorkspacePage() {
       setMatches(list);
       setCulturalCats(cats);
       const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
+      setPracticeSlug(res.data.festivals?.find((f) => f.is_practice)?.slug ?? null);
       for (const f of res.data.festivals ?? []) {
+        if (f.is_practice) continue;
         if (f.slug && !festMap.has(f.slug)) {
           festMap.set(f.slug, {
             slug: f.slug,
@@ -117,8 +126,9 @@ export default function WorkspacePage() {
           });
         }
       }
+      const hidden = res.data.festivals?.find((f) => f.is_practice)?.slug;
       for (const cc of cats) {
-        if (cc.festival_slug && !festMap.has(cc.festival_slug)) {
+        if (cc.festival_slug && cc.festival_slug !== hidden && !festMap.has(cc.festival_slug)) {
           festMap.set(cc.festival_slug, {
             slug: cc.festival_slug,
             title: cc.festival_title ?? cc.festival_slug,
@@ -129,7 +139,7 @@ export default function WorkspacePage() {
       setAssignedFestivals(Array.from(festMap.values()));
       if (list.length) await putListedMatches(list).catch(() => {});
     }
-  }, []);
+  }, [seesAll]);
 
   React.useEffect(() => {
     if (session.authenticated && session.has_workspace_access) {
@@ -279,6 +289,7 @@ export default function WorkspacePage() {
               <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
               <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
               <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
+              <WorkRow href="/work/settings/practice" icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
             </CardContent>
           </Card>
         )}
@@ -294,6 +305,11 @@ export default function WorkspacePage() {
         </div>
       )}
 
+      {/* Spec 054 story 5: apart from the real event, for the people who try things there. */}
+      {practiceSlug && !session.is_global_admin && worksInControl(session.profile?.roles, false, null) && (
+        <WorkRow href={`/work/events/${practiceSlug}/control`} icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
+      )}
+
       {/* Assigned Cultural Judging List */}
       {directPodiumCats.length > 0 && (
         <div className="space-y-3">
@@ -301,7 +317,7 @@ export default function WorkspacePage() {
             <Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />
             <h2 className="font-heading text-lg font-bold">{tDirectPodium("sectionTitle")}</h2>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {directPodiumCats.map((dp) => (
               <div
                 key={dp.id}
@@ -362,7 +378,7 @@ export default function WorkspacePage() {
             <h2 className="font-heading text-lg font-bold">{tCultural("judgeWorkspaceTitle")}</h2>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {culturalCats.map((cc) => (
               <div
                 key={cc.category_id}
@@ -411,7 +427,7 @@ export default function WorkspacePage() {
             <h2 className="font-heading text-lg font-bold">{t("assignedMatchesTitle")}</h2>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {matches.map((m) => (
               <div
                 key={m.id}

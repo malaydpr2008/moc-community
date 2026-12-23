@@ -165,6 +165,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/practice-event/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The hidden practice event, if there is one (Admin)
+         * @description Spec 054 story 5. Made again as often as wanted; it never touches the real event.
+         */
+        get: operations["getPracticeEvent"];
+        put?: never;
+        /**
+         * Make the practice event, or fill it again from the start (Admin)
+         * @description Spec 054 story 5. Made again as often as wanted; it never touches the real event.
+         */
+        post: operations["makePracticeEvent"];
+        /**
+         * Remove the practice event with its made-up people (Admin)
+         * @description Spec 054 story 5. Made again as often as wanted; it never touches the real event.
+         */
+        delete: operations["removePracticeEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/roles/": {
         parameters: {
             query?: never;
@@ -4485,6 +4513,7 @@ export interface components {
         ControlBoard: {
             /** Format: uuid */
             festival_id: string;
+            practice: boolean;
             title: string;
             title_hi: string;
             /** Format: date */
@@ -5533,6 +5562,7 @@ export interface components {
             readonly cover_url: string | null;
             is_published?: boolean;
             readonly is_casual_bucket: boolean;
+            readonly is_practice: boolean;
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
@@ -5593,6 +5623,7 @@ export interface components {
             readonly cover_url: string | null;
             is_published?: boolean;
             readonly is_casual_bucket: boolean;
+            readonly is_practice: boolean;
             readonly is_current: boolean;
             readonly phase: string;
             status?: components["schemas"]["FestivalStatusEnum"];
@@ -7885,6 +7916,7 @@ export interface components {
             readonly cover_url?: string | null;
             is_published?: boolean;
             readonly is_casual_bucket?: boolean;
+            readonly is_practice?: boolean;
             readonly is_current?: boolean;
             readonly phase?: string;
             status?: components["schemas"]["FestivalStatusEnum"];
@@ -8200,6 +8232,14 @@ export interface components {
         PopulateLineupResponse: {
             created_count: number;
             performances: components["schemas"]["PerformanceEntry"][];
+        };
+        PracticeEvent: {
+            slug: string | null;
+            /** Format: date */
+            made_on: string | null;
+            over: boolean;
+            games: number;
+            matches: number;
         };
         /**
          * @description * `en` - English
@@ -9900,6 +9940,63 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    getPracticeEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeEvent"];
+                };
+            };
+        };
+    };
+    makePracticeEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeEvent"];
+                };
+            };
+        };
+    };
+    removePracticeEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeEvent"];
                 };
             };
         };

@@ -27,3 +27,10 @@ minutes, about everything new. During a break nothing counts as late.
 
 `/work/events/<slug>/admins` is only for site admins, with the parts "choose" and "Everything at a glance" behind the `#` of the
 address. Giving a task is part of the Volunteers page. Everything else is Control ([046](../046-quick-control/plan.md)).
+
+## Practice event
+
+`events/services/practice.py` makes one hidden event (`Festival.is_practice`) and copies the games of the current event. It has no pages
+of its own but `/work/settings/practice`, so every change of the site is there too. "Start over" empties the same event and fills it
+again (`empty_event` in `clean_up.py`), because event admins and alerts belong to the event. Two rules in the database keep it single and
+hidden. Control itself starts the alerts, because nobody opens the public live page of a hidden event.

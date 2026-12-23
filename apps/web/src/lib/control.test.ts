@@ -62,6 +62,7 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
 
 const board = (places: ControlPlace[], more: Partial<ControlBoard> = {}): ControlBoard => ({
   festival_id: "f",
+  practice: false,
   title: "Fair",
   title_hi: "",
   start_date: "2027-01-02",

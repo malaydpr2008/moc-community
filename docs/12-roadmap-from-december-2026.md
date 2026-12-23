@@ -15,7 +15,7 @@ The owner set the order, and changed it on 22 December: the site must first let 
 | 7. Alerts and "Start the event" | [048](../specs/048-alerts/spec.md) | 28 December | Three test phones get the alert within a minute |
 | 8. Cricket page | [050](../specs/050-cricket-pages/spec.md) | 28 to 29 December | Numbers equal a hand count |
 | 9. Monitor | [049](../specs/049-monitor/spec.md) | 29 December, if time is left | 8 places on one laptop screen |
-| 10. Freeze and rehearsal | none | 30 December to 3 January | One full practice day with volunteers. Only repairs go live |
+| 10. Freeze and rehearsal | none | 30 December to 3 January | One full practice day with volunteers, in the hidden practice event (spec 054 story 5). Only repairs go live |
 | 11. After the event | [039](../specs/039-organizer-workspace-redesign/spec.md), 040, 041 (automatic proposal), 042 (TV), 043, [044](../specs/044-community-pages/spec.md) | From 4 January | |
 
 **Changed by the owner on 23 December**: first quick control was to wait for the structure of the public site. On the same day the

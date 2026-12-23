@@ -41,7 +41,7 @@ from events.serializers_admins import (
     StopEventAdminsSerializer,
 )
 from events.serializers_control import ControlBoardSerializer
-from events.services import event_admins, match_day
+from events.services import event_admins, match_day, needs, news, volunteers
 from events.services.control_board import places_of
 from events.services.current import phase_of
 from events.services.event_days import event_days
@@ -104,6 +104,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     ).first()
     return {
         "festival_id": festival.pk,
+        "practice": festival.is_practice,
         "title": festival.title,
         "title_hi": festival.title_hi,
         "start_date": festival.start_date,
@@ -158,6 +159,11 @@ class ControlBoardView(APIView):
         festival = _event(slug)
         profile = _request_profile(request)
         payload = board(festival, profile) if profile else None
+        if payload is not None:
+            # The live page does this too, but nobody may be looking at it, or it is hidden.
+            volunteers.tell_organizers(festival)
+            news.tell_waiting(festival)
+            needs.tick(festival)
         if payload is None:
             return _forbidden()
         return _private(ControlBoardSerializer(payload).data)

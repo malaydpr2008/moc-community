@@ -74,6 +74,21 @@ in power only during live event."
 2. **Given** a group with room and without a draw, **When** a late person is added, **Then** the usual rules for age, limits and
    double entries hold. With a made draw it is refused with the reason.
 
+### User Story 5 - A practice event (Priority: P1)
+
+**Why this priority**: Event admins and helpers have to try every button before the real days, without touching real entries.
+
+**Independent Test**: Make the practice event, name an event admin in it, start and finish matches, then start over and remove it.
+
+**Acceptance Scenarios**:
+
+1. **Given** a site admin, **When** they tap "Make the practice event", **Then** a hidden event is there with games of the main
+   event, made-up people, 42 matches on 8 places from now on, and volunteers who wait, when the main event has a game with matches.
+2. **Given** a visitor or a member without a task in it, **When** they open any page or address, **Then** they see nothing of it.
+3. **Given** results in the practice event, **When** the site admin starts over, **Then** all is new, and the event admins and their
+   alerts stay.
+4. **Given** the practice event is removed, **Then** its made-up people and rights are gone, and real people and events are unchanged.
+
 ### Edge Cases
 
 - An event without a date: nobody can be named, because the rights would have no end.
@@ -92,6 +107,9 @@ in power only during live event."
 - **FR-005**: Every change MUST be in the history with name and time.
 - **FR-006**: The server MUST check role, event and time for every change, also for changes that come later from a phone.
 - **FR-007**: At most five people MAY be event admin of one event.
+- **FR-008**: There MUST be at most one practice event, and it MUST never become public or the main event. The database refuses it too.
+- **FR-009**: Made-up people MUST NOT have a phone number, so that a call never reaches a stranger.
+- **FR-010**: Practice MUST use the same pages and rules as the real event, and MUST be marked as practice in Control.
 
 ### Key Entities
 

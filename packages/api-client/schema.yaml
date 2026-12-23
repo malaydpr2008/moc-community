@@ -333,6 +333,55 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/admin/practice-event/:
+    get:
+      operationId: getPracticeEvent
+      description: Spec 054 story 5. Made again as often as wanted; it never touches
+        the real event.
+      summary: The hidden practice event, if there is one (Admin)
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeEvent'
+          description: ''
+    post:
+      operationId: makePracticeEvent
+      description: Spec 054 story 5. Made again as often as wanted; it never touches
+        the real event.
+      summary: Make the practice event, or fill it again from the start (Admin)
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeEvent'
+          description: ''
+    delete:
+      operationId: removePracticeEvent
+      description: Spec 054 story 5. Made again as often as wanted; it never touches
+        the real event.
+      summary: Remove the practice event with its made-up people (Admin)
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeEvent'
+          description: ''
   /api/v1/admin/roles/:
     post:
       operationId: assignMemberRole
@@ -9472,6 +9521,8 @@ components:
         festival_id:
           type: string
           format: uuid
+        practice:
+          type: boolean
         title:
           type: string
         title_hi:
@@ -9516,6 +9567,7 @@ components:
       - needs
       - pause
       - places
+      - practice
       - rights
       - server_now
       - start_date
@@ -12089,6 +12141,9 @@ components:
         is_casual_bucket:
           type: boolean
           readOnly: true
+        is_practice:
+          type: boolean
+          readOnly: true
         is_current:
           type: boolean
           readOnly: true
@@ -12185,6 +12240,7 @@ components:
       - id
       - is_casual_bucket
       - is_current
+      - is_practice
       - modules
       - modules_count
       - phase
@@ -12260,6 +12316,9 @@ components:
         is_published:
           type: boolean
         is_casual_bucket:
+          type: boolean
+          readOnly: true
+        is_practice:
           type: boolean
           readOnly: true
         is_current:
@@ -12353,6 +12412,7 @@ components:
       - id
       - is_casual_bucket
       - is_current
+      - is_practice
       - modules_count
       - phase
       - updated_at
@@ -17944,6 +18004,9 @@ components:
         is_casual_bucket:
           type: boolean
           readOnly: true
+        is_practice:
+          type: boolean
+          readOnly: true
         is_current:
           type: boolean
           readOnly: true
@@ -18707,6 +18770,28 @@ components:
       required:
       - created_count
       - performances
+    PracticeEvent:
+      type: object
+      properties:
+        slug:
+          type: string
+          nullable: true
+        made_on:
+          type: string
+          format: date
+          nullable: true
+        over:
+          type: boolean
+        games:
+          type: integer
+        matches:
+          type: integer
+      required:
+      - games
+      - made_on
+      - matches
+      - over
+      - slug
     PreferredLanguageEnum:
       enum:
       - en

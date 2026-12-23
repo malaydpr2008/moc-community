@@ -23,7 +23,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0016](0016-event-admins.md) | Three event admins run the event, the owner keeps the site | Accepted 2026-12-23 |
 | [0017](0017-final-lists-locked.md) | Final lists are imported and locked | Accepted 2026-12-23 |
 | [0018](0018-signed-up-members-are-never-deleted.md) | Signed-up members are never deleted | Accepted 2026-12-23 |
-| [0019](0019-volunteer-jobs-levels-and-record.md) | One job for one person, levels of trust, and a record that stays | Accepted 2026-12-23 |
+| [0019](0019-volunteer-jobs-levels-and-record.md) | One scorer for one match, permanent controls, and a record only the owner sees | Accepted 2026-12-23 |
 
 ## Rules
 

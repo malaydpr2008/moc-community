@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Volunteer jobs, levels and record
+# Specification Quality Checklist: Volunteer controls, scoring jobs and the owner's record
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-23
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The numbers in the tables of points and levels are proposals and wait for the owner. They do not block the plan.
+- Two open points for the owner are named at the end of the spec. They do not block the plan.

@@ -1,4 +1,4 @@
-# Tasks: Volunteer jobs, levels and record
+# Tasks: Volunteer controls, scoring jobs and the owner's record
 
 **Plan**: [plan.md](plan.md)
 
@@ -6,28 +6,31 @@
 
 - [x] T001 Spec, decision 0019, and the older documents brought in line
 - [x] T002 The words "helper" and "news writer" leave the screen (FR-016)
-- [ ] T003 The owner says yes to the points and the rights of each level
+- [x] T003 Spec refined after the owner's second message
+- [ ] T004 The owner answers the open points
 
-## Stories 1 and 2: jobs
+## Stories 1 and 2: scoring jobs
 
-- [ ] T010 `VolunteerJob`, its migration, and existing tasks turned into jobs
-- [ ] T011 Give, move, add one more person, give back; one way for all callers
-- [ ] T012 Tests: two admins at once on PostgreSQL, all days against a half day, offline work of the first person
-- [ ] T013 Volunteer page: free and taken jobs, reserve, "I cannot do this"
-- [ ] T014 List for admins: the best free job filled in, who has a job, reserves, warnings for own matches
+- [ ] T010 Role `MATCH_SCORER` for one match or group, with the unique constraints; old half-day tasks end
+- [ ] T011 Give, move, give back, finish, undo; "the next matches here too"
+- [ ] T012 Test on PostgreSQL with two connections: 50 clashes, one scorer, one alert
+- [ ] T013 Rights for this match only, also through the offline queue; two different results go to the admins
+- [ ] T014 Clash page for the second admin with its three ways on
+- [ ] T015 Page of the volunteer: my match, "Confirm result", "I can score this", "I cannot do this"
+- [ ] T016 "Needs you" when no scorer has started 10 minutes after the planned time
 
-## Stories 3 and 4: record and points
+## Story 4: record
 
-- [ ] T020 `VolunteerRecord` and `VolunteerPoint`; they stay after a deletion and "Start fresh"
-- [ ] T021 Points from starts, results, live scoring, stage, judging and news; undo takes them back
-- [ ] T022 "Thank you" from an admin
-- [ ] T023 Record in "Me", and the list for the owner with print and sheet
-- [ ] T024 Tests: privacy, counted once, practice gives nothing, joined cards
+- [ ] T020 `VolunteerWork`, counted in the services, undone work taken out
+- [ ] T021 Test: every way of deleting on the site leaves the lines
+- [ ] T022 Test: nobody but a site admin sees it, in any reply
+- [ ] T023 Page and sheet for the owner
 
-## Story 5: levels
+## Story 3: controls
 
-- [ ] T030 Level "senior" with its rights, suggestion and taking back
-- [ ] T031 Level "team leader" (after the event)
+- [ ] T030 Journalist, match starter, stage list and website help as switches
+- [ ] T031 Trusted journalist and trusted scorer, only from the owner
+- [ ] T032 Team leader (after the event)
 
 ## Finish
 

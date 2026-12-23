@@ -1,206 +1,218 @@
-# Feature Specification: Volunteer jobs, levels and record
+# Feature Specification: Volunteer controls, scoring jobs and the owner's record
 
 **Feature Branch**: `feat/spec-055-volunteer-jobs`
 
-**Created**: 2026-12-23
+**Created**: 2026-12-23, refined the same day after the owner's answer
 
-**Status**: Draft. The rules come from the owner; the number of points and the rights of each level wait for the owner's yes.
+**Status**: Draft. The rules come from the owner. Open points are listed at the end.
 
 **Input**: Owner, 2026-12-23: "volunteers alone is sufficient name. people can ask to volunteer for jobs like scoring, journalist
-and our admins can approve the task. once a job is alloted to a person should not be given to other … we'll have many designation
-for volunteers like our admins we'll provide them bigger responsibilities and more control if they perform well. we also need to
-track activity of volunteers by assigning them activity points and keep a brief record of their jobs so we can reward them later."
+and our admins can approve the task. once a job is alloted to a person should not be given to other … we'll provide them bigger
+responsibilities and more control if they perform well."
+
+Owner, 2026-12-23 (second message): "these activity track belong to myself only, our volunteers cant see it. we'll provide no rewards but
+only activity points and keep a brief record … these records must survive deletions. there are permanent controls for volunteers and
+temporary controls like scoring. lets keep journalism out of temporary jobs … only scoring is temporary job for now limited to a
+particular game till its not done. it goes away once result confirmed … when two admins give jobs to two people nearly same time and
+they both got assigned and we get stuck there."
 
 **Related**: decision [0019](../../docs/adr/0019-volunteer-jobs-levels-and-record.md), volunteers
-[051](../051-volunteers-and-duty/spec.md), event admins [054](../054-event-admins/spec.md), rights for one place
-[047](../047-helpers/spec.md).
+[051](../051-volunteers-and-duty/spec.md), event admins [054](../054-event-admins/spec.md), quick control
+[046](../046-quick-control/spec.md).
 
-## Words
+## The idea in short
 
-| Word | Meaning |
-|---|---|
-| Volunteer | Everyone who helps with the website. The word "helper" is not used on screen |
-| Job | What, where and when: "Scorer, volleyball, day 1 morning" |
-| Title | What a person does in a job: scorer, match starter, judge, journalist, stage list, website help |
-| Level | How much a person is trusted: volunteer, senior volunteer, team leader. Event admin stays as it is |
-| Record | The list of jobs a person did, with points |
+| | Scoring job (temporary) | Permanent control |
+|---|---|---|
+| For | One match | A kind of work, such as journalist |
+| How many people | Exactly one | As many as needed, so there is no conflict |
+| Begins | When it is given | When it is given |
+| Ends | By itself, when the result is confirmed | When somebody takes it back |
+| Example | "Score court 2, semi-final" | "May write news of this event" |
+
+Whoever does well gets more permanent controls. There are no ranks or levels: a control says exactly what a person may do.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - One job, one person (Priority: P1)
+### User Story 1 - One match, one scorer, also when two admins tap together (Priority: P1)
 
-**Why this priority**: Two people with the same job enter different results, or each waits for the other.
+**Why this priority**: Two scorers for one match enter two results, and nobody knows who should stop.
 
-**Independent Test**: Two event admins give the same job to two people at the same moment. Exactly one succeeds.
+**Independent Test**: Two event admins give the same match to two people at the same moment, 50 times. Every time exactly one person has
+it, and both admins see the same name.
 
 **Acceptance Scenarios**:
 
-1. **Given** a free job, **When** an admin gives it to a volunteer, **Then** it is theirs, and nobody else can be given it.
-2. **Given** a taken job, **When** an admin wants to give it to another person, **Then** the site says who has it and offers "Give it to
-   … instead" or "Add one more person". Nothing is changed without that choice.
-3. **Given** "Give it to … instead", **When** it is tapped, **Then** the first person's right ends and the second one's begins in the same
-   moment. Both are told. What the first one did stays in their record.
-4. **Given** a job for the whole event, **When** the same job in the same game is wanted for one half day, **Then** it counts as taken.
-5. **Given** work that needs several people, such as three judges, **When** an admin adds one more person, **Then** each has a place of their
-   own with a number or a name, such as "Judge 2" or "Table 3".
+1. **Given** a match without a scorer, **When** admins A and B give it to Ravi and Sita at the same moment, **Then** the one that reaches the server
+   first counts. Only that volunteer gets an alert. The other one never hears of it, so nobody has to be sent away.
+2. **Given** B was second, **When** the answer comes, **Then** B reads "Ravi has this match. A gave it just now", with three buttons: "Keep Ravi",
+   "Give it to Sita instead" and "Another match for Sita". The third offers the next match without a scorer.
+3. **Given** "Give it to Sita instead", **When** it is tapped, **Then** Ravi's right ends and Sita's begins in one step. Both are told.
+4. **Given** both admins move the same match at the same moment, **When** the second arrives, **Then** it changes nothing, because the scorer is not the
+   one B saw any more. B sees the new name and decides again.
+5. **Given** A and B give the same person two matches at overlapping times, **When** the second arrives, **Then** the site says so and asks once.
+6. **Given** the list is open on an admin's phone, **When** somebody else gives a match, **Then** the name appears there within 10 seconds.
 
 ---
 
-### User Story 2 - Ask for a job, approve it with one tap (Priority: P1)
+### User Story 2 - A scoring job from beginning to end (Priority: P1)
 
-**Why this priority**: The admins should decide, not type.
+**Why this priority**: It is the only temporary job, and most of the work on the event days.
 
-**Independent Test**: Three made-up people ask for the same job. Approve one and look at the pages of all three.
+**Independent Test**: Give a match, score it on a phone, confirm the result, and try to change it afterwards.
 
 **Acceptance Scenarios**:
 
-1. **Given** the volunteer page, **When** a member opens it, **Then** they see the kinds of jobs, and can choose a free job if they like.
-   Taken jobs say "Taken", without a name.
-2. **Given** a request, **When** an admin opens it, **Then** the best free job is filled in, by kind, half days, own matches and what the
-   person did well before. One tap gives it.
-3. **Given** two people who asked for the same job, **When** one gets it, **Then** the other stays in the list as reserve and is offered another free
-   job of the same kind first. They read "This job is taken. You are in reserve", never "rejected".
-4. **Given** a volunteer who cannot come, **When** they tap "I cannot do this", **Then** the job is free again, and the admins see the reserves first.
-5. **Given** a person who has a match of their own at that time, **When** an admin wants to give the job, **Then** the site says so before.
-6. **Given** a person who has another job at the same time, **When** an admin wants to give a second one, **Then** the site asks once more.
+1. **Given** a volunteer approved for scoring, **When** they have no match, **Then** they can change nothing. They see matches without a scorer and can
+   tap "I can score this".
+2. **Given** such a request, **When** an admin taps it, **Then** the match is given with one tap. A request reserves nothing.
+3. **Given** a match was given, **When** the volunteer opens the site, **Then** they see this match, its place and time, and one large button. They can start it,
+   score it live or enter only who won.
+4. **Given** the end of the match, **When** they tap "Confirm result", **Then** the result counts, the job is gone and they are thanked. They have a few
+   seconds to undo. After that only admins correct it.
+5. **Given** a confirmed result, **When** another match at the same place has no scorer, **Then** the admins see the same person proposed for it first.
+6. **Given** a table with many matches, **When** an admin chooses "The next matches here too", **Then** the person gets up to five free matches there. Each one is a
+   job of its own and ends with its own result.
+7. **Given** a volunteer who cannot stay, **When** they tap "I cannot do this", **Then** the match is free again, with the points so far.
 
 ---
 
-### User Story 3 - A record of every job (Priority: P1)
+### User Story 3 - Permanent controls (Priority: P1)
 
-**Why this priority**: It must be there before the event. What is not kept on 2 and 3 January cannot be rewarded later.
+**Why this priority**: Journalists and others work all day. Giving them a new job each time would only make work.
 
-**Independent Test**: Do a job, take the job back, delete the event, start fresh. The record is still there.
+**Independent Test**: Give and take each control, and try every other action with it.
 
 **Acceptance Scenarios**:
 
-1. **Given** a job that has ended, **When** the volunteer opens "Me", **Then** they see event, title, game, half day, what they did in numbers, and
-   points.
-2. **Given** an event that is deleted, or "Start fresh", **When** it is done, **Then** the records of volunteers stay.
-3. **Given** the practice event, **When** somebody works in it, **Then** it gives no points and no record.
-4. **Given** the owner or an event admin, **When** they open the list of volunteers, **Then** they see everyone's jobs and points, and can print
-   the list or save it as a sheet.
-5. **Given** a volunteer who did not come, **When** the job ends, **Then** the record says "did not take part", with 0 points and no minus.
+1. **Given** an approved volunteer, **When** a control is switched on for them, **Then** it holds until it is switched off, for the whole event.
+2. **Given** a control, **When** two admins switch it on at the same moment, **Then** it is on once, and nothing goes wrong.
+3. **Given** controls that an event admin gave, **When** the event is over, **Then** they end with the rights of the event admins. Controls that the
+   owner gave stay for the next event, until the owner takes them back.
+4. **Given** a control in the column "Only the owner", **When** an event admin tries to give it, **Then** the site refuses.
+
+| Control | What it allows | Who gives it |
+|---|---|---|
+| Journalist | Write news and add photos. An admin approves each | Owner, event admins |
+| Match starter | Start matches | Owner, event admins |
+| Stage list | Keep the order and "now on stage" up to date | Owner, event admins |
+| Website help | Nothing on the site. The person shows people how to use it | Owner, event admins |
+| Trusted journalist | News appears without waiting for an OK | Only the owner |
+| Trusted scorer | Take a match without a scorer by themselves, without asking | Only the owner |
+| Team leader (after the event) | Give matches to approved scorers | Only the owner |
 
 ---
 
-### User Story 4 - Activity points (Priority: P1)
+### User Story 4 - The owner's record (Priority: P1)
 
-**Why this priority**: The owner wants to reward people fairly, from facts and not from memory.
+**Why this priority**: What is not kept on 2 and 3 January cannot be found out later.
 
-**Independent Test**: Enter a result, undo it, enter it again. The points are those of one result.
+**Independent Test**: Score a match, then delete the match, the game and the event, take the volunteer out of the team and start fresh. After each step the
+owner still sees the line.
 
 **Acceptance Scenarios**:
 
-1. **Given** work done on the site, **When** it is saved, **Then** the points of the table below are added by themselves.
-2. **Given** an undone start or result, or news taken down, **When** it is gone, **Then** its points are gone too.
-3. **Given** results sent twice, or later from a phone without internet, **When** they arrive, **Then** they count once.
-4. **Given** work outside of a job of one's own, **When** it is done, **Then** it gives no points.
-5. **Given** good work that the site cannot see, **When** an admin taps "Thank you" and chooses why, **Then** the person gets 5 points, once for each
-   job. An admin cannot thank themselves.
+1. **Given** work was done, **When** the owner opens "Volunteer record", **Then** each person has one line: name, matches scored, matches started, news,
+   performances, points and last active. A tap shows the short list of what they did and when.
+2. **Given** an event admin, an organizer or a volunteer, **When** they open the page or its address, **Then** the site refuses. Nothing in other pages, in
+   replies of the server or in saved copies on a phone shows points or that a record exists for a person.
+3. **Given** any deletion on the site, **When** it is done, **Then** the record stays, with the names of event and game as they were.
+4. **Given** the practice event, **When** somebody works in it, **Then** nothing is added.
+5. **Given** the owner wants it outside of the site, **When** they tap "Save as sheet", **Then** they get one sheet with all lines.
 
-Proposed points. The owner can change them before the event:
+Points, counted by the site. Nobody can type them:
 
 | Work | Points |
 |---|---|
-| Came: did the first thing in the job, or tapped "I am here" | 5 |
 | Started a match | 1 |
-| Entered a result that stands | 2 |
-| Scored a whole match live, instead of only the result | 5 |
-| A performance kept up to date, or its marks given | 1 |
-| News or photo that was posted | 3 |
-| "Thank you" from an admin | 5 |
-
----
-
-### User Story 5 - Levels: more trust, more control (Priority: P2)
-
-**Why this priority**: It pays off once people have shown what they can do, so on the second day and at later events.
-
-**Independent Test**: Make a person senior and then team leader, and try every row of the table below, also with wrong rights.
-
-**Acceptance Scenarios**:
-
-1. **Given** a volunteer with a good record, **When** an admin opens the list, **Then** the site suggests the next level and shows why. It never
-   gives a level by itself.
-2. **Given** a suggestion, **When** an event admin or the owner confirms "senior", **Then** the person is told and it holds from now on, also at later
-   events.
-3. **Given** "team leader", **When** somebody other than the owner tries to give it, **Then** the site refuses.
-4. **Given** a level without a job, **When** the person opens the site, **Then** they can do nothing more than any member.
-5. **Given** the owner or an event admin takes a level back, **When** it is done, **Then** the wider rights end at once. The record stays.
-
-Proposed rights:
-
-| | Volunteer | Senior volunteer | Team leader |
-|---|---|---|---|
-| Who gives it | Owner or event admin, by approving | Owner or event admin | Only the owner |
-| Suggested from | | 40 points and 2 jobs done | 120 points and 4 jobs done |
-| Do the own job | Yes | Yes | Yes |
-| Start before the planned time | No, ask an admin | Yes, in the own game | Yes, in the own games |
-| Correct a result later | Only the own last one, for 10 minutes | Own results of the day | All results of the own games, that day |
-| News without waiting for an OK | No | Yes | Yes |
-| Give free jobs to approved volunteers, swap people | No | No | Yes, in the own games |
-| First to be told when a place is silent | No | No | Yes, before the event admins |
-| Approve new people, draws, entries, settings, private details | No | No | No |
-
----
+| Confirmed the result of a match | 2 |
+| Scored the whole match live and confirmed it | 5 instead of 2 |
+| A performance kept up to date | 1 |
+| News that was posted | 3 |
 
 ### Edge Cases
 
-- Two admins approve at the same moment: the first counts, the second reads who has the job.
-- A phone without internet gives no jobs. Giving a job needs the server, and the page says so.
-- The person with the job does not come: after 10 minutes an admin is offered the reserves, and gives the job with one tap.
-- Work done offline by the first person before the job moved to somebody else still counts, for the record too.
-- The event moves to another day: jobs, their holders and the records move with it.
-- A game is deleted: its jobs end. What was done stays in the record under the name of the game.
-- Jobs that were given before this feature: each becomes a job. If two people already have the same one, both keep it as places 1 and 2, and
-  the page shows it.
-- A person is under 18: they can have jobs and points. "Senior" and "team leader" are not suggested for them.
-- Two cards of one person are joined: the records are joined, the higher level stays.
+**Getting stuck**
+
+- The scorer does not come or their phone is dead: from 10 minutes after the planned start the match stands under "Needs you" with "Give it to somebody
+  else". The answer of the first person is not needed.
+- An admin enters the result although a volunteer has the match: this is always allowed. The job ends, and the volunteer reads "The result is
+  entered".
+- Two different results for one match, one of them later from a phone without internet: the first confirmed one stays public. The admins see both side
+  by side and choose. Nothing is lost, and nothing is replaced silently.
+- The match was moved to Sita while Ravi's phone was offline: points Ravi counted before the move are taken over. A result Ravi confirms after it is
+  kept aside for the admins.
+- An admin undoes a confirmed result: the match is open again and goes back to the same person, if nobody else has it.
+- An admin loses the connection while giving a match: the page asks the server who has it before it says "given".
+- Two people with the same scoring task from before this feature: these tasks for a half day end when it goes live, and matches are given anew. Nobody has
+  to sort out old doubles.
+
+**Other**
+
+- The match is cancelled or its draw is made again: the job ends without a result and is not counted as a failure.
+- The match is moved to another time or place: the job stays, and the volunteer is told.
+- A game without matches, such as a race: the job is for the result list of one group.
+- Judges of the stage: several people mark the same performance on purpose. They are named as today and are not a scoring job.
+- Scorers named by the owner on the page "People and roles" keep their role for the whole game. They are staff, not volunteers with a job.
+- Giving a match needs internet. Scoring it does not.
+- Two cards of one person are joined: their records are joined.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: A job MUST have a kind, a game or the whole event, a half day or all days, and at most one person. The server MUST guarantee it
-  also when two requests come together.
-- **FR-002**: Jobs of scorers, match starters and judges MUST name a game. News, stage list and website help MAY be for the whole event.
-- **FR-003**: More people for the same work MUST be an own decision: "Add one more person". The default is one.
-- **FR-004**: Moving a job to another person MUST be one step, with no moment in which both or nobody has the right.
-- **FR-005**: Asking for a job MUST give no rights and MUST NOT reserve it.
-- **FR-006**: "Taken" MUST be shown without the name of the person, except to staff.
-- **FR-007**: Rights MUST still come only from roles with a place and an end (decision 0014). A level alone MUST give no right.
-- **FR-008**: Points MUST come only from work recorded by the site and from "Thank you". Nobody can type a number.
-- **FR-009**: Each piece of work MUST count once, for the person who did it, and MUST stop counting when it is undone.
-- **FR-010**: Nobody MUST lose points for missing, being late or saying no.
-- **FR-011**: The record MUST stay when a job, a game or an event is deleted, and with "Start fresh" (decision 0018).
-- **FR-012**: The record MUST hold no names of other people and no private details.
-- **FR-013**: Points, records and levels MUST be seen only by the person, the owner, organizers and the event admins of that event. There is no public
-  ranking.
-- **FR-014**: Event admins MUST have a record of their event, but no points, because they hand out jobs and thanks.
-- **FR-015**: Every job given, moved or taken back, every thanks and every level MUST be in the history.
+**Scoring jobs**
+
+- **FR-001**: A match MUST have at most one volunteer as scorer. The database MUST guarantee it, not only the page.
+- **FR-002**: The first request that reaches the server MUST win. The second MUST get the name of the scorer and a way to go on, never only an error.
+- **FR-003**: No volunteer MUST be told of a job before the server has saved it.
+- **FR-004**: Moving a match MUST name the scorer the admin saw, and MUST change nothing if that has changed meanwhile.
+- **FR-005**: The right MUST be for this one match only: start, score, confirm. It MUST end with the confirmed result, whoever enters it.
+- **FR-006**: Asking for a match MUST give no right and MUST NOT reserve it.
+- **FR-007**: Results that disagree MUST be shown to the admins together. None MUST be dropped.
+
+**Controls**
+
+- **FR-008**: Each control MUST be switched on by itself and MUST open only what its row says.
+- **FR-009**: Every right MUST come from the one list of roles (decision 0014). Controls and jobs MUST be checked by the server at each change.
+- **FR-010**: Controls given by an event admin MUST end with the event. Only the owner MAY give one that stays.
+
+**Record**
+
+- **FR-011**: Points and records MUST be visible to site admins only: on pages, in server replies, in sheets, in alerts and in offline copies. Tests MUST
+  prove it for every other role.
+- **FR-012**: The record MUST survive the deletion of matches, games, entries, events and roles, leaving the team, and "Start fresh". The
+  database MUST refuse to delete a person who has a record.
+- **FR-013**: One piece of work MUST count once, for the person who did it, and MUST not count while it is undone.
+- **FR-014**: The record MUST be brief: what, when, event, game and points. It MUST hold no names of players, no phone numbers and no location.
+- **FR-015**: The site MUST NOT promise or mention rewards.
 - **FR-016**: The site MUST say "volunteer", never "helper", and "journalist" for the person who writes news, in both languages.
 
 ### Key Entities
 
-- **Job**: kind, event, game, half day, number or name of the place, person, given by.
-- **Record entry**: person, event name and dates, title, game, half day, numbers of the work, points, ended how.
-- **Point**: person, record entry, kind of work, what it was for, when.
-- **Level**: person, level, given by, when.
+- **Scoring job**: match, person, given by, given when.
+- **Control**: person, what, event or lasting, given by.
+- **Record line**: person, work, event name, game name, when, points, undone or not.
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: In 50 attempts by two admins at the same moment, no job ever has two people.
-- **SC-002**: A request is answered with a job in under 10 seconds.
-- **SC-003**: After the event, the owner has the list of all volunteers with jobs and points in under one minute.
-- **SC-004**: The sum of points equals a hand count for one made-up practice day.
-- **SC-005**: After "Start fresh", every record is still there.
+- **SC-001**: In 50 attempts by two admins at the same moment, no match ever has two scorers and no volunteer gets a wrong alert.
+- **SC-002**: The second admin is done within two taps after the clash.
+- **SC-003**: A match is given in under 5 seconds from its card.
+- **SC-004**: After each kind of deletion on the site, the number of record lines is the same as before.
+- **SC-005**: The points of one made-up practice day equal a hand count.
 
 ## Assumptions
 
-- About 10 to 25 volunteers. The rewards themselves are decided and given by the owner outside of the site.
-- Until places have a record of their own (spec 047), "Table 3" is a name for people. The right covers the whole game.
+- "A particular game till it is done" means one match, because a result is confirmed for a match. A whole game can have a hundred.
+- The owner is the only site admin (decision 0016). Another site admin would see the record too.
+- Event admins and others who work on the site have a record as well. The owner's own work is not counted.
+
+## Open points for the owner
+
+- Should the volunteer page say in one line that the site keeps a short record of volunteers' work? The points stay hidden either way. Recommended.
+- The numbers of points, and who gives which control.
 
 ## Out of scope
 
-- Money, gifts or certificates printed by the site, a public ranking, exact working hours, and location of people.
+- Rewards, certificates, rankings, levels, working hours, and other temporary jobs than scoring.

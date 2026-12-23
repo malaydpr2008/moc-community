@@ -1,42 +1,67 @@
-# Implementation Plan: Volunteer jobs, levels and record
+# Implementation Plan: Volunteer controls, scoring jobs and the owner's record
 
 **Created**: 2026-12-23 | **Spec**: [spec.md](spec.md) | **Decision**: [ADR 0019](../../docs/adr/0019-volunteer-jobs-levels-and-record.md)
 
-## What exists and what is missing
+## Why two people got the same job
 
-| Today | Missing |
+`event_admins.give_task` looks only for a task of the same person. Nothing asks whether somebody else has it, and a task covers a whole game for a half
+day, so "the same job" is not even defined. The fix is to give the job a thing it belongs to, the match, and let the database hold the rule.
+
+## Scoring job
+
+- `RoleAssignment` gets `scope_match_id` and `scope_category_id` (for groups without matches), and a new role `MATCH_SCORER`. A new role, because
+  existing checks read a `SCORER` without a game as "everywhere". As with `EVENT_ADMIN`, nothing opens by accident.
+- Two unique constraints: one `MATCH_SCORER` for each `scope_match_id`, one for each `scope_category_id`. There is no second table of jobs that could disagree
+  with the rights.
+- `events/services/scoring_jobs.py`: `give`, `move(expected_holder)`, `give_back`, `finish`, `propose`.
+  - `give` tries to insert inside a savepoint. An `IntegrityError` is the normal answer for the second admin: read the holder, answer `409 already_given`
+    with name, giver, time and the next free match.
+  - `move` updates `WHERE match = … AND member = expected`. No row changed means `409 changed`, with the holder now.
+  - Alerts go out with `transaction.on_commit`.
+  - A repeated request of the same admin for the same person answers "given" again, so a lost connection does no harm.
+- `finish` is called in the one place where a match becomes finished, for control, live scoring and the sync queue. It deletes the role. Undo gives it back
+  when the match is still free.
+- `can_edit_match` and `can_start_module` in `events/permissions.py` learn the new role for this match only. The offline queue judges by the time the
+  change was made (`accounts/role_time.py`); a finished job is remembered in the record with begin and end, so late work can still be judged.
+- A different result for a finished match becomes a `SyncConflict` with both results, which the admins decide.
+- The lists of the admins ask again every 10 seconds while they are open.
+
+## Permanent controls
+
+| Control | Role |
 |---|---|
-| `VolunteerRequest`: what somebody offers. Approving gives no right | The free job that fits, and "reserve" |
-| `event_admins.give_task` makes a `RoleAssignment` with a half day and an end | It checks only the same person. Two people can have the same task |
-| `take_task` and `drop_tasks` delete the row, "Start fresh" and deleting an event too | A record that outlives them |
-| `core.history` knows who did what, but is emptied by "Start fresh" | Points kept apart from the history |
+| Journalist | `EDITOR` of the event, news waits for an OK |
+| Match starter | `MATCH_STARTER` of the event, exists |
+| Stage list | new role `STAGE` |
+| Website help | none, only the approved request |
+| Trusted journalist, trusted scorer, team leader | a field `trusted` on the role; `TEAM_LEADER` later |
 
-## Data
+Given by an event admin: scope is the event, end as in `event_days.py`. Given by the owner "for later events too": no event and no end.
+To check while building: what `EDITOR` opens today for news and notices, so that "journalist" does not get more than its row.
 
-- `events.VolunteerJob`: `festival`, `kind`, `module` (may be empty), `half_day`, `seat` (1, 2, …), `label` and `label_hi`, `holder`, `assignment`
-  (one to one, may be empty: website help and stage list have no role). Unique on event, kind, game, half day and seat. `NULL` games need
-  `nulls_distinct=False` (PostgreSQL 15 and later; checked by hand on SQLite).
-- "All days" against one half day cannot be a database rule. `give` locks the event row first, as `choose` does, and then looks for
-  jobs that overlap. The test runs on PostgreSQL with two connections.
-- `accounts.VolunteerRecord`: `member`, `festival_id` as a plain UUID, names and dates copied, `kind`, game name copied, `half_day`, `counts`,
-  `points`, `ended`. No foreign key to the event, so nothing deletes it. It is made when the job is given and closed when it ends.
-- `accounts.VolunteerPoint`: `record`, `work`, `key` (kind and id of the match, performance or post). Unique on `record`, `work`, `key`.
-- `MemberProfile.volunteer_level`, empty by default. It is set only through a service.
+## Record
 
-## Rules in code
+- `accounts.VolunteerWork`: `member` with `on_delete=PROTECT`, `work`, `key` (kind and id of what it was done to), `event_name`, `game_name` with `_hi` twins,
+  `event_id` as a plain UUID, `began_at`, `done_at`, `points`, `undone`. Unique on `member`, `work`, `key`. No foreign key to anything that can be
+  deleted. One flat table is enough; totals are added up when shown.
+- `accounts/services/volunteer_work.py`: `note(...)` and `undo(...)`, called from the services that do the work, never from views. Not for practice events and
+  not for site admins.
+- `PROTECT` meets `clean_up._delete_people` only for cards without an account. A test makes sure that such a card never blocks "Start fresh".
+- Joining cards in `guests.py` moves the lines.
+- `GET /api/v1/admin/volunteer-record/` and its sheet: `IsGlobalAdmin`, `Cache-Control: private, no-store`, not in the pull of the sync engine. Page
+  `/work/settings/volunteer-record`, linked only for site admins.
+- `core.history` gets the giving and moving of jobs, but never points.
 
-- `events/services/volunteer_jobs.py`: `give`, `move`, `add_seat`, `give_back`, `best_free_job`. `give_task` and `take_task` in `event_admins.py`
-  become thin calls to it, so there is one way to give a job.
-- `accounts/services/volunteer_points.py`: `count(member, festival, work, key)` and `uncount(...)`. It finds the job that held at the time of the
-  work, by the time on the phone. Without a job it does nothing.
-- Called from the services that start, finish and undo (`control.py`, `live.py`, `sync_handlers.py`, `news.py`), not from views.
-- Levels widen what a job allows inside the existing checks of `events/permissions.py`. A test walks through the whole table of the spec.
-- `clean_up.py`: `VolunteerJob` goes into `ADDED_TO_EVENT`; records and points do not. Joining two cards (`guests.py`) moves them.
+## Migration
+
+Tasks of volunteers with a half day end when this goes live: rows with `half_day` and the roles `SCORER`, `JUDGE`, `EDITOR` or `MATCH_STARTER`. `EDITOR` and
+`MATCH_STARTER` for the whole event stay as controls. Judges for a half day become judges for the event. Roles given by an Admin on "People and roles" are not
+touched. This must be live before event admins hand out jobs from 28 December.
 
 ## Order
 
-1. Jobs and records (stories 1 to 3), before 28 December, because event admins hand out jobs from that day on.
-2. Points (story 4), before the practice day on 30 December.
-3. Levels (story 5): the level "senior" if time is left, "team leader" after the event. Nothing in 1 and 2 depends on it.
+1. Scoring jobs with the rule for one scorer, and the clash page.
+2. The record, so that it runs from the first match. Then controls.
+3. Trusted scorer and trusted journalist. Team leader after the event.
 
-Pictures of the volunteer page, the list for admins and the record in "Me" are shown to the owner before they go live.
+Pictures are shown to the owner before anything goes live.

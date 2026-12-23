@@ -59,7 +59,7 @@ still be entered. A match can never be blocked because somebody stopped counting
 
 ## Helpers
 
-Since 23 December they are called volunteers with a job, and each job has one person
+Since 23 December they are called volunteers. Scoring is given for one match to one person
 ([spec 055](../specs/055-volunteer-jobs-and-record/spec.md)).
 
 **Getting a helper must be faster than doing the work yourself**, otherwise a busy organizer never does it. Three ways,

@@ -121,15 +121,25 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 108 | The rule "never delete who signed up" goes live | The owner said yes | Decided | PR 77 |
 | 109 | Everybody who helps is a "volunteer". "Helper" leaves the screen, and who writes news is a "journalist" | Two words for the same people confuse | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 | 110 | A job given to one person is not given to another | Two people with one job enter different results | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 111 | More people for the same work are numbered places, added on purpose. A taken job can be moved in one step; others who asked stay in reserve | Judges and photographers are often several, and people drop out | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
-| 112 | Volunteers get levels: volunteer, senior volunteer, team leader. More trust gives more control | The owner wants to give more to people who do well | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 113 | The site only suggests a level. Event admins may make somebody senior; only the owner makes team leaders | Many small results do not show that somebody can lead | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
-| 114 | Volunteers get activity points and a short record of their jobs. This replaces "volunteers are not rated" | To reward them later | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 115 | Points come only from recorded work and an admin's "Thank you". No minus points, and undone work does not count | Fair, and nobody can type a number | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 111 | More people for the same work are numbered places, added on purpose. A taken job can be moved in one step; others who asked stay in reserve | Judges and photographers are often several, and people drop out | Replaced by 120 to 123 | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 112 | Volunteers get levels: volunteer, senior volunteer, team leader. More trust gives more control | The owner wants to give more to people who do well | Replaced by 124 | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 113 | The site only suggests a level. Event admins may make somebody senior; only the owner makes team leaders | Many small results do not show that somebody can lead | Replaced by 124 | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 114 | Volunteers get activity points and a short record of their jobs. This replaces "volunteers are not rated" | To reward them later | Decided, details in 125 | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 115 | Points come only from recorded work and an admin's "Thank you". No minus points, and undone work does not count | Fair, and nobody can type a number | Our choice, without "Thank you" (126) | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
 | 116 | The record stays when an event is deleted and with "Start fresh" | It is data of a member (0018), and rewards come after the event | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 117 | Points and records are seen by the person and the admins only | Some volunteers are children | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
-| 118 | How many points for what, and which rights at each level | The tables in the spec are a proposal | Open | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
-| 119 | Jobs and record are built first, then points. Team leader comes after the event | Work on 2 and 3 January that is not kept cannot be rewarded | Our choice | 055 plan |
+| 117 | Points and records are seen by the person and the admins only | Some volunteers are children | Replaced by 125 | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 118 | How many points for what, and which rights at each level | The tables in the spec are a proposal | Replaced by 127 | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 119 | Jobs and record are built first, then points. Team leader comes after the event | Work on 2 and 3 January that is not kept cannot be rewarded | Replaced by 128 | 055 plan |
+| 120 | Scoring is the only temporary job. It is for one match and ends when the result is confirmed | A clear end, and a clear thing it belongs to | Decided; "one match" is how we read "a particular game" | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 121 | When two admins give one match at the same time, the first at the server counts. The second sees who has it and can keep, move, or give another match | Two people had the same job, and nobody could go on | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 122 | A volunteer gets the alert only after the job is saved | Nobody has to be sent away again | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 123 | An admin can always enter the result or move the match, also when a volunteer has it. Two different results are shown side by side | A phone that is off must not stop a match | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 124 | Journalist, match starter, stage list and website help are permanent controls. Who does well gets more controls; there are no levels | Owner: permanent and temporary controls. A control says exactly what a person may do | Decided, without levels is our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 125 | Points and the record are seen by the owner only, not by the volunteer or an event admin. No rewards | The owner's wish | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 126 | No "Thank you" points from admins | They would show admins that points exist | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 127 | Should the volunteer page say that a short record is kept? The points stay hidden either way | It is honest, and people may ask. Recommended | Open | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 128 | Scoring jobs first, then the record, then controls. Team leader after the event | Work on 2 and 3 January must be kept from the first match | Our choice | 055 plan |
+| 129 | The record has no link to anything that can be deleted, and the database refuses to delete a person who has one | It must survive deletions | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 
 ## 2026-12-22, made while building volunteers
 

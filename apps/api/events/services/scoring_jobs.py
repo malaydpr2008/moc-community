@@ -31,6 +31,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
+from events.permissions import has_control
 from events.services import push, volunteer_work
 from events.services.control_board import forget, places_of, planned_items, planned_start
 
@@ -428,6 +429,25 @@ def ask(festival: Festival, item_id: UUID, member: MemberProfile, *, wants: bool
     transaction.on_commit(lambda: forget(festival.pk))
 
 
+def may_take(festival: Festival, member: MemberProfile) -> bool:
+    """A trusted scorer who is approved for this event (spec 055, story 3)."""
+    return has_control(member, Role.TRUSTED_SCORER, festival.pk) and member.pk in {
+        p.pk for p in approved_scorers(festival)
+    }
+
+
+@transaction.atomic
+def take(festival: Festival, item_id: UUID, member: MemberProfile, *, sure: bool = False) -> None:
+    """A trusted scorer takes a match nobody has. Never one that is somebody else's job."""
+    MemberProfile.objects.select_for_update().get(pk=member.pk)  # Two quick taps.
+    if not may_take(festival, member):
+        raise JobError("not_a_scorer", 403)
+    mine = items_of(member, festival)
+    if str(item_id) not in mine and len(mine) >= MOST_ASKED:
+        raise JobError("too_many")
+    give(festival, item_id, member.pk, member, sure=sure)
+
+
 def asked(festival: Festival) -> dict[str, list[ScoringRequest]]:
     """Requests for matches that are still without a scorer, first asked first."""
     rows: dict[str, list[ScoringRequest]] = defaultdict(list)
@@ -518,6 +538,7 @@ def mine_and_free(festival: Festival, member: MemberProfile) -> dict[str, Any]:
     )
     return {
         "approved": allowed,
+        "may_take": allowed and has_control(member, Role.TRUSTED_SCORER, festival.pk),
         "mine": mine,
         "free": free[:20],
         "somebody_else": gone.exists(),

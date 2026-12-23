@@ -30,10 +30,11 @@ from events.permissions import (
     can_edit_match,
     can_enter_people,
     can_judge_module,
+    can_keep_stage,
     can_manage_festival,
     can_score_module,
 )
-from events.services import volunteer_work
+from events.services import other_results, scoring_jobs, volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -148,6 +149,9 @@ class MatchSyncHandler:
             return
 
         if not can_edit_match(actor, instance):
+            if scoring_jobs.had(actor, instance.pk):
+                other_results.keep_sent(instance, actor, payload)
+                raise ForbiddenSyncError("not_your_match")
             raise ForbiddenSyncError("You do not have permission to score or edit this match.")
         if not can_score_module(actor, instance.category.module) and (
             {"court_or_table", "round_label", "scheduled_at"} & set(payload)
@@ -165,6 +169,7 @@ class MatchSyncHandler:
         if "score_payload" in payload and balls_held_by_other(
             instance, actor, payload["score_payload"]
         ):
+            other_results.keep_sent(instance, actor, payload)
             raise ForbiddenSyncError("scoring_taken_over")  # Spec 031: one phone scores.
         try:
             assert_activity_editable(
@@ -383,6 +388,16 @@ class MatchSyncHandler:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
 
         return instance
+
+    def stands_against(self, actor: MemberProfile, instance: Match, payload: dict[str, Any]) -> str:
+        """The phone did not know that this match has a result. Another winner is kept for the
+        admins and does not replace the first (spec 055 FR-007)."""
+        if other_results.last_by(instance)[0] == actor:
+            return ""  # Two taps of one phone, both sent later: they put their own result right.
+        if not other_results.says_something_else(instance, payload):
+            return ""
+        other_results.keep_sent(instance, actor, payload)
+        return "other_result"
 
     def after_change(self, actor: MemberProfile, before: dict[str, Any], updated: Match) -> None:
         volunteer_work.match_changed(actor, updated, before["status"])
@@ -691,7 +706,7 @@ class PerformanceEntrySyncHandler:
         # structural fields remain restricted to Festival Organizers / Admins.
         is_manager = can_manage_festival(actor, instance.category.module.festival_id)
         if not is_manager:
-            if not can_score_module(actor, instance.category.module):
+            if not can_keep_stage(actor, instance.category.module):
                 raise ForbiddenSyncError(
                     "Only Festival Organizers, Admins, or scoped Scorers can update stage status."
                 )

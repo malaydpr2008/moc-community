@@ -41,6 +41,7 @@ test("who gets the way to Control", () => {
   assert.equal(at("EVENT_ADMIN", "e1"), true);
   assert.equal(at("EVENT_ADMIN", "e2"), false);
   assert.equal(at("MATCH_STARTER", null, "g1"), true);
-  for (const role of ["EDITOR", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
+  assert.equal(at("STAGE"), true);
+  for (const role of ["EDITOR", "JOURNALIST", "TRUSTED_WRITER", "TRUSTED_SCORER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
   assert.equal(worksInControl([{ role: "EVENT_ADMIN", scope_festival_id: "e2" }], false, null), true);
 });

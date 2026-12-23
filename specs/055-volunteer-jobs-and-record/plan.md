@@ -81,3 +81,13 @@ Pictures are shown to the owner before anything goes live.
 - A match that is late or too long keeps its one card, and the card shows who scores it or how many asked.
 - Only half-day tasks for scoring end at the migration. Other tasks stay until the permanent controls are built.
 - `VolunteerWork` has no `began_at`; one time for each line is enough.
+
+Part 2, permanent controls and two results:
+
+- Five roles: `JOURNALIST`, `TRUSTED_WRITER` (needs `JOURNALIST`), `MATCH_STARTER`, `STAGE`, `TRUSTED_SCORER`. A lasting one has no event and no
+  end. `JOURNALIST` is not `EDITOR`, because an editor without an event may post notices and decide about news.
+- `services/volunteer_controls.py` switches them. It locks the request, so two admins who tap together wait for each other.
+- The old half-day task "journalist" becomes `JOURNALIST` in migration `accounts/0015`. Match starters with half a day stay until it ends.
+- `OtherResult` keeps one result for each match and person. `services/other_results.py` compares it with the result that counts.
+- Taps in Control send `open: true`. Then a different winner is kept and not taken, also from an admin.
+- Only matches, not races or groups with places.

@@ -9,6 +9,7 @@ import { AlertsCard } from "@/components/domain/live/my-event";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { TaskForm, upperFirst } from "@/components/domain/volunteers/task-form";
+import { ControlSwitches } from "@/components/domain/volunteers/control-switches";
 import { GroupLink } from "@/components/domain/volunteers/group-link";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
@@ -19,9 +20,19 @@ import {
   giveVolunteerTask,
   setVolunteerGroup,
   setVolunteerTasksOff,
+  switchControls,
   takeVolunteerTask,
 } from "@/lib/events/volunteer-api";
-import { canSeeGroup, forApproveAll, halfDays, onlyScores, TASKS, toggled } from "@/lib/events/volunteers";
+import {
+  canSeeGroup,
+  controlsFor,
+  forApproveAll,
+  halfDays,
+  TASKS,
+  toggled,
+  withControl,
+  type ControlName,
+} from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -30,17 +41,21 @@ const BUTTON =
 const LINE = "border border-border bg-card hover:border-primary";
 const DARK = "bg-foreground text-background hover:opacity-90";
 
+const KNOWN = ["not_yourself", "event_needs_date", "time_over", "only_owner", "not_a_scorer"] as const;
+type Problem = "offline" | "denied" | "failed" | (typeof KNOWN)[number];
+
 /** The organizer's request list: approve one or all, and undo (spec 051, story 2). */
 export function VolunteerRequests({ slug }: { slug: string }) {
   const t = useTranslations("volunteers");
   const tTask = useTranslations("volunteer");
   const locale = useLocale();
   const [data, setData] = React.useState<VolunteerList | null>(null);
-  const [problem, setProblem] = React.useState<"offline" | "denied" | "failed" | "not_yourself" | "event_needs_date" | "time_over" | null>(null);
+  const [problem, setProblem] = React.useState<Problem | null>(null);
   const [busy, setBusy] = React.useState(false);
   // `task` with an id: Undo takes only that task back. Without ids there is nothing to undo.
   const [done, setDone] = React.useState<{ text: string; ids: string[]; task?: string } | null>(null);
-  const [open, setOpen] = React.useState<string | null>(null);
+  // Whose switches or judge form are open; while somebody still waits, the switches chosen so far.
+  const [open, setOpen] = React.useState<{ id: string; view: "controls" | "judge"; on: ControlName[] } | null>(null);
 
   const take = React.useCallback((res: Awaited<ReturnType<typeof fetchVolunteers>> | { ok: false; status: number; data: null }) => {
     if (res.ok && res.data) {
@@ -49,15 +64,8 @@ export function VolunteerRequests({ slug }: { slug: string }) {
       return true;
     }
     const code = String(("errorBody" in res && res.errorBody?.code) || "");
-    setProblem(
-      res.status === 0
-        ? "offline"
-        : res.status === 403 || res.status === 401
-          ? "denied"
-          : code === "not_yourself" || code === "event_needs_date" || code === "time_over"
-            ? code
-            : "failed",
-    );
+    const known = KNOWN.find((x) => x === code);
+    setProblem(known ?? (res.status === 0 ? "offline" : res.status === 403 || res.status === 401 ? "denied" : "failed"));
     return false;
   }, []);
 
@@ -119,12 +127,31 @@ export function VolunteerRequests({ slug }: { slug: string }) {
     window.scrollTo({ top: 0 });
   };
 
+  /** In the team a switch counts at once; somebody who waits is approved with the chosen ones. */
+  const change = async (p: VolunteerPerson, on: ControlName[], off: ControlName[] = []) => {
+    setBusy(true);
+    const ok = take(await orOffline(switchControls(slug, { id: p.id, on, off })));
+    setBusy(false);
+    if (!ok || p.status !== "WAITING") return;
+    setOpen(null);
+    setDone({
+      ids: [p.id],
+      text: t("approvedWith", { name: nameOf(p), list: on.map((c) => t(`control.${c}`)).join(", ") }),
+    });
+    window.scrollTo({ top: 0 });
+  };
+
   const takeBack = async (p: VolunteerPerson, taskId: string) => {
     setBusy(true);
     const ok = take(await orOffline(takeVolunteerTask(slug, taskId)));
     setBusy(false);
     if (ok) setDone({ text: t("taskTaken", { name: nameOf(p) }), ids: [] });
   };
+
+  const onOf = (p: VolunteerPerson): ControlName[] => p.controls.map((c) => c.control);
+  // Scoring and website help open nothing by themselves, so there is nothing to choose.
+  const needsSwitch = (p: VolunteerPerson) => controlsFor(p.tasks).length > 0;
+  const approveText = (p: VolunteerPerson) => (needsSwitch(p) && open?.id !== p.id ? "approveChoose" : "approve");
 
   const people = data?.people ?? [];
   const waiting = people.filter((p) => p.status === "WAITING");
@@ -242,24 +269,40 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                         {t("alreadyIn", { tasks: p.approved_tasks.map((x) => tTask(`task.${x}`)).join(", ") })}
                       </p>
                     )}
-                    {!p.is_me &&
-                      (open === p.id ? (
-                        <TaskForm person={p} data={data} busy={busy} onGive={(task, text) => void give(p, task, text)} />
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          aria-label={`${t(onlyScores(p.tasks) ? "approve" : "approveTask")}: ${nameOf(p)}`}
-                          onClick={() => (onlyScores(p.tasks) ? void decide([p], "APPROVE") : setOpen(p.id))}
-                          className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}
-                        >
-                          <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
-                          {t(onlyScores(p.tasks) ? "approve" : "approveTask")}
-                        </button>
-                      ))}
+                    {!p.is_me && open?.id === p.id && (
+                      <ControlSwitches
+                        person={p}
+                        name={nameOf(p)}
+                        on={open.on}
+                        isOwner={data.is_owner}
+                        lasting={data.lasting}
+                        busy={busy}
+                        onSwitch={(c, value) => setOpen({ ...open, on: withControl(open.on, c, value) })}
+                      />
+                    )}
+                    {!p.is_me && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`${t(approveText(p))}: ${nameOf(p)}`}
+                        onClick={() => {
+                          if (!needsSwitch(p)) void decide([p], "APPROVE");
+                          else if (open?.id !== p.id) setOpen({ id: p.id, view: "controls", on: [...new Set([...onOf(p), ...controlsFor(p.tasks)])] });
+                          else {
+                            const off = onOf(p).filter((c) => !open.on.includes(c));
+                            if (open.on.length || off.length) void change(p, open.on.filter((c) => !onOf(p).includes(c)), off);
+                            else void decide([p], "APPROVE");
+                          }
+                        }}
+                        className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}
+                      >
+                        <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                        {t(approveText(p))}
+                      </button>
+                    )}
                     {p.tasks.includes("SCORER") && <p className="text-muted-foreground">{t("scorerNext")}</p>}
-                    <div className={cn("grid gap-2", (p.is_me || !onlyScores(p.tasks)) && "grid-cols-2")}>
-                      {(p.is_me || !onlyScores(p.tasks)) && (
+                    <div className={cn("grid gap-2", (p.is_me || needsSwitch(p)) && "grid-cols-2")}>
+                      {(p.is_me || needsSwitch(p)) && (
                         <button
                           type="button"
                           disabled={busy}
@@ -326,21 +369,45 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                         </button>
                       </div>
                     ))}
-                    {!p.is_me && open === p.id && (
+                    {onOf(p).length > 0 && !(open?.id === p.id && open.view === "controls") && (
+                      <p className="rounded-xl bg-secondary p-3">
+                        <strong className="block">{t("may")}</strong>
+                        {onOf(p).filter((c) => c !== "JOURNALIST" || !onOf(p).includes("TRUSTED_WRITER")).map((c) => t(`control.${c}`)).join(", ")}
+                      </p>
+                    )}
+                    {!p.is_me && open?.id === p.id && open.view === "controls" && (
+                      <ControlSwitches
+                        person={p}
+                        name={nameOf(p)}
+                        on={onOf(p)}
+                        isOwner={data.is_owner}
+                        lasting={data.lasting}
+                        busy={busy}
+                        onSwitch={(c, value) => void change(p, value ? [c] : [], value ? [] : [c])}
+                      />
+                    )}
+                    {!p.is_me && open?.id === p.id && open.view === "judge" && (
                       <TaskForm person={p} data={data} busy={busy} onGive={(task, text) => void give(p, task, text)} />
                     )}
-                    <div className="flex flex-wrap gap-2">
-                    {!p.is_me && open !== p.id && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`${t("giveTask")}: ${nameOf(p)}`}
-                        onClick={() => setOpen(p.id)}
-                        className={cn(BUTTON, DARK, "min-h-12 text-base")}
-                      >
-                        {t("giveTask")}
-                      </button>
-                    )}
+                    <div className="grid grid-cols-[1.35fr_1fr] gap-2">
+                    {!p.is_me &&
+                      (["controls", "judge"] as const).map((view) => {
+                        const shown = open?.id === p.id && open.view === view;
+                        const text = t(shown ? "close" : view === "controls" ? "controls" : "judge");
+                        return (
+                          <button
+                            key={view}
+                            type="button"
+                            disabled={busy}
+                            aria-expanded={shown}
+                            aria-label={`${text}: ${nameOf(p)}`}
+                            onClick={() => setOpen(shown ? null : { id: p.id, view, on: [] })}
+                            className={cn(BUTTON, view === "controls" ? DARK : LINE, "min-h-12 px-2 text-base")}
+                          >
+                            {text}
+                          </button>
+                        );
+                      })}
                     <button
                       type="button"
                       disabled={busy}
@@ -348,7 +415,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                       onClick={() => {
                         if (window.confirm(t("confirmRemove", { name: nameOf(p) }))) void decide([p], "DECLINE");
                       }}
-                      className={cn(BUTTON, LINE, "min-h-12 text-base")}
+                      className={cn(BUTTON, LINE, "col-span-2 min-h-12 text-base")}
                     >
                       {t("remove")}
                     </button>

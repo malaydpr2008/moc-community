@@ -3,10 +3,45 @@
 export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
 export type Task = (typeof TASKS)[number];
 
-/** The role that fits best to what somebody offered; the organizer can choose another one. */
-export function roleFor(tasks: readonly string[]): "MATCH_STARTER" | "EDITOR" {
-  if (tasks.includes("PLACE") || tasks.includes("STAGE")) return "MATCH_STARTER";
-  return tasks.includes("MEDIA") ? "EDITOR" : "MATCH_STARTER";
+/** Permanent controls (spec 055), in the order they are shown. */
+export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER", "MATCH_STARTER", "STAGE", "TRUSTED_SCORER"] as const;
+export type ControlName = (typeof CONTROLS)[number];
+/** For people who did well: only a site admin gives and takes them. */
+const ONLY_OWNER: readonly ControlName[] = ["TRUSTED_WRITER", "TRUSTED_SCORER"];
+
+/** What somebody needs for the tasks they asked for. Scoring and website help need no switch. */
+export function controlsFor(tasks: readonly string[]): ControlName[] {
+  const of: Record<string, ControlName> = { MEDIA: "JOURNALIST", PLACE: "MATCH_STARTER", STAGE: "STAGE" };
+  return CONTROLS.filter((c) => tasks.some((x) => of[x] === c));
+}
+
+/** One switch moved: to post news at once somebody must be a journalist first. */
+export function withControl(on: readonly ControlName[], control: ControlName, value: boolean): ControlName[] {
+  const next = new Set(on);
+  if (value) next.add(control);
+  else next.delete(control);
+  if (value && control === "TRUSTED_WRITER") next.add("JOURNALIST");
+  if (!value && control === "JOURNALIST") next.delete("TRUSTED_WRITER");
+  return CONTROLS.filter((c) => next.has(c));
+}
+
+export type SwitchState = "open" | "locked" | "hidden";
+
+/** Which switches this admin sees, and which of them they can move. */
+export function switchState(
+  control: ControlName,
+  person: { controls: readonly { control: string; lasting: boolean }[]; tasks: readonly string[]; approved_tasks: readonly string[] },
+  isOwner: boolean,
+): SwitchState {
+  const has = person.controls.find((c) => c.control === control);
+  if (isOwner) {
+    const scores = person.tasks.includes("SCORER") || person.approved_tasks.includes("SCORER");
+    return control === "TRUSTED_SCORER" && !scores && !has ? "hidden" : "open";
+  }
+  if (ONLY_OWNER.includes(control)) return has ? "locked" : "hidden";
+  // Without news there is no news at once either, and that is not theirs to take.
+  const above = control === "JOURNALIST" && person.controls.some((c) => c.control === "TRUSTED_WRITER");
+  return has?.lasting || above ? "locked" : "open";
 }
 
 export interface HalfDay {
@@ -46,11 +81,6 @@ export function taskState(task: Task, mine: { status: string; tasks: readonly st
   if (!mine.tasks.includes(task)) return "free";
   if (mine.approved_tasks.includes(task)) return "approved";
   return mine.status === "WAITING" ? "asked" : "notNeeded";
-}
-
-/** Scoring needs no role: once approved, an admin gives a match at a time (spec 055). */
-export function onlyScores(tasks: readonly string[]): boolean {
-  return tasks.length > 0 && tasks.every((x) => x === "SCORER");
 }
 
 /** "Approve all" leaves out everyone under 18: the organizer decides about them one by one. */

@@ -33,7 +33,7 @@ from events.models import (
     PerformanceEntry,
     PunchLine,
 )
-from events.permissions import can_post_notice, can_send_news
+from events.permissions import can_post_notice, can_send_news, posts_news_at_once
 from events.services import push, volunteer_work
 from events.services.winners import category_podium
 
@@ -270,6 +270,7 @@ def writing(festival: Festival, member: MemberProfile) -> dict[str, Any]:
         "event_title": festival.title,
         "event_title_hi": festival.title_hi,
         "can_post": can_post_notice(member, festival.pk),
+        "at_once": posts_news_at_once(member, festival.pk),
         "lines": list(PunchLine.objects.filter(in_use=True)),
         "subjects": subjects(festival),
     }
@@ -362,7 +363,9 @@ def send(
             raise NewsError("photo_missing")
         if not heading and not body:
             raise NewsError("words_missing")
-    may_post = can_post_notice(author, festival.pk)
+    decides = can_post_notice(author, festival.pk)
+    # A trusted journalist posts at once, but who sees the photo stays the choice of the admins.
+    may_post = decides or posts_news_at_once(author, festival.pk)
     now = timezone.now()
     post = NewsPost(
         id=data["id"],
@@ -374,7 +377,7 @@ def send(
         heading=heading,
         body=body,
         state=State.POSTED if may_post else State.WAITING,
-        photo_public=may_post and data.get("photo_public", False),
+        photo_public=decides and data.get("photo_public", False),
         posted_at=now if may_post else None,
         decided_by=author if may_post else None,
         decided_at=now if may_post else None,

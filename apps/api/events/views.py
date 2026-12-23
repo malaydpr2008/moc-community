@@ -48,10 +48,13 @@ from events.permissions import (
     can_edit_match,
     can_enter_people,
     can_judge_module,
+    can_keep_stage,
     can_manage_festival,
     can_post_notice,
     can_score_module,
     can_view_festival,
+    event_admin_phase,
+    has_control,
     is_global_admin,
     is_global_admin_or_organizer,
 )
@@ -2330,6 +2333,9 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.EVENT_ADMIN,
                     RoleAssignment.Role.MATCH_STARTER,
                     RoleAssignment.Role.MATCH_SCORER,
+                    RoleAssignment.Role.JOURNALIST,
+                    RoleAssignment.Role.TRUSTED_WRITER,
+                    RoleAssignment.Role.STAGE,
                 ],
             )
             has_global_scorer = roles.filter(
@@ -2729,7 +2735,15 @@ class CategoryCallingQueueView(APIView):
             pk=category_id,
         )
         profile = _request_profile(request)
-        if not can_manage_festival(profile, category.module.festival_id):
+        manages = can_manage_festival(profile, category.module.festival_id)
+        # Spec 055: whoever keeps the stage list changes the order, and nothing else of the queue.
+        only_order = isinstance(request.data, dict) and set(request.data) == {"ordered_entry_ids"}
+        event_id = category.module.festival_id
+        keeps = only_order and (
+            has_control(profile, RoleAssignment.Role.STAGE, event_id)
+            or bool(event_admin_phase(profile, event_id))
+        )
+        if not (manages or keeps):
             return Response(
                 {"detail": "Only Festival Organizers or Admins can configure the calling queue."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -2799,7 +2813,7 @@ class PerformanceStageStatusView(APIView):
             pk=entry_id,
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, entry.category.module):
+        if not can_keep_stage(profile, entry.category.module):
             return Response(
                 {"detail": "You do not have permission to update stage status for this activity."},
                 status=status.HTTP_403_FORBIDDEN,

@@ -51,6 +51,7 @@ class NewsWritingSerializer(serializers.Serializer):
     event_title = serializers.CharField()
     event_title_hi = serializers.CharField()
     can_post = serializers.BooleanField(help_text="False: the news waits for an organizer.")
+    at_once = serializers.BooleanField(help_text="A trusted journalist: posted without waiting.")
     lines = PunchLineSerializer(many=True)
     subjects = NewsSubjectSerializer(many=True)
 

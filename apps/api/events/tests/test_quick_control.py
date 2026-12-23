@@ -227,7 +227,8 @@ def test_the_same_tap_twice_counts_once(event, games, boss) -> None:  # noqa: AN
 def test_an_older_result_of_a_phone_without_internet_does_not_win(games, boss) -> None:  # noqa: ANN001
     act(boss, "RESULT", games["one"], winner="A")
     late = act(boss, "RESULT", games["one"], at=timezone.now() - timedelta(minutes=20), winner="B")
-    assert code_of(late) == "newer_result"
+    # It is kept for the admins, who see both side by side (test_other_results.py).
+    assert code_of(late) == "other_result"
     games["one"].refresh_from_db()
     assert games["one"].winner_side == "A"
 

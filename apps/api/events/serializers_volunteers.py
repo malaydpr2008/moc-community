@@ -12,8 +12,16 @@ Task = VolunteerRequest.Task
 TASK_ROLES = [
     ("SCORER", "Scorer"),
     ("JUDGE", "Judge"),
-    ("EDITOR", "Journalist"),
+    ("JOURNALIST", "Journalist"),
     ("MATCH_STARTER", "Match starter"),
+]
+# Permanent controls (spec 055, story 3).
+CONTROLS = [
+    ("JOURNALIST", "Journalist"),
+    ("TRUSTED_WRITER", "Trusted journalist"),
+    ("MATCH_STARTER", "Match starter"),
+    ("STAGE", "Stage list"),
+    ("TRUSTED_SCORER", "Trusted scorer"),
 ]
 
 
@@ -72,6 +80,21 @@ class GiveTaskSerializer(serializers.Serializer):
     half_day = serializers.RegexField(r"^(ALL|[1-9][MA])$")
 
 
+class VolunteerControlSerializer(serializers.Serializer):
+    control = serializers.ChoiceField(choices=CONTROLS)
+    lasting = serializers.BooleanField(help_text="For later events too, given by a site admin.")
+
+
+class SwitchControlsSerializer(serializers.Serializer):
+    id = serializers.UUIDField(help_text="The person's request to help.")
+    on = serializers.ListField(
+        child=serializers.ChoiceField(choices=CONTROLS), max_length=5, required=False, default=list
+    )
+    off = serializers.ListField(
+        child=serializers.ChoiceField(choices=CONTROLS), max_length=5, required=False, default=list
+    )
+
+
 class GameChoiceSerializer(NamedSerializer):
     id = serializers.UUIDField()
 
@@ -93,6 +116,7 @@ class VolunteerPersonSerializer(serializers.Serializer):
     age_known = serializers.BooleanField()
     is_me = serializers.BooleanField()
     given = GivenTaskSerializer(many=True, help_text="Roles with an end, given as a task.")
+    controls = VolunteerControlSerializer(many=True, help_text="Permanent controls that are on.")
 
 
 class VolunteerListSerializer(_EventSerializer):
@@ -101,6 +125,8 @@ class VolunteerListSerializer(_EventSerializer):
     tasks_off = _tasks()
     group_link = serializers.CharField(allow_blank=True, help_text="Only for organizers.")
     manages = serializers.BooleanField(help_text="May change the settings of this page.")
+    is_owner = serializers.BooleanField(help_text="May give the trusted controls.")
+    lasting = serializers.BooleanField(help_text="What this person gives stays for later events.")
     games = GameChoiceSerializer(many=True)
 
 

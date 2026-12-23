@@ -184,7 +184,7 @@ export function ControlPage({ slug }: { slug: string }) {
           slug={slug}
           mayCall={rights.call}
           onBack={view.close}
-          onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side }, label(item, place), gone(side))}
+          onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side, open: true }, label(item, place), gone(side))}
           onAlert={() => void control.act("CALL_BOTH", { match_id: item.id }, {}, label(item, place))}
           onLate={() => view.open("late")}
         />
@@ -275,13 +275,15 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} place={p} now={now} may={rights.start} gives={rights.people} act={act} />
+            <PlaceCard key={p.key} place={p} now={now} may={rights.start} gives={rights.people} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
           ))}
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
-            <p className="font-heading text-xl font-bold">{t(confirmed ? "scorer.done" : "scorer.noMatch")}</p>
-            <Link href={`/events/${slug}/volunteer`} className={cn(BUTTON, LINE, "w-full")}>
-              {t("scorer.moreMatches")}
-            </Link>
+            <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>
+            {!has("STAGE") && (
+              <Link href={`/events/${slug}/volunteer`} className={cn(BUTTON, LINE, "w-full")}>
+                {t("scorer.moreMatches")}
+              </Link>
+            )}
           </li>)}
         </ul>
       ) : needs.length > 0 ? (

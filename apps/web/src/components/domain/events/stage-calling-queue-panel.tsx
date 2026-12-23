@@ -17,7 +17,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Link } from "@/i18n/routing";
@@ -40,6 +40,8 @@ export interface StageCallingQueuePanelProps {
   categoryId: string;
   mode?: "setup" | "backstage" | "auto";
   canManage?: boolean;
+  /** Changes the order and nothing else of the list (spec 055). */
+  canOrder?: boolean;
   backHref?: string;
   backLabel?: string;
 }
@@ -84,10 +86,13 @@ export function StageCallingQueuePanel({
   categoryId,
   mode = "auto",
   canManage = false,
+  canOrder = false,
   backHref,
   backLabel,
 }: StageCallingQueuePanelProps) {
   const t = useTranslations("callingQueue");
+  const maySetUp = canManage || canOrder;
+  const onlyOrder = canOrder && !canManage;
   const replyError = useReplyError();
   const locale = useLocale();
 
@@ -113,7 +118,7 @@ export function StageCallingQueuePanel({
   const [autoCompleteCurrent, setAutoCompleteCurrent] = useState(true);
 
   const [activeMode, setActiveMode] = useState<"setup" | "backstage">(() => {
-    if (mode === "setup") return canManage ? "setup" : "backstage";
+    if (mode === "setup") return maySetUp ? "setup" : "backstage";
     if (mode === "backstage") return "backstage";
     return canManage ? "setup" : "backstage";
   });
@@ -123,9 +128,9 @@ export function StageCallingQueuePanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (mode === "setup" && canManage) setActiveMode("setup");
-    else if (mode === "backstage" || !canManage) setActiveMode("backstage");
-  }, [canManage, mode]);
+    if (mode === "setup" && maySetUp) setActiveMode("setup");
+    else if (mode === "backstage" || !maySetUp) setActiveMode("backstage");
+  }, [maySetUp, mode]);
 
   useEffect(() => {
     const updateOnline = () => setIsOffline(!navigator.onLine);
@@ -137,9 +142,15 @@ export function StageCallingQueuePanel({
     };
   }, []);
 
+  // A ref, not a dependency: otherwise every loaded list would start the next load, without end.
+  const shown = useRef(performances);
+  useEffect(() => {
+    shown.current = performances;
+  }, [performances]);
+
   const refreshPendingCount = useCallback(async (perfIds?: string[]) => {
     try {
-      const idSet = new Set(perfIds ?? performances.map((p) => p.id));
+      const idSet = new Set(perfIds ?? shown.current.map((p) => p.id));
       const count = await localDb.sync_outbox
         .where("status")
         .anyOf("QUEUED", "RETRYING")
@@ -150,7 +161,7 @@ export function StageCallingQueuePanel({
     } catch {
       return 0;
     }
-  }, [performances]);
+  }, []);
 
   const sortByOrder = (rows: LocalPerformanceRecord[]) =>
     [...rows].sort((a, b) => a.order_number - b.order_number);
@@ -225,6 +236,7 @@ export function StageCallingQueuePanel({
       return;
     }
 
+    setNotFound(false);
     if (detailRes.ok && detailRes.data) {
       const cat = detailRes.data as unknown as Record<string, unknown>;
       setCategoryName(
@@ -355,7 +367,7 @@ export function StageCallingQueuePanel({
   };
 
   const handleSaveQueue = async (nextLocked?: boolean) => {
-    if (!canManage) return;
+    if (!maySetUp) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setError(t("offlineSetupNotice"));
       return;
@@ -385,7 +397,9 @@ export function StageCallingQueuePanel({
     setBusy(true);
     setError(null);
     setNotice(null);
-    const res = await orOffline(configureCategoryCallingQueue(categoryId, payload));
+    const res = await orOffline(
+      configureCategoryCallingQueue(categoryId, canManage ? payload : { ordered_entry_ids: payload.ordered_entry_ids }),
+    );
     setBusy(false);
 
     if (!res.ok || !res.data) {
@@ -440,7 +454,7 @@ export function StageCallingQueuePanel({
 
     if (nextLocked === true) setNotice(t("lockedNote"));
     else if (nextLocked === false) setNotice(t("unlockedNote"));
-    else setNotice(t("savedNote"));
+    else setNotice(t(onlyOrder ? "orderSaved" : "savedNote"));
   };
 
   const handleStageStatus = async (
@@ -597,14 +611,14 @@ export function StageCallingQueuePanel({
       <header className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
-            href={backHref || "/work"}
+            href={backHref || (onlyOrder && festivalSlug ? `/work/events/${festivalSlug}/control` : "/work")}
             className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-2 text-base font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
-            <span>{backLabel || t("backToWorkspace")}</span>
+            <span>{backLabel || t(onlyOrder ? "backToControl" : "backToWorkspace")}</span>
           </Link>
 
-          {festivalSlug && (
+          {festivalSlug && !onlyOrder && (
             <Link
               href={`/work/events/${encodeURIComponent(festivalSlug)}/paperwork?doc_type=stage_queue&category_id=${encodeURIComponent(categoryId)}`}
               className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold text-foreground hover:bg-secondary"
@@ -620,7 +634,7 @@ export function StageCallingQueuePanel({
             <h1 className="break-words font-heading text-2xl font-extrabold leading-tight">
               {heading}
             </h1>
-            <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>
+            {!onlyOrder && <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>}
           </div>
           <span
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-base font-bold ${
@@ -677,7 +691,7 @@ export function StageCallingQueuePanel({
           </div>
         )}
 
-        {canManage && (
+        {maySetUp && (
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
@@ -688,7 +702,7 @@ export function StageCallingQueuePanel({
                   : "border-border bg-background text-foreground hover:bg-secondary"
               }`}
             >
-              {t("setupTitle")}
+              {t(onlyOrder ? "orderTitle" : "setupTitle")}
             </button>
             <button
               type="button"
@@ -723,14 +737,14 @@ export function StageCallingQueuePanel({
       )}
 
       {/* Organizer Setup Mode */}
-      {canManage && activeMode === "setup" ? (
+      {maySetUp && activeMode === "setup" ? (
         <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
           <div>
-            <h2 className="font-heading text-xl font-bold">{t("setupTitle")}</h2>
-            <p className="text-base text-muted-foreground">{t("setupDesc")}</p>
+            <h2 className="font-heading text-xl font-bold">{t(onlyOrder ? "orderTitle" : "setupTitle")}</h2>
+            <p className="text-base text-muted-foreground">{t(onlyOrder ? "orderDesc" : "setupDesc")}</p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          {canManage && <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1">
               <span className="text-base font-semibold">{t("sessionStartsLabel")}</span>
               <input
@@ -783,7 +797,7 @@ export function StageCallingQueuePanel({
                 className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base"
               />
             </label>
-          </div>
+          </div>}
 
           {performances.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border p-5 text-center text-base text-muted-foreground">
@@ -838,7 +852,7 @@ export function StageCallingQueuePanel({
           )}
 
           <div className="flex flex-wrap gap-2 pt-1">
-            <button
+            {canManage && <button
               type="button"
               disabled={busy || isOffline}
               onClick={() => void handleSaveQueue(true)}
@@ -846,16 +860,16 @@ export function StageCallingQueuePanel({
             >
               <Lock className="h-5 w-5 shrink-0" />
               {busy ? t("saving") : t("saveAndLock")}
-            </button>
+            </button>}
             <button
               type="button"
               disabled={busy || isOffline}
               onClick={() => void handleSaveQueue()}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold disabled:opacity-50"
             >
-              {t("saveOrder")}
+              {t(onlyOrder ? "orderSave" : "saveOrder")}
             </button>
-            {isLocked && (
+            {isLocked && canManage && (
               <button
                 type="button"
                 disabled={busy || isOffline}

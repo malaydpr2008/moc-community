@@ -25,6 +25,7 @@ from events.models import (
     EventCategory,
     Festival,
     Match,
+    OtherResult,
     PerformanceEntry,
     ScheduleBlock,
     ScheduleBreak,
@@ -33,13 +34,14 @@ from events.models import (
 from events.permissions import (
     CORRECT,
     LIVE,
+    can_keep_stage,
     can_manage_festival,
     can_move_times,
     can_start_module,
     event_admin_phase,
     scores_item,
 )
-from events.services import push, scoring_jobs, volunteer_work
+from events.services import other_results, push, scoring_jobs, volunteer_work
 from events.services.brackets import (
     NextMatchDecidedError,
     advance_knockout_winner,
@@ -310,6 +312,9 @@ class _Run:
             raise ControlError("already_done")
         if not sides_known(match):
             raise ControlError("sides_unknown")
+        if self.data.get("other"):
+            self.choose(match)
+            return
         winner = str(self.data.get("winner") or "")
         level = not winner
         if level and needs_winner(match):
@@ -332,6 +337,39 @@ class _Run:
         self.finish(match)
         push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
 
+    def choose(self, match: Match) -> None:
+        """An admin looked at two different results (spec 055 FR-007): keep the first, or take the
+        other one with the points that belong to it."""
+        if not _leads(self.actor, self.festival):
+            raise ControlError("forbidden")
+        other = _find(OtherResult, self.data["other"])
+        if other is None or other.match_id != match.pk:
+            raise ControlError("not_found")
+        if match.status not in FINISHED or other.settled_at is not None:
+            raise ControlError("changed_since")  # Somebody else decided a moment ago.
+        if not self.data.get("keep"):
+            if not other.winner_side and needs_winner(match):
+                raise ControlError("who_goes_on")
+            match.winner_side, match.is_draw = other.winner_side, not other.winner_side
+            match.status = Match.Status.WALKOVER if other.walkover else Match.Status.COMPLETED
+            # Points of the first result say who won it. They do not belong to this one.
+            match.score_payload = other.score_payload or {}
+            if not other.score_payload:
+                name = match.side_a_name if other.winner_side == "A" else match.side_b_name
+                match.score_payload = _payload_with_winner(
+                    match, f"{name} won" if other.winner_side else "Draw", False
+                )
+            self.finish(match)
+            push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
+        self.watch.extra.append(
+            {
+                "model": "OtherResults",
+                "pk": str(match.pk),
+                "fields": {"settled": [[], other_results.settle(match)]},
+                "must": True,
+            }
+        )
+
     def _may_correct(self, match: Match) -> None:
         """The Organizer and the event admins put a result right; a helper only their own one. And
         a phone that was offline does not overwrite a newer result."""
@@ -345,8 +383,10 @@ class _Run:
         )
         if last is not None and last.made_at > self.at:
             raise ControlError("newer_result")
-        own = match.recorded_by_id == self.actor.pk
-        if not own and not _leads(self.actor, self.festival):
+        own = self.actor.pk == match.recorded_by_id or self.actor == other_results.last_by(match)[0]
+        # "open": the phone still showed the match as not over. Then also an admin did not put a
+        # result right, but entered a second one without knowing of the first.
+        if not own and (self.data.get("open") or not _leads(self.actor, self.festival)):
             raise ControlError("already_done")
 
     def not_here(self) -> None:
@@ -758,6 +798,9 @@ def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
             else:
                 clear_quick_podium(category, actor)
             continue
+        if change["model"] == "OtherResults":
+            other_results.unsettle(change["fields"]["settled"][1])
+            continue
         if change["model"] == "NewBreak":
             row = ScheduleBreak.objects.filter(pk=change["pk"]).first()
             if row is not None and row.state != ScheduleBreak.State.ACTIVE:
@@ -853,10 +896,13 @@ class ControlActionSyncHandler:
             return
         if module is None:
             raise ForbiddenSyncError("forbidden")
-        if not (phase or can_start_module(actor, module)):
+        stage = action.performance is not None and can_keep_stage(actor, module)
+        if not (phase or stage or can_start_module(actor, module)):
             item = action.match_id or action.category_id
             if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
                 had = scoring_jobs.had(actor, item)
+                if had:
+                    other_results.keep_tap(action, actor)
                 raise ForbiddenSyncError("not_your_match" if had else "forbidden")
         days = event_days(festival)
         now = acting_time()
@@ -922,7 +968,12 @@ class ControlActionSyncHandler:
                     {k: v for k, v in action.data.items() if k != "places"},
                 )
         except ControlError as exc:
-            raise InvalidSyncPayloadError(exc.code) from exc
+            code = exc.code
+            if code in ("already_done", "newer_result"):
+                action.match = _find(Match, payload.get("match_id"), *MATCH_RELATED)
+                if other_results.keep_tap(action, actor):
+                    code = "other_result"
+            raise InvalidSyncPayloadError(code) from exc
         except ValidationError as exc:
             raise InvalidSyncPayloadError(exc.messages[0]) from exc
         forget(action.festival_id)

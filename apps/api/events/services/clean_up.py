@@ -39,6 +39,7 @@ from events.models import (
     LastingTeamPlayer,
     Match,
     NewsPost,
+    OtherResult,
     PerformanceEntry,
     PushSubscription,
     RegistrationEditSuggestion,
@@ -86,6 +87,7 @@ ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
     (PushSubscription, "festival"),
     (VolunteerRequest, "festival"),
     (ScoringRequest, "festival"),
+    (OtherResult, "match__category__module__festival"),
     (NewsPost, "festival"),
 )
 SETUP_OF_EVENT = (ActivityModule, EventCategory, EventInfo)

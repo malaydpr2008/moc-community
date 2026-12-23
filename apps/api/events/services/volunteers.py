@@ -26,6 +26,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
+from events.permissions import is_global_admin
 from events.services import push, scoring_jobs
 from events.services.caps import ACTIVE_STATUSES
 from events.services.current import phase_of, today
@@ -178,6 +179,7 @@ def offer(
     festival: Festival, member: MemberProfile, tasks: Iterable[str], half_days: Iterable[str]
 ) -> None:
     """Set the tasks a person offers. No tasks: the offer is taken back."""
+    from events.services import volunteer_controls
     from events.services.event_admins import drop_tasks
 
     # One person, two taps: the second waits for the first.
@@ -212,6 +214,7 @@ def offer(
     row.save()
     if Task.SCORER in old and Task.SCORER not in chosen:
         scoring_jobs.drop_all(festival, member.pk)
+    volunteer_controls.drop(festival, member.pk, set(old) - set(chosen))
     if new:
         push.something_new("volunteers", festival)
         tell_organizers(festival)
@@ -220,6 +223,7 @@ def offer(
 def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[str, Any]:
     """Who waits, who is in the team, who was told no. Only Organizers (`manages`) see and change
     the settings of the page: the group link and the tasks nobody is needed for."""
+    from events.services import volunteer_controls
     from events.services.event_admins import tasks
 
     rows = list(
@@ -242,10 +246,12 @@ def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[
                 "half_day": task.half_day,
             }
         )
+    controls = volunteer_controls.of_people(festival, [r.member_id for r in rows])
     people = [
         {
             **_person(festival, r, games[r.member_id]),
             "given": given[r.member_id],
+            "controls": controls.get(r.member_id, []),
             "is_me": r.member_id == viewer.pk,
         }
         for r in rows
@@ -257,6 +263,8 @@ def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[
         "tasks_off": [t for t in Task.values if t in (festival.volunteer_tasks_off or [])],
         "group_link": festival.volunteer_group_link if manages else "",
         "manages": manages,
+        "is_owner": is_global_admin(viewer),
+        "lasting": is_global_admin(viewer) and not festival.is_practice,
         "games": [{"id": m.pk, "name": m.name, "name_hi": m.name_hi} for m in modules],
     }
 

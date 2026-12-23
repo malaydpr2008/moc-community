@@ -13,7 +13,7 @@ export function manageScope(roles: readonly RoleLike[] | null | undefined): { al
   return { all: false, eventIds: Array.from(new Set(list.map((r) => r.scope_festival_id as string))) };
 }
 
-const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER", "SCORER"]);
+const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER", "SCORER", "STAGE"]);
 
 /**
  * Whether this person has work in Control of this event (spec 046). Only for showing the way there:

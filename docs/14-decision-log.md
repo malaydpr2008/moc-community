@@ -152,6 +152,18 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 139 | A member card with a record is never deleted, also not by "Start fresh" | The record must survive every deletion | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
 | 140 | The volunteer page does not mention the record | The owner's answer: keep the page short and easy | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
 | 141 | "A particular game" means one match: a scoring job is for one match and ends with its result | The owner's answer | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 142 | Five switches for volunteers: write news, start matches, stage list; and, only from the site owner, post news at once and take a match | Each opens one thing, and the words say which | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 3 |
+| 143 | What the owner switches on stays for later events. What an event admin switches on ends with the event | An event admin has their own power only for the event | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 144 | An event admin cannot switch off what the owner gave, but can take the person out of the team, and then all switches end | To stop somebody must always be possible at once | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 145 | In the practice event no switch stays | It is only for trying | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 146 | "Approve" opens the switches that fit what the person asked for, already on. "Approve all" and "Only approve" switch nothing on | One tap for the usual case, and no rights by accident | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 147 | Website help and scoring have no switch. Being approved is enough | Website help changes nothing on the site; a match is given one by one | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 148 | Judge stays a task with a game and hours | Marks are only given while the group is on stage | Our choice | [0016](adr/0016-event-admins.md) |
+| 149 | A trusted journalist posts only their own news at once. Their photo is for members until an admin opens it to all, and they decide about no other news | Photos of people need a second look | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 150 | A trusted scorer takes only a free match, three at most, never one that somebody has | Two people must not have one match | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 151 | Whoever keeps the stage list, and an event admin, changes the order and who is on stage. Times, the lock, marks and winners stay with the organizer | Only what the stage needs | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
+| 152 | Two different winners for one match: the first stays on the site, and the admins see both and keep one. The same winner twice is no question | Nothing is replaced silently, and a phone without internet loses nothing | Our choice, asked for by the owner as "side by side" | [055](../specs/055-volunteer-jobs-and-record/spec.md) FR-007 |
+| 153 | This also holds between two admins. The phone sends whether the match still looked open; only who saw the first result can put it right | In the test the later admin silently replaced the first | Our choice | [055 plan](../specs/055-volunteer-jobs-and-record/plan.md) |
 
 ## 2026-12-22, made while building volunteers
 

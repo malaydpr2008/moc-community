@@ -107,6 +107,19 @@ class ControlPlaceSerializer(serializers.Serializer):
     category_id = serializers.UUIDField(allow_null=True)
 
 
+class ControlResultSerializer(serializers.Serializer):
+    id = serializers.UUIDField(allow_null=True, help_text="Empty: the result that counts now.")
+    winner = serializers.ChoiceField(
+        choices=[("A", "A"), ("B", "B")], allow_blank=True, help_text="Empty: level."
+    )
+    winner_name = serializers.CharField(allow_blank=True)
+    walkover = serializers.BooleanField()
+    score = serializers.CharField(allow_blank=True)
+    who = serializers.CharField(allow_blank=True)
+    who_hi = serializers.CharField(allow_blank=True)
+    at = serializers.DateTimeField()
+
+
 class ControlNeedSerializer(serializers.Serializer):
     key = serializers.CharField()
     kind = serializers.ChoiceField(choices=[(k, k) for k in AREAS])
@@ -118,6 +131,9 @@ class ControlNeedSerializer(serializers.Serializer):
     what = serializers.CharField(allow_blank=True)
     what_hi = serializers.CharField(allow_blank=True)
     count = serializers.IntegerField()
+    results = ControlResultSerializer(
+        many=True, help_text="Two different results of one match, the one that counts first."
+    )
 
 
 class ControlDoneSerializer(serializers.Serializer):

@@ -28,10 +28,11 @@ from events.services.event_days import (
 
 Role = RoleAssignment.Role
 MOST = 5
-# A volunteer's task is one of these roles, always with an end.
-TASK_ROLES = (Role.SCORER, Role.JUDGE, Role.EDITOR, Role.MATCH_STARTER)
-# Scoring is given match by match (scoring_jobs.py, ADR 0019), so that nobody gets the same one.
-GIVEN = (Role.JUDGE, Role.EDITOR, Role.MATCH_STARTER)
+# A volunteer's task is one of these roles, always with an end. Only judges still get one:
+# scoring goes match by match (scoring_jobs.py), all else is a control (volunteer_controls.py). The
+# others are listed until their half day is over.
+TASK_ROLES = (Role.SCORER, Role.JUDGE, Role.JOURNALIST, Role.MATCH_STARTER)
+GIVEN = (Role.JUDGE,)
 
 TEXTS = {
     "en": {
@@ -39,10 +40,7 @@ TEXTS = {
         "admin_body": "Tap to see what you can do.",
         "task": "You have a task: {role}",
         "roles": {
-            Role.SCORER: "scorer",
             Role.JUDGE: "judge",
-            Role.EDITOR: "journalist",
-            Role.MATCH_STARTER: "match starter",
         },
         "all": "The whole event",
         "M": "Day {day}, morning",
@@ -54,10 +52,7 @@ TEXTS = {
         "admin_body": "आप क्या कर सकते हैं, यह देखने के लिए दबाएँ।",
         "task": "आपका काम: {role}",
         "roles": {
-            Role.SCORER: "स्कोरर",
             Role.JUDGE: "निर्णायक",
-            Role.EDITOR: "पत्रकार",
-            Role.MATCH_STARTER: "मैच शुरू करना",
         },
         "all": "पूरा आयोजन",
         "M": "दिन {day}, सुबह",
@@ -233,13 +228,17 @@ def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
 
 
 def tasks(festival: Festival) -> QuerySet[RoleAssignment]:
-    """Tasks that hold now or begin later. Roles an Admin gave without an end are not tasks."""
+    """Tasks that hold now or begin later. Roles an Admin gave without an end are not tasks, and
+    neither are the controls for the whole event."""
+    from events.services.volunteer_controls import rows as controls
+
     games = ActivityModule.objects.filter(festival=festival).values("pk")
     of_event = RoleAssignment.everything.filter(scope_festival_id=festival.pk)
     of_game = RoleAssignment.everything.filter(scope_module_id__in=games)
     return (
         (of_event | of_game)
         .filter(role__in=TASK_ROLES, ends_at__gt=timezone.now())
+        .exclude(pk__in=controls(festival).values("pk"))
         .select_related("member")
     )
 
@@ -253,8 +252,7 @@ def give_task(
     half_day: str,
     actor: MemberProfile,
 ) -> RoleAssignment:
-    """Approve a volunteer, if nobody did yet, and make them scorer, judge, journalist or match
-    starter of the event or of one game."""
+    """Approve a volunteer, if nobody did yet, and make them judge of the event or of one game."""
     from events.services import volunteers
 
     days = _days_of(festival)
@@ -275,8 +273,6 @@ def give_task(
         module = ActivityModule.objects.filter(pk=module_id, festival=festival).first()
         if module is None:
             raise EventAdminError("bad_task")
-    if role == Role.EDITOR:
-        module = None  # News is about the whole event.
     if row.status != VolunteerRequest.Status.APPROVED:
         volunteers.decide(festival, [row.pk], "APPROVE", actor)
     where = {
@@ -332,9 +328,11 @@ def take_task(festival: Festival, task_id: UUID, actor: MemberProfile) -> None:
 
 def drop_tasks(festival: Festival, member_id: UUID) -> int:
     """Somebody who is not in the team any more has no task either."""
+    from events.services import volunteer_controls
     from events.services.scoring_jobs import drop_all
 
     drop_all(festival, member_id)
+    volunteer_controls.drop(festival, member_id)
     return tasks(festival).filter(member_id=member_id).delete()[0]
 
 

@@ -3,6 +3,7 @@ import {
   type GiveTask,
   type MyVolunteering,
   type OfferHelp,
+  type SwitchControls,
   type VolunteerDecision,
   type VolunteerList,
   type VolunteerTask,
@@ -37,6 +38,14 @@ export function decideVolunteers(slug: string, ids: string[], decision: Voluntee
 /** Approve, if nobody did yet, and give a task with an end, in one step (ADR 0016). */
 export function giveVolunteerTask(slug: string, body: GiveTask) {
   return apiFetch<VolunteerList>(`${event(slug)}/volunteers/give-task/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Permanent controls (spec 055). Whoever was not approved yet is approved with it. */
+export function switchControls(slug: string, body: SwitchControls) {
+  return apiFetch<VolunteerList>(`${event(slug)}/volunteers/controls/`, {
     method: "POST",
     body: JSON.stringify(body),
   });

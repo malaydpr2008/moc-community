@@ -243,6 +243,7 @@ SPECTACULAR_SETTINGS = {
         "RoleEnum": "accounts.models.RoleAssignment.Role",
         "EventAdminAreaEnum": "accounts.models.RoleAssignment.Area",
         "VolunteerRoleEnum": "events.serializers_volunteers.TASK_ROLES",
+        "VolunteerControlEnum": "events.serializers_volunteers.CONTROLS",
         "ControlKindEnum": "events.models.ControlAction.Kind",
         "PerformanceEntryStatusEnum": "events.models.PerformanceEntry.Status",
         "CasualMatchStatusEnum": [

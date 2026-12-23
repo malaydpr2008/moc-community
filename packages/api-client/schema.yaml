@@ -4903,7 +4903,8 @@ paths:
   /api/v1/festivals/{slug}/scoring/{item_id}/ask/:
     post:
       operationId: askForMatch
-      summary: I can score this match, or not after all; it reserves nothing
+      summary: I can score this match, or not after all. Trusted scorers can take
+        it
       parameters:
       - in: path
         name: item_id
@@ -5222,6 +5223,41 @@ paths:
         required: true
       tags:
       - Volunteers
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/controls/:
+    post:
+      operationId: switchVolunteerControls
+      description: Also for event admins (ADR 0016).
+      summary: Switch permanent controls of a volunteer on or off; approves them if
+        needed
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchControls'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SwitchControls'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SwitchControls'
+        required: true
       security:
       - cookieAuth: []
       responses:
@@ -8793,6 +8829,14 @@ components:
         wants:
           type: boolean
           default: true
+        take:
+          type: boolean
+          default: false
+          description: 'Trusted scorers: it is mine now, without asking.'
+        sure:
+          type: boolean
+          default: false
+          description: 'With `take`: also when I play or score elsewhere at that time.'
     AssignedCulturalCategory:
       type: object
       properties:
@@ -10193,6 +10237,11 @@ components:
           type: string
         count:
           type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlResult'
+          description: Two different results of one match, the one that counts first.
       required:
       - area
       - count
@@ -10201,6 +10250,7 @@ components:
       - kind
       - module_id
       - place
+      - results
       - since
       - what
       - what_hi
@@ -10211,6 +10261,7 @@ components:
       - LONG
       - GROUPS
       - ASKED
+      - RESULTS
       - WINNERS
       - NEWS
       type: string
@@ -10220,6 +10271,7 @@ components:
         * `LONG` - LONG
         * `GROUPS` - GROUPS
         * `ASKED` - ASKED
+        * `RESULTS` - RESULTS
         * `WINNERS` - WINNERS
         * `NEWS` - NEWS
     ControlPlace:
@@ -10290,6 +10342,45 @@ components:
         * `STAGE` - Stage
         * `RACE` - Race
         * `GAME` - Game
+    ControlResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Empty: the result that counts now.'
+        winner:
+          description: |-
+            Empty: level.
+
+            * `A` - A
+            * `B` - B
+          oneOf:
+          - $ref: '#/components/schemas/WinnerEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        winner_name:
+          type: string
+        walkover:
+          type: boolean
+        score:
+          type: string
+        who:
+          type: string
+        who_hi:
+          type: string
+        at:
+          type: string
+          format: date-time
+      required:
+      - at
+      - id
+      - score
+      - walkover
+      - who
+      - who_hi
+      - winner
+      - winner_name
     ControlRights:
       type: object
       properties:
@@ -16005,6 +16096,9 @@ components:
         approved:
           type: boolean
           description: Approved for scoring at this event.
+        may_take:
+          type: boolean
+          description: 'A trusted scorer: takes a free match alone.'
         mine:
           type: array
           items:
@@ -16019,6 +16113,7 @@ components:
       required:
       - approved
       - free
+      - may_take
       - mine
       - somebody_else
     MySheetClaim:
@@ -16581,6 +16676,9 @@ components:
         can_post:
           type: boolean
           description: 'False: the news waits for an organizer.'
+        at_once:
+          type: boolean
+          description: 'A trusted journalist: posted without waiting.'
         lines:
           type: array
           items:
@@ -16590,6 +16688,7 @@ components:
           items:
             $ref: '#/components/schemas/NewsSubject'
       required:
+      - at_once
       - can_post
       - event_title
       - event_title_hi
@@ -20670,6 +20769,10 @@ components:
       - EVENT_ADMIN
       - MATCH_STARTER
       - MATCH_SCORER
+      - JOURNALIST
+      - STAGE
+      - TRUSTED_WRITER
+      - TRUSTED_SCORER
       - MEMBER
       type: string
       description: |-
@@ -20683,6 +20786,10 @@ components:
         * `EVENT_ADMIN` - Event admin
         * `MATCH_STARTER` - Match starter
         * `MATCH_SCORER` - Scorer of one match
+        * `JOURNALIST` - Journalist
+        * `STAGE` - Stage list
+        * `TRUSTED_WRITER` - Trusted journalist
+        * `TRUSTED_SCORER` - Trusted scorer
         * `MEMBER` - Member
     RoundName:
       type: object
@@ -21614,6 +21721,25 @@ components:
         * `match` - A match
         * `category` - A result
         * `performance` - A performance
+    SwitchControls:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The person's request to help.
+        'on':
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerControlEnum'
+          maxItems: 5
+        'off':
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerControlEnum'
+          maxItems: 5
+      required:
+      - id
     SyncConflict:
       type: object
       properties:
@@ -22650,6 +22776,31 @@ components:
       - entries
       - people_count
       - village_unit
+    VolunteerControl:
+      type: object
+      properties:
+        control:
+          $ref: '#/components/schemas/VolunteerControlEnum'
+        lasting:
+          type: boolean
+          description: For later events too, given by a site admin.
+      required:
+      - control
+      - lasting
+    VolunteerControlEnum:
+      enum:
+      - JOURNALIST
+      - TRUSTED_WRITER
+      - MATCH_STARTER
+      - STAGE
+      - TRUSTED_SCORER
+      type: string
+      description: |-
+        * `JOURNALIST` - Journalist
+        * `TRUSTED_WRITER` - Trusted journalist
+        * `MATCH_STARTER` - Match starter
+        * `STAGE` - Stage list
+        * `TRUSTED_SCORER` - Trusted scorer
     VolunteerGroup:
       type: object
       properties:
@@ -22688,6 +22839,12 @@ components:
         manages:
           type: boolean
           description: May change the settings of this page.
+        is_owner:
+          type: boolean
+          description: May give the trusted controls.
+        lasting:
+          type: boolean
+          description: What this person gives stays for later events.
         games:
           type: array
           items:
@@ -22696,6 +22853,8 @@ components:
       - days
       - games
       - group_link
+      - is_owner
+      - lasting
       - manages
       - people
       - start_date
@@ -22751,9 +22910,15 @@ components:
           items:
             $ref: '#/components/schemas/GivenTask'
           description: Roles with an end, given as a task.
+        controls:
+          type: array
+          items:
+            $ref: '#/components/schemas/VolunteerControl'
+          description: Permanent controls that are on.
       required:
       - age_known
       - approved_tasks
+      - controls
       - given
       - half_days
       - id
@@ -22820,13 +22985,13 @@ components:
       enum:
       - SCORER
       - JUDGE
-      - EDITOR
+      - JOURNALIST
       - MATCH_STARTER
       type: string
       description: |-
         * `SCORER` - Scorer
         * `JUDGE` - Judge
-        * `EDITOR` - Journalist
+        * `JOURNALIST` - Journalist
         * `MATCH_STARTER` - Match starter
     VolunteerStatusEnum:
       enum:
@@ -22922,6 +23087,14 @@ components:
         * `village` - Same village
         * `name` - Same name only
         * `twins` - Same birth date and phone or father, another name
+    WinnerEnum:
+      enum:
+      - A
+      - B
+      type: string
+      description: |-
+        * `A` - A
+        * `B` - B
     WinnersFilterOption:
       type: object
       properties:

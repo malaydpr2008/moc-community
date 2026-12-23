@@ -116,7 +116,7 @@ export function dayEnds(
 
 /** Where the black button would lie on other buttons, or lead to the page itself. */
 export function hidesControlButton(pathname: string): boolean {
-  return /\/(control|admins|digitize)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
+  return /\/(control|admins|digitize|volunteers)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
 }
 
 /** The order of taps gives the places; a second tap takes one back and the others move up. */

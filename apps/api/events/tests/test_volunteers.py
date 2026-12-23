@@ -163,6 +163,7 @@ def test_list_shows_what_is_needed_and_nothing_private(event, boss) -> None:  # 
     assert set(person) == {
         "id", "name", "name_hi", "village_unit", "village_unit_hi", "tasks", "approved_tasks",
         "half_days", "status", "plays", "under_18", "age_known", "given", "is_me",
+        "controls",
     }  # fmt: skip
     text = res.content.decode() + asha.get("/api/v1/festivals/fair/volunteer/").content.decode()
     for private in ("9876543210", "secret@", str(born), "Private Father", "Private District"):

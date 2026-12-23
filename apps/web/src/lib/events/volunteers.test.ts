@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canSeeGroup, forApproveAll, halfDays, keepTask, keptTask, onlyScores, taskState, toggled, roleFor } from "./volunteers.ts";
+import {
+  canSeeGroup,
+  controlsFor,
+  forApproveAll,
+  halfDays,
+  keepTask,
+  keptTask,
+  switchState,
+  taskState,
+  toggled,
+  withControl,
+} from "./volunteers.ts";
 
 test("half days follow the days of the event", () => {
   const list = halfDays("2027-01-02", 2, "en");
@@ -50,12 +61,29 @@ test("the group is for approved adults, also while a new task waits", () => {
   assert.equal(canSeeGroup({ ...person, under_18: true }), false);
 });
 
-test("the offered work suggests the role", () => {
-  assert.equal(roleFor(["MEDIA", "SCORER"]), "EDITOR");
-  assert.equal(onlyScores(["SCORER"]), true);
-  assert.equal(onlyScores(["SCORER", "MEDIA"]), false);
-  assert.equal(onlyScores([]), false);
-  assert.equal(roleFor(["STAGE"]), "MATCH_STARTER");
-  assert.equal(roleFor(["MEDIA"]), "EDITOR");
-  assert.equal(roleFor(["HELP"]), "MATCH_STARTER");
+test("the offered work suggests the switches", () => {
+  assert.deepEqual(controlsFor(["STAGE", "SCORER", "MEDIA"]), ["JOURNALIST", "STAGE"]);
+  assert.deepEqual(controlsFor(["PLACE"]), ["MATCH_STARTER"]);
+  assert.deepEqual(controlsFor(["SCORER", "HELP"]), []);
+});
+
+test("posting news at once needs writing news", () => {
+  assert.deepEqual(withControl([], "TRUSTED_WRITER", true), ["JOURNALIST", "TRUSTED_WRITER"]);
+  assert.deepEqual(withControl(["JOURNALIST", "TRUSTED_WRITER", "STAGE"], "JOURNALIST", false), ["STAGE"]);
+  assert.deepEqual(withControl(["JOURNALIST", "TRUSTED_WRITER"], "TRUSTED_WRITER", false), ["JOURNALIST"]);
+});
+
+test("only the owner moves the trusted switches and what stays for later events", () => {
+  const person = { tasks: ["MEDIA"], approved_tasks: ["MEDIA"], controls: [] as { control: string; lasting: boolean }[] };
+  assert.equal(switchState("TRUSTED_WRITER", person, true), "open");
+  assert.equal(switchState("TRUSTED_SCORER", person, true), "hidden");
+  assert.equal(switchState("TRUSTED_SCORER", { ...person, approved_tasks: ["SCORER"] }, true), "open");
+  assert.equal(switchState("TRUSTED_WRITER", person, false), "hidden");
+  assert.equal(switchState("JOURNALIST", person, false), "open");
+  const given = { ...person, controls: [{ control: "JOURNALIST", lasting: false }, { control: "TRUSTED_WRITER", lasting: false }] };
+  assert.equal(switchState("TRUSTED_WRITER", given, false), "locked");
+  assert.equal(switchState("JOURNALIST", given, false), "locked");
+  const lasting = { ...person, controls: [{ control: "STAGE", lasting: true }] };
+  assert.equal(switchState("STAGE", lasting, false), "locked");
+  assert.equal(switchState("STAGE", lasting, true), "open");
 });

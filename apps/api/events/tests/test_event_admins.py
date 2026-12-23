@@ -30,6 +30,7 @@ from events.permissions import (
 from events.services.event_days import event_days
 from events.tests.control_client import (
     act,
+    began_yesterday,
     code_of,
     local,
     make_admin,
@@ -207,6 +208,7 @@ def test_a_role_that_is_over_or_stopped_opens_nothing(owner) -> None:  # noqa: A
 
 def test_a_late_change_counts_by_the_time_it_was_made() -> None:
     event = make_event(0)
+    began_yesterday(event)
     matches = make_knockout(make_game(event))
     client, person = _person("star@example.test", "Star")
     now = timezone.now()

@@ -50,3 +50,26 @@ are kept too, so the page can be used at a court without a signal. Sign-out dele
 | `/events/[slug]/news`, `/events/[slug]/news/[id]` | Reading and sharing |
 
 "News" enters the menu when the first news is posted. Results then moves to the ☰ menu, because five places fit on a phone.
+
+## Alert when news waits
+
+- `news.tell_waiting` sends one alert at once, then at most one every ten minutes for everything that waits. Admins, organizers of
+  the event and site-wide Editors get it, if they turned alerts on. The card for that is on `/work/events/[slug]/news`.
+- The alert shows the ready line and opens the page where the news is approved.
+- There is no timer on the server. News that came within the ten minutes is told when the live feed of the event is next asked for.
+- Volunteers use the same helpers in `services/push.py`.
+
+## News on the front page
+
+The newest three, with "More news". Without news the whole block is left out.
+
+| When | Place |
+|---|---|
+| Before the event | After the name search |
+| During | After the name search, before "Just finished" |
+| After | Before the results, with the newest one large |
+| Between events | Before the latest winners, newest of all public events (`latest_news` of `/api/v1/home/`) |
+
+- A visitor does not see a members' photo here. The text is shown without it.
+- The block of an event is asked for again when the page opens, when it is looked at again, and every minute during the event, so
+  news that was taken down goes away. Between events the page can be half a minute old.

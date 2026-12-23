@@ -11909,6 +11909,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CategoryWinners'
+        latest_news:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPost'
+          description: The newest three of all events.
         rankings:
           type: array
           items:
@@ -11920,6 +11925,7 @@ components:
       required:
       - current
       - finished
+      - latest_news
       - latest_winners
       - live_counts
       - live_now

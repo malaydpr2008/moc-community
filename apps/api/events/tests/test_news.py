@@ -7,6 +7,7 @@ import json
 import uuid
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.core.cache import cache
@@ -14,12 +15,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 from rest_framework.test import APIClient
 
-from accounts.models import RoleAssignment
+from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.roles import assign_role
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
 from events.services import clean_up, news
+from events.tests.test_volunteers import _phone, _sent
 
 pytestmark = pytest.mark.django_db
 Role = RoleAssignment.Role
@@ -419,3 +421,59 @@ def test_list_can_show_one_kind(env) -> None:  # noqa: ANN001
     assert kinds("") == kinds("?kind=nonsense") == ["NOTICE", "WINNER"]
     assert kinds("?kind=NOTICE") == ["NOTICE"]
     assert kinds("?kind=WINNER&page=1") == ["WINNER"]
+
+
+def test_alert_when_news_waits(env, django_capture_on_commit_callbacks) -> None:  # noqa: ANN001
+    fair, final = env["fair"], env["final"]
+    boss, boss_card = _person("boss@example.test", "Boss", Role.ORGANIZER)
+    _, site_editor = _person("site@example.test", "Site", Role.EDITOR)
+    _, other = _person("other@example.test", "Other")
+    elsewhere = m.Festival.objects.create(title="Other", slug="other", is_published=True)
+    assign_role(other, Role.ORGANIZER, scope_festival_id=elsewhere.pk)
+    writer = _writer(fair)
+    writer_card = MemberProfile.objects.get(full_name="Writer")
+    _phone(fair, boss_card, "hi")
+    for card in (site_editor, other, writer_card):
+        _phone(fair, card)
+    run = lambda: django_capture_on_commit_callbacks(execute=True)  # noqa: E731
+    page = "/work/events/fair/news"
+    with mock.patch("pywebpush.webpush") as sender:
+        with run():
+            _send(writer, final)
+        body = [json.loads(c.kwargs["data"])["body"] for c in sender.call_args_list]
+        assert sorted(_sent(sender)) == [
+            ("Boss", "नया समाचार देखें", f"/hi{page}"),
+            ("Site", "News to look at", page),
+        ]
+        assert "What a match! Bela wins 21–15, 18–21, 21–17." in body
+        with run():  # More within 10 minutes: no alert each.
+            _send(writer, final)
+            _send(writer, final)
+        assert _sent(sender) == []
+        cache.delete(f"moc_community:news-told:{fair.pk}")  # 10 minutes later
+        with run():  # Anyone who opens the live page sets it off.
+            assert APIClient().get("/api/v1/festivals/fair/live/").status_code == 200
+        assert ("Site", "News to look at: 3", page) in _sent(sender)
+        with run():  # An organizer's own news needs nobody's OK.
+            cache.delete(f"moc_community:news-told:{fair.pk}")
+            _send(boss, final)
+        assert _sent(sender) == []
+        # Everything was decided before the next alert: nothing is left to say.
+        with run():
+            news.push.something_new("news", fair)
+            m.NewsPost.objects.update(state="POSTED")
+            news.tell_waiting(fair)
+        assert _sent(sender) == []
+
+
+def test_first_page_has_the_newest_public_news(env) -> None:  # noqa: ANN001
+    boss = _boss()
+    _send(_writer(env["fair"]), env["final"])  # Waits, so it is not there.
+    for n in range(4):
+        _send(boss, kind="NOTICE", line=_line("Good to know"), photo=None, heading=f"N{n}")
+    draft = m.Festival.objects.create(title="Draft", slug="draft", is_published=False)
+    m.NewsPost.objects.filter(heading="N3").update(festival=draft)
+    text = APIClient().get("/api/v1/home/").content.decode()
+    assert [p["heading"] for p in json.loads(text)["latest_news"]] == ["N2", "N1", "N0"]
+    for secret in ("Writer", "Boss", "Secret Father", "+919876500011"):
+        assert secret not in json.dumps(json.loads(text)["latest_news"])

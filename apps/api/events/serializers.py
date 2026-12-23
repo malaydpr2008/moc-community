@@ -28,6 +28,7 @@ from events.models import (
 )
 from events.permissions import can_manage_festival, can_score_module
 from events.serializers_intake import PublicCoordinatorOptionSerializer
+from events.serializers_news import NewsPostSerializer
 from events.services import eligibility, volunteers
 from events.services.templates import normalize_template_config
 
@@ -1661,6 +1662,7 @@ class HomeSerializer(serializers.Serializer):
     upcoming = FestivalListSerializer(many=True)
     finished = FestivalListSerializer(many=True)
     latest_winners = CategoryWinnersSerializer(many=True)
+    latest_news = NewsPostSerializer(many=True, help_text="The newest three of all events.")
     rankings = GameRankingSerializer(many=True)
     live_counts = EventLiveCountSerializer(many=True)
 

@@ -5000,6 +5000,7 @@
     "write": "Write news",
     "workspace": "Workspace",
     "waitingShort": "{count} waiting",
+    "alerts": "Get an alert on this phone when news waits for you.",
     "kind": {
       "WINNER": "Winner",
       "CLOSE": "Close match",

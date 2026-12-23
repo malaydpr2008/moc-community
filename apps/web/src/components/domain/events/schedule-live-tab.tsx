@@ -60,6 +60,7 @@ import {
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type ModuleWithLive = ActivityModule & {
   live_status?: ActivityLiveStatus;
@@ -986,7 +987,7 @@ export function ScheduleLiveTab({
   };
 
   if (loading) {
-    return <div className="h-56 animate-pulse rounded-2xl bg-muted" />;
+    return <LoadingBox className="h-56 rounded-2xl bg-muted" />;
   }
 
   return (

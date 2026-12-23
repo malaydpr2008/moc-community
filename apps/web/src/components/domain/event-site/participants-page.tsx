@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
 import { findPeople, gameNames, sortPeople, villagesOf, type SheetPerson } from "@/lib/events/participant-people";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const PAGE = 60;
 const SELECT =
@@ -80,7 +81,7 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
             </Button>
           </div>
         ) : (
-          <div aria-busy="true" className="h-96 animate-pulse rounded-xl bg-secondary" />
+          <LoadingBox className="h-96 rounded-xl bg-secondary" />
         )}
       </div>
     );

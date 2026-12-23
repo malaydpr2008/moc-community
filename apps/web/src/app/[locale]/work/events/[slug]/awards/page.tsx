@@ -17,6 +17,8 @@ import {
   type AwardInput,
 } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
+import { plainError } from "@/lib/connection";
 
 /** Spec 018 Part D (FR-007): awards suggested from the figures; the Organizer chooses and publishes. */
 export default function EventAwardsPageView() {
@@ -32,20 +34,21 @@ export default function EventAwardsPageView() {
 
   const load = useCallback(async () => {
     const res = await fetchEventAwards(slug);
-    setPage(res.ok ? res.data : null);
+    if (res.ok || (res.status >= 400 && res.status < 500)) setPage(res.ok ? res.data : null);
   }, [slug]);
   useEffect(() => {
     if (!isLoading && session.authenticated && slug) void load();
   }, [isLoading, session.authenticated, slug, load]);
 
-  if (isLoading || !session.authenticated || page === undefined) return null;
+  if (isLoading || !session.authenticated) return null;
+  if (page === undefined) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
   if (!page || !page.can_edit) return <p className="text-base text-muted-foreground">{t("notAllowed")}</p>;
 
   const titleField = locale === "hi" ? "title_hi" : "title";
   const run = async (fn: () => Promise<{ ok: boolean; error: string | null }>, done: string) => {
     setMessage("");
     const res = await fn();
-    setMessage(res.ok ? done : res.error || t("failed"));
+    setMessage(res.ok ? done : plainError(res) || t("failed"));
     await load();
   };
   const use = (s: AwardSuggestion) =>

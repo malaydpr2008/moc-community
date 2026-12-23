@@ -13,6 +13,7 @@ import { headline } from "@/lib/events/news";
 import { fetchNews } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const FILTERS = [
   { kind: "", label: "all" },
@@ -89,7 +90,7 @@ export function NewsList({ slug, first }: { slug: string; first: NewsPage | null
           </button>
         </p>
       )}
-      {!data && !failed && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !failed && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
       {data && posts.length === 0 && <p className={NOTHING_BOX}>{t("nothing")}</p>}
       <ul className="divide-y divide-border sm:grid sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0">
         {posts.map((post, i) => {

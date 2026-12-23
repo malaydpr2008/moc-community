@@ -22,4 +22,4 @@
 - [ ] T015 The change history gets a page
 - [ ] T016 A scorer starts with their own matches (story 3)
 - [ ] T017 A page for each person with entries and history (FR-008)
-- [ ] T018 Parts nobody uses any more are removed
+- [x] T018 Parts nobody uses any more are removed

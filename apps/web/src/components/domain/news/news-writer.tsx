@@ -19,6 +19,7 @@ import { localDb } from "@/lib/offline/db";
 import { generateUuidV4, getMeta, setMeta } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const TITLE = "font-heading text-xl font-bold";
 const FEW = 5;
@@ -216,7 +217,7 @@ export function NewsWriter({ slug }: { slug: string }) {
           {t(`trouble.${trouble}`)}
         </p>
       )}
-      {!data && !trouble && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !trouble && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
 
       {data && done && (
         <div ref={topRef} tabIndex={-1} role="status" className="space-y-4 focus:outline-none">

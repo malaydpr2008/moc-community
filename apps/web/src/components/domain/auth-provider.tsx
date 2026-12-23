@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import { apiFetch, type AuthSession } from "@moc-community/api-client";
 
 import {
@@ -11,6 +12,7 @@ import {
   resetCursorAndStripRegistrationNotes,
   setMeta,
 } from "@/lib/offline/sync-client";
+import { setConnectionWords } from "@/lib/connection";
 import { forgetAnswers } from "@/lib/offline-copies";
 
 interface AuthContextValue {
@@ -58,6 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = React.useState(true);
   const prevSessionRef = React.useRef<AuthSession>(EMPTY_SESSION);
 
+  const tDesk = useTranslations("desk");
+  const tLoading = useTranslations("loading");
+  React.useEffect(() => setConnectionWords(tDesk("offline"), tLoading("failed")), [tDesk, tLoading]);
+
   const refreshSession = React.useCallback(async () => {
     try {
       const res = await apiFetch<AuthSession>("/api/v1/auth/session/");
@@ -78,6 +84,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void setMeta(SESSION_META_KEY, res.data.authenticated ? res.data : null).catch(() => {});
         return;
       }
+      // The server is restarting or too busy. That is not "signed out": treat it like no internet.
+      throw new TypeError(`No session answer (${res.status})`);
     } catch {
       // Offline / network error: fall back to last cached session in IndexedDB
       const cached = await getMeta<AuthSession | null>(SESSION_META_KEY, null);
@@ -93,6 +101,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     void refreshSession();
+    // Opened without an answer from the site: find out who is signed in once the internet is back.
+    const onOnline = () => void refreshSession();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
   }, [refreshSession]);
 
   const logout = React.useCallback(async () => {

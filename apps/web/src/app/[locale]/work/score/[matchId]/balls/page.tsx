@@ -37,15 +37,16 @@ import {
   type LocalMatchRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueMatchBallsMutation, localRegistration, pullDeltaFromServer } from "@/lib/offline/sync-client";
+import { dismissRejectedMutation, enqueueMatchBallsMutation, localRegistration, pullBriefly } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { leadsEvent } from "@/lib/leads";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 const WICKETS: BallHow[] = ["bowled", "caught", "lbw", "run_out", "stumped", "hit_wicket"];
 const RUNS = [0, 1, 2, 3, 4, 6, 5];
-type Hold = { state: "checking" | "mine" | "offline" } | { state: "other"; holder: string };
+type Hold = { state: "checking" | "mine" | "offline" | "notLive" } | { state: "other"; holder: string };
 type Crease = { striker?: string; non_striker?: string; bowler?: string };
 type WicketDraft = { how: BallHow; out: string; fielder: string; runs: number };
 
@@ -66,7 +67,7 @@ export default function BallByBallPage() {
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { isOnline, syncNow, refreshLocalState, lastSyncedAt } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
@@ -100,7 +101,7 @@ export default function BallByBallPage() {
     const before = shown.current;
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if (!m) await pullDeltaFromServer().catch(() => null);
+      if (!m) await pullBriefly();
       const pending = await localDb.sync_outbox
         .where("entity_id")
         .equals(matchId)
@@ -130,11 +131,21 @@ export default function BallByBallPage() {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
 
+  // On a new phone the match can be here before its players. Fill them in once they arrive.
+  const noPlayers = match !== null && !regs.A && !regs.B;
+  useEffect(() => {
+    if (noPlayers && lastSyncedAt) void load();
+  }, [noPlayers, lastSyncedAt, load]);
+
   // One Scorer at a time (spec 018 FR-006): hold the match while this screen is open.
   const take = useCallback(
     async (takeOver: boolean) => {
       if (!navigator.onLine) return setHold({ state: "offline" });
       const res = await takeMatchScoring(matchId, takeOver).catch(() => null);
+      // An event admin is asked at the first save whether to go on although the game is not live.
+      if (res?.status === 409) {
+        return setHold({ state: res.errorBody?.code === "activity_not_live" ? "notLive" : "checking" });
+      }
       if (!res?.ok || !res.data) return setHold({ state: "offline" });
       setHold(res.data.ok ? { state: "mine" } : { state: "other", holder: res.data.holder_name });
     },
@@ -168,7 +179,7 @@ export default function BallByBallPage() {
   const nameOf = (id: string) => names.get(id) ?? t("unknownPlayer");
 
   if (isLoading || !session.authenticated) return null;
-  if (!loaded) return <div aria-busy="true" className="mx-auto h-96 max-w-xl animate-pulse rounded-xl bg-secondary" />;
+  if (!loaded) return <LoadingBox className="mx-auto h-96 max-w-xl rounded-xl bg-secondary" />;
   if (!match) return <p className="rounded-xl border border-border bg-card p-5 text-base">{t("notFound")}</p>;
 
   const config = (match.module_template_config ?? {}) as Record<string, unknown>;
@@ -573,6 +584,12 @@ export default function BallByBallPage() {
             {t("takeOver")}
           </button>
         </div>
+      )}
+      {hold.state === "notLive" && (
+        <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-base">
+          <Lock className="h-4 w-4" />
+          {tLive("activityNotLive")}
+        </p>
       )}
       {hold.state === "offline" && (
         <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
@@ -998,7 +1015,7 @@ export default function BallByBallPage() {
       {finished && (
         <>
           <p className="rounded-lg bg-muted px-3 py-2 text-base font-semibold">{t("finished")}</p>
-          <ScoredByMe at={finishedAt} />
+          <ScoredByMe at={finishedAt} match={match} />
         </>
       )}
 

@@ -11,6 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { addProblem } from "@/lib/entry-players";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
@@ -27,11 +28,12 @@ import {
   enqueueLineupMutation,
   generateUuidV4,
   localRegistration,
-  pullDeltaFromServer,
+  pullBriefly,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { roleLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Side = "A" | "B";
 type EntriesOpen = { groupOpen: boolean; closesAt: string | null };
@@ -56,6 +58,7 @@ export default function LineupPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
+  const { lastSyncedAt } = useSync();
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
   const [lineups, setLineups] = useState<Record<Side, LocalLineupRecord | undefined>>({ A: undefined, B: undefined });
@@ -76,10 +79,10 @@ export default function LineupPage() {
   const load = useCallback(async () => {
     let m = await localDb.matches.get(matchId);
     if (!m && navigator.onLine) {
-      await pullDeltaFromServer().catch(() => null);
+      await pullBriefly();
       m = await localDb.matches.get(matchId);
       if (!m) {
-        const res = await fetchMatchDetail(matchId);
+        const res = await orOffline(fetchMatchDetail(matchId));
         if (res.ok && res.data) m = res.data as unknown as LocalMatchRecord;
       }
     }
@@ -133,6 +136,12 @@ export default function LineupPage() {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
 
+  // On a new phone the match can be here before its players. Fill them in once they arrive.
+  const noPlayers = match !== null && !regs.A && !regs.B;
+  useEffect(() => {
+    if (noPlayers && lastSyncedAt) void load();
+  }, [noPlayers, lastSyncedAt, load]);
+
   // Opened without internet and the match wasn't on this phone: get it once the internet is back.
   // A match already open is left alone, so an XI not saved yet stays.
   useBackOnline(async () => {
@@ -149,7 +158,8 @@ export default function LineupPage() {
     [session.profile],
   );
 
-  if (isLoading || !session.authenticated || !loaded) return null;
+  if (isLoading || !session.authenticated) return null;
+  if (!loaded) return <LoadingBox className="mx-auto h-96 max-w-xl rounded-xl bg-secondary" />;
 
   const canOverride = canOverrideNotLive(session, match?.festival_id);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");

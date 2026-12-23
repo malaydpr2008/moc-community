@@ -278,7 +278,7 @@ export default function TeamGamesPage() {
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <label className="flex min-h-11 items-center gap-3 px-1">
+                <label className="flex min-h-12 items-center gap-3 px-1">
                   <input
                     type="checkbox"
                     className="h-5 w-5"
@@ -361,7 +361,7 @@ function Shell({ back, children }: { back: string; children: React.ReactNode }) 
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
       <Link
         href="/work/teams"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {back}

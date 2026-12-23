@@ -127,3 +127,28 @@ test("the address keeps the filters and forgets what it does not know", () => {
   assert.equal(toQuery(NO_FILTER), "");
   assert.deepEqual(fromQuery("?show=soon"), NO_FILTER);
 });
+
+test("lunch is behind us once the next match has begun, and a race is over with its places", () => {
+  const day = (state: string) => [
+    track("t9", 1, "Court 1", [
+      block("lunch", { title: "Lunch", order_index: 0, projected_start_at: at("07:30") }),
+      block("after", { match_id: "next", order_index: 1, state }),
+      block("race", { category_id: "done", order_index: 2 }),
+    ]),
+  ];
+  const of = (state: string) => matchRows(source, day(state), { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D1, entries });
+  assert.ok(of("QUEUED").some((r) => r.id === "lunch"));
+  assert.ok(!of("IN_PROGRESS").some((r) => r.id === "lunch"));
+  assert.equal(of("QUEUED").find((r) => r.id === "race")?.state, "finished");
+});
+
+test("a result entered before its planned time shows when it was entered, and a race without anybody is not listed", () => {
+  const more: RowSource = {
+    ...source,
+    categories: [...source.categories, { id: "empty", module_id: "ru", name: "Nobody", format: "DIRECT_PODIUM", registrations_count: 0 }],
+    matches: [{ id: "early", category_id: "g2m", status: "COMPLETED", side_a_name: "Dev", side_b_name: "Ravi", winner_side: "A", ended_at: at("05:00"), scheduled_at: at("09:00") }],
+  };
+  const list = matchRows(more, [], { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D1, entries });
+  assert.equal(list.find((r) => r.id === "early")?.time, at("05:00"));
+  assert.ok(!list.some((r) => r.id === "empty"));
+});

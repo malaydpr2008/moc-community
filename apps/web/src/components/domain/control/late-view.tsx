@@ -13,6 +13,7 @@ import { addLatePlayer, fetchLateGroups } from "@/lib/events/control-api";
 import { normalizePhone } from "@/lib/members";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Somebody came late and wants to play: possible while a place in the group is free (ADR 0016). */
 export function LateView({ slug, onBack }: { slug: string; onBack: () => void }) {
@@ -147,7 +148,7 @@ export function LateView({ slug, onBack }: { slug: string; onBack: () => void })
       </section>
       <section className="space-y-2">
         <h2 className={H2}>{t("lateGroup")}</h2>
-        {!groups && !problem && <div aria-busy="true" className="h-24 animate-pulse rounded-xl bg-secondary" />}
+        {!groups && !problem && <LoadingBox className="h-24 rounded-xl bg-secondary" />}
         {groups?.length === 0 && <p className={SOFT}>{t("noLateGroup")}</p>}
         <Choice
           label={t("lateGroup")}

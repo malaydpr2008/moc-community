@@ -240,13 +240,13 @@ export function GameMatches({
     onChanged();
   }, [over, onChanged]);
 
-  if (isStageGame(game.template_type)) {
+  if (isStageGame(game)) {
     return (
       <div className="flex flex-wrap gap-2.5">
         <Go href={`/work/stage/${group.id}`} look="dark" icon={ListChecks}>
           {t("stage")}
         </Go>
-        <Go href={`/work/judge/${group.id}`}>{t("judge")}</Go>
+        {game.template_type === "JUDGE_RUBRIC" && <Go href={`/work/judge/${group.id}`}>{t("judge")}</Go>}
         {may.control && (
           <Go href={`/work/events/${slug}/control`} icon={SlidersHorizontal}>
             {t("control")}
@@ -260,7 +260,7 @@ export function GameMatches({
       <div className="space-y-3">
         <p className="text-muted-foreground">{t("podiumHint")}</p>
         <div className="flex flex-wrap gap-2.5">
-          <Go href={`/work/podium/${group.id}`} look="dark" icon={Trophy}>
+          <Go href={gameHref(slug, game.slug ?? "", "winners", group.id)} look="dark" icon={Trophy}>
             {t("podium")}
           </Go>
           <Go href={`/work/events/${slug}/paperwork?doc_type=heats&category_id=${group.id}`} icon={Printer}>

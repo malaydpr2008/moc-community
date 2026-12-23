@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const COUNTS = ["games", "entries", "matches", "requests", "people"] as const;
 const KNOWN_ERRORS = ["wrong_name", "changed"];
@@ -127,7 +128,7 @@ export function CleanUpForm({
             <li className="py-3 text-muted-foreground">{t("andTheRest")}</li>
           </ul>
         ) : (
-          !error && <div className="h-40 animate-pulse rounded-xl bg-secondary" />
+          !error && <LoadingBox className="h-40 rounded-xl bg-secondary" />
         )}
       </section>
 

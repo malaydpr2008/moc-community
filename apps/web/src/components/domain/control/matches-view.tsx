@@ -11,6 +11,7 @@ import { BUTTON, INPUT, LINE } from "@/components/domain/news/bits";
 import { findMatches, inOrder, inTab, placeOf, type MatchTab, type ShownMatch } from "@/lib/control-matches";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** So many cards at once; a cheap phone stays quick with hundreds of matches. */
 const PAGE = 25;
@@ -119,7 +120,7 @@ export function MatchesView({
         control.problem ? (
           <p className={SOFT}>{t("noCopy")}</p>
         ) : (
-          <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />
+          <LoadingBox className="h-72 rounded-xl bg-secondary" />
         )
       ) : (
         <>

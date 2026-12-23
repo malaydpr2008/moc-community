@@ -15,7 +15,6 @@ import { EventFeedbackSection } from "@/components/domain/events/event-feedback-
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { JoinPanel } from "@/components/domain/events/join-panel";
 import { RegistrationClosed } from "@/components/domain/events/registration-closed";
-import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
@@ -26,7 +25,7 @@ import {
   resolveDefaultActivityTab,
   type ActivityTabKey,
 } from "@/lib/events/activity-tabs";
-import { orOffline } from "@/lib/connection";
+import { orOffline, plainError } from "@/lib/connection";
 import {
   createCategoryRegistration,
   fetchCategoryDetail,
@@ -52,11 +51,15 @@ import {
 } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const LINE_LINK =
   "inline-flex min-h-12 items-center gap-2 rounded-lg border border-input px-4 text-base font-semibold hover:border-primary";
 
 type ModuleTabKey = ActivityTabKey | "lineup";
+
+/** A group nobody entered is a poor first thing to see. */
+const firstWithPeople = (groups: LocalCategoryRecord[]) => groups.find((g) => g.registrations_count) ?? groups[0];
 
 function isStageTemplate(templateType: string | undefined): boolean {
   return templateType === "JUDGE_RUBRIC" || templateType === "PARTICIPATION";
@@ -115,7 +118,6 @@ function ModuleDetailInner() {
   }>({});
   const [coordinators, setCoordinators] = useState<PublicCoordinatorOption[]>([]);
   const tRally = useTranslations("rally");
-  const [quickMatch, setQuickMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
   const [selectedCatId, setSelectedCatId] = useState<string>("");
@@ -151,7 +153,6 @@ function ModuleDetailInner() {
   const [regError, setRegError] = useState<string | null>(null);
   const [submittingReg, setSubmittingReg] = useState(false);
 
-  const canScore = Boolean(session?.has_workspace_access);
 
   const loadCategoryData = useCallback(
     async (
@@ -298,9 +299,10 @@ function ModuleDetailInner() {
             .equals(localMod.id)
             .toArray();
           setCategories(localCats);
-          if (localCats[0]) {
-            setSelectedCatId(localCats[0].id);
-            await loadCategoryData(localCats[0], localMod, {
+          const first = firstWithPeople(localCats);
+          if (first) {
+            setSelectedCatId(first.id);
+            await loadCategoryData(first, localMod, {
               applyDefaultTab: true,
               requestedTab: requestedTabRef.current,
             });
@@ -325,9 +327,10 @@ function ModuleDetailInner() {
         setCoordinators(res.data.coordinators ?? []);
         await localDb.modules.put(modRec).catch(() => {});
         if (catRecs.length) await localDb.categories.bulkPut(catRecs).catch(() => {});
-        if (catRecs[0] && !userPickedCatRef.current) {
-          setSelectedCatId((prev) => prev || catRecs[0].id);
-          await loadCategoryData(catRecs[0], modRec, {
+        const first = firstWithPeople(catRecs);
+        if (first && !userPickedCatRef.current) {
+          setSelectedCatId(first.id);
+          await loadCategoryData(first, modRec, {
             applyDefaultTab: true,
             requestedTab: requestedTabRef.current,
           });
@@ -350,13 +353,6 @@ function ModuleDetailInner() {
 
   const activeCategory = categories.find((c) => c.id === selectedCatId) ?? null;
   const treeMatches = matches.filter((m) => m.stage !== "GROUP");
-  const matchById = new Map(matches.map((m) => [m.id, m]));
-  const canClearMatch = (m: LocalMatchRecord): boolean => {
-    if (!m.next_match_id) return true;
-    const next = matchById.get(m.next_match_id);
-    if (!next) return true;
-    return next.status === "SCHEDULED";
-  };
 
   const handleSelectCategory = (cat: LocalCategoryRecord) => {
     userPickedCatRef.current = true;
@@ -421,7 +417,7 @@ function ModuleDetailInner() {
     if (!res.ok) {
       const code = String(res.errorBody?.code ?? res.error ?? "");
       setRegError(
-        tJoin.has(`error.${code}`) ? tJoin(`error.${code}`) : res.error || t("registrationFailed"),
+        tJoin.has(`error.${code}`) ? tJoin(`error.${code}`) : plainError(res) || t("registrationFailed"),
       );
       return;
     }
@@ -435,7 +431,7 @@ function ModuleDetailInner() {
   };
 
   if (!moduleData) {
-    return <div className="h-56 animate-pulse rounded-xl border border-border bg-card" />;
+    return <LoadingBox className="h-56 rounded-xl border border-border bg-card" />;
   }
 
   const isCulturalModule = isCulturalModuleRecord(moduleData);
@@ -830,10 +826,8 @@ function ModuleDetailInner() {
 
           {isCulturalModule && shownTab === "lineup" && (
             <CulturalLineupView
-              templateType={moduleData.template_type}
               winnersPublished={Boolean(activeCategory.winners_published)}
               performances={performances}
-              callingQueueLocked={Boolean(activeCategory.calling_queue_locked)}
               callingSessionStartsAt={activeCategory.calling_session_starts_at ?? null}
               callingStageLabel={activeCategory.calling_stage_label ?? ""}
               callingStageLabelHi={activeCategory.calling_stage_label_hi ?? ""}
@@ -889,15 +883,9 @@ function ModuleDetailInner() {
               />
               <BracketTreeDesktop
                 matches={treeMatches}
-                canScore={canScore}
-                isInnings={moduleData?.template_type === "CRICKET_INNINGS"}
-                onSelectMatch={(m) => setQuickMatch(m)}
               />
               <BracketTabsMobile
                 matches={treeMatches}
-                canScore={canScore}
-                isInnings={moduleData?.template_type === "CRICKET_INNINGS"}
-                onSelectMatch={(m) => setQuickMatch(m)}
               />
             </div>
           )}
@@ -924,7 +912,7 @@ function ModuleDetailInner() {
                           {m.court_or_table ? `, ${m.court_or_table}` : ""},{" "}
                           {t(`matchStatus.${m.status}`, { defaultValue: m.status })}
                         </div>
-                        <div className="text-[17px] font-semibold">
+                        <Link href={`/events/${slug}/matches/${m.id}`} className="block py-1 text-[17px] font-semibold hover:text-primary">
                           <span className={m.winner_side === "A" ? "text-success dark:text-emerald-400" : ""}>
                             {m.side_a_name}
                           </span>{" "}
@@ -932,7 +920,7 @@ function ModuleDetailInner() {
                           <span className={m.winner_side === "B" ? "text-success dark:text-emerald-400" : ""}>
                             {m.side_b_name}
                           </span>
-                        </div>
+                        </Link>
                         {summary && (
                           <div className="text-base font-semibold tabular-nums">
                             {summary}
@@ -958,24 +946,6 @@ function ModuleDetailInner() {
                           {tRally("openPublic")}
                         </Link>
                       )}
-                      {canScore && !m.score_payload?.bye && (
-                        moduleData?.template_type === "CRICKET_INNINGS" ? (
-                          <Link
-                            href={`/work/scorecard/${m.id}`}
-                            className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
-                          >
-                            {t("scoreMatch")}
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setQuickMatch(m)}
-                            className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground"
-                          >
-                            {t("scoreMatch")}
-                          </button>
-                        )
-                      )}
                     </div>
                   );
                 })
@@ -991,10 +961,10 @@ function ModuleDetailInner() {
                 </h2>
               )}
               <p className="max-w-3xl text-muted-foreground">
-                {isCategoryLocked
+                {isCategoryLocked && matches.length > 0
                   ? t("participantsFirst.lockedBody")
-                  : entriesClosed
-                    ? t("participantsFirst.closedBody")
+                  : entriesClosed || isCategoryLocked
+                    ? t(matches.length || !isCategoryLocked ? "participantsFirst.closedBody" : "participantsFirst.sheetBody")
                     : t("participantsFirst.openBody")}
               </p>
               <GamePeople
@@ -1011,15 +981,6 @@ function ModuleDetailInner() {
             </div>
           )}
 
-          {!isCulturalModule && (
-            <QuickResultSheet
-              match={quickMatch}
-              allowDraw={activeCategory.format === "ROUND_ROBIN" || activeCategory.format === "MANUAL" || quickMatch?.stage === "GROUP"}
-              canClear={quickMatch ? canClearMatch(quickMatch) : true}
-              onOpenChange={(open) => !open && setQuickMatch(null)}
-              onSaved={() => moduleData && activeCategory && loadCategoryData(activeCategory, moduleData)}
-            />
-          )}
         </div>
       )}
 
@@ -1034,7 +995,7 @@ function ModuleDetailInner() {
 
 export function ModuleDetailClient() {
   return (
-    <Suspense fallback={<div className="h-56 animate-pulse rounded-xl border border-border bg-card" />}>
+    <Suspense fallback={<LoadingBox className="h-56 rounded-xl border border-border bg-card" />}>
       <ModuleDetailInner />
     </Suspense>
   );

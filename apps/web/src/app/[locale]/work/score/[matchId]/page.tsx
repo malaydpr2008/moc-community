@@ -20,6 +20,7 @@ import {
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type SavePayload = {
   score_payload: Record<string, unknown>;
@@ -62,6 +63,7 @@ export default function MatchScorerPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
+  const [correcting, setCorrecting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
@@ -158,7 +160,7 @@ export default function MatchScorerPage() {
   }, [pendingOverride, refreshLocalState]);
 
   if (loading && !match) {
-    return <div className="h-64 animate-pulse rounded-xl border border-border bg-card" />;
+    return <LoadingBox className="h-64 rounded-xl border border-border bg-card" />;
   }
 
   if (!match) {
@@ -280,7 +282,9 @@ export default function MatchScorerPage() {
       <div className="flex items-center justify-between gap-3">
         <Link
           href={
-            match.festival_slug && match.module_slug
+            leads && match.festival_slug
+              ? `/work/events/${match.festival_slug}/control#matches`
+              : match.festival_slug && match.module_slug
               ? `/events/${match.festival_slug}/activities/${match.module_slug}`
               : "/work"
           }
@@ -333,7 +337,7 @@ export default function MatchScorerPage() {
       />
 
       {/* Spec 018: innings games can fill a full scorecard. */}
-      {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} />}
+      {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} counts={!finished} />}
 
       {/* Spec 032: point by point, for games that chose it. */}
       {usesRally(match) && !finished && (
@@ -347,12 +351,32 @@ export default function MatchScorerPage() {
       )}
 
       {/* A finished match is opened again by an event admin, not changed by its scorer (spec 057). */}
-      {finished && !leads && !isCasual ? (
+      {finished && !isCasual && !(leads && correcting) ? (
         <div className="space-y-3">
           <p className="break-words rounded-xl bg-muted p-4 text-lg font-bold">
             {t("finishedNow", { summary: String(match.score_payload?.summary ?? "") })}
           </p>
-          <ScoredByMe at={finishedAt} />
+          {leads ? (
+            <div className="grid gap-2">
+              {match.festival_slug && (
+                <Link
+                  href={`/work/events/${match.festival_slug}/control#matches`}
+                  className="inline-flex min-h-14 items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+                >
+                  {t("toMatches")}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setCorrecting(true)}
+                className="min-h-12 rounded-xl border border-border bg-card px-4 text-base font-semibold hover:bg-muted"
+              >
+                {t("correctScore")}
+              </button>
+            </div>
+          ) : (
+            <ScoredByMe at={finishedAt} />
+          )}
         </div>
       ) : (
       <div className={lockedForUser ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockedForUser}>
@@ -370,8 +394,10 @@ export default function MatchScorerPage() {
           saving={saving || lockedForUser}
           mustBeFinal={!isCasual}
           leads={leads}
+          finished={finished}
           onSave={(result) => {
             if (result.status !== "IN_PROGRESS") setFinishedAt(new Date().toISOString());
+            setCorrecting(false);
             return persistScore(result, false);
           }}
         />
@@ -446,14 +472,25 @@ function RallyLink({ matchId, replaces }: { matchId: string; replaces: boolean }
   );
 }
 
-function ScorecardLink({ matchId }: { matchId: string }) {
+function ScorecardLink({ matchId, counts }: { matchId: string; counts: boolean }) {
   const ts = useTranslations("scorecard");
+  const tb = useTranslations("balls");
   return (
+    <>
+      {counts && (
+        <Link
+          href={`/work/score/${matchId}/balls`}
+          className="flex min-h-14 items-center justify-center rounded-xl bg-primary px-3 text-lg font-bold text-primary-foreground"
+        >
+          {tb("open")}
+        </Link>
+      )}
     <Link
       href={`/work/scorecard/${matchId}`}
       className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 text-base font-semibold text-primary hover:bg-primary/10"
     >
       {ts("open")}
     </Link>
+    </>
   );
 }

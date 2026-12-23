@@ -43,7 +43,7 @@ export type JudgeSheetResponse = components["schemas"]["JudgeSheetResponse"];
 export type CategoryCulturalResults = components["schemas"]["CategoryCulturalResults"];
 export type CulturalResultEntry = components["schemas"]["CulturalResultEntry"];
 export type OrganizerJudgeScoreDetail = components["schemas"]["OrganizerJudgeScoreDetail"];
-export type PopulateLineupResponse = components["schemas"]["PopulateLineupResponse"];
+export type StageListFilled = components["schemas"]["StageListFilled"];
 export type ScoringHold = components["schemas"]["ScoringHold"];
 export type ScoringTake = components["schemas"]["ScoringTake"];
 export type MatchScorecard = components["schemas"]["MatchScorecard"];
@@ -292,9 +292,17 @@ export function createApiClient(baseUrl = "") {
   return createClient<paths>({ baseUrl });
 }
 
+/**
+ * How long a request may take. A connection that hangs without an answer must end as "no internet":
+ * otherwise a page waits forever, and a phone never sends the scores that queue up behind it.
+ * Files (`FormData`) may take as long as they need.
+ */
+const READ_LIMIT_MS = 30_000;
+const WRITE_LIMIT_MS = 60_000;
+
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit = {},
+  { limitMs, ...options }: RequestInit & { limitMs?: number } = {},
 ): Promise<{
   ok: boolean;
   status: number;
@@ -312,11 +320,30 @@ export async function apiFetch<T>(
     }
   }
 
-  const res = await fetch(path, {
-    ...options,
-    credentials: "include",
-    headers,
-  });
+  const stop = new AbortController();
+  const limit = limitMs ?? (method === "GET" ? READ_LIMIT_MS : WRITE_LIMIT_MS);
+  const timer =
+    options.body instanceof FormData && !limitMs ? undefined : setTimeout(() => stop.abort(), limit);
+  const outer = options.signal;
+  const onOuter = () => stop.abort(outer?.reason);
+  if (outer?.aborted) onOuter();
+  outer?.addEventListener("abort", onOuter);
+
+  let res: Response;
+  let text = "";
+  try {
+    res = await fetch(path, { ...options, credentials: "include", headers, signal: stop.signal });
+    // An answer that breaks off halfway fails here, like no answer. It must not look like an empty one.
+    if (res.status !== 204) text = await res.text();
+  } catch (error) {
+    if (outer?.aborted) throw error;
+    // No internet, or no answer in time. An ordinary "no", so that a page can say so and its
+    // buttons work again, instead of an error that nobody catches.
+    return { ok: false, status: 0, data: null, error: "offline", errorBody: null };
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", onOuter);
+  }
 
   if (res.status === 204) {
     return { ok: true, status: 204, data: null, error: null, errorBody: null };
@@ -324,7 +351,7 @@ export async function apiFetch<T>(
 
   let body: unknown = null;
   try {
-    body = await res.json();
+    body = JSON.parse(text);
   } catch {
     body = null;
   }

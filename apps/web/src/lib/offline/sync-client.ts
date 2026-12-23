@@ -29,6 +29,7 @@ import { savedKeysToDrop } from "../saved-copies";
 import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
+let inFlightPush: Promise<SyncRunOutcome> | null = null;
 
 export interface SyncRejectedItem {
   mutation_id: string;
@@ -1385,14 +1386,69 @@ async function dropSavedCopies(): Promise<void> {
   }
 }
 
-export async function pullDeltaFromServer(options?: {
-  fullPull?: boolean;
-}): Promise<{
+interface PullOutcome {
   ok: boolean;
   authExpired: boolean;
   openConflictsCount: number;
   lastSyncedAt: string | null;
-}> {
+}
+
+/** A first download on slow mobile internet may take long; what is waiting to be sent may not. */
+const PULL_LIMIT_MS = 120_000;
+const PUSH_LIMIT_MS = 30_000;
+/** A tab in the background can be put to sleep while it holds the turn. Then go on without it. */
+const TURN_LIMIT_MS = 20_000;
+
+/**
+ * One tab downloads at a time. The next one then only asks what is new, instead of downloading
+ * everything again: a browser has six connections to a site, and several full downloads at once left
+ * none for the pages.
+ */
+export async function pullDeltaFromServer(options?: { fullPull?: boolean }): Promise<PullOutcome> {
+  if (typeof navigator === "undefined" || !navigator.locks) return pullNow(options);
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), TURN_LIMIT_MS);
+  let started = false;
+  try {
+    return await navigator.locks.request("sync-pull", { signal: wait.signal }, () => {
+      started = true;
+      clearTimeout(timer);
+      return pullNow(options);
+    });
+  } catch (error) {
+    if (started) throw error;
+    return pullNow(options);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** True while a first download is on its way, before anything of it is written to the phone. */
+let firstDownload = false;
+/** What was sent meanwhile, with the version the server gave it: the download may hold an older one. */
+const sentMeanwhile = new Map<string, number>();
+
+function dropOlderRows(data: SyncPullResponse): void {
+  if (sentMeanwhile.size === 0) return;
+  const rows = data as unknown as Record<string, unknown>;
+  for (const [key, list] of Object.entries(rows)) {
+    if (!Array.isArray(list)) continue;
+    rows[key] = list.filter((row: { id?: unknown; version?: unknown } | null) => {
+      const sent = sentMeanwhile.get(String(row?.id ?? ""));
+      return sent === undefined || typeof row?.version !== "number" || row.version >= sent;
+    });
+  }
+}
+
+/** For a page that needs something from the download: wait for it, but show the page after `ms`. */
+export async function pullBriefly(ms = 6000): Promise<void> {
+  await Promise.race([
+    pullDeltaFromServer().catch(() => null),
+    new Promise((done) => setTimeout(done, ms)),
+  ]);
+}
+
+async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
   const since = options?.fullPull
     ? null
     : await getMeta<string | null>("last_pull_cursor", null);
@@ -1400,7 +1456,16 @@ export async function pullDeltaFromServer(options?: {
     ? `/api/v1/sync/pull/?since=${encodeURIComponent(since)}`
     : "/api/v1/sync/pull/";
 
-  const res = await apiFetch<SyncPullResponse>(url);
+  sentMeanwhile.clear();
+  firstDownload = !since;
+  let res = await apiFetch<SyncPullResponse>(url, { limitMs: PULL_LIMIT_MS });
+  // Many phones load at once: come back in a moment.
+  for (let i = 0; res.errorBody?.code === "busy" && i < 20; i++) {
+    await new Promise((done) => setTimeout(done, 1500 + Math.random() * 3000));
+    res = await apiFetch<SyncPullResponse>(url, { limitMs: PULL_LIMIT_MS });
+  }
+  firstDownload = false;
+  await inFlightPush;
   if (res.status === 401 || res.status === 403) {
     return { ok: false, authExpired: true, openConflictsCount: 0, lastSyncedAt: null };
   }
@@ -1414,6 +1479,7 @@ export async function pullDeltaFromServer(options?: {
   }
 
   const data = res.data;
+  dropOlderRows(data);
   if (data.reset) await dropSavedCopies();
   const unsyncedFields = await getUnsyncedFieldsByEntity();
   const selfProfile = data.self_profile as
@@ -1430,7 +1496,7 @@ export async function pullDeltaFromServer(options?: {
   if (roleDowngradedOrUserChanged && since !== null) {
     await resetCursorAndStripRegistrationNotes();
     await setMeta(AUTH_ROLE_SIG_KEY, incomingRoleSig);
-    return pullDeltaFromServer({ fullPull: true });
+    return pullNow({ fullPull: true });
   }
   const unsyncedLineups = await getUnsyncedLineupFields();
   const waitingPlayers = await localDb.sync_outbox
@@ -1789,7 +1855,7 @@ export async function pullDeltaFromServer(options?: {
   };
 }
 
-async function _executeSyncNow(): Promise<SyncRunOutcome> {
+async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return {
       authExpired: false,
@@ -1818,6 +1884,7 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
     const batch = pending.slice(0, 50);
     const res = await apiFetch<SyncPushResponse>("/api/v1/sync/push/", {
       method: "POST",
+      limitMs: PUSH_LIMIT_MS,
       body: JSON.stringify({
         mutations: batch.map((m) => ({
           mutation_id: m.mutation_id,
@@ -1873,6 +1940,7 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
       ) {
         await localDb.sync_outbox.delete(r.mutation_id);
         await localDb.sync_meta.delete(outboxPrevKey(r.mutation_id));
+        if (sent && onlySend && r.server_version) sentMeanwhile.set(sent.entity_id, r.server_version);
         if (sent) {
           appliedEntityKeys.add(`${sent.entity_type}:${sent.entity_id}`);
           if (sent.coalesce_key?.startsWith("balls:") && r.server_version) {
@@ -1959,7 +2027,7 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
     if (batch.length < 50) break;
   }
 
-  if (again.size > 0) {
+  if (again.size > 0 || onlySend) {
     // As after a failed push: a pull now could put old values over what still waits here.
     return {
       authExpired: false,
@@ -1992,7 +2060,17 @@ async function _syncUntilSent(): Promise<SyncRunOutcome> {
   return { ...second, pushed: first.pushed + second.pushed, rejected: [...first.rejected, ...second.rejected] };
 }
 
+/**
+ * A score does not wait for a first download, which can take a minute on slow internet: it is sent
+ * beside it. Every other sync joins the one that is running.
+ */
 export function runSyncNow(): Promise<SyncRunOutcome> {
+  if (inFlightSync && firstDownload) {
+    inFlightPush ??= _executeSyncNow(true).finally(() => {
+      inFlightPush = null;
+    });
+    return inFlightPush;
+  }
   if (!inFlightSync) {
     inFlightSync = _syncUntilSent().finally(() => {
       inFlightSync = null;

@@ -15,6 +15,7 @@ import { changeGame, hoursOk, splitGames } from "@/lib/day-plan";
 import { fetchPlan, savePlan, tryPlan } from "@/lib/events/plan-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Answer = Awaited<ReturnType<typeof fetchPlan>>;
 
@@ -71,7 +72,7 @@ export function PlanPage({ slug }: { slug: string }) {
       <>
         <Head title={t("title")} back={home} />
         {alert}
-        {!problem && <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />}
+        {!problem && <LoadingBox className="h-72 rounded-xl bg-secondary" />}
       </>,
     );
   }

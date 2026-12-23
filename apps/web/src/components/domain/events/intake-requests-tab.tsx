@@ -41,6 +41,7 @@ import { localDb, type LocalRegistrationRequestRecord } from "@/lib/offline/db";
 import { enqueueRequestAction } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type StatusFilter = "WAITING" | "AUTO_ADDED" | "APPROVED" | "MERGED" | "REJECTED" | "UNDONE";
 type TypeFilter = "ALL" | "NEW" | "ADD_EVENTS" | "CORRECTION";
@@ -637,6 +638,13 @@ export function IntakeRequestsTab({
     [t, locale],
   );
 
+  // Kept apart from `load`: the page gives a new function each time it is drawn, and `load` would
+  // then start again after every answer.
+  const tellCounts = useRef(onChanged);
+  useEffect(() => {
+    tellCounts.current = onChanged;
+  });
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -688,7 +696,7 @@ export function IntakeRequestsTab({
       if (res && res.ok && res.data) {
         setCounts(res.data.counts);
         setRows(res.data.results);
-        onChanged?.(res.data.counts);
+        tellCounts.current?.(res.data.counts);
         void localDb.registration_requests
           .bulkPut(
             res.data.results.map((r) =>
@@ -713,7 +721,7 @@ export function IntakeRequestsTab({
       else if (r.status === "UNDONE") c.undone += 1;
     }
     setCounts(c);
-    onChanged?.(c);
+    tellCounts.current?.(c);
     const q = search.trim().toLowerCase();
     const digits = q.replace(/\D/g, "");
     setRows(
@@ -750,7 +758,7 @@ export function IntakeRequestsTab({
         .map(toStaffRequest),
     );
     setLoading(false);
-  }, [festivalId, slug, statusFilter, typeFilter, search, isOnline, onChanged, tWork]);
+  }, [festivalId, slug, statusFilter, typeFilter, search, isOnline, tWork]);
 
   useEffect(() => {
     void load();
@@ -1034,12 +1042,12 @@ export function IntakeRequestsTab({
         if (action === "approve") setApprovePanelId(req.id);
         return;
       }
-      setError(formatConflictError(res.status, res.error, res.errorBody));
       if (action === "approve" && res.error === "bracket_locked") {
         const again = () => void runAction(req, action, { ...opts, confirmDrawMade: true });
         setAddAfterDraw(() => again);
         return;
       }
+      setError(formatConflictError(res.status, res.error, res.errorBody));
       await load();
       return;
     }
@@ -1133,11 +1141,11 @@ export function IntakeRequestsTab({
         setError(formatConflictError(res.status, res.error, res.errorBody));
         return;
       }
-      setError(formatConflictError(res.status, res.error, res.errorBody));
       if (res.error === "bracket_locked") {
         setAddAfterDraw(() => () => void submitMerge(true));
         return;
       }
+      setError(formatConflictError(res.status, res.error, res.errorBody));
       if (res.status === 409) {
         setMergeTarget(null);
         await load();
@@ -1250,7 +1258,7 @@ export function IntakeRequestsTab({
       )}
 
       {!showIntake ? null : loading ? (
-        <div className="h-32 animate-pulse rounded-xl bg-secondary" />
+        <LoadingBox className="h-32 rounded-xl bg-secondary" />
       ) : rows.length === 0 ? (
         othersHere === 0 && (
           <p role="status" className="rounded-xl bg-secondary p-5">

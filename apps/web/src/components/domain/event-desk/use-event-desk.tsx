@@ -76,13 +76,14 @@ export type DeskGroupRow = DrawnGroup & {
 
 const DRAWN = new Set(["KNOCKOUT", "ROUND_ROBIN", "GROUPS_KNOCKOUT"]);
 
-export const isStageGame = (template: string | undefined): boolean =>
-  template === "JUDGE_RUBRIC" || template === "PARTICIPATION";
+/** Runs on a stage with an order. A fun game never does: it only gets its places. */
+export const isStageGame = (game: { kind?: string; template_type?: string }): boolean =>
+  game.kind !== "FUN" && (game.template_type === "JUDGE_RUBRIC" || game.template_type === "PARTICIPATION");
 
 function groupsOf(festival: FestivalDetail): DeskGroupRow[] {
   return festival.modules.flatMap((m) =>
     m.categories.map((c) => {
-      const stage = isStageGame(m.template_type);
+      const stage = isStageGame(m);
       const count = c as EventCategory & { performances_count?: number };
       return {
         id: c.id,

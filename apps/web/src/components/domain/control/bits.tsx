@@ -14,6 +14,7 @@ import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
 import { minutesOver, nowAndNext } from "@/lib/control";
+import { gameHref } from "@/lib/event-desk";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -316,6 +317,7 @@ function LiveTag({ item, now }: { item: ControlItem; now: number }) {
 }
 
 export function PlaceCard({
+  slug,
   place,
   now,
   may,
@@ -323,6 +325,7 @@ export function PlaceCard({
   posts,
   act,
 }: {
+  slug: string;
   place: ControlPlace;
   now: number;
   may: boolean;
@@ -367,9 +370,14 @@ export function PlaceCard({
         </Link>
       )}
       {place.winners_ready && may && posts && (
-        <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
-          {t("postWinners")}
-        </button>
+        <>
+          <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
+            {t("postWinners")}
+          </button>
+          <Link href={gameHref(slug, place.module_id, "winners", place.category_id)} className={cn(BUTTON, LINE, "w-full")}>
+            {t("seeMarks")}
+          </Link>
+        </>
       )}
       {next && next.kind !== "RACE" && (
         <p className="break-words text-muted-foreground">
@@ -481,6 +489,9 @@ export function NeedCard({
           <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
             {t("postWinners")}
           </button>
+          <Link href={gameHref(slug, place.module_id, "winners", place.category_id)} className={cn(BUTTON, LINE, "w-full")}>
+            {t("seeMarks")}
+          </Link>
           <p className="text-muted-foreground">{t("winnersFromMarks")}</p>
         </>
       )}

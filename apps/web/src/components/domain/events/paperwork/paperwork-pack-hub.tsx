@@ -154,7 +154,7 @@ function shouldRenderHeats(cat: PaperworkCategory): boolean {
 function shouldRenderStageQueue(mod: PaperworkModule, cat: PaperworkCategory): boolean {
   return (
     mod.template_type === "JUDGE_RUBRIC" ||
-    mod.template_type === "PARTICIPATION" ||
+    (mod.template_type === "PARTICIPATION" && cat.format !== "DIRECT_PODIUM") ||
     cat.performances.length > 0 ||
     Boolean(cat.calling_queue_locked)
   );

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { missingFields, safePath, type JoinField } from "@/lib/join";
 import { normalizePhone } from "@/lib/members";
 import { enqueueMemberMutation } from "@/lib/offline/sync-client";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export function WelcomeForm() {
   const t = useTranslations("join");
@@ -41,7 +42,7 @@ export function WelcomeForm() {
   }, [isLoading, session.profile, ask, next, locale]);
 
   const profile = session.profile;
-  if (!ask || !profile) return <div aria-busy="true" className="mx-auto h-72 max-w-md animate-pulse rounded-xl bg-secondary" />;
+  if (!ask || !profile) return <LoadingBox className="mx-auto h-72 max-w-md rounded-xl bg-secondary" />;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

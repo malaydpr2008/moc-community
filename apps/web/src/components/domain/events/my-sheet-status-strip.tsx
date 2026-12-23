@@ -133,8 +133,8 @@ export function MySheetStatusStrip({
                           </div>
                         ) : null}
                         {entry.calling_slot_number != null ? (
-                          <div className="mt-2 space-y-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-base dark:border-indigo-900 dark:bg-indigo-950/40">
-                            <p className="font-bold text-indigo-900 tabular-nums dark:text-indigo-200">
+                          <div className="mt-2 space-y-1 rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 text-base dark:border-stone-900 dark:bg-stone-950/40">
+                            <p className="font-bold text-stone-900 tabular-nums dark:text-stone-200">
                               {entry.calling_now_on_stage_slot != null
                                 ? tQueue("confirmedSlotProgress", {
                                     current: entry.calling_now_on_stage_slot,

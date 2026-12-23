@@ -11,6 +11,8 @@ import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Input } from "@/components/ui/input";
 import { fetchFestivalDetail, fetchFestivalInfo, fetchNotices, saveFestivalInfo } from "@/lib/events/api";
 import { pick, pickField } from "@/lib/pick";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 function phoneDigits(raw: string): string {
   return raw.replace(/\D/g, "");
@@ -80,7 +82,7 @@ export function InfoView({ slug }: { slug: string }) {
   }, [slug]);
   React.useEffect(load, [load]);
 
-  if (!info) return <div className="h-40 animate-pulse rounded-xl border border-border bg-card" />;
+  if (!info) return <LoadingBox className="h-40 rounded-xl border border-border bg-card" />;
   if (editing) {
     return (
       <InfoForm
@@ -302,7 +304,7 @@ function InfoForm({
     const res = await saveFestivalInfo(slug, d);
     setBusy(false);
     if (res.ok && res.data) onDone(res.data);
-    else setError(res.error || t("saveFailed"));
+    else setError(plainError(res) || t("saveFailed"));
   };
 
   const pair = (key: "how_to_reach" | "timings" | "facilities", label: string) => (

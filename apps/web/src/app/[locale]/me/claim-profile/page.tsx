@@ -10,6 +10,7 @@ import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { plainError } from "@/lib/connection";
 
 export default function ClaimProfilePage() {
   const t = useTranslations("claim");
@@ -44,7 +45,7 @@ export default function ClaimProfilePage() {
 
     setBusy(false);
     if (!res.ok) {
-      setError(res.error);
+      setError(plainError(res));
       return;
     }
     setSuccess(true);

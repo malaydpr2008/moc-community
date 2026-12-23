@@ -20,6 +20,7 @@ import type { ParticipantSheetRow } from "@/lib/events/sheet-api";
 import { dayLabel, dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const PLAIN_BUTTON =
   "inline-flex min-h-12 items-center text-left text-base font-semibold text-primary underline underline-offset-4 hover:text-primary-strong";
@@ -45,7 +46,7 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
 
   if (!person) {
     return state === "loading" ? (
-      <div aria-busy="true" className="h-80 animate-pulse rounded-xl bg-secondary" />
+      <LoadingBox className="h-80 rounded-xl bg-secondary" />
     ) : (
       <div className="space-y-3">
         <h1 className={PAGE_TITLE}>{state === "error" ? t("loadError") : t("noSuchPerson")}</h1>

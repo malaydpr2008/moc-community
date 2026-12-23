@@ -12,6 +12,7 @@ import { fetchMyFamily, removeMyChild } from "@/lib/events/people-api";
 import { submitIdentityClaim } from "@/lib/events/sheet-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type FittingCard = MyFamily["cards"][number];
 
@@ -108,7 +109,7 @@ export function FamilyCard({ hasPhone, onLinked }: { hasPhone: boolean; onLinked
             </button>
           </p>
         )}
-        {!failed && !data && <div className="h-24 animate-pulse rounded-xl bg-muted" />}
+        {!failed && !data && <LoadingBox className="h-24 rounded-xl bg-muted" />}
 
         {(data?.cards ?? []).map((card) => (
           <section key={card.member_id} className="space-y-3 rounded-xl border-2 border-primary/50 bg-primary/5 p-3">

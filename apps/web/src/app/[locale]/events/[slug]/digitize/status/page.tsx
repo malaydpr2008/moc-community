@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { Link } from "@/i18n/routing";
 import { fetchIntakeStatus, type IntakeReceipt } from "@/lib/events/intake-api";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type StatusErrorKind = "notFound" | "rateLimited" | "network" | null;
 
@@ -171,7 +172,7 @@ function EventIntakeStatusContent() {
 
 export default function EventIntakeStatusPage() {
   return (
-    <Suspense fallback={<div className="h-56 animate-pulse rounded-xl border border-border bg-card" />}>
+    <Suspense fallback={<LoadingBox className="h-56 rounded-xl border border-border bg-card" />}>
       <EventIntakeStatusContent />
     </Suspense>
   );

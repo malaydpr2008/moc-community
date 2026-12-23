@@ -13,6 +13,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { getPracticeEvent, makePracticeEvent, removePracticeEvent } from "@/lib/events/clean-up-api";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Ask = "again" | "remove";
 const ICON = "h-5 w-5 shrink-0";
@@ -84,7 +85,7 @@ export default function PracticePage() {
       )}
 
       {!event ? (
-        note !== "failed" && <div aria-busy="true" className="h-48 animate-pulse rounded-xl bg-secondary" />
+        note !== "failed" && <LoadingBox className="h-48 rounded-xl bg-secondary" />
       ) : !event.slug ? (
         <button type="button" disabled={busy || !isOnline} onClick={() => void run("made")} className={cn(BUTTON, DARK, "w-full")}>
           {t(busy ? "making" : "make")}

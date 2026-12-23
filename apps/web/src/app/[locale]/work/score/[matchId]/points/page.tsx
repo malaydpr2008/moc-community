@@ -16,10 +16,11 @@ import { sideName } from "@/lib/draw";
 import { leadsEvent } from "@/lib/leads";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueMatchBallsMutation, pullDeltaFromServer } from "@/lib/offline/sync-client";
+import { dismissRejectedMutation, enqueueMatchBallsMutation, pullBriefly } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { rallyFrom, replayRally, rulesFrom, type RallyPoint, type RallySetup, type Side } from "@/lib/rally";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 const SIDES: Side[] = ["A", "B"];
@@ -99,7 +100,7 @@ export default function PointByPointPage() {
       }
       if (!m) {
         // The match itself comes first: a new phone may need long for everything else.
-        await pullDeltaFromServer().catch(() => null);
+        await pullBriefly();
         m = await localDb.matches.get(matchId);
       }
     }
@@ -188,7 +189,7 @@ export default function PointByPointPage() {
   });
 
   if (isLoading || !session.authenticated) return null;
-  if (!loaded) return <div aria-busy="true" className="mx-auto h-96 max-w-xl animate-pulse rounded-xl bg-secondary" />;
+  if (!loaded) return <LoadingBox className="mx-auto h-96 max-w-xl rounded-xl bg-secondary" />;
   if (!match) return <p className="rounded-xl border border-border bg-card p-5 text-base">{t("notFound")}</p>;
 
   const payload = (match.score_payload ?? {}) as Record<string, unknown>;
@@ -445,7 +446,7 @@ export default function PointByPointPage() {
             : t("finished", { summary: String(payload.summary ?? "") })}
         </p>
       )}
-      {finished && <ScoredByMe at={finishedAt} />}
+      {finished && <ScoredByMe at={finishedAt} match={match} />}
 
       {(setup || waiting) && (
         <p role="status" className="flex items-center gap-2 text-base text-muted-foreground">

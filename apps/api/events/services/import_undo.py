@@ -139,7 +139,8 @@ def recent_imports(festival: Festival) -> list[dict[str, Any]]:
             "file_name": r.file_name,
             "made_at": r.made_at,
             "made_by": r.made_by.full_name if r.made_by is not None else "",
-            "entries": len(r.entries) + len(r.revived) + len(r.players),
+            "entries": len(r.entries) + len(r.revived),
+            "team_players": len(r.players),
             "people": len(r.people),
             "undone_at": r.undone_at,
         }

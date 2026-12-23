@@ -34,6 +34,7 @@ import {
 import { replyCode } from "@/lib/events/reply-code";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const TOPICS: FeedbackTopic[] = [
   "IMPROVEMENT",
@@ -577,7 +578,7 @@ function FeedbackBody({
       {loading ? (
         <div className="space-y-3">
           <div className="h-28 animate-pulse rounded-xl border border-border bg-secondary/50" />
-          <div className="h-28 animate-pulse rounded-xl border border-border bg-secondary/50" />
+          <LoadingBox className="h-28 rounded-xl border border-border bg-secondary/50" />
         </div>
       ) : error ? (
         <div className="rounded-xl border border-border bg-secondary/30 p-5 text-center">

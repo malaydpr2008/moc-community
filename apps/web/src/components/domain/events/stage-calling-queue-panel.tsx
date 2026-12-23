@@ -23,6 +23,7 @@ import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import {
+  bringEntriesToStage,
   configureCategoryCallingQueue,
   fetchCategoryDetail,
   fetchCategoryPerformances,
@@ -35,6 +36,7 @@ import {
   type PerformanceStageStatusValue,
 } from "@/lib/offline/sync-client";
 import { pick } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export interface StageCallingQueuePanelProps {
   categoryId: string;
@@ -115,6 +117,7 @@ export function StageCallingQueuePanel({
   const [slotDuration, setSlotDuration] = useState("");
   const [stageLabelEn, setStageLabelEn] = useState("");
   const [stageLabelHi, setStageLabelHi] = useState("");
+  const [waiting, setWaiting] = useState(0);
   const [autoCompleteCurrent, setAutoCompleteCurrent] = useState(true);
 
   const [activeMode, setActiveMode] = useState<"setup" | "backstage">(() => {
@@ -211,9 +214,19 @@ export function StageCallingQueuePanel({
       return;
     }
 
+    // Whoever keeps the order gets everybody who is entered onto the list by opening the page.
+    const everybody = async () => {
+      if (!maySetUp) return null;
+      const res = await orOffline(bringEntriesToStage(categoryId));
+      if (res.ok && res.data) {
+        setWaiting(res.data.waiting);
+        return { ...res, data: res.data.performances };
+      }
+      return null; // For example, an organizer of another event: the plain list still opens.
+    };
     const [detailRes, perfRes] = await Promise.all([
       orOffline(fetchCategoryDetail(categoryId)),
-      orOffline(fetchCategoryPerformances(categoryId)),
+      everybody().then((res) => res ?? orOffline(fetchCategoryPerformances(categoryId))),
     ]);
     if (detailRes.status === 0 || perfRes.status === 0) {
       // The phone has signal but the site cannot be reached (for example a power cut at the
@@ -323,6 +336,10 @@ export function StageCallingQueuePanel({
           : p,
       );
       try {
+        // People who were taken off the list must not come back when there is no internet.
+        const old = await localDb.performances.where("category_id").equals(categoryId).primaryKeys();
+        const now = new Set(merged.map((p) => p.id));
+        await localDb.performances.bulkDelete(old.filter((id) => !now.has(id)));
         if (merged.length) await localDb.performances.bulkPut(merged);
       } catch {
         // Ignore storage errors
@@ -337,6 +354,7 @@ export function StageCallingQueuePanel({
     categoryId,
     loadLocal,
     locale,
+    maySetUp,
     mode,
     refreshPendingCount,
     replyError,
@@ -452,6 +470,7 @@ export function StageCallingQueuePanel({
       // Ignore storage errors
     }
 
+    if (nextLocked === false && waiting > 0) await loadData();
     if (nextLocked === true) setNotice(t("lockedNote"));
     else if (nextLocked === false) setNotice(t("unlockedNote"));
     else setNotice(t(onlyOrder ? "orderSaved" : "savedNote"));
@@ -556,7 +575,7 @@ export function StageCallingQueuePanel({
     return (
       <div className="space-y-4">
         <div className="h-10 w-48 animate-pulse rounded-lg bg-muted" />
-        <div className="h-44 animate-pulse rounded-2xl bg-muted" />
+        <LoadingBox className="h-44 rounded-2xl bg-muted" />
       </div>
     );
   }
@@ -611,11 +630,18 @@ export function StageCallingQueuePanel({
       <header className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
-            href={backHref || (onlyOrder && festivalSlug ? `/work/events/${festivalSlug}/control` : "/work")}
+            href={
+              backHref ||
+              (!maySetUp || !festivalSlug
+                ? "/work"
+                : onlyOrder
+                  ? `/work/events/${festivalSlug}/control`
+                  : `/work/events/${festivalSlug}?tab=games`)
+            }
             className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-2 text-base font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
-            <span>{backLabel || t(onlyOrder ? "backToControl" : "backToWorkspace")}</span>
+            <span>{backLabel || t(!maySetUp || !festivalSlug ? "backToWorkspace" : onlyOrder ? "backToControl" : "backToEvent")}</span>
           </Link>
 
           {festivalSlug && !onlyOrder && (
@@ -634,7 +660,6 @@ export function StageCallingQueuePanel({
             <h1 className="break-words font-heading text-2xl font-extrabold leading-tight">
               {heading}
             </h1>
-            {!onlyOrder && <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>}
           </div>
           <span
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-base font-bold ${
@@ -736,6 +761,12 @@ export function StageCallingQueuePanel({
         </p>
       )}
 
+      {waiting > 0 && (
+        <p role="status" className="rounded-xl bg-amber-100 px-4 py-3 text-base font-semibold text-amber-950 dark:bg-amber-950/50 dark:text-amber-100">
+          {t(canManage ? "waiting" : "waitingAsk", { count: waiting })}
+        </p>
+      )}
+
       {/* Organizer Setup Mode */}
       {maySetUp && activeMode === "setup" ? (
         <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -744,7 +775,59 @@ export function StageCallingQueuePanel({
             <p className="text-base text-muted-foreground">{t(onlyOrder ? "orderDesc" : "setupDesc")}</p>
           </div>
 
-          {canManage && <div className="grid gap-3 sm:grid-cols-2">
+          {performances.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border p-5 text-center text-base text-muted-foreground">
+              {t("emptyLineup")}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {performances.map((entry, idx) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="rounded-md bg-secondary px-2 py-0.5 text-base font-extrabold tabular-nums">
+                        {t("slotLabel", { slot: idx + 1 })}
+                      </span>
+                      <span className="break-words text-base font-bold text-foreground">
+                        {entry.performer_name}
+                      </span>
+                    </div>
+                    {entry.title_or_topic ? (
+                      <p className="mt-0.5 break-words text-base text-muted-foreground">
+                        {entry.title_or_topic}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0 || isOffline}
+                      aria-label={t("moveUp")}
+                      onClick={() => moveRow(idx, -1)}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary disabled:opacity-40"
+                    >
+                      <ArrowUp className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === performances.length - 1 || isOffline}
+                      aria-label={t("moveDown")}
+                      onClick={() => moveRow(idx, 1)}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary disabled:opacity-40"
+                    >
+                      <ArrowDown className="h-5 w-5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {canManage && <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
             <label className="space-y-1">
               <span className="text-base font-semibold">{t("sessionStartsLabel")}</span>
               <input
@@ -799,62 +882,10 @@ export function StageCallingQueuePanel({
             </label>
           </div>}
 
-          {performances.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border p-5 text-center text-base text-muted-foreground">
-              {t("emptyLineup")}
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {performances.map((entry, idx) => (
-                <li
-                  key={entry.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="rounded-md bg-secondary px-2 py-0.5 text-base font-extrabold tabular-nums">
-                        {t("slotLabel", { slot: idx + 1 })}
-                      </span>
-                      <span className="break-words text-base font-bold text-foreground">
-                        {entry.performer_name}
-                      </span>
-                    </div>
-                    {entry.title_or_topic ? (
-                      <p className="mt-0.5 break-words text-base text-muted-foreground">
-                        {entry.title_or_topic}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={idx === 0 || isOffline}
-                      aria-label={t("moveUp")}
-                      onClick={() => moveRow(idx, -1)}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary disabled:opacity-40"
-                    >
-                      <ArrowUp className="h-5 w-5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === performances.length - 1 || isOffline}
-                      aria-label={t("moveDown")}
-                      onClick={() => moveRow(idx, 1)}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary disabled:opacity-40"
-                    >
-                      <ArrowDown className="h-5 w-5" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
           <div className="flex flex-wrap gap-2 pt-1">
-            {canManage && <button
+            {canManage && !isLocked && <button
               type="button"
-              disabled={busy || isOffline}
+              disabled={busy || isOffline || performances.length === 0}
               onClick={() => void handleSaveQueue(true)}
               className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-50 sm:flex-none"
             >
@@ -867,7 +898,7 @@ export function StageCallingQueuePanel({
               onClick={() => void handleSaveQueue()}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold disabled:opacity-50"
             >
-              {t(onlyOrder ? "orderSave" : "saveOrder")}
+              {t(onlyOrder || isLocked ? "orderSave" : "saveOrder")}
             </button>
             {isLocked && canManage && (
               <button

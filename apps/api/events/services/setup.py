@@ -20,6 +20,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.caps import is_fun_module
+from events.services.category_modules import default_bracket_format
 from events.services.event_history import last_changes
 from events.services.library import module_values
 from events.services.winners import category_podium
@@ -100,14 +101,6 @@ def ensure_fun_group(module: ActivityModule) -> EventCategory | None:
     )
 
 
-def _format(module: ActivityModule) -> str:
-    if is_fun_module(module):
-        return EventCategory.Format.DIRECT_PODIUM
-    if module.template_type in STAGE_STYLES:
-        return EventCategory.Format.MANUAL
-    return EventCategory.Format.KNOCKOUT
-
-
 def set_groups(module: ActivityModule, division_ids: list[Any]) -> dict[str, Any]:
     """Make the activity's library groups the ticked ones (unticked groups go only when empty)."""
     wanted = list(Division.objects.filter(pk__in=division_ids))
@@ -124,7 +117,7 @@ def set_groups(module: ActivityModule, division_ids: list[Any]) -> dict[str, Any
                 name_hi=division.name_hi,
                 division=division,
                 entry_type=_entry_type(module),
-                format=_format(module),
+                format=default_bracket_format(module),
             )
             added += 1
         for division_id, category in have.items():

@@ -50,6 +50,7 @@ import {
 import { setMeta } from "@/lib/offline/sync-client";
 import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const PAGE_SIZE = 50;
 
@@ -437,7 +438,7 @@ export function ParticipantSheet({
         <div className="h-12 animate-pulse rounded-xl border border-border bg-secondary/50" />
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="h-32 animate-pulse rounded-xl border border-border bg-secondary/50" />
-          <div className="h-32 animate-pulse rounded-xl border border-border bg-secondary/50" />
+          <LoadingBox className="h-32 rounded-xl border border-border bg-secondary/50" />
         </div>
       </div>
     );

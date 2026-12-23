@@ -120,7 +120,7 @@ function actionBadgeClass(action: ExtendedRowAction): string {
     case "update":
       return "bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200";
     case "pair_linked":
-      return "bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200";
+      return "bg-stone-100 text-stone-900 dark:bg-stone-950/60 dark:text-stone-200";
     case "looking_for_partner":
       return "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100";
     case "ambiguous":
@@ -1154,7 +1154,7 @@ export function RegistrationExcelPanel({
                             )}
                             <div className="mt-1 flex flex-wrap gap-1.5">
                               {row.split_from && (
-                                <span className="inline-flex rounded-full bg-violet-100 px-2.5 py-0.5 text-sm font-semibold text-violet-900 dark:bg-violet-950/60 dark:text-violet-200">
+                                <span className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-semibold text-stone-900 dark:bg-stone-950/60 dark:text-stone-200">
                                   {t("splitFrom", { source: row.split_from })}
                                 </span>
                               )}
@@ -1296,7 +1296,7 @@ export function RegistrationExcelPanel({
                             </span>
                           )}
                         {row.split_from && (
-                          <span className="inline-flex rounded-full bg-violet-100 px-2.5 py-0.5 text-sm font-semibold text-violet-900 dark:bg-violet-950/60 dark:text-violet-200">
+                          <span className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-semibold text-stone-900 dark:bg-stone-950/60 dark:text-stone-200">
                             {t("splitFrom", { source: row.split_from })}
                           </span>
                         )}
@@ -1548,6 +1548,6 @@ const PILL_TONES = {
   emerald: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200",
   sky: "bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200",
   amber: "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100",
-  violet: "bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200",
+  violet: "bg-stone-100 text-stone-900 dark:bg-stone-950/60 dark:text-stone-200",
   rose: "bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200",
 };

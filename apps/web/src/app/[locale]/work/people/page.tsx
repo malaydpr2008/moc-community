@@ -15,6 +15,7 @@ import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { canBeLimitedToEvent } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/lib/connection";
 
 /** The roles in the order people think about them; each has one plain sentence. */
 const ROLE_CARDS = ["MEMBER_MANAGER", "EDITOR", "ORGANIZER", "SCORER", "JUDGE", "ADMIN"] as const;
@@ -77,7 +78,7 @@ function People() {
       body: JSON.stringify({ member_id: person.id, role, scope_festival_id: scoped }),
     });
     setBusy(false);
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(plainError(res));
     await load();
   }
 
@@ -136,7 +137,7 @@ function People() {
 
         {person && (
           <div className="space-y-4">
-            <button type="button" onClick={() => setOpenId(null)} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={() => setOpenId(null)} className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" />
               {t("allPeople")}
             </button>
@@ -178,7 +179,7 @@ function People() {
                             aria-label={t("whichEvents")}
                             value={scope[role] ?? ""}
                             onChange={(e) => setScope((s) => ({ ...s, [role]: e.target.value }))}
-                            className="min-h-11 max-w-full flex-1 rounded-lg border border-input bg-background px-2 text-sm"
+                            className="min-h-12 max-w-full flex-1 rounded-lg border border-input bg-background px-2 text-sm"
                           >
                             <option value="">{t("allEvents")}</option>
                             {events.map((ev) => (
@@ -197,7 +198,7 @@ function People() {
                 );
               })}
             </div>
-            <Link href={`/work/members/${person.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+            <Link href={`/work/members/${person.id}`} className="inline-flex min-h-12 items-center text-sm font-semibold text-primary">
               {t("editDetails")}
             </Link>
           </div>

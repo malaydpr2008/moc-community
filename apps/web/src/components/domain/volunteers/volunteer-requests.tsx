@@ -35,6 +35,7 @@ import {
 } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const BUTTON =
   "inline-flex min-h-13 items-center justify-center gap-2 rounded-[10px] px-4 text-[17px] font-bold disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -230,7 +231,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
           )}
         </p>
       )}
-      {!data && !problem && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !problem && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
 
       {data && problem !== "denied" && (
         <>

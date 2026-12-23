@@ -19,6 +19,7 @@ import {
 } from "@/lib/events/games-setup";
 import { hideEmptyGroups } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const INPUT = "min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base";
 
@@ -146,7 +147,7 @@ export function GamesSetup({ slug }: { slug: string }) {
   };
 
   if (festival === undefined) {
-    return <div className="mx-auto h-64 max-w-3xl animate-pulse rounded-xl border border-border bg-card" />;
+    return <LoadingBox className="mx-auto h-64 max-w-3xl rounded-xl border border-border bg-card" />;
   }
 
   const back = (

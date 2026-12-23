@@ -32,6 +32,7 @@ import { dateOfDay, firstDay } from "@/lib/events/schedule-day";
 import { dayLabel, dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const SELECT =
   "h-12 w-full min-w-0 rounded-[10px] border border-input bg-background px-2 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -116,7 +117,7 @@ export function SchedulePage({ slug }: { slug: string }) {
       <div className="space-y-4">
         <h1 className={PAGE_TITLE}>{t("title")}</h1>
         {!notFound && (loading || opening) ? (
-          <div aria-busy="true" className="h-80 animate-pulse rounded-xl bg-secondary" />
+          <LoadingBox className="h-80 rounded-xl bg-secondary" />
         ) : (
           <div className="space-y-3 rounded-xl bg-secondary p-5">
             <p>{notFound ? tOld("notFound") : t("loadError")}</p>

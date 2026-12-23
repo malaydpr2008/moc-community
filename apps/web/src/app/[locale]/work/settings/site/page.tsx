@@ -14,6 +14,8 @@ import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
 import { mediaPath } from "@/lib/site/shared";
 import { checkLink } from "@/lib/whatsapp";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type TextField =
   | "name_en"
@@ -87,7 +89,7 @@ export default function SiteSettingsPage() {
   if (!session.is_global_admin) {
     return <p className="rounded-xl border border-border bg-card p-6 text-sm">{t("adminsOnly")}</p>;
   }
-  if (!values) return <div className="h-64 animate-pulse rounded-xl border border-border bg-card" />;
+  if (!values) return <LoadingBox className="h-64 rounded-xl border border-border bg-card" />;
 
   const pickImage = (setter: (f: File | null) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -128,7 +130,7 @@ export default function SiteSettingsPage() {
       setMessage({ ok: true, text: t("saved") });
       router.refresh();
     } else {
-      setMessage({ ok: false, text: res.error || t("saveFailed") });
+      setMessage({ ok: false, text: plainError(res) || t("saveFailed") });
     }
   };
 
@@ -139,7 +141,7 @@ export default function SiteSettingsPage() {
     <form onSubmit={handleSubmit} className="mx-auto max-w-3xl space-y-6">
       <Link
         href="/work"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {t("back")}
@@ -216,7 +218,7 @@ export default function SiteSettingsPage() {
         </p>
       )}
 
-      <Button type="submit" disabled={saving} className="min-h-11">
+      <Button type="submit" disabled={saving} className="min-h-12">
         <Save className="h-4 w-4" />
         {saving ? t("saving") : t("save")}
       </Button>

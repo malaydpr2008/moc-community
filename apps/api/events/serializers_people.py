@@ -181,6 +181,7 @@ class PastImportSerializer(serializers.Serializer):
     made_at = serializers.DateTimeField()
     made_by = serializers.CharField()
     entries = serializers.IntegerField()
+    team_players = serializers.IntegerField()
     people = serializers.IntegerField()
     undone_at = serializers.DateTimeField(allow_null=True)
 

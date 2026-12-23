@@ -26,6 +26,8 @@ interface MatchScorerPanelProps {
   mustBeFinal?: boolean;
   /** Runs the event, so an innings may also end early. */
   leads?: boolean;
+  /** Correcting a result: the match stays finished, and only Control opens it again. */
+  finished?: boolean;
   saving?: boolean;
   onSave: (result: {
     score_payload: Record<string, unknown>;
@@ -48,6 +50,7 @@ export function MatchScorerPanel({
   isKnockout = false,
   mustBeFinal = false,
   leads = false,
+  finished = false,
   saving = false,
   onSave,
 }: MatchScorerPanelProps) {
@@ -187,7 +190,7 @@ export function MatchScorerPanel({
     ? ""
     : templateType === "SETS_POINTS" && setsProblem(played, rules)
       ? `${tFinal("whenWon")} ${needs(rules)}`
-      : templateType === "CRICKET_INNINGS" && !fullCard && !leads && !inningsAreOver(innings, templateConfig)
+      : templateType === "CRICKET_INNINGS" && !fullCard && (leads ? innings.every((i) => !i.runs && !i.wickets && !Number(i.overs)) : !inningsAreOver(innings, templateConfig))
         ? tFinal("inningsNeeds")
         : "";
   // No rule can tell that the time is up, so the screen asks once.
@@ -207,7 +210,7 @@ export function MatchScorerPanel({
     <div className="space-y-5">
       {/* Live Summary Banner */}
       <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900 dark:bg-orange-950/30">
-        <div className="text-xs font-semibold tracking-wide text-orange-700 uppercase dark:text-orange-300">
+        <div className="text-base font-semibold tracking-wide text-orange-700 uppercase dark:text-orange-300">
           {t("liveSummary")}
         </div>
         <div className="mt-1 font-heading text-lg font-bold text-foreground tabular-nums">
@@ -224,7 +227,7 @@ export function MatchScorerPanel({
                 key={idx}
                 type="button"
                 onClick={() => setActiveSetIdx(idx)}
-                className={`min-h-11 rounded-full px-4 py-1.5 text-sm font-semibold tabular-nums ${
+                className={`min-h-12 rounded-full px-4 py-1.5 text-base font-semibold tabular-nums ${
                   idx === activeSetIdx
                     ? "bg-primary text-primary-foreground"
                     : "border border-border bg-card text-muted-foreground"
@@ -240,7 +243,7 @@ export function MatchScorerPanel({
                   setSets((prev) => [...prev, { a: 0, b: 0 }]);
                   setActiveSetIdx(sets.length);
                 }}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
+                className="inline-flex min-h-12 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-base font-medium text-muted-foreground hover:border-primary hover:text-primary"
               >
                 <Plus className="h-4 w-4" />
                 {t("addUnit", { unit: unitLabel })}
@@ -266,13 +269,13 @@ export function MatchScorerPanel({
           {trackQueen && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
               <Crown className="h-4 w-4 text-amber-500" />
-              <span className="text-sm font-semibold">{t("queen")}:</span>
+              <span className="text-base font-semibold">{t("queen")}:</span>
               {(["", "A", "B"] as const).map((q) => (
                 <button
                   key={q || "none"}
                   type="button"
                   onClick={() => updateCurrentSet({ queen: q })}
-                  className={`min-h-9 rounded-full px-3 text-xs font-semibold ${
+                  className={`min-h-12 rounded-full px-3 text-base font-semibold ${
                     (currentSet.queen ?? "") === q
                       ? "bg-amber-500 text-white"
                       : "bg-muted text-muted-foreground"
@@ -300,7 +303,7 @@ export function MatchScorerPanel({
                 key={opt.code}
                 type="button"
                 onClick={() => setWdlResult(opt.code)}
-                className={`min-h-14 rounded-xl border px-4 py-3 text-sm font-bold transition-colors ${
+                className={`min-h-14 rounded-xl border px-4 py-3 text-base font-bold transition-colors ${
                   wdlResult === opt.code
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-foreground hover:border-orange-300"
@@ -312,7 +315,7 @@ export function MatchScorerPanel({
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold text-muted-foreground uppercase">
+            <div className="mb-2 text-base font-semibold text-muted-foreground uppercase">
               {t("termination")}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -321,7 +324,7 @@ export function MatchScorerPanel({
                   key={term}
                   type="button"
                   onClick={() => setWdlTermination(term)}
-                  className={`min-h-10 rounded-full px-3.5 text-xs font-semibold ${
+                  className={`min-h-12 rounded-full px-3.5 text-base font-semibold ${
                     wdlTermination === term
                       ? "bg-foreground text-background"
                       : "border border-border bg-card text-muted-foreground"
@@ -339,26 +342,26 @@ export function MatchScorerPanel({
         <div className="space-y-4">
           <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
             <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase">
+              <label className="text-base font-semibold text-muted-foreground uppercase">
                 {t("tossWinner")}
               </label>
               <select
                 value={tossWinner}
                 onChange={(e) => setTossWinner(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
               >
                 <option value="A">{sideAName}</option>
                 <option value="B">{sideBName}</option>
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase">
+              <label className="text-base font-semibold text-muted-foreground uppercase">
                 {t("tossDecision")}
               </label>
               <select
                 value={tossDecision}
                 onChange={(e) => setTossDecision(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
               >
                 <option value="BAT">Bat</option>
                 <option value="BOWL">Bowl</option>
@@ -377,7 +380,7 @@ export function MatchScorerPanel({
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="text-xs text-muted-foreground">{t("runs")}</label>
+                    <label className="text-base text-muted-foreground">{t("runs")}</label>
                     <input
                       type="number"
                       min={0}
@@ -385,11 +388,11 @@ export function MatchScorerPanel({
                       onChange={(e) =>
                         updateInning(idx, { runs: Math.max(0, Number(e.target.value) || 0) })
                       }
-                      className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-2.5 text-sm font-bold tabular-nums"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-muted-foreground">{t("wickets")}</label>
+                    <label className="text-base text-muted-foreground">{t("wickets")}</label>
                     <input
                       type="number"
                       min={0}
@@ -400,17 +403,17 @@ export function MatchScorerPanel({
                           wickets: Math.min(maxWickets, Math.max(0, Number(e.target.value) || 0)),
                         })
                       }
-                      className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-2.5 text-sm font-bold tabular-nums"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-muted-foreground">{t("overs")}</label>
+                    <label className="text-base text-muted-foreground">{t("overs")}</label>
                     <input
                       type="text"
                       value={inn.overs}
                       onChange={(e) => updateInning(idx, { overs: e.target.value })}
                       placeholder="10.0"
-                      className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-2.5 text-sm font-bold tabular-nums"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
                     />
                   </div>
                 </div>
@@ -419,7 +422,7 @@ export function MatchScorerPanel({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-muted-foreground uppercase">
+            <label className="text-base font-semibold text-muted-foreground uppercase">
               {t("resultTextOptional")}
             </label>
             <input
@@ -427,13 +430,13 @@ export function MatchScorerPanel({
               value={resultText}
               onChange={(e) => setResultText(e.target.value)}
               placeholder={liveOutcome.summary}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
+              className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
             />
           </div>
 
           <div className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase">
+              <label className="text-base font-semibold text-muted-foreground uppercase">
                 {t("playerOfTheMatch")}
               </label>
               <input
@@ -441,13 +444,13 @@ export function MatchScorerPanel({
                 value={playerOfMatch}
                 onChange={(e) => setPlayerOfMatch(e.target.value)}
                 placeholder={t("playerOfTheMatchPlaceholder")}
-                className="mt-1 min-h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
               />
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground uppercase">
+                <span className="text-base font-semibold text-muted-foreground uppercase">
                   {t("topPerformers")}
                 </span>
                 {topPerformers.length < 6 && (
@@ -456,7 +459,7 @@ export function MatchScorerPanel({
                     onClick={() =>
                       setTopPerformers((prev) => [...prev, { name: "", note: "" }])
                     }
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary"
+                    className="inline-flex items-center gap-1 text-base font-semibold text-primary"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {t("addTopPerformer")}
@@ -474,7 +477,7 @@ export function MatchScorerPanel({
                         prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
                       )
                     }
-                    className="min-h-10 flex-1 rounded-lg border border-border bg-background px-2.5 text-sm"
+                    className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
                   />
                   <input
                     type="text"
@@ -485,7 +488,7 @@ export function MatchScorerPanel({
                         prev.map((row, i) => (i === idx ? { ...row, note: e.target.value } : row)),
                       )
                     }
-                    className="min-h-10 flex-1 rounded-lg border border-border bg-background px-2.5 text-sm"
+                    className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
                   />
                   <button
                     type="button"
@@ -522,17 +525,17 @@ export function MatchScorerPanel({
 
       {/* Notes */}
       <div>
-        <label className="text-xs font-semibold text-muted-foreground uppercase">{t("notes")}</label>
+        <label className="text-base font-semibold text-muted-foreground uppercase">{t("notes")}</label>
         <textarea
           rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-sm"
+          className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-base"
         />
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-base font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
           {error}
         </div>
       )}
@@ -580,7 +583,7 @@ export function MatchScorerPanel({
             {missing}
           </p>
         )}
-        <button
+        {!finished && <button
           type="button"
           disabled={saving}
           onClick={() => handleSubmit("IN_PROGRESS")}
@@ -588,7 +591,7 @@ export function MatchScorerPanel({
         >
           <Save className="h-5 w-5" aria-hidden="true" />
           {t("saveDraft")}
-        </button>
+        </button>}
         <button
           type="button"
           aria-expanded={askStopped}

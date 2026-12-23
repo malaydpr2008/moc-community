@@ -9,6 +9,7 @@ from django.db import transaction
 
 from core.history import record
 from events.models import ActivityModule, CategoryModule, EventCategory
+from events.services.caps import is_fun_module
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,8 @@ def combine_names(
 
 
 def default_bracket_format(module: ActivityModule) -> str:
+    if is_fun_module(module):
+        return EventCategory.Format.DIRECT_PODIUM
     if module.template_type in (
         ActivityModule.TemplateType.JUDGE_RUBRIC,
         ActivityModule.TemplateType.PARTICIPATION,

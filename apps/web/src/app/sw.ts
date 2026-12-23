@@ -73,6 +73,15 @@ const serwist = new Serwist({
   },
 });
 
+// Sync goes straight to the server. Nothing of it is ever stored, and through the worker a download
+// would go on after its page was closed or loaded again, until no connection was left for the pages.
+self.addEventListener("fetch", (event: FetchEvent) => {
+  const url = new URL(event.request.url);
+  if (url.origin === self.location.origin && url.pathname.startsWith("/api/v1/sync/")) {
+    event.stopImmediatePropagation();
+  }
+});
+
 serwist.addEventListeners();
 
 self.addEventListener("activate", (event: ExtendableEvent) => {

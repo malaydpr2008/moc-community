@@ -19,6 +19,7 @@ import { missingFields, signInHref, welcomePath } from "@/lib/join";
 import { askAgainIn, askKey, codePath, wantedBefore } from "@/lib/match-code";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const MAIN = "bg-primary text-primary-foreground hover:bg-primary-strong";
 
@@ -159,7 +160,7 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
           )}
         </div>
       )}
-      {(!data || isLoading) && !problem && <div aria-busy="true" className="h-56 animate-pulse rounded-xl bg-secondary" />}
+      {(!data || isLoading) && !problem && <LoadingBox className="h-56 rounded-xl bg-secondary" />}
 
       <div aria-live="polite" className="space-y-4">
         {state === "OVER" && <p className={NOTHING_BOX}>{t("over")}</p>}

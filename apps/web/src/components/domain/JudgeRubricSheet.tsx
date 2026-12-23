@@ -239,8 +239,8 @@ export function JudgeRubricSheet({
 
   if (sortedPerformances.length === 0) {
     return (
-      <div className="rounded-xl border border-indigo-200 bg-white p-6 text-center dark:border-indigo-900 dark:bg-stone-900">
-        <p className="text-sm text-stone-600 dark:text-stone-300">{t("emptyLineup")}</p>
+      <div className="rounded-xl border border-border bg-white p-6 text-center dark:bg-stone-900">
+        <p className="text-base text-stone-600 dark:text-stone-300">{t("emptyLineup")}</p>
       </div>
     );
   }
@@ -248,31 +248,31 @@ export function JudgeRubricSheet({
   return (
     <div className="space-y-4 pb-24">
       {/* Indigo Cultural Header */}
-      <div className="rounded-2xl bg-indigo-600 p-4 text-white shadow-sm">
+      <div className="rounded-2xl bg-foreground p-4 text-background shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-medium text-indigo-100">
+            <p className="text-base font-medium opacity-80">
               {festivalTitle} · {moduleName}
             </p>
             <h1 className="text-lg font-bold sm:text-xl">{categoryName}</h1>
-            <p className="text-xs text-indigo-100">{judgeName}</p>
+            <p className="text-base opacity-80">{judgeName}</p>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold tabular-nums">
+            <span className="rounded-full bg-background/20 px-3 py-1 text-base font-bold tabular-nums">
               {t("scoredProgress", { scored: scoredCount, total: sortedPerformances.length })}
             </span>
             {winnersPublished && (
-              <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-stone-900">
+              <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-base font-bold text-stone-900">
                 {t("winnersPublishedBadge")}
               </span>
             )}
           </div>
         </div>
-        <p className="mt-2 text-xs text-indigo-100/90">{t("judgeIsolationNotice")}</p>
+        <p className="mt-2 text-base opacity-80">{t("judgeIsolationNotice")}</p>
       </div>
 
       {winnersPublished && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-base font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
           {t("winnersLockedBanner")}
         </div>
       )}
@@ -297,22 +297,22 @@ export function JudgeRubricSheet({
                   }}
                   className={`flex min-h-12 shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition lg:w-full ${
                     isSelected
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-950 shadow-sm dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-100"
-                      : "border-stone-200 bg-white text-stone-800 hover:border-indigo-300 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200"
+                      ? "border-foreground bg-secondary text-foreground shadow-sm"
+                      : "border-stone-200 bg-white text-stone-800 hover:border-primary dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200"
                   }`}
                 >
                   <div className="min-w-0">
-                    <span className="text-xs font-bold text-indigo-600 tabular-nums dark:text-indigo-400">
+                    <span className="text-base font-bold text-muted-foreground tabular-nums">
                       #{perf.order_number}
                     </span>{" "}
-                    <span className="truncate text-sm font-semibold">{perf.performer_name}</span>
+                    <span className="truncate text-base font-semibold">{perf.performer_name}</span>
                     {perf.title_or_topic && (
-                      <p className="hidden truncate text-xs text-stone-500 lg:block">
+                      <p className="hidden truncate text-base text-stone-500 lg:block">
                         {perf.title_or_topic}
                       </p>
                     )}
                   </div>
-                  <div className="shrink-0 text-xs font-bold tabular-nums">
+                  <div className="shrink-0 text-base font-bold tabular-nums">
                     {isAbsent ? (
                       <span className="rounded bg-stone-200 px-1.5 py-0.5 text-stone-600 dark:bg-stone-800 dark:text-stone-400">
                         {t("statusAbsent")}
@@ -342,43 +342,43 @@ export function JudgeRubricSheet({
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-200 pb-3 dark:border-stone-800">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white tabular-nums">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-foreground text-base font-bold text-background tabular-nums">
                       #{activePerf.order_number}
                     </span>
                     <h2 className="text-lg font-bold text-stone-900 dark:text-stone-100">
                       {activePerf.performer_name}
                     </h2>
                     {existingScore?.is_submitted && (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-base font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
                         {t("submittedBadge")}
                       </span>
                     )}
                     {existingScore && !existingScore.is_submitted && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-base font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                         {t("draftBadge")}
                       </span>
                     )}
                   </div>
                   {activePerf.title_or_topic && (
-                    <p className="mt-1 text-sm font-medium text-indigo-700 dark:text-indigo-300">
+                    <p className="mt-1 text-base font-medium text-foreground">
                       “{activePerf.title_or_topic}”
                     </p>
                   )}
                 </div>
 
                 {/* Live Total Readout */}
-                <div className="rounded-xl bg-indigo-50 px-3.5 py-2 text-right dark:bg-indigo-950/60">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                <div className="rounded-xl bg-secondary px-3.5 py-2 text-right">
+                  <p className="text-base font-semibold uppercase tracking-wide text-foreground">
                     {t("totalScoreLabel")}
                   </p>
-                  <p className="text-2xl font-extrabold text-indigo-900 tabular-nums dark:text-indigo-100">
-                    {liveTotal} <span className="text-sm font-medium text-indigo-500">/ {maxTotal}</span>
+                  <p className="text-2xl font-extrabold text-foreground tabular-nums">
+                    {liveTotal} <span className="text-base font-medium text-muted-foreground">/ {maxTotal}</span>
                   </p>
                 </div>
               </div>
 
               {activePerf.status === "ABSENT" && (
-                <div className="mt-3 rounded-lg bg-stone-100 px-3 py-2 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <div className="mt-3 rounded-lg bg-stone-100 px-3 py-2 text-base font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                   {t("absentPerformerNotice")}
                 </div>
               )}
@@ -400,10 +400,10 @@ export function JudgeRubricSheet({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                          <p className="text-base font-bold text-stone-900 dark:text-stone-100">
                             {crit.label}
                           </p>
-                          <p className="text-xs text-stone-500">
+                          <p className="text-base text-stone-500">
                             0 – {crit.max_score}
                             {crit.weight !== 1 ? ` × ${crit.weight}` : ""}
                           </p>
@@ -433,7 +433,7 @@ export function JudgeRubricSheet({
                                 setCriterionValue(crit.key, crit.max_score, parsed);
                               }
                             }}
-                            className="h-12 w-16 rounded-xl border border-indigo-300 bg-white text-center text-base font-extrabold text-indigo-900 tabular-nums dark:border-indigo-700 dark:bg-stone-900 dark:text-indigo-100"
+                            className="h-12 w-16 rounded-xl border border-border bg-white text-center text-base font-extrabold text-foreground tabular-nums dark:bg-stone-900"
                           />
                           <button
                             type="button"
@@ -459,10 +459,10 @@ export function JudgeRubricSheet({
                                 type="button"
                                 disabled={isLocked}
                                 onClick={() => setCriterionValue(crit.key, crit.max_score, num)}
-                                className={`h-12 min-w-12 rounded-lg text-sm font-bold tabular-nums transition ${
+                                className={`h-12 min-w-12 rounded-lg text-base font-bold tabular-nums transition ${
                                   selected
-                                    ? "bg-indigo-600 text-white shadow-sm"
-                                    : "border border-stone-300 bg-white text-stone-700 hover:border-indigo-400 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200"
+                                    ? "bg-foreground text-background shadow-sm"
+                                    : "border border-stone-300 bg-white text-stone-700 hover:border-primary dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200"
                                 } disabled:opacity-40`}
                               >
                                 {num}
@@ -478,7 +478,7 @@ export function JudgeRubricSheet({
 
               {/* Private Judge Remarks */}
               <div className="mt-4">
-                <label className="mb-1 block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                <label className="mb-1 block text-base font-semibold text-stone-700 dark:text-stone-300">
                   {t("privateRemarksLabel")}
                 </label>
                 <textarea
@@ -487,7 +487,7 @@ export function JudgeRubricSheet({
                   value={activeDraft.comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder={t("privateRemarksPlaceholder")}
-                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
                 />
               </div>
 
@@ -509,9 +509,9 @@ export function JudgeRubricSheet({
       {/* Sticky Footer Action Bar */}
       <div className="fixed inset-x-0 bottom-14 z-30 border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:bottom-0 dark:border-stone-800 dark:bg-stone-950/95">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-          <div className="text-xs font-semibold text-stone-600 tabular-nums dark:text-stone-300">
+          <div className="text-base font-semibold text-stone-600 tabular-nums dark:text-stone-300">
             {t("totalScoreLabel")}:{" "}
-            <span className="text-base font-extrabold text-indigo-700 dark:text-indigo-300">
+            <span className="text-base font-extrabold text-foreground">
               {liveTotal} / {maxTotal}
             </span>
           </div>
@@ -520,7 +520,7 @@ export function JudgeRubricSheet({
               type="button"
               disabled={saving || isLocked}
               onClick={() => handleSave(false)}
-              className="min-h-12 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+              className="min-h-12 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-base font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
             >
               {t("saveDraftBtn")}
             </button>
@@ -528,7 +528,7 @@ export function JudgeRubricSheet({
               type="button"
               disabled={saving || isLocked}
               onClick={() => handleSave(true)}
-              className="min-h-12 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
+              className="min-h-12 rounded-xl bg-foreground px-5 py-2.5 text-base font-bold text-background shadow-sm hover:opacity-90 disabled:opacity-40"
             >
               {t("submitScoreBtn")}
             </button>

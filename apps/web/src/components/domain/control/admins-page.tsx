@@ -23,6 +23,7 @@ import { takeVolunteerTask } from "@/lib/events/volunteer-api";
 import { dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const AREAS: EventAdminArea[] = ["PEOPLE", "GAMES", "STAGE"];
 const MAY = ["volunteers", "start", "results", "news", "call"] as const;
@@ -96,7 +97,7 @@ export function AdminsPage({ slug }: { slug: string }) {
       <>
         <Head title={t("title")} back={`/work/events/${slug}`} />
         {alert}
-        {!problem && <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />}
+        {!problem && <LoadingBox className="h-72 rounded-xl bg-secondary" />}
       </>,
     );
   }

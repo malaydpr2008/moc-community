@@ -30,6 +30,7 @@ import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib
 import { pickField } from "@/lib/pick";
 import { siteName } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 interface EventData {
   festival: LocalFestivalRecord;
@@ -84,7 +85,7 @@ function useEventData(slug: string, initial: FestivalDetail | null) {
   return { data, loading };
 }
 
-function GameRow({ slug, mod, closed }: { slug: string; mod: LocalModuleRecord; closed: boolean }) {
+function GameRow({ slug, mod, closed, on }: { slug: string; mod: LocalModuleRecord; closed: boolean; on: boolean }) {
   const t = useTranslations("eventHome");
   const locale = useLocale();
   const count = mod.open_categories_count ?? mod.categories_count ?? 0;
@@ -99,7 +100,7 @@ function GameRow({ slug, mod, closed }: { slug: string; mod: LocalModuleRecord; 
           : "";
   return (
     <PlainRow href={`/events/${slug}/activities/${mod.slug}`} title={pickField(locale, mod, "name")}>
-      {[mod.live_status === "LIVE" ? t("onNow") : "", groups, closed ? t("entriesClosed") : ""]
+      {[on ? t("onNow") : "", groups, closed ? t("entriesClosed") : ""]
         .filter(Boolean)
         .join(" · ")}
     </PlainRow>
@@ -107,7 +108,7 @@ function GameRow({ slug, mod, closed }: { slug: string; mod: LocalModuleRecord; 
 }
 
 /** Cultural programs and fun games are many and small: one line that opens to all of them. */
-function GameGroup({ slug, title, modules }: { slug: string; title: string; modules: LocalModuleRecord[] }) {
+function GameGroup({ slug, title, modules, live }: { slug: string; title: string; modules: LocalModuleRecord[]; live: readonly string[] }) {
   const locale = useLocale();
   if (modules.length === 0) return null;
   return (
@@ -127,7 +128,7 @@ function GameGroup({ slug, title, modules }: { slug: string; title: string; modu
         </summary>
         <PlainList className="mb-2 border-l-4 border-accent pl-4">
           {modules.map((m) => (
-            <GameRow key={m.id} slug={slug} mod={m} closed={hasPassed(m.entries_close_at)} />
+            <GameRow key={m.id} slug={slug} mod={m} closed={hasPassed(m.entries_close_at)} on={live.includes(m.slug)} />
           ))}
         </PlainList>
       </details>
@@ -139,12 +140,15 @@ function EventHero({
   festival,
   plan,
   liveCount,
+  canAsk,
   shareText,
 }: {
   festival: LocalFestivalRecord;
   plan: HomePlan;
   shareText: string;
   liveCount: number;
+  /** At least one game has not begun, so that a late entry can still be sent. */
+  canAsk: boolean;
 }) {
   const t = useTranslations("eventHome");
   const locale = useLocale();
@@ -177,7 +181,7 @@ function EventHero({
       <Link href={`${base}/digitize`} className={quiet}>
         {t("register")}
       </Link>
-    ) : plan.register === "late" ? (
+    ) : plan.register === "late" && canAsk ? (
       <Link href={`${base}/digitize`} className={quiet}>
         {t("askLate")}
       </Link>
@@ -312,7 +316,7 @@ export function EventHome({
 
   if (!data) {
     return loading ? (
-      <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />
+      <LoadingBox className="h-72 rounded-xl bg-secondary" />
     ) : (
       <div className="space-y-3 py-8 text-center">
         <p className="text-lg">{tEvents("festivalNotFound")}</p>
@@ -387,11 +391,12 @@ export function EventHome({
               key={m.id}
               slug={festival.slug}
               mod={m}
+              on={live.some((item) => item.module_slug === m.slug)}
               closed={plan.register === "open" && hasPassed(m.entries_close_at)}
             />
           ))}
-          <GameGroup slug={festival.slug} title={t("cultural")} modules={cultural} />
-          <GameGroup slug={festival.slug} title={t("fun")} modules={fun} />
+          <GameGroup slug={festival.slug} title={t("cultural")} modules={cultural} live={live.map((x) => x.module_slug)} />
+          <GameGroup slug={festival.slug} title={t("fun")} modules={fun} live={live.map((x) => x.module_slug)} />
         </PlainList>
       )}
     </section>
@@ -399,7 +404,7 @@ export function EventHome({
 
   return (
     <div className="space-y-7 lg:space-y-10">
-      <EventHero festival={festival} plan={plan} liveCount={live.length} shareText={shareText} />
+      <EventHero festival={festival} plan={plan} liveCount={live.length} canAsk={modules.some((m) => (m.live_status ?? "UPCOMING") === "UPCOMING")} shareText={shareText} />
       <StaffBar slug={festival.slug} festivalId={festival.id} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">

@@ -2,23 +2,16 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/routing";
 import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 import { sideName } from "@/lib/draw";
 
 interface BracketTreeDesktopProps {
   matches: LocalMatchRecord[];
-  canScore?: boolean;
-  isInnings?: boolean;
-  onSelectMatch?: (match: LocalMatchRecord) => void;
 }
 
 export function BracketTreeDesktop({
   matches,
-  canScore = false,
-  isInnings = false,
-  onSelectMatch,
 }: BracketTreeDesktopProps) {
   const t = useTranslations("events");
 
@@ -99,25 +92,6 @@ export function BracketTreeDesktop({
                       <div className="mt-2 text-xs font-semibold text-muted-foreground tabular-nums">
                         {summary}
                       </div>
-                    )}
-
-                    {canScore && !isBye && match.side_a_registration_id && match.side_b_registration_id && (
-                      isInnings ? (
-                        <Link
-                          href={`/work/scorecard/${match.id}`}
-                          className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
-                        >
-                          {t("scoreMatch")}
-                        </Link>
-                      ) : onSelectMatch ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectMatch(match)}
-                          className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20"
-                        >
-                          {t("scoreMatch")}
-                        </button>
-                      ) : null
                     )}
                   </div>
                 );

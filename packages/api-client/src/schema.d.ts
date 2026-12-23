@@ -454,7 +454,11 @@ export interface paths {
          * @description Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue.
          */
         put: operations["configureCategoryCallingQueue"];
-        post?: never;
+        /**
+         * Fit the stage list to the entries, for whoever keeps the order
+         * @description Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue.
+         */
+        post: operations["bringEntriesToStage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8382,6 +8386,7 @@ export interface components {
             made_at: string;
             made_by: string;
             entries: number;
+            team_players: number;
             people: number;
             /** Format: date-time */
             undone_at: string | null;
@@ -10008,6 +10013,12 @@ export interface components {
             value_label_hi: string;
             is_public: boolean;
         };
+        StageListFilled: {
+            added: number;
+            /** @description Entries that a locked order keeps out */
+            waiting: number;
+            performances: components["schemas"]["PerformanceEntry"][];
+        };
         StandingsRow: {
             /** Format: uuid */
             registration_id: string;
@@ -11601,6 +11612,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallingQueueResponse"];
+                };
+            };
+        };
+    };
+    bringEntriesToStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageListFilled"];
                 };
             };
         };
@@ -17478,6 +17510,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SyncPullResponse"];
                 };
+            };
+            /** @description Busy with other first downloads; ask again soon */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

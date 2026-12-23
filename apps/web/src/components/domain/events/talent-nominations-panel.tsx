@@ -34,6 +34,7 @@ import { ceremonyPlace } from "@/lib/events/ceremony";
 import { pick } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 function formatDateTime(iso: string | null | undefined, locale: string): string {
   if (!iso) return "";
@@ -490,7 +491,7 @@ export function TalentNominationsPanel({
       {loading ? (
         <div className="space-y-3">
           <div className="h-44 animate-pulse rounded-2xl border border-border bg-secondary/50" />
-          <div className="h-44 animate-pulse rounded-2xl border border-border bg-secondary/50" />
+          <LoadingBox className="h-44 rounded-2xl border border-border bg-secondary/50" />
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center">

@@ -7,11 +7,9 @@ import type { LocalPerformanceRecord } from "@/lib/offline/db";
 import { pick } from "@/lib/pick";
 
 interface Props {
-  templateType: string;
   winnersPublished: boolean;
   performances: LocalPerformanceRecord[];
   villageByRegId?: Record<string, string>;
-  callingQueueLocked?: boolean;
   callingSessionStartsAt?: string | null;
   callingStageLabel?: string;
   callingStageLabelHi?: string;
@@ -34,11 +32,9 @@ function formatSessionStart(iso: string | null | undefined, locale: string): str
 }
 
 export function CulturalLineupView({
-  templateType,
   winnersPublished,
   performances,
   villageByRegId = {},
-  callingQueueLocked = false,
   callingSessionStartsAt = null,
   callingStageLabel = "",
   callingStageLabelHi = "",
@@ -48,10 +44,6 @@ export function CulturalLineupView({
   const t = useTranslations("cultural");
   const tQueue = useTranslations("callingQueue");
   const locale = useLocale();
-  const isParticipation = templateType === "PARTICIPATION";
-  const [tab, setTab] = useState<"lineup" | "winners">(
-    winnersPublished && !isParticipation ? "winners" : "lineup",
-  );
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const sortedLineup = useMemo(
@@ -70,26 +62,11 @@ export function CulturalLineupView({
   const stageText = pick(locale, callingStageLabel, callingStageLabelHi);
   const sessionStartText = formatSessionStart(callingSessionStartsAt, locale);
   const showCallingBanner =
-    callingQueueLocked ||
     Boolean(sessionStartText) ||
     Boolean(stageText) ||
     computedNowOnStage !== null ||
     computedUpNext !== null;
 
-  const winnersList = useMemo(() => {
-    if (isParticipation) {
-      return sortedLineup.filter((p) => Boolean(p.award_label));
-    }
-    if (!winnersPublished) return [];
-    return [...performances]
-      .filter((p) => p.final_rank != null || Boolean(p.award_label))
-      .sort((a, b) => {
-        const ra = a.final_rank ?? 9999;
-        const rb = b.final_rank ?? 9999;
-        if (ra !== rb) return ra - rb;
-        return a.order_number - b.order_number;
-      });
-  }, [performances, sortedLineup, isParticipation, winnersPublished]);
 
   const statusBadge = (st: string) => {
     if (st === "PERFORMING") {
@@ -143,11 +120,6 @@ export function CulturalLineupView({
                 {tQueue("upNextBanner", { slot: computedUpNext })}
               </span>
             )}
-            {callingQueueLocked && (
-              <span className="inline-flex items-center rounded-full bg-background px-3 py-1 text-base font-semibold">
-                {tQueue("lockedBadge")}
-              </span>
-            )}
           </div>
           {(sessionStartText || stageText) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base font-medium text-foreground">
@@ -168,34 +140,7 @@ export function CulturalLineupView({
         </div>
       )}
 
-      {/* Sub-tabs: Lineup & Order | Final Winners / Highlights */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setTab("lineup")}
-          className={`min-h-12 rounded-lg border px-4 text-base font-semibold ${
-            tab === "lineup"
-              ? "border-primary bg-accent text-accent-foreground"
-              : "border-input hover:border-primary"
-          }`}
-        >
-          {t("tabLineup")} ({sortedLineup.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("winners")}
-          className={`min-h-12 rounded-lg border px-4 text-base font-semibold ${
-            tab === "winners"
-              ? "border-primary bg-accent text-accent-foreground"
-              : "border-input hover:border-primary"
-          }`}
-        >
-          {isParticipation ? t("tabHighlights") : t("tabWinners")}
-        </button>
-      </div>
-
-      {tab === "lineup" ? (
-        sortedLineup.length === 0 ? (
+      {sortedLineup.length === 0 ? (
           <div className="text-base text-muted-foreground">
             {t("emptyLineup")}
           </div>
@@ -239,113 +184,39 @@ export function CulturalLineupView({
                       ★ {perf.award_label}
                     </span>
                   )}
-                  {statusBadge(perf.status)}
+                  {winnersPublished && perf.computed_total_score != null && (
+                    <strong className="text-lg tabular-nums">{perf.computed_total_score.toFixed(2)}</strong>
+                  )}
+                  {!winnersPublished && statusBadge(perf.status)}
                 </div>
+                {winnersPublished && (perf.public_judge_breakdown ?? []).length > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={expandedId === perf.id}
+                    onClick={() => setExpandedId(expandedId === perf.id ? null : perf.id)}
+                    className="min-h-12 text-base font-semibold text-primary underline underline-offset-4"
+                  >
+                    {t(expandedId === perf.id ? "hideBreakdownBtn" : "publicBreakdownTitle")}
+                  </button>
+                )}
+                {expandedId === perf.id && (
+                  <ul className="w-full space-y-1.5">
+                    {(perf.public_judge_breakdown ?? []).map((jb, i) => (
+                      <li key={i} className="flex flex-wrap justify-between gap-2 rounded-lg bg-secondary px-3 py-2 tabular-nums">
+                        <strong>{jb.judge_label}</strong>
+                        <span>
+                          {Object.entries(jb.criterion_scores)
+                            .map(([k, v]) => `${k}: ${v}`)
+                            .join(", ")}{" "}
+                          <strong>= {jb.total_score}</strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ))}
           </div>
-        )
-      ) : !isParticipation && !winnersPublished ? (
-        <div className="text-base text-muted-foreground">
-          {t("winnersNotPublishedYet")}
-        </div>
-      ) : winnersList.length === 0 ? (
-        <div className="text-base text-muted-foreground">
-          {t("noHighlightsYet")}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {winnersList.map((perf) => {
-            const breakdown = perf.public_judge_breakdown ?? [];
-            const isExpanded = expandedId === perf.id;
-            return (
-              <div key={perf.id} className="border-t border-border py-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {perf.final_rank != null && (
-                        <span className="rounded-full bg-primary px-2.5 py-0.5 text-base font-extrabold text-primary-foreground tabular-nums">
-                          {t("rankBadge", { rank: perf.final_rank })}
-                        </span>
-                      )}
-                      {perf.award_label && (
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-base font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                          ★ {perf.award_label}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="mt-2 text-base font-bold text-foreground">
-                      {perf.performer_name}
-                      {villageByRegId[perf.registration_id] ? (
-                        <span className="ml-1.5 text-base font-normal text-muted-foreground">
-                          ({villageByRegId[perf.registration_id]})
-                        </span>
-                      ) : null}
-                    </h3>
-                    {perf.title_or_topic && (
-                      <p className="text-base text-muted-foreground">
-                        “{perf.title_or_topic}”
-                      </p>
-                    )}
-                    {perf.performer_age_group && (
-                      <p className="mt-0.5 text-base text-muted-foreground">
-                        {perf.performer_age_group}
-                      </p>
-                    )}
-                  </div>
-
-                  {!isParticipation && perf.computed_total_score != null && (
-                    <div className="rounded-xl px-3 text-right">
-                      <p className="text-base font-semibold text-muted-foreground">
-                        {t("computedMeanLabel")}
-                      </p>
-                      <p className="text-lg font-bold tabular-nums">
-                        {perf.computed_total_score.toFixed(2)}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {breakdown.length > 0 && (
-                  <div className="mt-3 border-t border-border pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(isExpanded ? null : perf.id)}
-                      className="min-h-12 text-base font-semibold text-primary underline underline-offset-4"
-                    >
-                      {isExpanded ? t("hideBreakdownBtn") : t("publicBreakdownTitle")} (
-                      {breakdown.length})
-                    </button>
-                    {isExpanded && (
-                      <div className="mt-2 space-y-1.5">
-                        {breakdown.map((jb, i) => (
-                          <div
-                            key={`${perf.id}-jb-${i}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-base"
-                          >
-                            <span className="font-bold ">
-                              {jb.judge_label}
-                            </span>
-                            <div className="flex flex-wrap items-center gap-2 text-muted-foreground tabular-nums">
-                              {Object.entries(jb.criterion_scores).map(([k, v]) => (
-                                <span key={k}>
-                                  {k}: <strong>{v}</strong>
-                                </span>
-                              ))}
-                              <span className="font-bold text-foreground">
-                                = {jb.total_score}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
       )}
     </div>
   );

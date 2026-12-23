@@ -266,6 +266,26 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 253 | The menu and the tabs show only what this person may do. Whoever scores single matches sees no Control, no draw and no winners there | A button the server refuses confuses people | Our choice | [039 plan](../specs/039-organizer-workspace-redesign/plan.md) |
 | 254 | The first download of a phone asks the database once for each kind of thing, not once for each person. A test guards it | It took 15 to 20 seconds in our test, and every save waited behind it | Our choice | [039 plan](../specs/039-organizer-workspace-redesign/plan.md) |
 
+## 2026-12-24, made while checking the whole site before the event
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 255 | The old page for typing places directly is removed. Places are written on the page of the game or in Control; the old address leads to the workspace | Two ways to do one thing, and the old one froze | Owner asked | This log |
+| 256 | A phone gets one first download at a time, and scores are sent beside it. The server answers "busy" and the phone tries again by itself | Forty phones starting together could fill the memory of the server | Our choice | This log |
+| 257 | The server of the site answers with threads and is not restarted after a number of requests | A restart in the middle of a match looks like a freeze | Our choice | This log |
+| 258 | Every request has a time limit. No internet is an ordinary answer, not an error | A page that waits for ever looks frozen | Our choice | This log |
+| 259 | A page that loads says so after a moment, and offers to try again after a longer one | Grey boxes that never end tell nobody what to do | Our choice | This log |
+| 260 | The first page of the workspace shows only what is used today. Parts nobody opens any more are deleted | Old parts confuse volunteers | Owner asked | [039 tasks](../specs/039-organizer-workspace-redesign/tasks.md) |
+| 261 | The stage list fills itself from the entries when somebody who keeps the order opens it. A locked order never changes; the page says how many wait | No page could fill it, so no stage program could run | Our choice | This log |
+| 262 | Fun games that come in from a sheet are races: only 1st, 2nd and 3rd place, no draw | They stood in the lists as knockouts nobody wants to draw | Our choice | This log |
+| 263 | Winners of a judged program come from the marks: the page shows all marks and fills in the first three once every judge is done. Equal marks share a place, and the organizer decides | The marks were stored, but no page showed them | Our choice | This log |
+| 264 | Games with boards have no shorter last board and no lead of two | Those are rules of rally games | Our choice | This log |
+| 265 | A finished match is corrected or opened again on purpose, never by saving the score form once more | A second tap could take a result back | Our choice | This log |
+| 266 | On public pages "On now" means that a match or a performance is running, not that the game has begun. Lunch leaves the list once something after it has begun | Finished games stood there as "On now" | Our choice | This log |
+| 267 | The page for a big screen is new and small: what is on, what comes next, the last results. The full TV stays in spec 042 | The old one called lunch "live" and had its own, wrong rules | Our choice | [042](../specs/042-live-schedule-and-controllers/spec.md) |
+| 268 | Nobody scores from the public page of a game any more. Scoring starts in Control, on the page of the match or with its code | Its buttons were shown to volunteers whom the server refuses | Our choice | This log |
+| 269 | When every game has begun, the site no longer offers a late entry and says to speak to the organizer | The form could only refuse at its second step | Our choice | This log |
+
 ## 2026-12-22, made while building volunteers
 
 | No. | Decision | Why | State | Where |

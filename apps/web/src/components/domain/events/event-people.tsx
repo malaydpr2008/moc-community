@@ -13,6 +13,7 @@ import { downloadPeopleList } from "@/lib/events/ops-api";
 import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const FILTERS: PeopleFilter[] = ["all", "same", "over", "several", "sharing", "nodob", "nophone"];
 /** So many people at once on the screen; paper gets all. */
@@ -289,7 +290,7 @@ export function EventPeoplePage({
         </p>
       )}
       {!data && !problem && (
-        <div className="h-40 animate-pulse rounded-xl border border-border bg-card" />
+        <LoadingBox className="h-40 rounded-xl border border-border bg-card" />
       )}
 
       {data && counts && (

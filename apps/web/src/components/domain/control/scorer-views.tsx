@@ -18,6 +18,7 @@ import { timeInWords } from "@/lib/events/event-home";
 import { askedFor, forScorers, giveAnswer, hasNextHere, withoutScorer, type GiveAnswer } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Another admin may give a match at the same time, so an open page asks again. */
 const AGAIN_MS = 10_000;
@@ -244,7 +245,7 @@ export function ScorerView({
         {answer?.kind === "problem" && <p className={PROBLEM}>{t(`problem.${answer.code}`)}</p>}
       </div>
 
-      {!data && !answer && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !answer && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
 
       {data && answer?.kind !== "gone" && answer?.kind !== "taken" && (
         <>

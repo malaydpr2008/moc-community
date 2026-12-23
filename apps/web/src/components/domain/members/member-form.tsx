@@ -318,7 +318,7 @@ export function MemberForm({
                       .join(" · ")}
                   </span>
                 </span>
-                <Link href={`/work/members/${m.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary">
+                <Link href={`/work/members/${m.id}`} className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary">
                   {t("form.openExisting")}
                 </Link>
               </li>

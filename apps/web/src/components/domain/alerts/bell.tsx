@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Link, usePathname } from "@/i18n/routing";
 import { onlyScoresMatches, worksInControl } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** The bell on every page: what concerns this member, and for the site admin the rights of people. */
 export function BellButton({ alerts }: { alerts: MyAlertsState }) {
@@ -89,7 +90,7 @@ export function BellButton({ alerts }: { alerts: MyAlertsState }) {
           ) : (
             <>
               {offline && <p className={PROBLEM}>{t("offline")}</p>}
-              {!items && !offline && <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary" />}
+              {!items && !offline && <LoadingBox className="h-40 rounded-xl bg-secondary" />}
               {items && items.length > 0 && <AlertLines items={items} onGo={close} onAsked={load} />}
               {items && items.length === 0 && <p className="rounded-xl bg-secondary p-4">{t("nothing")}</p>}
               {slug && (works || writes) && (

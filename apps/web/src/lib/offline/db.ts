@@ -37,6 +37,8 @@ export interface LocalFestivalRecord {
   max_total_per_person?: number | null;
   entries_open_at?: string | null;
   entries_close_at?: string | null;
+  /** ADR 0017: only a site admin changes the lists. */
+  lists_locked?: boolean;
   title_hi?: string;
   slug: string;
   description?: string;

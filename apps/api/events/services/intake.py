@@ -49,6 +49,7 @@ from events.services.caps import (
     is_cultural_module,
     place_limit,
 )
+from events.services.final_lists import need_unlocked
 from events.services.pairing import carry_from_repeated, carry_into_pair
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -199,6 +200,8 @@ def intake_state(festival: Festival, *, now: datetime | None = None) -> str:
         Festival.Status.ARCHIVED,
     ):
         return CLOSED
+    if festival.lists_locked:
+        return LATE  # ADR 0017: people can still ask, and an Admin decides.
     if not festival.public_intake_open:
         # Closed by an organizer after it was open: a late person can still ask.
         return LATE if festival.status == Festival.Status.REGISTRATION_CLOSED else CLOSED
@@ -1439,17 +1442,14 @@ def _save_intake(
     return req
 
 
-def _assert_can_override_cap(
+def _assert_may_decide(
     actor: MemberProfile, request_id: uuid.UUID | str, override_cap: bool
 ) -> None:
-    if not override_cap:
+    festival = Festival.objects.filter(registration_requests=request_id).first()
+    if festival is None:
         return
-    festival_id = (
-        RegistrationRequest.objects.filter(pk=request_id)
-        .values_list("festival_id", flat=True)
-        .first()
-    )
-    if festival_id is not None and not can_manage_festival(actor, festival_id):
+    need_unlocked(actor, festival)
+    if override_cap and not can_manage_festival(actor, festival.pk):
         raise IntakeError("override_cap_forbidden", http_status=403)
 
 
@@ -1586,7 +1586,7 @@ def approve_request(
     player_links: dict[str, dict[str, str]] | None = None,
     confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
-    _assert_can_override_cap(actor, request_id, override_cap)
+    _assert_may_decide(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={RegistrationRequest.Status.WAITING},
@@ -1778,7 +1778,7 @@ def merge_request(
     player_links: dict[str, dict[str, str]] | None = None,
     confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
-    _assert_can_override_cap(actor, request_id, override_cap)
+    _assert_may_decide(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={
@@ -1969,7 +1969,7 @@ def apply_correction(
     override_cap: bool = False,
     confirm_draw_made: bool = False,
 ) -> RegistrationRequest:
-    _assert_can_override_cap(actor, request_id, override_cap)
+    _assert_may_decide(actor, request_id, override_cap)
     req = _lock_and_check_version(
         request_id,
         allowed_statuses={RegistrationRequest.Status.WAITING},
@@ -2115,6 +2115,7 @@ def undo_auto_added(
         allowed_statuses={RegistrationRequest.Status.AUTO_ADDED},
         base_version=base_version,
     )
+    need_unlocked(actor, req.festival)
     removed = 0
     regs = list(
         EventRegistration.objects.filter(
@@ -2171,6 +2172,7 @@ def combine_pair(
     actor: MemberProfile,
 ) -> EventRegistration:
     """Combine two active needs_partner=True DOUBLES registrations into one Team pair."""
+    need_unlocked(actor, category.module.festival)
     if category.entry_type != EventCategory.EntryType.DOUBLES:
         raise IntakeError("not_doubles_category")
     if str(registration_a_id) == str(registration_b_id):
@@ -2263,6 +2265,7 @@ def build_team(
     They were checked against the limits when they signed up for this game, so nothing about
     limits changes here.
     """
+    need_unlocked(actor, category.module.festival)
     if category.entry_type not in TEAM_ENTRY_TYPES:
         raise IntakeError("not_team_category")
     wanted = {str(x) for x in registration_ids}

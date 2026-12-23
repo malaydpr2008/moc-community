@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
 
 from accounts.models import GuardianLink, MemberProfile, community_today
@@ -27,6 +28,7 @@ from events.models import (
 from events.services.intake import ACTIVE_STATUSES
 from events.services.participant_sheet import project_custom_intake_responses
 
+ANSWER_SHOWN_FOR = timedelta(days=3)
 AUTO_REJECT_AFTER_MERGE_NOTE = "Already claimed and verified"
 Relation = IdentityClaimRequest.Relation
 VALID_CLAIM_FILTERS = ("PENDING", "APPROVED", "REJECTED", "ALL")
@@ -682,6 +684,12 @@ def reject_identity_claim(
         return _serialize_claim_staff_item(refreshed, activities_map)
 
 
+def _news_for(asked: QuerySet[Any]) -> QuerySet[Any]:
+    """What still waits, and answers of the last days. Nobody is told the same thing for ever."""
+    recent = timezone.now() - ANSWER_SHOWN_FOR
+    return asked.filter(Q(status="PENDING") | Q(reviewed_at__gte=recent))
+
+
 def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str, Any]:
     """Build the signed-in member's private 'My Entries & Status' strip for one festival."""
     locked_cat_ids = _locked_category_ids(festival)
@@ -817,15 +825,14 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             "review_note": c.review_note,
             "created_at": c.created_at,
         }
-        for c in IdentityClaimRequest.objects.filter(festival=festival, requester=actor)
+        for c in _news_for(IdentityClaimRequest.objects.filter(festival=festival, requester=actor))
         .select_related("target_guest")
         .order_by("-created_at")
     ]
 
     suggestion_qs = (
-        RegistrationEditSuggestion.objects.filter(
-            festival=festival,
-            submitted_by_member=actor,
+        _news_for(
+            RegistrationEditSuggestion.objects.filter(festival=festival, submitted_by_member=actor)
         )
         .select_related("registration__member", "registration__team")
         .order_by("-created_at")[:20]

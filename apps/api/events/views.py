@@ -52,6 +52,7 @@ from events.permissions import (
     can_post_notice,
     can_score_module,
     can_view_festival,
+    is_global_admin,
     is_global_admin_or_organizer,
 )
 from events.serializers import (
@@ -196,6 +197,7 @@ from events.services.direct_podium import (
     generate_balanced_heats,
     update_podium_heat,
 )
+from events.services.final_lists import is_day_work, need_unlocked
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
@@ -233,6 +235,7 @@ FESTIVAL_RULE_FIELDS = (
     "entries_open_at",
     "entries_close_at",
     "public_intake_open",
+    "lists_locked",
 )
 MODULE_RULE_FIELDS = (
     "kind",
@@ -317,7 +320,7 @@ class FestivalListCreateView(APIView):
             )
         serializer = FestivalListSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        festival = serializer.save(created_by=profile, is_casual_bucket=False)
+        festival = serializer.save(created_by=profile, is_casual_bucket=False, lists_locked=False)
         return Response(FestivalDetailSerializer(festival).data, status=status.HTTP_201_CREATED)
 
 
@@ -369,6 +372,12 @@ class FestivalDetailView(APIView):
         has_pub = "is_published" in validated
         has_status = "status" in validated
         has_intake = "public_intake_open" in validated
+        if validated.get("lists_locked", festival.lists_locked) != festival.lists_locked:
+            if not is_global_admin(profile):
+                return Response(
+                    {"code": "admins_only", "detail": "Only Admins lock or open the final lists."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         next_pub = validated.get("is_published", festival.is_published)
         next_status = validated.get("status", prev_status)
         next_intake = validated.get("public_intake_open", festival.public_intake_open)
@@ -713,6 +722,10 @@ class ModuleDetailUpdateDeleteView(APIView):
                 {"detail": "You do not have permission to delete this module."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        if EventRegistration.objects.filter(
+            category__module=module, status__in=ACTIVE_STATUSES
+        ).exists():
+            need_unlocked(_request_profile(request), module.festival)
         # Spec 021: a bracket that was only drawn (no match started) goes with the game.
         played = Match.objects.filter(category__module=module).exclude(
             status__in=[Match.Status.SCHEDULED, Match.Status.CANCELLED]
@@ -934,6 +947,8 @@ class CategoryRegistrationListCreateView(APIView):
         # Spec 032 FR-019: like the public form, so two people cannot take the last place.
         Festival.objects.select_for_update().filter(pk=category.module.festival_id).first()
         is_staff_scorer = can_enter_people(profile, category.module)
+        if can_view_festival(profile, category.module.festival):
+            need_unlocked(profile, category.module.festival)
 
         if not is_staff_scorer:
             if not category.module.festival.is_published:
@@ -1294,6 +1309,8 @@ class RegistrationUpdateView(APIView):
         serializer = EventRegistrationUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if not (is_staff_scorer and is_day_work(registration, data)):
+            need_unlocked(profile, registration.category.module.festival)
 
         if not is_staff_scorer:
             if data.get("status") != EventRegistration.Status.WITHDRAWN:
@@ -1508,6 +1525,7 @@ class RegistrationUpdateView(APIView):
                 {"detail": "You do not have permission to remove entries from this list."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        need_unlocked(profile, registration.category.module.festival)
         try:
             draws.remove_registration(registration, actor=profile)
         except draws.DrawError as exc:
@@ -1543,6 +1561,7 @@ class CategoryPairCreateView(APIView):
         profile = _request_profile(request)
         if not can_enter_people(profile, category.module):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        need_unlocked(profile, category.module.festival)
         if category.entry_type != EventCategory.EntryType.DOUBLES:
             return Response(
                 {"detail": "Pairs can only be added to a Doubles list."},
@@ -3761,6 +3780,7 @@ class CategoryBulkEntryView(APIView):
                 {"detail": "Only the event's staff can enter people."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        need_unlocked(profile, category.module.festival)
         if category.entry_type != EventCategory.EntryType.SOLO:
             return Response(
                 {"detail": "Pairs and teams are entered one by one with their players."},
@@ -3889,6 +3909,7 @@ class MyEntriesView(APIView):
                     "category_name": cat.name,
                     "category_name_hi": cat.name_hi,
                     "can_withdraw": eligibility.can_withdraw(profile, r),
+                    "lists_locked": fest.lists_locked,
                     "calling_slot_number": perf.order_number if perf is not None else None,
                     "calling_session_starts_at": (
                         cat.calling_session_starts_at if perf is not None else None

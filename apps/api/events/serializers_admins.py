@@ -84,7 +84,13 @@ class LateGroupSerializer(serializers.Serializer):
     name = serializers.CharField(allow_blank=True)
     name_hi = serializers.CharField(allow_blank=True)
     problem = serializers.ChoiceField(
-        choices=[("", ""), ("draw_made", "Draw made"), ("full", "Full"), ("over", "Over")],
+        choices=[
+            ("", ""),
+            ("draw_made", "Draw made"),
+            ("full", "Full"),
+            ("over", "Over"),
+            ("lists_locked", "Lists locked"),
+        ],
         allow_blank=True,
     )
     free = serializers.IntegerField(allow_null=True, help_text="Null: no limit.")

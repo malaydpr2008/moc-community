@@ -88,6 +88,7 @@ export function CategoryListPanel({
   people,
   eventStartDate,
   isStageOnly = false,
+  frozen = false,
   showStaffNotes = true,
   onChanged,
 }: {
@@ -97,6 +98,8 @@ export function CategoryListPanel({
   people: EntryPerson[];
   eventStartDate: string | null;
   isStageOnly?: boolean;
+  /** The final lists are locked for this person: they see the list and cannot change it. */
+  frozen?: boolean;
   showStaffNotes?: boolean;
   onChanged?: () => void | Promise<void>;
 }) {
@@ -555,7 +558,7 @@ export function CategoryListPanel({
       </div>
 
       {/* Add controls tailored to Singles / Doubles / Teams */}
-      <div className="flex flex-wrap gap-2">
+      {!frozen && <div className="flex flex-wrap gap-2">
         {entryType === "SOLO" && (
           <>
             <button
@@ -596,9 +599,9 @@ export function CategoryListPanel({
             {t("enterTeam")}
           </Link>
         )}
-      </div>
+      </div>}
 
-      {(entryType === "SOLO" || entryType === "GROUP") && (
+      {!frozen && (entryType === "SOLO" || entryType === "GROUP") && (
         <form onSubmit={(e) => void handleQuickWalkIn(e)} className="space-y-2">
           <div className="flex flex-wrap gap-2">
             <input
@@ -653,7 +656,7 @@ export function CategoryListPanel({
         </p>
       )}
 
-      {isTeamType(entryType) && unpaired.length > 0 && (
+      {!frozen && isTeamType(entryType) && unpaired.length > 0 && (
         <TeamBuilder
           categoryId={category.id}
           singles={unpaired}
@@ -665,7 +668,7 @@ export function CategoryListPanel({
         />
       )}
 
-      {entryType === "DOUBLES" && unpaired.length > 0 && (
+      {!frozen && entryType === "DOUBLES" && unpaired.length > 0 && (
         <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 dark:bg-amber-950/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-base font-semibold text-amber-950 dark:text-amber-100">
@@ -784,7 +787,7 @@ export function CategoryListPanel({
                       <Pencil className="h-4 w-4" />
                     </button>
                   )}
-                  <button
+                  {!frozen && <button
                     type="button"
                     disabled={busy}
                     aria-label={t("removePerson", { name: reg.display_name })}
@@ -792,7 +795,7 @@ export function CategoryListPanel({
                     className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:border-destructive hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </button>}
                 </div>
               </li>
             );

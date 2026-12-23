@@ -1398,11 +1398,13 @@
       "bad_colour": "Please pick a colour.",
       "bad_role": "That role isn't in this game's list.",
       "bad_roles": "Each team role needs a name.",
+      "offline": "No internet right now. Please connect and try again.",
       "game_needed": "Please choose a game.",
       "game_hidden": "This game is switched off. Ask an Admin.",
       "left": "This player has left the team.",
       "already_in": "This person is already in the squad.",
-      "other": "Something went wrong. Please try again."
+      "other": "Something went wrong. Please try again.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "games": {
       "title": "Team games",
@@ -1474,7 +1476,8 @@
         "not_team_entry": "Make a team page for this team first.",
         "already_in": "This person is already in the team.",
         "forbidden": "Only the event's Organizers or the team's manager can do this.",
-        "entry_limit_exceeded": "This player is already at the event's limit of games."
+        "entry_limit_exceeded": "This player is already at the event's limit of games.",
+        "lists_locked": "The final lists are locked. Only a site admin can change them."
       },
       "unlinkedTitle": "{count, plural, one {# team has no team page yet} other {# teams have no team page yet}}",
       "unlinkedHint": "These teams came from the sheet import or were added by hand. Make team pages for them so you can add players, choose captains and pick each match's playing XI.",
@@ -1526,7 +1529,8 @@
         "squad_too_big": "The squad is full.",
         "name_needed": "Type the player's name.",
         "not_team_entry": "This team has no team page yet. An Organizer can make one on the team entry page.",
-        "other": "Could not add the player. Try again."
+        "other": "Could not add the player. Try again.",
+        "lists_locked": "The final lists are locked. Only a site admin can change them."
       },
       "addedOffline": "{name} added on this phone. Pick them below; the card is made when there is internet.",
       "addAsk": "Someone not on the list? Ask an Organizer or this team's manager to add them.",
@@ -1552,7 +1556,11 @@
       "publicPage": "Public team page",
       "formerTitle": "Former players",
       "bringBack": "Bring back"
-    }
+    },
+    "deleteTeam": "Delete team",
+    "deleteAsk": "Delete {name} for good? This cannot be undone. The players' cards and old results stay.",
+    "deleteYes": "Yes, delete",
+    "teamEntered": "This team is entered in {where}. Remove that entry first, then delete the team."
   },
   "library": {
     "back": "Workspace",
@@ -1738,7 +1746,8 @@
       "already_joined": "You already have an entry in this category.",
       "draw_made": "The draw is made, so you cannot withdraw. Please ask the organisers.",
       "close_before_open": "The closing time must be after the opening time.",
-      "entry_limit_exceeded": "You are already in as many games as one person may join."
+      "entry_limit_exceeded": "You are already in as many games as one person may join.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "myEntriesTitle": "My games",
     "myEntriesDesc": "The categories you have an entry in.",
@@ -1802,7 +1811,11 @@
     },
     "save": "Save and finish",
     "saving": "Saving…",
-    "later": "Not now"
+    "later": "Not now",
+    "listsLocked": "The final lists are ready, so names stay as they are. Is something wrong?",
+    "askForChange": "Ask for a correction",
+    "sendRequest": "Send a request",
+    "listsLockedClosed": "The final lists are ready. You can still send a request."
   },
   "winnersPage": {
     "title": "Winners",
@@ -2605,7 +2618,7 @@
     },
     "statusNext": {
       "WAITING": "An organizer will look at this request. Nothing more is needed from you now.",
-      "LATE": "This came after the last date. An organizer will decide whether you can play.",
+      "LATE": "This came after the lists were closed. An organizer will decide whether you can play.",
       "AUTO_ADDED": "The name is on the list.",
       "APPROVED": "The name is on the list.",
       "MERGED": "This was joined with the entry you already had.",
@@ -2706,7 +2719,8 @@
       "registration_not_found": "One selected entry could not be found for this participant.",
       "already_entered": "That partner is already entered in this activity.",
       "entryLimitExceeded": "This would go over the {bucket} limit ({current} → {combined} of {limit}). Turn on \"Allow above limit\" to continue.",
-      "entryLimitExceededShort": "This would go over the event limit. Turn on \"Allow above limit\" to continue."
+      "entryLimitExceededShort": "This would go over the event limit. Turn on \"Allow above limit\" to continue.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "filterType": {
       "ALL": "All types",
@@ -2760,7 +2774,8 @@
       "organizer_decision_only": "Only an Organizer can decide a tied or unfinished match.",
       "balls_left_out": "This phone had only a short copy of the match, so nothing was saved. Open the match again with internet.",
       "scoring_taken_over": "Another Scorer took over this match, so what you just scored was not saved. Check with them before scoring again.",
-      "rally_not_finished": "The match is not over yet: play the remaining points first."
+      "rally_not_finished": "The match is not over yet: play the remaining points first.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
     "bucketSports": "sports",
@@ -3153,7 +3168,8 @@
       "forbidden": "You do not have permission to import entries for this event.",
       "invalidFileType": "Please choose an Excel (.xlsx) or CSV (.csv) file.",
       "fileTooLarge": "This file is larger than 2 MB. Please choose a smaller file.",
-      "generic": "Could not process this file. Please check the sheet and try again."
+      "generic": "Could not process this file. Please check the sheet and try again.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "confirmButton": "{count, plural, one {Import # entry} other {Import # entries}}",
     "confirmMembersOnlyButton": "{count, plural, one {Update # player} other {Update # players}}",
@@ -3516,10 +3532,10 @@
     "noPartner": "No partner yet",
     "claimPending": "Pending",
     "claimApproved": "Approved",
-    "claimRejected": "Rejected",
+    "claimRejected": "Not confirmed",
     "editPending": "Pending",
     "editApproved": "Approved",
-    "editRejected": "Rejected",
+    "editRejected": "Not changed",
     "entryAnswers": "Answers on this entry",
     "rulesAccepted": "Rules accepted for this entry",
     "emptyHint": "Your linked entries, requests and edit suggestions appear here.",
@@ -3926,7 +3942,8 @@
     "activity_not_live": "This game or activity is not live yet. Ask the organizer to mark it Live.",
     "activity_not_live_confirm_override": "This game or activity is not live yet. Mark it Live first, then try again.",
     "already_linked": "This child is already in your profile.",
-    "withdraw_not_available": "An entry cannot be withdrawn here. Please ask the organizer."
+    "withdraw_not_available": "An entry cannot be withdrawn here. Please ask the organizer.",
+    "lists_locked": "The final lists are locked. Only a site admin can change them."
   },
   "paperworkPack": {
     "title": "Print papers",
@@ -4305,7 +4322,7 @@
     "offlineBanner": "No internet. You can fill in the form now and send it when you are connected.",
     "offlineSend": "Not sent: there is no internet. Your answers are kept on this phone. Connect and press the button again.",
     "lostReply": "The internet broke while sending. Your answers are kept. Press the button again: you will not be entered twice.",
-    "lateBanner": "The last date has passed. You can still send a late request. The organizers decide whether you can play.",
+    "lateBanner": "The lists are closed now. You can still send a request. The organizers decide whether you can play.",
     "notYet": "Digitization opens on {time}.",
     "restored": "We kept the answers you typed earlier.",
     "clear": "Clear and start again",
@@ -4622,7 +4639,8 @@
       "card_has_role": "One of them has a staff role. Only an administrator can join them.",
       "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
       "play_each_other": "They play against each other in the draw. Correct the draw first.",
-      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first."
+      "two_teams_in_group": "They are in two teams of the same group. Remove one entry first.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "download": "Download as a sheet",
     "downloadHint": "The sheet has everyone, with phone numbers. It is for staff only; please do not share it in groups.",
@@ -4656,7 +4674,8 @@
     "error": {
       "forbidden": "Only an organizer can do this.",
       "offline": "No internet. Nothing was removed.",
-      "failed": "Could not undo the import. Please try again."
+      "failed": "Could not undo the import. Please try again.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     }
   },
   "birthDate": {
@@ -5340,7 +5359,8 @@
       "phone": "Please check the phone number.",
       "already_entered": "This person is already in this group.",
       "does_not_fit": "This group is for another age, or for women or men only.",
-      "entry_limit_exceeded": "This person already has as many entries as allowed."
+      "entry_limit_exceeded": "This person already has as many entries as allowed.",
+      "lists_locked": "The final lists are locked. Only a site admin can change them."
     },
     "itIs": "It is {time} now",
     "whatStarts": "What starts now?",
@@ -5593,5 +5613,24 @@
       "updates": "Every improvement of the site appears here too. Start over to get new games of the main event.",
       "removeBefore": "Remove it before the main event begins, so that nobody mixes them up."
     }
+  },
+  "finalLists": {
+    "title": "Final lists",
+    "lock": "Lock the final lists",
+    "open": "Open the lists again",
+    "lockHint": "Do this after you have imported the final lists. Then only a site admin can change who plays, and nobody can take their name off. People can still send a request.",
+    "openHint": "The lists are locked. If you open them, organizers can change entries again and people can take their name off.",
+    "askLock": "Lock the lists now?",
+    "askOpen": "Open the lists for changes?",
+    "yesLock": "Yes, lock",
+    "yesOpen": "Yes, open",
+    "no": "No",
+    "locked": "The final lists are locked.",
+    "opened": "The lists are open for changes.",
+    "offline": "No internet right now. Please connect and try again.",
+    "failed": "That did not work. Please try again.",
+    "lockedTitle": "The final lists are locked",
+    "lockedStaff": "Only a site admin can change entries. People can still send requests, and check-in works as usual.",
+    "lockedAdmin": "Only you and other site admins can change entries. People can still send requests."
   }
 }

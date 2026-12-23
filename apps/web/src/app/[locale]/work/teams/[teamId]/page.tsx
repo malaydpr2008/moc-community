@@ -1,7 +1,7 @@
 "use client";
 
 import type { LastingTeam, SquadPlayer, TeamPerson } from "@moc-community/api-client";
-import { ArrowLeft, Eye, EyeOff, ImagePlus, UserMinus, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, ImagePlus, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,10 +16,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Link } from "@/i18n/routing";
+import { Link, useRouter } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import {
   addTeamPlayer,
   bringBackTeamPlayer,
+  deleteTeam,
   fetchTeam,
   removeTeamPlayer,
   setTeamManager,
@@ -60,6 +62,8 @@ export default function TeamPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [adding, setAdding] = useState(false);
   const [choosingManager, setChoosingManager] = useState(false);
+  const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
   const [removing, setRemoving] = useState<SquadPlayer | null>(null);
   const logoInput = useRef<HTMLInputElement>(null);
 
@@ -137,6 +141,24 @@ export default function TeamPage() {
     if (!p) return;
     const done = await run(() => removeTeamPlayer(team.id, p.id));
     if (done) setNotice({ text: t("removed", { name: p.full_name }), undo: p });
+  };
+
+  const deleteForGood = async () => {
+    setDeleting(false);
+    setBusy(true);
+    setError(null);
+    const res = await orOffline(deleteTeam(team.id));
+    setBusy(false);
+    if (res.ok) {
+      router.replace("/work/teams");
+      return;
+    }
+    setError(
+      res.error === "team_entered"
+        ? t("teamEntered", { where: String(res.errorBody?.value ?? "") })
+        : problem(res.error),
+    );
+    window.scrollTo({ top: 0 });
   };
 
   const undo = async (p: SquadPlayer) => {
@@ -368,6 +390,17 @@ export default function TeamPage() {
               {team.active ? t("hideTeam") : t("showTeam")}
             </button>
           )}
+          {team.is_staff && (
+            <button
+              type="button"
+              className={cn(btn, "text-destructive")}
+              disabled={busy}
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              {t("deleteTeam")}
+            </button>
+          )}
         </div>
       </section>
 
@@ -410,6 +443,32 @@ export default function TeamPage() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {deleting && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
+            <p className="text-base font-semibold">
+              {t("deleteAsk", { name: pickField(locale, team, "name") })}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void deleteForGood()}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-destructive px-4 font-bold text-white"
+              >
+                {t("deleteYes")}
+              </button>
+              <button type="button" onClick={() => setDeleting(false)} className={cn(btn, "flex-1")}>
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {removing && (
         <div

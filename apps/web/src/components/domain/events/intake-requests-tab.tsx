@@ -570,7 +570,8 @@ export function IntakeRequestsTab({
       if (
         errCode === "partner_not_found" ||
         errCode === "registration_not_found" ||
-        errCode === "already_entered"
+        errCode === "already_entered" ||
+        errCode === "lists_locked"
       ) {
         return t(`error.${errCode}`);
       }
@@ -1144,6 +1145,7 @@ export function IntakeRequestsTab({
         clean === "entry_limit_exceeded" ||
         clean === "already_reviewed" ||
         clean === "bracket_locked" ||
+        clean === "lists_locked" ||
         clean === "already_entered" ||
         clean === "override_cap_forbidden" ||
         clean === "invalid_registration_transition" ||

@@ -3796,7 +3796,8 @@ export interface paths {
         get: operations["getTeam"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a team that is in no event (Admins, Organizers) */
+        delete: operations["deleteTeam"];
         options?: never;
         head?: never;
         /** Change a team's name, short name, colour, area (or hide it: Admins, Organizers) */
@@ -5661,6 +5662,7 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            lists_locked?: boolean;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
@@ -5722,6 +5724,7 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            lists_locked?: boolean;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
@@ -6446,6 +6449,7 @@ export interface components {
             /** Format: uuid */
             registration_id: string | null;
             can_withdraw: boolean;
+            lists_locked: boolean;
             /** Format: date-time */
             opens_at: string | null;
             /** Format: date-time */
@@ -6980,6 +6984,7 @@ export interface components {
             category_name: string;
             category_name_hi: string;
             can_withdraw: boolean;
+            lists_locked: boolean;
             calling_slot_number?: number | null;
             /** Format: date-time */
             calling_session_starts_at?: string | null;
@@ -8015,6 +8020,7 @@ export interface components {
             entries_open_at?: string | null;
             /** Format: date-time */
             entries_close_at?: string | null;
+            lists_locked?: boolean;
             max_sports_per_person?: number | null;
             max_cultural_per_person?: number | null;
             max_total_per_person?: number | null;
@@ -8338,9 +8344,10 @@ export interface components {
          *     * `draw_made` - Draw made
          *     * `full` - Full
          *     * `over` - Over
+         *     * `lists_locked` - Lists locked
          * @enum {string}
          */
-        ProblemEnum: "draw_made" | "full" | "over";
+        ProblemEnum: "draw_made" | "full" | "over" | "lists_locked";
         PublicCoordinatorOption: {
             name: string;
             name_hi: string;
@@ -16444,6 +16451,42 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

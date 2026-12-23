@@ -2,6 +2,7 @@
 
 import type { JoinCheck } from "@moc-community/api-client";
 import { CheckCircle2, Info, UserPlus } from "lucide-react";
+import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
@@ -42,6 +43,7 @@ export function JoinPanel({
   const t = useTranslations("join");
   const tLib = useTranslations("library");
   const locale = useLocale();
+  const slug = String(useParams<{ slug: string }>()?.slug ?? "");
   const [check, setCheck] = useState<JoinCheck | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -197,7 +199,21 @@ export function JoinPanel({
               </button>
             )
           ) : (
-            <p>{t("drawMade")}</p>
+            <p>
+              {check.lists_locked ? (
+                <>
+                  {t("listsLocked")}{" "}
+                  <Link
+                    href={`/events/${slug}/participants`}
+                    className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4"
+                  >
+                    {t("askForChange")}
+                  </Link>
+                </>
+              ) : (
+                t("drawMade")
+              )}
+            </p>
           )}
         </div>
       )}
@@ -220,7 +236,17 @@ export function JoinPanel({
       {check.state === "not_yet" && <p className={quiet}>{t("notYet", { when: when(check.opens_at) })}</p>}
       {check.state === "closed" && (
         <p className={quiet}>
-          {hasPassed(check.closes_at) ? t("closedOn", { when: when(check.closes_at) }) : t("closed")}
+          {check.lists_locked ? (
+            <>
+              {t("listsLockedClosed")}{" "}
+              <Link
+                href={`/events/${slug}/digitize`}
+                className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4"
+              >
+                {t("sendRequest")}
+              </Link>
+            </>
+          ) : hasPassed(check.closes_at) ? t("closedOn", { when: when(check.closes_at) }) : t("closed")}
         </p>
       )}
       {check.state === "full" && <p className={quiet}>{t("full")}</p>}

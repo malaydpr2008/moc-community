@@ -48,6 +48,7 @@ import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel } from "@/components/domain/events/category-list-panel";
 import { EntrySettings } from "@/components/domain/events/entry-settings";
 import { EventLifecycleBar } from "@/components/domain/events/event-lifecycle-bar";
+import { FinalListsNote, FinalListsSwitch, useListsFrozen } from "@/components/domain/events/final-lists";
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
@@ -135,6 +136,7 @@ export function EventManager({ slug }: { slug: string }) {
   const tab = clampTab(search.get("tab"));
 
   const [festival, setFestival] = useState<FestivalDetail | null | undefined>(undefined);
+  const listsFrozen = useListsFrozen(festival);
   const [libraryGames, setLibraryGames] = useState<ActivityType[]>([]);
   const [people, setPeople] = useState<EntryPerson[]>([]);
   const [selectedModId, setSelectedModId] = useState<string>("");
@@ -204,6 +206,7 @@ export function EventManager({ slug }: { slug: string }) {
         max_total_per_person: detail.max_total_per_person ?? null,
         entries_open_at: detail.entries_open_at ?? null,
         entries_close_at: detail.entries_close_at ?? null,
+        lists_locked: detail.lists_locked,
         event_type: detail.event_type,
         modules_count: detail.modules_count,
         version: detail.version,
@@ -355,6 +358,7 @@ export function EventManager({ slug }: { slug: string }) {
           public_intake_open: localFest.public_intake_open,
           entries_open_at: localFest.entries_open_at,
           entries_close_at: localFest.entries_close_at,
+          lists_locked: localFest.lists_locked,
           max_sports_per_person: localFest.max_sports_per_person,
           max_cultural_per_person: localFest.max_cultural_per_person,
           max_total_per_person: localFest.max_total_per_person,
@@ -1028,6 +1032,8 @@ export function EventManager({ slug }: { slug: string }) {
         )}
       </section>
 
+      <FinalListsNote festival={festival} />
+
       {/* 6 Ordered Tabs: Details → Lists → Requests → Draws & Results → Schedule & Live → Winners */}
       <nav aria-label={t("tabsLabel")} className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
         {TABS.map((k) => {
@@ -1093,6 +1099,15 @@ export function EventManager({ slug }: { slug: string }) {
             onChanged={async (msg, err) => {
               if (msg) setNotice(msg);
               if (err) setError(err);
+              await loadFestival();
+            }}
+          />
+
+          <FinalListsSwitch
+            festival={festival}
+            onChanged={async (msg, err) => {
+              setNotice(msg);
+              setError(err ?? null);
               await loadFestival();
             }}
           />
@@ -1300,6 +1315,7 @@ export function EventManager({ slug }: { slug: string }) {
                         people={people}
                         eventStartDate={festival.start_date ?? null}
                         isStageOnly={isStageTemplate(activeModule.template_type)}
+                        frozen={listsFrozen}
                         onChanged={loadFestival}
                       />
                     </div>

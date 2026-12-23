@@ -24,6 +24,7 @@ from events.services import team_entries as te
 from events.services import team_page
 from events.services import teams as svc
 from events.services.eligibility import effective_entries_close_at
+from events.services.final_lists import is_locked_for
 from events.services.intake import normalize_intake_prompts
 from events.services.teams import TeamError
 
@@ -178,6 +179,8 @@ def _problem(exc: TeamError) -> Response:
         "override_cap_forbidden": status.HTTP_403_FORBIDDEN,
         "signed_out": status.HTTP_403_FORBIDDEN,
         "already_in": status.HTTP_409_CONFLICT,
+        "team_entered": status.HTTP_409_CONFLICT,
+        "lists_locked": status.HTTP_409_CONFLICT,
         "entry_limit_exceeded": status.HTTP_409_CONFLICT,
     }.get(code, status.HTTP_400_BAD_REQUEST)
     value = exc.params.get("value")
@@ -470,6 +473,22 @@ class TeamDetailView(APIView):
         except TeamError as exc:
             return _problem(exc)
         return Response(_team(team, member))
+
+    @extend_schema(
+        operation_id="deleteTeam",
+        summary="Delete a team that is in no event (Admins, Organizers)",
+        tags=["Teams"],
+        responses={204: None, 403: TeamProblemSerializer, 409: TeamProblemSerializer},
+    )
+    def delete(self, request: Request, team_id: str) -> Response:
+        member, team, denied = _team_for(request, team_id)
+        if denied:
+            return denied
+        try:
+            svc.delete_team(member, team)
+        except TeamError as exc:
+            return _problem(exc)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TeamLogoView(APIView):
@@ -868,7 +887,8 @@ class CategoryTeamEntryView(APIView):
         member, category, denied = self._group(request, category_id)
         if denied:
             return denied
-        runs = te.runs_event(member, category)
+        festival = category.module.festival
+        runs = te.runs_event(member, category) and not is_locked_for(member, festival)
         qs = LastingTeam.objects.select_related("game").filter(active=True)
         if not runs:
             qs = qs.filter(pk__in=svc.managed_team_ids(member))

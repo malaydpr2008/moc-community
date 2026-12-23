@@ -21,6 +21,7 @@ from events.models import (
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps, place_limit
 from events.services.control_board import forget
 from events.services.eligibility import fits, my_entry
+from events.services.final_lists import LOCKED, is_locked_for
 
 
 class MatchDayError(Exception):
@@ -129,9 +130,10 @@ def _problem(category: EventCategory) -> tuple[str, int | None]:
     return ("full", 0) if taken >= limit else ("", limit - taken)
 
 
-def late_groups(festival: Festival) -> list[dict[str, Any]]:
+def late_groups(festival: Festival, actor: MemberProfile) -> list[dict[str, Any]]:
     """Groups a single person can join; pairs and teams need more than one name."""
     out = []
+    locked = is_locked_for(actor, festival)
     for category in (
         EventCategory.objects.filter(
             module__festival=festival, entry_type=EventCategory.EntryType.SOLO
@@ -139,7 +141,7 @@ def late_groups(festival: Festival) -> list[dict[str, Any]]:
         .select_related("module")
         .order_by("module__display_order", "module__name", "created_at")
     ):
-        problem, free = _problem(category)
+        problem, free = (LOCKED, 0) if locked else _problem(category)
         out.append(
             {
                 "id": category.pk,
@@ -178,7 +180,9 @@ def _person(data: dict[str, Any]) -> MemberProfile:
 @transaction.atomic
 def add_late(festival: Festival, data: dict[str, Any], actor: MemberProfile) -> EventRegistration:
     # Two people never take the last place together.
-    Festival.objects.select_for_update().get(pk=festival.pk)
+    festival = Festival.objects.select_for_update().get(pk=festival.pk)
+    if is_locked_for(actor, festival):
+        raise MatchDayError(LOCKED)
     category = (
         EventCategory.objects.filter(
             pk=data["category_id"],

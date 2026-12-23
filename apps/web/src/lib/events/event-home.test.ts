@@ -72,3 +72,12 @@ test("judged and taking-part programs are cultural, fun games stand alone", () =
   ]);
   assert.deepEqual([groups.sports.length, groups.cultural.length, groups.fun.length], [1, 2, 1]);
 });
+
+test("locked final lists: a person can still send a request, until the event is over", () => {
+  const locked = { ...event, public_intake_open: true, lists_locked: true };
+  const before = homePlan(locked, null, new Date("2026-12-28T06:00:00Z"));
+  assert.equal(before.register, "late");
+  assert.equal(before.action, "participants");
+  const after = homePlan({ ...locked, public_intake_open: false }, null, new Date("2027-03-01T06:00:00Z"));
+  assert.equal(after.register, "closed");
+});

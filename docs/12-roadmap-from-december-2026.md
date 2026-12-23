@@ -45,7 +45,8 @@ the plan. Before it:
 | By | What | Who |
 |---|---|---|
 | 26 December | Places and hours of both days, minutes for a match of each game | Owner |
-| 28 December | Entries are on the site. Until the owner says so, nobody creates them | Owner says when |
+| 25 December | "Start fresh" on the live site, then the event with its games and groups | Owner, with the site |
+| 26 to 27 December | The final lists arrive, are imported, compared and [locked](adr/0017-final-lists-locked.md) | Owner gives the lists |
 | 29 December | Draws are made | Owner, with the site |
 | 30 December | "Does it fit?", the plan, clashes of players solved | Owner, with the site |
 | 31 December | "Show to everyone" with possible times | Owner |
@@ -53,7 +54,7 @@ the plan. Before it:
 
 ## Work that needs people, not code
 
-- Bring in the entries that are only in the sheets.
+- Bring in the final lists of the organizer.
 - Collect mobile numbers and birth dates, village by village.
 - Decide the pairs that may be one person.
 - Name three event admins (each signs in once first), and one scorer and one second scorer for cricket. Share the Volunteer link for the others:

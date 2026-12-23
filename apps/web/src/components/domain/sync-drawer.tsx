@@ -35,6 +35,7 @@ interface SyncDrawerProps {
 
 export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
   const t = useTranslations("sync");
+  const tReply = useTranslations("replyErrorCode");
   const tLineup = useTranslations("teams.lineup");
   const locale = useLocale();
   const {
@@ -184,7 +185,9 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                         <p className="text-base text-rose-600 dark:text-rose-400">
                           {item.entity_type === ENTRY_PLAYER && tLineup.has(`addProblem.${item.error_message}`)
                             ? tLineup(`addProblem.${item.error_message}`)
-                            : item.error_message}
+                            : item.error_message === "lists_locked"
+                              ? tReply("lists_locked")
+                              : item.error_message}
                         </p>
                       )}
                     </div>

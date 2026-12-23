@@ -71,6 +71,7 @@ export interface HomeEvent {
   status: string;
   public_intake_open?: boolean;
   entries_open_at?: string | null;
+  lists_locked?: boolean;
 }
 
 export interface HomeSections {
@@ -100,13 +101,17 @@ export function homePlan(
   const state = eventState(event.start_date, event.end_date, todayIso(now));
   const phase = state.kind === "live" ? "during" : state.kind === "finished" ? "after" : "before";
   const opens = event.entries_open_at ? new Date(event.entries_open_at).getTime() : 0;
-  const register: RegisterState = event.public_intake_open
-    ? "open"
-    : opens > now.getTime()
-      ? "notYet"
-      : event.status === "REGISTRATION_CLOSED" && phase !== "after"
-        ? "late"
-        : "closed";
+  // ADR 0017: with locked lists a person can still ask, as after closing.
+  const locked = Boolean(event.lists_locked) && phase !== "after";
+  const register: RegisterState = locked
+    ? "late"
+    : event.public_intake_open
+      ? "open"
+      : opens > now.getTime()
+        ? "notYet"
+        : event.status === "REGISTRATION_CLOSED" && phase !== "after"
+          ? "late"
+          : "closed";
   const action: MainAction =
     phase === "after"
       ? sections?.winners

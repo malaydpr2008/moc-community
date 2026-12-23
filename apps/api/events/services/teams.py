@@ -10,8 +10,9 @@ from django.utils import timezone
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.guests import create_guest_profile
 from core.history import record
-from events.models import LastingTeam, LastingTeamPlayer, TeamGame
+from events.models import EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
 from events.permissions import can_manage_festival
+from events.services.eligibility import ACTIVE
 
 TEAM_FIELDS = ("name", "name_hi", "short_name", "colour", "area", "active")
 
@@ -121,6 +122,28 @@ def update_team(actor: MemberProfile, team: LastingTeam, data: dict[str, Any]) -
         team.save()
         record(actor, "team.edit", "team", team.pk, team.name, changes)
     return team
+
+
+@transaction.atomic
+def delete_team(actor: MemberProfile, team: LastingTeam) -> None:
+    """For good, for a team made by mistake. Its players' cards and old results stay."""
+    if not is_team_staff(actor):
+        raise TeamError("forbidden")
+    entry = (
+        EventRegistration.objects.filter(team__lasting_team=team, status__in=ACTIVE)
+        .select_related("category__module__festival")
+        .first()
+    )
+    if entry is not None:
+        game = entry.category.module
+        value = f"{game.festival.display_title}, {game.display_name}"
+        raise TeamError("team_entered", value=value)
+    if team.logo:
+        logo = team.logo
+        transaction.on_commit(lambda: logo.storage.delete(logo.name), robust=True)
+    RoleAssignment.everything.filter(scope_team_id=team.pk).delete()
+    record(actor, "team.delete", "team", team.pk, team.name)
+    team.delete()
 
 
 def set_logo(actor: MemberProfile, team: LastingTeam, upload: Any) -> LastingTeam:

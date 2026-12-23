@@ -7745,6 +7745,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+    delete:
+      operationId: deleteTeam
+      summary: Delete a team that is in no event (Admins, Organizers)
+      parameters:
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/teams/{team_id}/logo/:
     post:
       operationId: uploadTeamLogo
@@ -12339,6 +12369,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        lists_locked:
+          type: boolean
         max_sports_per_person:
           type: integer
           maximum: 50
@@ -12516,6 +12548,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        lists_locked:
+          type: boolean
         max_sports_per_person:
           type: integer
           maximum: 50
@@ -14266,6 +14300,8 @@ components:
           nullable: true
         can_withdraw:
           type: boolean
+        lists_locked:
+          type: boolean
         opens_at:
           type: string
           format: date-time
@@ -14277,6 +14313,7 @@ components:
       required:
       - can_withdraw
       - closes_at
+      - lists_locked
       - opens_at
       - problems
       - registration_id
@@ -15569,6 +15606,8 @@ components:
           type: string
         can_withdraw:
           type: boolean
+        lists_locked:
+          type: boolean
         calling_slot_number:
           type: integer
           nullable: true
@@ -15600,6 +15639,7 @@ components:
       - festival_title
       - festival_title_hi
       - icon
+      - lists_locked
       - module_name
       - module_name_hi
       - module_slug
@@ -18202,6 +18242,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        lists_locked:
+          type: boolean
         max_sports_per_person:
           type: integer
           maximum: 50
@@ -18971,9 +19013,10 @@ components:
       - draw_made
       - full
       - over
+      - lists_locked
       type: string
       description: "* `` - \n* `draw_made` - Draw made\n* `full` - Full\n* `over`\
-        \ - Over"
+        \ - Over\n* `lists_locked` - Lists locked"
     PublicCoordinatorOption:
       type: object
       properties:

@@ -172,7 +172,21 @@ export function MyEntriesCard() {
                 </button>
               )
             ) : (
-              <p className="text-base text-muted-foreground">{t("drawMade")}</p>
+              <p className="text-base text-muted-foreground">
+                {e.lists_locked ? (
+                  <>
+                    {t("listsLocked")}{" "}
+                    <Link
+                      href={`/events/${e.festival_slug}/participants`}
+                      className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4"
+                    >
+                      {t("askForChange")}
+                    </Link>
+                  </>
+                ) : (
+                  t("drawMade")
+                )}
+              </p>
             )}
           </div>
         ))}

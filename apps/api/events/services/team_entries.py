@@ -26,6 +26,7 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.services.caps import evaluate_member_combined_caps, place_limit
 from events.services.eligibility import effective_entries_close_at
+from events.services.final_lists import LOCKED, is_locked_for
 from events.services.intake import IntakeError, taken_places, validate_module_intake_extras
 from events.services.teams import TeamError, can_manage_team, squad
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
@@ -43,7 +44,8 @@ def entries_open(category: EventCategory) -> bool:
 
     Not ``entries_state``: managers may enter teams even where only staff enter single people.
     """
-    if not category.module.festival.is_published or not category.registration_open:
+    festival = category.module.festival
+    if not festival.is_published or not category.registration_open or festival.lists_locked:
         return False
     closes_at = effective_entries_close_at(category.module)
     return closes_at is None or timezone.now() < closes_at
@@ -93,10 +95,13 @@ def entry_of(category: EventCategory, team: LastingTeam) -> EventRegistration | 
 
 def _need(actor: MemberProfile, category: EventCategory, team: LastingTeam) -> bool:
     """Who may enter or change: the manager while entries are open, or the event's Organizers."""
-    if runs_event(actor, category):
-        return True
-    if not can_manage_team(actor, team):
+    runs = runs_event(actor, category)
+    if not runs and not can_manage_team(actor, team):
         raise TeamError("forbidden")
+    if is_locked_for(actor, category.module.festival):
+        raise TeamError(LOCKED)
+    if runs:
+        return True
     if not entries_open(category):
         raise TeamError("entries_closed")
     return False

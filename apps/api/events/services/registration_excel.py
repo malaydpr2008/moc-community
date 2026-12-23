@@ -66,6 +66,7 @@ from events.services.excel_io import (
     contains_devanagari,
     iter_festival_translation_rows,
 )
+from events.services.final_lists import need_unlocked
 from events.services.import_undo import AddedByImport
 from events.services.pairing import carry_into_pair
 
@@ -4465,6 +4466,7 @@ def commit_festival_registration_import(
     mode: str = "import",
 ) -> dict[str, Any]:
     """Atomically import a registration Excel/CSV upload (strictly additive/update-only)."""
+    need_unlocked(actor, festival)
     if mode == "enrich":
         return _commit_enrich_registration_import(
             festival,

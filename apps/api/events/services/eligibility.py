@@ -130,7 +130,7 @@ def entries_state(category: EventCategory, now: datetime | None = None) -> str:
     """open / staff_only / not_yet / closed / full, for members joining themselves."""
     festival: Festival = category.module.festival
     now = now or timezone.now()
-    if not festival.is_published or not category.registration_open:
+    if not festival.is_published or not category.registration_open or festival.lists_locked:
         return "closed"
     if festival.who_can_join == Festival.WhoCanJoin.STAFF:
         return "staff_only"
@@ -160,7 +160,7 @@ def my_entry(member: MemberProfile, category: EventCategory) -> EventRegistratio
 
 
 def can_withdraw(member: MemberProfile, registration: EventRegistration) -> bool:
-    if draw_made(registration.category):
+    if registration.category.module.festival.lists_locked or draw_made(registration.category):
         return False
     if registration.member_id == member.pk:
         return True
@@ -177,6 +177,7 @@ def join_check(member: MemberProfile | None, category: EventCategory) -> dict:
         "unknown": [],
         "registration_id": None,
         "can_withdraw": False,
+        "lists_locked": category.module.festival.lists_locked,
         "opens_at": category.module.festival.entries_open_at,
         "closes_at": effective_entries_close_at(category.module),
     }

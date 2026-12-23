@@ -65,7 +65,8 @@ it, and both admins see the same name.
 
 1. **Given** a volunteer approved for scoring, **When** they have no match, **Then** they can change nothing. They see matches without a scorer and can
    tap "I can score this".
-2. **Given** such a request, **When** an admin taps it, **Then** the match is given with one tap. A request reserves nothing.
+2. **Given** such a request, **When** an admin taps it, **Then** the match is given with one tap. A request reserves nothing. When several people ask,
+   story 5 applies.
 3. **Given** a match was given, **When** the volunteer opens the site, **Then** they see this match, its place and time, and one large button. They can start it,
    score it live or enter only who won.
 4. **Given** the end of the match, **When** they tap "Confirm result", **Then** the result counts, the job is gone and they are thanked. They have a few
@@ -130,6 +131,30 @@ Points, counted by the site. Nobody can type them:
 | A performance kept up to date | 1 |
 | News that was posted | 3 |
 
+---
+
+### User Story 5 - Several volunteers ask for the same match (Priority: P1)
+
+**Why this priority**: Popular matches will have many requests. The admins should get one question, not one for each person.
+
+**Independent Test**: Three made-up people ask for the same match within a minute. Count the alerts of two admins, give the match, and look at all pages.
+
+**Acceptance Scenarios**:
+
+1. **Given** Ravi asked for a match, **When** Sita opens it, **Then** she reads "Somebody already asked. You can ask too, or choose a free match", without a
+   name. Matches nobody asked for stand first.
+2. **Given** both asked, **When** the admins are alerted, **Then** each admin gets one alert for the match. The second request changes its text to "2 people
+   want to score this match" and does not ring again.
+3. **Given** the alert is opened, **When** the page appears, **Then** there is one card for the match with both names and "Give" beside each. Who is free at that time
+   stands first, then who asked first. The card says when somebody plays or scores elsewhere at that time.
+4. **Given** an admin taps "Give" beside Ravi, **When** it is saved, **Then** the card is gone for all admins. An admin who still has it open and taps Sita gets
+   the answer of story 1.
+5. **Given** Ravi has the match, **When** Sita opens the site, **Then** she reads "Somebody else scores this match. These are still free", with one tap to ask for
+   another. She gets this quietly on the page, without an alert.
+6. **Given** Ravi gives the match back, **When** the admins look, **Then** Sita stands first, because she asked before.
+7. **Given** nobody answers for 10 minutes and the match begins soon, **When** a trusted scorer is among those who asked, **Then** nothing is given by itself,
+   but the match moves to the top of "Needs you".
+
 ### Edge Cases
 
 **Getting stuck**
@@ -149,6 +174,8 @@ Points, counted by the site. Nobody can type them:
 
 **Other**
 
+- Two people volunteer for scoring in general, not for a match: that is no clash. Both can be approved, and each gets matches of their own.
+- A person asks for many matches: at most three requests can wait at a time. When one is given, their requests for the same time end.
 - The match is cancelled or its draw is made again: the job ends without a result and is not counted as a failure.
 - The match is moved to another time or place: the job stays, and the volunteer is told.
 - A game without matches, such as a race: the job is for the result list of one group.
@@ -169,6 +196,7 @@ Points, counted by the site. Nobody can type them:
 - **FR-004**: Moving a match MUST name the scorer the admin saw, and MUST change nothing if that has changed meanwhile.
 - **FR-005**: The right MUST be for this one match only: start, score, confirm. It MUST end with the confirmed result, whoever enters it.
 - **FR-006**: Asking for a match MUST give no right and MUST NOT reserve it.
+- **FR-017**: Requests for one match MUST be one card and one alert for the admins, however many people ask.
 - **FR-007**: Results that disagree MUST be shown to the admins together. None MUST be dropped.
 
 **Controls**

@@ -26,6 +26,13 @@ day, so "the same job" is not even defined. The fix is to give the job a thing i
 - A different result for a finished match becomes a `SyncConflict` with both results, which the admins decide.
 - The lists of the admins ask again every 10 seconds while they are open.
 
+## Several requests for one match
+
+- `ScoringRequest`: `match`, `member`, `asked_at`, unique on both. It is no role and opens nothing. It goes into `ADDED_TO_EVENT`.
+- The alert has the tag `score:<match>` and `renotify: false`, so a second request replaces the text of the first without a sound. A later "given" does not try to
+  close alerts on other phones, because iPhones do not allow it. The page behind the alert always asks the server and says "Ravi has this match".
+- `give` deletes the winner's other requests at the same time. The other people's requests for this match stay as reserve until its result.
+
 ## Permanent controls
 
 | Control | Role |

@@ -9,7 +9,7 @@
 - [x] T003 Spec refined after the owner's second message
 - [ ] T004 The owner answers the open points
 
-## Stories 1 and 2: scoring jobs
+## Stories 1, 2 and 5: scoring jobs
 
 - [ ] T010 Role `MATCH_SCORER` for one match or group, with the unique constraints; old half-day tasks end
 - [ ] T011 Give, move, give back, finish, undo; "the next matches here too"
@@ -17,6 +17,7 @@
 - [ ] T013 Rights for this match only, also through the offline queue; two different results go to the admins
 - [ ] T014 Clash page for the second admin with its three ways on
 - [ ] T015 Page of the volunteer: my match, "Confirm result", "I can score this", "I cannot do this"
+- [ ] T017 Several requests for one match: one card, one alert, reserve (story 5)
 - [ ] T016 "Needs you" when no scorer has started 10 minutes after the planned time
 
 ## Story 4: record

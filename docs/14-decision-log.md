@@ -140,6 +140,9 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 127 | Should the volunteer page say that a short record is kept? The points stay hidden either way | It is honest, and people may ask. Recommended | Open | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
 | 128 | Scoring jobs first, then the record, then controls. Team leader after the event | Work on 2 and 3 January must be kept from the first match | Our choice | 055 plan |
 | 129 | The record has no link to anything that can be deleted, and the database refuses to delete a person who has one | It must survive deletions | Decided | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 130 | When several volunteers ask for one match, the admins get one card and one alert with all names, not one for each person | Two alerts for one match lead two admins to two different answers | Our choice after the owner's question | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 5 |
+| 131 | Whoever did not get the match stays in reserve and is offered free matches. A volunteer sees beforehand that somebody already asked | Nobody waits for nothing | Our choice | [055](../specs/055-volunteer-jobs-and-record/spec.md) story 5 |
+| 132 | The repository becomes private, but not before the home server can read a private one | The owner wants it. Today the server reads the code and the checks without a login, so updates would stop | Decided, waits for a change on the server | home-cloud, gate |
 
 ## 2026-12-22, made while building volunteers
 

@@ -22,11 +22,12 @@ from events.serializers_volunteers import (
     GiveTaskSerializer,
     MyVolunteeringSerializer,
     OfferHelpSerializer,
+    SwitchControlsSerializer,
     VolunteerGroupSerializer,
     VolunteerListSerializer,
     VolunteerTasksOffSerializer,
 )
-from events.services import event_admins, volunteers
+from events.services import event_admins, volunteer_controls, volunteers
 from events.views_intake import _request_profile
 from events.views_people import FORBIDDEN, NOT_FOUND, _private
 
@@ -153,6 +154,29 @@ class GiveTaskView(_TeamView):
             event_admins.give_task(
                 festival, data["id"], data["role"], data["module_id"], data["half_day"], profile
             )
+        except event_admins.EventAdminError as exc:
+            return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
+        return self.listed(festival, profile)
+
+
+class SwitchControlsView(_TeamView):
+    @extend_schema(
+        operation_id="switchVolunteerControls",
+        summary="Switch permanent controls of a volunteer on or off; approves them if needed",
+        tags=["Volunteers"],
+        request=SwitchControlsSerializer,
+        responses={200: VolunteerListSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        found = self.allowed(request, slug)
+        if found is None:
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        body = SwitchControlsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        festival, profile = found
+        data = body.validated_data
+        try:
+            volunteer_controls.switch(festival, data["id"], data["on"], data["off"], profile)
         except event_admins.EventAdminError as exc:
             return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         return self.listed(festival, profile)

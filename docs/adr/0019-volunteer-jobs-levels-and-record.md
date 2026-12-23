@@ -23,12 +23,15 @@ points and a brief record for their own eyes only, and they must survive every d
 6. **Points and record are for the owner only.** Nobody else sees them, also not the person or an event admin. The site speaks of no rewards.
 7. **The record belongs to nothing that can be deleted.** It keeps copies of names, and the database refuses to delete a person who has one.
 8. **Admins can always act.** A volunteer who has a match never blocks an admin from entering the result or moving it.
+9. **Two different results of one match are never merged and never replaced silently.** The first stays on the site, the other is kept, and an admin
+   sees both and chooses. This also holds between two admins.
 
 ## Consequences
 
 - Giving a match needs internet. Scoring it does not.
 - There are many small jobs instead of a few large ones. "The next matches here too" and trusted scorers keep the work of the admins small.
-- If a person asks what is stored about them, the owner has to answer. A line on the volunteer page that a record is kept is recommended and open.
+- If a person asks what is stored about them, the owner has to answer. The volunteer page does not mention
+  the record (owner, 2026-12-23).
 
 ## Alternatives considered
 

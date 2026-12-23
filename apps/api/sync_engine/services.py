@@ -52,6 +52,7 @@ _SYNC_ERROR_CODES = {
     "not_found",
     "not_yet",
     "not_your_match",
+    "other_result",
     "sides_unknown",
     "who_goes_on",
 }
@@ -178,6 +179,20 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "conflict_id": None,
             "detail": "",
         }
+
+    # Something newer than this phone knows stands against it, and a person has to decide.
+    if base_version < instance.version and hasattr(handler, "stands_against"):
+        code = handler.stands_against(actor, instance, payload)
+        if code:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(entity_id),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": code,
+                "error_code": code,
+            }
 
     # 4. Existing entity update — command-based handlers (e.g. RegistrationRequest) run atomically
     if hasattr(handler, "apply_command"):

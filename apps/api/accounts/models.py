@@ -260,6 +260,12 @@ class RoleAssignment(models.Model):
         MATCH_STARTER = "MATCH_STARTER", "Match starter"
         # Spec 055: scores one match, until its result is confirmed. One open row for each match.
         MATCH_SCORER = "MATCH_SCORER", "Scorer of one match"
+        # Spec 055, story 3: permanent controls of volunteers. Each opens one thing only.
+        # Without an event: given by a site admin, for later events too.
+        JOURNALIST = "JOURNALIST", "Journalist"
+        STAGE = "STAGE", "Stage list"
+        TRUSTED_WRITER = "TRUSTED_WRITER", "Trusted journalist"
+        TRUSTED_SCORER = "TRUSTED_SCORER", "Trusted scorer"
         MEMBER = "MEMBER", "Member"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

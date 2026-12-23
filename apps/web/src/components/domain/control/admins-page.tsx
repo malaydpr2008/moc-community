@@ -363,20 +363,26 @@ function ChooseAdmin({
 function useDidText() {
   const t = useTranslations("eventAdmins");
   const tRole = useTranslations("volunteers.role");
+  const tControl = useTranslations("volunteers.control");
   return React.useCallback(
     (d: EventAdminDid) => {
       const detail = d.detail as Record<string, unknown>;
       const [group, name = ""] = d.action.split(".");
       const key = `did.${group}_${name}`;
       const role = String(detail.role ?? "");
+      const named = (list: unknown) => (Array.isArray(list) ? list : []).filter((c) => tControl.has(String(c))).map((c) => tControl(String(c)));
       return t(t.has(key) ? key : "did.other", {
         what: d.about,
         minutes: Math.abs(Number(detail.minutes ?? 0)),
         role: tRole.has(role) ? tRole(role) : "",
+        list: [
+          ...named(detail.on).map((c) => t("controlOn", { what: c })),
+          ...named(detail.off).map((c) => t("controlOff", { what: c })),
+        ].join(", "),
         place: String(detail.place ?? ""),
       });
     },
-    [t, tRole],
+    [t, tControl, tRole],
   );
 }
 

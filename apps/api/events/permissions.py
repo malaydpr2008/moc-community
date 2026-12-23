@@ -45,6 +45,24 @@ def _has_event_role(member: MemberProfile | None, role: str, festival_id: UUID |
     )
 
 
+def has_control(member: MemberProfile | None, role: str, festival_id: UUID | None) -> bool:
+    """A volunteer's permanent control: for this event, or for every event (spec 055, story 3)."""
+    return (
+        member is not None
+        and festival_id is not None
+        and RoleAssignment.objects.filter(member=member, role=role, scope_module_id__isnull=True)
+        .filter(Q(scope_festival_id=festival_id) | Q(scope_festival_id__isnull=True))
+        .exists()
+    )
+
+
+def can_keep_stage(member: MemberProfile | None, module: ActivityModule) -> bool:
+    """The order of the performances, and who is on stage now. Never marks, times or winners."""
+    return can_score_module(member, module) or has_control(
+        member, RoleAssignment.Role.STAGE, module.festival_id
+    )
+
+
 # ADR 0016: an event admin prepares, then runs the event days, then only corrects.
 PREPARE, LIVE, CORRECT = "PREPARE", "LIVE", "CORRECT"
 
@@ -110,12 +128,21 @@ def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> b
     return bool(event_admin_phase(member, festival_id))
 
 
+def posts_news_at_once(member: MemberProfile | None, festival_id: UUID | None) -> bool:
+    """A trusted journalist: their own news waits for nobody. They decide about no other news."""
+    return has_control(member, RoleAssignment.Role.TRUSTED_WRITER, festival_id)
+
+
 def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
     """Spec 013 story 7: who may send news that then waits for an organizer. An Editor, Scorer or
     Judge of this event, or of one of its games. Being an approved volunteer is not enough."""
     if member is None:
         return False
     if can_post_notice(member, festival_id):
+        return True
+    if has_control(member, RoleAssignment.Role.JOURNALIST, festival_id) or posts_news_at_once(
+        member, festival_id
+    ):
         return True
     games = ActivityModule.objects.filter(festival_id=festival_id).values("id")
     return (
@@ -162,11 +189,11 @@ def can_start_module(member: MemberProfile | None, module: ActivityModule) -> bo
     """Quick control (spec 046): start, finish and say who won."""
     if can_score_module(member, module):
         return True
-    return (
+    return has_control(member, RoleAssignment.Role.MATCH_STARTER, module.festival_id) or (
         member is not None
-        and RoleAssignment.objects.filter(member=member, role=RoleAssignment.Role.MATCH_STARTER)
-        .filter(Q(scope_festival_id=module.festival_id) | Q(scope_module_id=module.id))
-        .exists()
+        and RoleAssignment.objects.filter(
+            member=member, role=RoleAssignment.Role.MATCH_STARTER, scope_module_id=module.id
+        ).exists()
     )
 
 
@@ -187,6 +214,15 @@ def startable_modules(member: MemberProfile | None, festival: Festival) -> set[U
         elif event_id in (None, festival.id):
             return games
     return mine & games
+
+
+def stage_modules(member: MemberProfile | None, festival: Festival) -> set[UUID]:
+    """The games with performances, for whoever keeps the stage list."""
+    if not has_control(member, RoleAssignment.Role.STAGE, festival.pk):
+        return set()
+    return set(
+        festival.modules.filter(categories__performances__isnull=False).values_list("id", flat=True)
+    )
 
 
 def is_scorer(member: MemberProfile | None, module: ActivityModule) -> bool:
@@ -240,6 +276,10 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
                 RoleAssignment.Role.EVENT_ADMIN,
                 RoleAssignment.Role.MATCH_STARTER,
                 RoleAssignment.Role.MATCH_SCORER,
+                RoleAssignment.Role.JOURNALIST,
+                RoleAssignment.Role.STAGE,
+                RoleAssignment.Role.TRUSTED_WRITER,
+                RoleAssignment.Role.TRUSTED_SCORER,
             ],
         )
         .filter(

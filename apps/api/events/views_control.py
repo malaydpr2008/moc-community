@@ -28,6 +28,7 @@ from events.permissions import (
     can_run_event,
     can_score_module,
     event_admin_phase,
+    stage_modules,
     startable_modules,
 )
 from events.serializers_admins import (
@@ -104,6 +105,12 @@ def _needs_for(
     ]
 
 
+def _games_of(member: MemberProfile, festival: Festival) -> set[str]:
+    """Games this person starts matches of, and games whose stage list they keep."""
+    found = startable_modules(member, festival) | stage_modules(member, festival)
+    return {str(pk) for pk in found}
+
+
 def _only_mine(
     places: list[dict[str, Any]], mine: set[str], jobs: set[str]
 ) -> list[dict[str, Any]]:
@@ -166,7 +173,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     manages = can_manage_festival(member, festival.pk)
     phase = event_admin_phase(member, festival.pk)
     leads = manages or bool(phase)
-    mine = {str(pk) for pk in startable_modules(member, festival)}
+    mine = _games_of(member, festival)
     jobs = scoring_jobs.items_of(member, festival)
     if not (leads or mine or jobs or scoring_jobs.had_any(member, festival)):
         return None  # Whoever scored a match keeps an empty page, with Undo and a thank you.
@@ -270,7 +277,7 @@ class ControlCountView(APIView):
         leads = can_manage_festival(member, festival.pk) or bool(
             event_admin_phase(member, festival.pk)
         )
-        mine = {str(pk) for pk in startable_modules(member, festival)}
+        mine = _games_of(member, festival)
         jobs = scoring_jobs.items_of(member, festival)
         if not leads and not mine and not jobs:
             return _forbidden()

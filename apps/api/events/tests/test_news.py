@@ -477,3 +477,25 @@ def test_first_page_has_the_newest_public_news(env) -> None:  # noqa: ANN001
     assert [p["heading"] for p in json.loads(text)["latest_news"]] == ["N2", "N1", "N0"]
     for secret in ("Writer", "Boss", "Secret Father", "+919876500011"):
         assert secret not in json.dumps(json.loads(text)["latest_news"])
+
+
+def test_a_trusted_journalist_posts_at_once_and_decides_nothing_else(env) -> None:  # noqa: ANN001
+    waiting = _writer(env["fair"])
+    _send(waiting, env["final"])
+    other = m.NewsPost.objects.get()
+    client, card = _person("trusted@example.test", "Trusted")
+    RoleAssignment.objects.create(member=card, role=Role.TRUSTED_WRITER)
+    writing = client.get("/api/v1/festivals/fair/news/write/").json()
+    assert (writing["can_post"], writing["at_once"]) == (False, True)
+    res = _send(client, env["final"], photo_public="true")
+    assert res.status_code == 201, res.content
+    post = m.NewsPost.objects.exclude(pk=other.pk).get()
+    # Who sees the photo stays the choice of the admins.
+    assert (post.state, post.photo_public) == ("POSTED", False)
+    assert [p["id"] for p in APIClient().get(URL).json()["posts"]] == [str(post.pk)]
+    for one in (other, post):
+        assert _decide(client, one, "POST").status_code == 403
+        assert _decide(client, one, "HIDE").status_code == 403
+    desk = client.get("/api/v1/festivals/fair/news/desk/").json()
+    assert [p["id"] for p in desk["posts"]] == [str(post.pk)]
+    assert client.get("/api/v1/news-lines/").status_code == 403

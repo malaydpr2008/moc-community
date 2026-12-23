@@ -115,7 +115,8 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
     final_m.refresh_from_db()
     assert final_m.side_a_registration_id == r1.id
 
-    # Device 2 pushes stale base_version=1 concurrent edit -> MERGED_WITH_CONFLICT + SyncConflict
+    # Device 2 pushes other points for the same winner -> MERGED_WITH_CONFLICT + SyncConflict.
+    # Another winner is a question for the admins: test_other_results.py.
     client2 = APIClient()
     client2.force_authenticate(user=scorer2_user)
     push2 = client2.post(
@@ -130,7 +131,7 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
                     "base_version": 1,
                     "payload": {
                         "status": "COMPLETED",
-                        "score_payload": {"sets": [{"a": 9, "b": 11}, {"a": 7, "b": 11}]},
+                        "score_payload": {"sets": [{"a": 11, "b": 9}, {"a": 11, "b": 7}]},
                     },
                     "field_timestamps": {
                         "status": "2026-12-18T02:05:00Z",

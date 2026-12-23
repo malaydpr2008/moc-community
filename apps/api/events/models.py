@@ -2259,3 +2259,34 @@ class ControlAction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind}: {self.label}"
+
+
+class OtherResult(models.Model):
+    """Spec 055: a result that came after another one for the same match, and is not the same.
+
+    The first result stays public. This one is kept until an admin looked at both (FR-007).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="other_results")
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, related_name="other_results"
+    )
+    # "A" or "B". Empty: level.
+    winner_side = models.CharField(max_length=1, blank=True, default="")
+    walkover = models.BooleanField(default=False)
+    # The points as this phone counted them. Empty: only the winner is known.
+    score_payload = models.JSONField(default=dict, blank=True)
+    made_at = models.DateTimeField()
+    came_at = models.DateTimeField()
+    # When an admin decided between the results of this match.
+    settled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["came_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["match", "member"], name="one_other_result_each")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.match_id}: {self.winner_side or '='}"

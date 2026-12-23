@@ -43,6 +43,18 @@ import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
 import { isMemberStaff, manageScope, worksInControl } from "@/lib/roles";
 
+/** Whoever has only these does one thing, and the papers are not part of it. */
+const ONLY_ONE_THING = [
+  "EDITOR",
+  "EVENT_ADMIN",
+  "JOURNALIST",
+  "MATCH_SCORER",
+  "MATCH_STARTER",
+  "STAGE",
+  "TRUSTED_SCORER",
+  "TRUSTED_WRITER",
+];
+
 /** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
 export default function WorkspacePage() {
   const t = useTranslations("work");
@@ -50,6 +62,7 @@ export default function WorkspacePage() {
   const tCleanUp = useTranslations("cleanUp");
   const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
+  const tFree = useTranslations("volunteer.scoring");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
   const tDirectPodium = useTranslations("directPodium");
@@ -180,9 +193,8 @@ export default function WorkspacePage() {
   const canManageEvents =
     session.is_global_admin || eventScope.all || eventScope.eventIds.length > 0;
   const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
-  // An Editor of one event only sends news (spec 013): the papers are not for them.
   const runsEvent = (session.profile?.roles ?? []).some((r) => r.role === "EVENT_ADMIN");
-  const onlyEditor = (session.profile?.roles ?? []).every((r) => ["EDITOR", "EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER"].includes(r.role));
+  const onlyEditor = (session.profile?.roles ?? []).every((r) => ONLY_ONE_THING.includes(r.role));
   const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
 
   return (
@@ -305,6 +317,9 @@ export default function WorkspacePage() {
           {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
           {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
           <NewsLink slug={mainEvent.slug} />
+          {(session.profile?.roles ?? []).some((r) => r.role === "TRUSTED_SCORER") && (
+            <WorkRow href={`/events/${mainEvent.slug}/volunteer`} icon={<ClipboardList className="h-4 w-4" />} label={tFree("free")} />
+          )}
         </div>
       )}
 

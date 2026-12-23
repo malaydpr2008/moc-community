@@ -21,7 +21,7 @@ from events.models import (
     ScheduleBreak,
     VolunteerRequest,
 )
-from events.services import push, scoring_jobs
+from events.services import other_results, push, scoring_jobs
 from events.services.control_board import places_of
 from events.services.current import phase_of
 
@@ -39,6 +39,7 @@ AREAS = {
     "LONG": Area.GAMES,
     "GROUPS": Area.GAMES,
     "ASKED": Area.GAMES,
+    "RESULTS": Area.GAMES,
     "WINNERS": Area.STAGE,
     "NEWS": Area.STAGE,
 }
@@ -49,6 +50,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "LONG": "Is it over? {what}",
         "GROUPS": "All group matches are done: {what}",
         "ASKED": "Who scores this match? {what}",
+        "RESULTS": "Two different results: {what}",
         "WINNERS": "The winners can be posted: {what}",
         "NEWS": "News waits for an OK",
         "VOLUNTEERS": "People want to help",
@@ -60,6 +62,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "LONG": "क्या यह ख़त्म हो गया? {what}",
         "GROUPS": "ग्रुप के सभी मैच हो गए: {what}",
         "ASKED": "इस मैच का स्कोर कौन रखेगा? {what}",
+        "RESULTS": "दो अलग परिणाम: {what}",
         "WINNERS": "विजेता प्रकाशित कर सकते हैं: {what}",
         "NEWS": "समाचार मंज़ूरी के इंतज़ार में है",
         "VOLUNTEERS": "लोग सेवा देना चाहते हैं",
@@ -81,6 +84,7 @@ def _need(kind: str, key: Any, since: datetime, **more: Any) -> dict[str, Any]:
         "what": "",
         "what_hi": "",
         "count": 1,
+        "results": [],
         **more,
     }
 
@@ -111,6 +115,7 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
         since = news.aggregate(first=Min("created_at"))["first"]
         out.append(_need("NEWS", since.isoformat(), since, count=count))
     out += _asked(festival)
+    out += _results(festival)
     if phase_of(festival) != "during":
         return out
 
@@ -188,6 +193,29 @@ def _asked(festival: Festival) -> list[dict[str, Any]]:
                         count=len(rows),
                     )
                 )
+    return out
+
+
+def _results(festival: Festival) -> list[dict[str, Any]]:
+    """Two phones sent different results for one match: an admin looks at both."""
+    out = []
+    for match_id, rows in other_results.waiting(festival).items():
+        match = rows[0].match
+        module = match.category.module
+        sides = f"{match.side_a_name} – {match.side_b_name}"
+        name, name_hi = module.name or module.name_hi, module.name_hi or module.name
+        out.append(
+            _need(
+                "RESULTS",
+                match_id,
+                rows[0].came_at,
+                item_id=str(match_id),
+                module_id=str(module.pk),
+                what=", ".join(n for n in (name, match.court_or_table, sides) if n),
+                what_hi=", ".join(n for n in (name_hi, match.court_or_table, sides) if n),
+                results=other_results.side_by_side(rows),
+            )
+        )
     return out
 
 

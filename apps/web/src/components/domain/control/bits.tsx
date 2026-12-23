@@ -1,6 +1,6 @@
 "use client";
 
-import type { ControlItem, ControlNeed, ControlPlace } from "@moc-community/api-client";
+import type { ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
 import { ArrowLeft, Check, Play, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -181,6 +181,8 @@ export interface ItemDo {
   publish: (place: ControlPlace) => void;
   /** The groups are done: the best of each go on. This needs the server. */
   groups: (categoryId: string) => void;
+  /** Two different results: this one counts. */
+  settle: (need: ControlNeed, chosen: ControlResult) => void;
   open: (view: string) => void;
 }
 
@@ -306,11 +308,17 @@ export function PlaceCard({
   now,
   may,
   gives,
+  orders,
+  posts,
   act,
 }: {
   place: ControlPlace;
   now: number;
   may: boolean;
+  /** May change the order on the stage. */
+  orders: boolean;
+  /** Whoever only keeps the stage list never posts winners. */
+  posts: boolean;
   /** Admins see who scores and can change it (spec 055). */
   gives: boolean;
   act: ItemDo;
@@ -345,7 +353,12 @@ export function PlaceCard({
       ) : (
         aside.length === 0 && <p className="text-muted-foreground">{t(place.done ? "allDoneHere" : "nothingHere")}</p>
       )}
-      {place.winners_ready && may && (
+      {orders && place.category_id && place.items.some((i) => i.kind === "PERFORMANCE") && (
+        <Link href={`/work/stage/${place.category_id}`} className={cn(BUTTON, LINE, "w-full")}>
+          {t("stageOrder")}
+        </Link>
+      )}
+      {place.winners_ready && may && posts && (
         <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
           {t("postWinners")}
         </button>
@@ -363,6 +376,37 @@ export function PlaceCard({
         </div>
       ))}
     </li>
+  );
+}
+
+/** Two phones sent different results of one match. Both stand here, and an admin decides (spec 055). */
+function TwoResults({ results, onChoose }: { results: readonly ControlResult[]; onChoose: (result: ControlResult) => void }) {
+  const t = useTranslations("control");
+  const names = useNames();
+  const locale = useLocale();
+  return (
+    <ul className="grid gap-2 min-[340px]:grid-cols-2">
+      {results.map((r, i) => {
+        const won = r.winner ? t("won", { name: r.winner_name }) : t("level");
+        const from = pickField(locale, r, "who");
+        return (
+          <li key={r.id ?? "first"} className={cn("flex min-w-0 flex-col gap-2 rounded-xl border p-3", r.id ? "border-border" : "border-foreground")}>
+            <span className="text-muted-foreground">{t(r.id ? "two.other" : "two.shown")}</span>
+            <strong className="break-words text-[17px] leading-6">{won}</strong>
+            {(r.score || r.walkover) && <span className="break-words">{r.walkover ? t("two.notPlayed") : r.score}</span>}
+            <span className="flex-1 break-words text-muted-foreground">{[from, names.time(r.at)].filter(Boolean).join(", ")}</span>
+            <button
+              type="button"
+              aria-label={`${t(r.id ? "two.take" : "two.keep")}: ${won}${results.length > 2 ? ` (${i + 1})` : ""}`}
+              onClick={() => onChoose(r)}
+              className={cn(BUTTON, r.id ? LINE : DARK, "px-2 leading-5")}
+            >
+              {t(r.id ? "two.take" : "two.keep")}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -423,6 +467,7 @@ export function NeedCard({
       )}
       {need.kind === "VOLUNTEERS" && link(`${base}/volunteers`, t("need.VOLUNTEERS.go"))}
       {need.kind === "NEWS" && link(`${base}/news`, t("need.NEWS.go"))}
+      {need.kind === "RESULTS" && may && <TwoResults results={need.results} onChoose={(r) => act.settle(need, r)} />}
       {need.kind === "GROUPS" && may && need.item_id && (
         <button type="button" onClick={() => act.groups(String(need.item_id))} className={cn(BUTTON, MAIN, "w-full")}>
           {t("need.GROUPS.go")}

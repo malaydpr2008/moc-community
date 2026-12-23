@@ -1,13 +1,14 @@
 "use client";
 
 import type { ControlItem, ControlKind, ControlPlace } from "@moc-community/api-client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useNames, type ItemDo } from "@/components/domain/control/bits";
 import type { Control, Target } from "@/components/domain/control/use-control";
 import { orOffline } from "@/lib/connection";
 import { drawAction } from "@/lib/events/api";
+import { pickField } from "@/lib/pick";
 
 export interface LastTap {
   /** Without it there is nothing to undo. */
@@ -31,6 +32,7 @@ const target = (item: ControlItem): Target =>
 export function useItemDo(control: Control, open: (view: string) => void, close: () => void) {
   const t = useTranslations("control");
   const names = useNames();
+  const locale = useLocale();
   const [last, setLast] = React.useState<LastTap | null>(null);
   const [trouble, setTrouble] = React.useState<string | null>(null);
 
@@ -50,11 +52,13 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
     void tap("START", on, earlier ? { after: "EARLIER" } : {}, label(item, place), t("said.START", { what: names.item(item, place) }));
   };
 
+  // `open`: this page only offers matches that are not over. If somebody else was faster, the server
+  // keeps both results for the admins instead of replacing the first.
   const result = (item: ControlItem, place: ControlPlace, winner: "A" | "B" | "", note = "") => {
     const text = winner
       ? t("won", { name: names.side(winner === "A" ? item.side_a : item.side_b) })
       : t("said.LEVEL", { what: names.item(item, place) });
-    void tap("RESULT", target(item), { winner, note: note.trim() }, label(item, place), text, note.trim() ? undefined : item.id);
+    void tap("RESULT", target(item), { winner, note: note.trim(), open: true }, label(item, place), text, note.trim() ? undefined : item.id);
   };
 
   const act: ItemDo = {
@@ -68,6 +72,11 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
     back: (item, place) => void tap("BACK", target(item), {}, label(item, place), t("said.BACK", { what: names.item(item, place) })),
     publish: (place) =>
       void tap("PUBLISH", { category_id: String(place.category_id) }, {}, names.place(place), t("said.PUBLISH", { what: names.place(place) })),
+    settle: (need, chosen) => {
+      const what = pickField(locale, need, "what");
+      const other = chosen.id ?? need.results.find((r) => r.id)?.id;
+      void tap("RESULT", { match_id: String(need.item_id) }, chosen.id ? { other } : { other, keep: true }, what, t("said.SETTLED"));
+    },
     groups: (categoryId) =>
       void orOffline(drawAction(categoryId, "advance")).then((res) => {
         setTrouble(res.ok ? null : res.status === 0 ? "needsNet" : "groupsFailed");

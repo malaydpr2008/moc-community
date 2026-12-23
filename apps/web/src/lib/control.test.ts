@@ -196,6 +196,7 @@ test("a need goes away once somebody acted, and mine are those of my area", () =
     what: "",
     what_hi: "",
     count: 1,
+    results: [],
   });
   const b = board([place("Court 1", [item("one")])], {
     needs: [need("NEWS", "STAGE", null, 5), need("LATE", "GAMES", "one", 1)],

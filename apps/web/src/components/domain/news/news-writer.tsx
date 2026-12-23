@@ -177,7 +177,7 @@ export function NewsWriter({ slug }: { slug: string }) {
       setProblem(left.error);
       return;
     }
-    setDone({ id, state: left ? "phone" : data?.can_post ? "posted" : "waits", title: shown.title, text: shown.small });
+    setDone({ id, state: left ? "phone" : data?.can_post || data?.at_once ? "posted" : "waits", title: shown.title, text: shown.small });
     setWords(EMPTY);
     setPhoto(null);
     setEveryone(false);
@@ -395,7 +395,7 @@ export function NewsWriter({ slug }: { slug: string }) {
                 lack ? "bg-secondary text-foreground disabled:opacity-100" : "bg-primary text-primary-foreground hover:bg-primary-strong",
               )}
             >
-              {t(busy ? "sending" : lack ? `lack.${lack}` : data.can_post ? "post" : "send")}
+              {t(busy ? "sending" : lack ? `lack.${lack}` : data.can_post || data.at_once ? "post" : "send")}
             </button>
             <p className="text-muted-foreground">{t("offlineHint")}</p>
           </div>

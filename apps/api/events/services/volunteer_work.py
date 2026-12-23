@@ -19,7 +19,7 @@ from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from accounts.models import MemberProfile, VolunteerWork
+from accounts.models import MemberProfile, RoleAssignment, VolunteerWork
 from accounts.services.roles import member_is_global_admin
 from events.models import (
     ActivityModule,
@@ -41,6 +41,8 @@ POINTS = {
     Work.TAKEN_OVER: 0,
     Work.GAVE_BACK: 0,
 }
+Role = RoleAssignment.Role
+LASTING = (Role.JOURNALIST, Role.TRUSTED_WRITER, Role.MATCH_STARTER, Role.STAGE)
 RESULTS = (Work.RESULT, Work.LIVE)
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 LINES = 60
@@ -51,7 +53,12 @@ def _counts(member: MemberProfile, festival: Festival) -> bool:
     if festival.is_practice or festival.is_casual_bucket or member_is_global_admin(member):
         return False
     row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
-    return bool(row and row.approved_tasks and row.status != VolunteerRequest.Status.DECLINED)
+    if row and row.approved_tasks and row.status != VolunteerRequest.Status.DECLINED:
+        return True
+    # Controls that hold for every event need no new request.
+    return RoleAssignment.objects.filter(
+        member=member, role__in=LASTING, scope_festival_id__isnull=True
+    ).exists()
 
 
 def _note(

@@ -28,6 +28,7 @@ export default function StageCallingQueuePage() {
         categoryId={categoryId}
         mode={mode}
         canManage={canManage}
+        canOrder={(session.profile?.roles ?? []).some((r) => r.role === "STAGE" || r.role === "EVENT_ADMIN")}
       />
     </div>
   );

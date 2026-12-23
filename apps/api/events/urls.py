@@ -205,6 +205,7 @@ from events.views_volunteers import (
     DecideVolunteersView,
     GiveTaskView,
     MyVolunteeringView,
+    SwitchControlsView,
     TakeTaskView,
     VolunteerGroupView,
     VolunteerListView,
@@ -890,6 +891,11 @@ urlpatterns = [
     path("news/<uuid:post_id>/photo/", NewsPhotoView.as_view(), name="news-photo"),
     path("news-lines/", PunchLinesView.as_view(), name="news-lines"),
     path("news-lines/<uuid:line_id>/", PunchLineView.as_view(), name="news-line"),
+    path(
+        "festivals/<slug:slug>/volunteers/controls/",
+        SwitchControlsView.as_view(),
+        name="festival-volunteer-controls",
+    ),
     path(
         "festivals/<slug:slug>/volunteers/give-task/",
         GiveTaskView.as_view(),

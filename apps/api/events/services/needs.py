@@ -159,7 +159,9 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
                 )
             )
     out += _groups_done(festival, now)
-    return out
+    # A match that is late or too long has a card already, and the card says that people asked.
+    shown = {n["item_id"] for n in out if n["kind"] in ("LATE", "LONG")}
+    return [n for n in out if n["kind"] != "ASKED" or n["item_id"] not in shown]
 
 
 def _asked(festival: Festival) -> list[dict[str, Any]]:

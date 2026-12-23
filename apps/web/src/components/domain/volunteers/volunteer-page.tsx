@@ -10,6 +10,7 @@ import { GoogleMark } from "@/components/domain/google-mark";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/domain/site/plain-list";
+import { MyScoringBox } from "@/components/domain/volunteers/my-scoring";
 import { TeamGroup } from "@/components/domain/volunteers/team-group";
 import { orOffline } from "@/lib/connection";
 import { halfDays, keepTask, keptTask, TASKS, taskState, toggled, type Task } from "@/lib/events/volunteers";
@@ -158,6 +159,8 @@ export function VolunteerPage({ slug }: { slug: string }) {
 
       {mine && !declined && shown.length > 0 && (
         <>
+          {profile && mine.approved_tasks.includes("SCORER") && <MyScoringBox slug={slug} />}
+
           <ul className="space-y-2">
             {shown.map(({ task, state }) => (
               <li key={task}>

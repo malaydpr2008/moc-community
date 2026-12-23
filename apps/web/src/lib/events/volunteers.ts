@@ -4,8 +4,7 @@ export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
 export type Task = (typeof TASKS)[number];
 
 /** The role that fits best to what somebody offered; the organizer can choose another one. */
-export function roleFor(tasks: readonly string[]): "SCORER" | "MATCH_STARTER" | "EDITOR" {
-  if (tasks.includes("SCORER")) return "SCORER";
+export function roleFor(tasks: readonly string[]): "MATCH_STARTER" | "EDITOR" {
   if (tasks.includes("PLACE") || tasks.includes("STAGE")) return "MATCH_STARTER";
   return tasks.includes("MEDIA") ? "EDITOR" : "MATCH_STARTER";
 }
@@ -47,6 +46,11 @@ export function taskState(task: Task, mine: { status: string; tasks: readonly st
   if (!mine.tasks.includes(task)) return "free";
   if (mine.approved_tasks.includes(task)) return "approved";
   return mine.status === "WAITING" ? "asked" : "notNeeded";
+}
+
+/** Scoring needs no role: once approved, an admin gives a match at a time (spec 055). */
+export function onlyScores(tasks: readonly string[]): boolean {
+  return tasks.length > 0 && tasks.every((x) => x === "SCORER");
 }
 
 /** "Approve all" leaves out everyone under 18: the organizer decides about them one by one. */

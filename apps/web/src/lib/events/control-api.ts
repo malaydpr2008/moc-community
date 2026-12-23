@@ -5,9 +5,12 @@ import {
   type EventAdminArea,
   type EventAdminTeam,
   type FoundPerson,
+  type GiveMatch,
   type LateGroup,
   type LatePlayer,
   type MatchPlayer,
+  type MatchScorers,
+  type MyScoring,
 } from "@moc-community/api-client";
 
 const event = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}`;
@@ -55,3 +58,23 @@ export const callEventAdmin = (slug: string, id: string) =>
 
 export const removeEventAdmin = (slug: string, id: string) =>
   apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/${id}/`, send("DELETE"));
+
+// Spec 055: one match has one scorer. Names of people are never kept on the phone.
+export const fetchMatchScorers = (slug: string, itemId: string) =>
+  apiFetch<MatchScorers>(`${event(slug)}/scoring/${itemId}/`, fresh);
+
+/** Without `member_id` it is for the admin who taps. */
+export const giveMatch = (slug: string, itemId: string, body: GiveMatch) =>
+  apiFetch<{ item_ids: string[] }>(`${event(slug)}/scoring/${itemId}/`, send("POST", body));
+
+export const takeMatchBack = (slug: string, itemId: string, memberId: string) =>
+  apiFetch<null>(`${event(slug)}/scoring/${itemId}/take-back/`, send("POST", { member_id: memberId }));
+
+/** For a volunteer: my matches, and those without a scorer. */
+export const fetchMyScoring = (slug: string) => apiFetch<MyScoring>(`${event(slug)}/scoring/`, fresh);
+
+export const askForMatch = (slug: string, itemId: string, wants: boolean) =>
+  apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/ask/`, send("POST", { wants }));
+
+export const giveUpMatch = (slug: string, itemId: string) =>
+  apiFetch<MyScoring>(`${event(slug)}/scoring/${itemId}/give-up/`, send("POST"));

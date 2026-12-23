@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Play, UsersRound } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Pencil, Play, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -10,6 +10,7 @@ import { LateView } from "@/components/domain/control/late-view";
 import { LimitsView } from "@/components/domain/control/limits-view";
 import { MissingView, PickMatch, PlacesView, ResultView } from "@/components/domain/control/match-views";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
+import { ScorersView, ScorerView } from "@/components/domain/control/scorer-views";
 import { DelayView, EarlyView } from "@/components/domain/control/time-views";
 import { useControl } from "@/components/domain/control/use-control";
 import { useItemDo } from "@/components/domain/control/use-item-do";
@@ -106,6 +107,27 @@ export function ControlPage({ slug }: { slug: string }) {
     if (view.name === "missing" && !view.id) {
       return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
     }
+    if (view.name === "scorers" && rights.people) {
+      return <ScorersView places={places} onBack={view.close} onPick={(id) => view.open(`scorer/${id}`)} />;
+    }
+    if (view.name === "scorer" && rights.people && found) {
+      return (
+        <ScorerView
+          key={found.item.id}
+          slug={slug}
+          item={found.item}
+          place={found.place}
+          me={String(session.profile?.id ?? "")}
+          onBack={() => window.history.back()}
+          onOther={(id) => view.open(`scorer/${id}`)}
+          onSaid={(text) => {
+            setLast({ id: null, text, what: "" });
+            void control.reload();
+            view.close();
+          }}
+        />
+      );
+    }
     if (!found || !rights.start) {
       return (
         <div className="space-y-4">
@@ -191,6 +213,12 @@ export function ControlPage({ slug }: { slug: string }) {
 
   const me = session.profile ? pickField(locale, session.profile, "full_name") : "";
   const role = rights.manages ? "" : rights.phase ? t("eventAdmin") : t("helper");
+  // The job of a volunteer ends with the result; the score page is not theirs any more.
+  const has = (role_: string) => (session.profile?.roles ?? []).some((r) => r.role === role_);
+  // Somebody with one match has its buttons on the card and needs no others.
+  const manyMatches = leads || has("SCORER") || has("MATCH_STARTER");
+  const confirmed = board.actions.some((a) => (a.kind === "RESULT" || a.kind === "PODIUM") && !a.undone);
+  const mayScore = leads || has("SCORER");
   const waiting = needsFor(board, "all").filter((n) => (later[n.key] ?? 0) < now);
   const mine = needsFor(board, "mine").filter((n) => (later[n.key] ?? 0) < now);
   const shownTab = tab ?? (before ? "all" : !leads ? "places" : rights.area && mine.length ? "mine" : "all");
@@ -229,7 +257,7 @@ export function ControlPage({ slug }: { slug: string }) {
       {last && (
         <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
           {waits && <p className="font-normal">{t("sentLater")}</p>}
-          {last.score && (
+          {last.score && mayScore && (
             <Link href={`/work/score/${last.score}`} className={cn(BUTTON, LINE, "min-h-12 w-full text-foreground")}>
               {t("addScore")}
             </Link>
@@ -247,9 +275,14 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} place={p} now={now} may={rights.start} act={act} />
+            <PlaceCard key={p.key} place={p} now={now} may={rights.start} gives={rights.people} act={act} />
           ))}
-          {places.length === 0 && <li className={SOFT}>{t("noPlaces")}</li>}
+          {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
+            <p className="font-heading text-xl font-bold">{t(confirmed ? "scorer.done" : "scorer.noMatch")}</p>
+            <Link href={`/events/${slug}/volunteer`} className={cn(BUTTON, LINE, "w-full")}>
+              {t("scorer.moreMatches")}
+            </Link>
+          </li>)}
         </ul>
       ) : needs.length > 0 ? (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -264,6 +297,7 @@ export function ControlPage({ slug }: { slug: string }) {
                 item={at?.item ?? null}
                 now={now}
                 may={rights.start}
+                gives={rights.people}
                 act={act}
                 onLater={() => setLater((old) => ({ ...old, [n.key]: now + LATER_MS }))}
               />
@@ -281,10 +315,11 @@ export function ControlPage({ slug }: { slug: string }) {
       )}
 
       <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">
-        {rights.start && !before && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
-        {rights.start && !before && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && manyMatches && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && manyMatches && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
         {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
         {rights.manages && link("limits", t("limits"), <AlarmClock className={icon} aria-hidden="true" />)}
+        {rights.people && link("scorers", t("scorer.title"), <Pencil className={icon} aria-hidden="true" />)}
         {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}

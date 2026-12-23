@@ -91,6 +91,12 @@ def had(member: MemberProfile, item_id: UUID | None) -> bool:
     )
 
 
+def had_any(member: MemberProfile, festival: Festival) -> bool:
+    return RoleAssignment.everything.filter(
+        role=Role.MATCH_SCORER, member=member, scope_festival_id=festival.pk
+    ).exists()
+
+
 def just_done(member: MemberProfile, item_id: UUID | None) -> bool:
     """Whoever confirmed the result may still undo it for a moment, though the job is over."""
     return (

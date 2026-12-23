@@ -4744,6 +4744,8 @@ export interface components {
             scorer: components["schemas"]["ControlScorer"] | null;
             /** @description Volunteers who want to score it; for the admins. */
             asked: number;
+            /** @description This person may count its points live. */
+            may_count: boolean;
         };
         /**
          * @description * `MATCH` - Match

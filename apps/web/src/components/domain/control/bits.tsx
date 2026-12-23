@@ -9,8 +9,10 @@ import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
+import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { minutesLate, minutesOver, nowAndNext } from "@/lib/control";
 import { timeInWords } from "@/lib/events/event-home";
+import { canHaveScorer } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -228,7 +230,18 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
     return button(t("bothHere"), () => act.back(item, place), cn(LINE, "w-full"));
   }
   if (item.status === "LIVE") {
-    if (item.kind === "MATCH") return button(t("result"), () => act.open(`result/${item.id}`), cn(DARK, "w-full"), check);
+    if (item.kind === "MATCH") {
+      return (
+        <>
+          {button(t("result"), () => act.open(`result/${item.id}`), cn(DARK, "w-full"), check)}
+          {item.may_count && (
+            <Link href={`/work/score/${item.id}`} aria-label={`${t("countLive")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
+              {t("countLive")}
+            </Link>
+          )}
+        </>
+      );
+    }
     if (item.kind === "RACE") return button(t("enterPlaces"), () => act.open(`places/${item.id}`), cn(DARK, "w-full"), check);
     if (item.kind === "GAME") return button(t("finished"), () => act.done(item, place, false), cn(DARK, "w-full"), check);
     const more = place.items.some((i) => i.status === "READY");
@@ -288,7 +301,20 @@ function LateTag({ item, now }: { item: ControlItem; now: number }) {
   return null;
 }
 
-export function PlaceCard({ place, now, may, act }: { place: ControlPlace; now: number; may: boolean; act: ItemDo }) {
+export function PlaceCard({
+  place,
+  now,
+  may,
+  gives,
+  act,
+}: {
+  place: ControlPlace;
+  now: number;
+  may: boolean;
+  /** Admins see who scores and can change it (spec 055). */
+  gives: boolean;
+  act: ItemDo;
+}) {
   const t = useTranslations("control");
   const names = useNames();
   const { now: item, next } = nowAndNext(place);
@@ -310,6 +336,9 @@ export function PlaceCard({ place, now, may, act }: { place: ControlPlace; now: 
                   .join(" · ")}
               </span>
             </p>
+          )}
+          {gives && canHaveScorer(item) && (
+            <ScorerLine item={item} about={names.item(item, place)} onOpen={() => act.open(`scorer/${item.id}`)} />
           )}
           {may && <ItemActions item={item} place={place} act={act} />}
         </>
@@ -345,6 +374,7 @@ export function NeedCard({
   item,
   now,
   may,
+  gives,
   act,
   onLater,
   children,
@@ -355,6 +385,7 @@ export function NeedCard({
   item: ControlItem | null;
   now: number;
   may: boolean;
+  gives: boolean;
   act: ItemDo;
   onLater: () => void;
   children?: React.ReactNode;
@@ -387,6 +418,9 @@ export function NeedCard({
       <strong className="block break-words text-lg leading-6">
         {t(`need.${need.kind}.title`, { what: item && place ? names.item(item, place) : what, count: need.count })}
       </strong>
+      {gives && item && place && canHaveScorer(item) && (
+        <ScorerLine item={item} about={names.item(item, place)} onOpen={() => act.open(`scorer/${item.id}`)} />
+      )}
       {need.kind === "VOLUNTEERS" && link(`${base}/volunteers`, t("need.VOLUNTEERS.go"))}
       {need.kind === "NEWS" && link(`${base}/news`, t("need.NEWS.go"))}
       {need.kind === "GROUPS" && may && need.item_id && (
@@ -425,7 +459,7 @@ export function NeedCard({
           </div>
         </>
       )}
-      {item && place && !long && may && <ItemActions item={item} place={place} act={act} />}
+      {item && place && !long && may && need.kind !== "ASKED" && <ItemActions item={item} place={place} act={act} />}
       {children}
     </li>
   );

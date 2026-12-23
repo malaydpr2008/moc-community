@@ -130,7 +130,9 @@ def test_the_result_ends_the_job_and_undo_brings_it_back(event, games, boss) -> 
     done = act(phone, "RESULT", games["one"], **WIN)
     assert code_of(done) == "APPLIED"
     assert open_jobs(games["one"]) == []
-    assert phone.get("/api/v1/festivals/fair/control/").status_code == 403
+    # The page stays, for Undo and a thank you, but there is nothing in it to change.
+    after = phone.get("/api/v1/festivals/fair/control/").json()
+    assert after["places"] == [] and after["needs"] == []
     assert code_of(undo(phone, done)) == "APPLIED"
     assert [r.member_id for r in open_jobs(games["one"])] == [ravi.pk]
     # A result by an admin ends it too.
@@ -148,6 +150,7 @@ def test_a_scorer_of_one_match_sees_and_changes_only_that(event, games, boss) ->
     assert [i["id"] for p in board["places"] for i in p["items"]] == [str(games["one"].pk)]
     assert board["rights"]["people"] is False and board["rights"]["times"] is False
     assert all(i["scorer"] is None for p in board["places"] for i in p["items"])
+    assert all(i["may_count"] for p in board["places"] for i in p["items"])
     for kind in ("SHIFT", "BREAK", "PUBLISH"):
         assert code_of(act(phone, kind, minutes=10)) != "APPLIED"
     mutation = {
@@ -213,6 +216,8 @@ def test_two_people_ask_and_the_admins_get_one_question(event, games, boss) -> N
     two.post(ask, {"wants": True}, format="json")
     cards = [n for n in needs_of(event, timezone.now()) if n["kind"] == "ASKED"]
     assert [c["item_id"] for c in cards] == [str(match.pk)]
+    late = needs_of(event, match.scheduled_at + timedelta(minutes=20))
+    assert [n["kind"] for n in late if n["item_id"] == str(match.pk)] == ["LATE"]
     people = boss[0].get(f"{BASE}{match.pk}/").json()["people"]
     assert [(p["name"], p["asked"]) for p in people] == [("Ravi", True), ("Sita", True)]
     give(boss[0], match, ravi)

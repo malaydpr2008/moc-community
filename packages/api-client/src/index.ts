@@ -335,3 +335,10 @@ export async function apiFetch<T>(
 
   return { ok: true, status: res.status, data: body as T, error: null, errorBody: null };
 }
+/** Spec 055: one match has one scorer. */
+export type MatchScorers = components["schemas"]["MatchScorers"];
+export type Scorer = components["schemas"]["Scorer"];
+export type ScorerChoice = components["schemas"]["ScorerChoice"];
+export type GiveMatch = components["schemas"]["GiveMatch"];
+export type MatchToScore = components["schemas"]["MatchToScore"];
+export type MyScoring = components["schemas"]["MyScoring"];

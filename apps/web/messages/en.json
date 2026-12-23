@@ -1118,6 +1118,10 @@
       "MATCH_STARTER": {
         "name": "Match starter",
         "what": "Starts matches and enters who won. A task with an end."
+      },
+      "MATCH_SCORER": {
+        "name": "Scorer of one match",
+        "what": "Scores one match. Given in Control, and it ends with the result."
       }
     },
     "wholeSite": "Whole site"
@@ -2775,7 +2779,8 @@
       "balls_left_out": "This phone had only a short copy of the match, so nothing was saved. Open the match again with internet.",
       "scoring_taken_over": "Another Scorer took over this match, so what you just scored was not saved. Check with them before scoring again.",
       "rally_not_finished": "The match is not over yet: play the remaining points first.",
-      "lists_locked": "The final lists are locked. Only a site admin can change them."
+      "lists_locked": "The final lists are locked. Only a site admin can change them.",
+      "not_your_match": "Somebody else scores this match now, so this was not counted."
     },
     "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
     "bucketSports": "sports",
@@ -4941,6 +4946,32 @@
       "again": "Open again",
       "onlyTeam": "Only approved volunteers see this. Please do not share the link.",
       "parents": "The organizer will speak with you and your parents."
+    },
+    "scoring": {
+      "mine": "{count, plural, one {You score this match} other {You score these matches}}",
+      "open": "Open my match",
+      "cannot": "I cannot do this",
+      "confirmCannot": "Give this match back? An admin finds somebody else.",
+      "free": "Matches that need a scorer",
+      "freeHint": "Tap the ones you can score. An admin decides, and you hear of it here.",
+      "noneFree": "No match needs a scorer right now.",
+      "iCan": "I can score this",
+      "asked": "Asked. An admin decides.",
+      "takeBack": "Take back",
+      "othersAsked": "Somebody already asked. You can ask too, or choose another match.",
+      "somebodyElse": "Somebody else scores a match you asked for. Thank you for asking.",
+      "live": "Live now",
+      "noTime": "Time not set",
+      "versus": "{a} vs {b}",
+      "more": "Show {count} more",
+      "problem": {
+        "offline": "No internet right now. Please try again when you are connected.",
+        "failed": "That did not work. Please try again.",
+        "too_many": "You can ask for 3 matches at a time.",
+        "already_given": "Somebody else has this match now.",
+        "already_done": "This match is already over.",
+        "not_a_scorer": "Scoring needs the OK of an admin first."
+      }
     }
   },
   "volunteers": {
@@ -5031,7 +5062,8 @@
       "JUDGE": "Gives marks to the performances.",
       "EDITOR": "Writes news with photos. You or an event admin post it.",
       "MATCH_STARTER": "Taps when a match starts and who won."
-    }
+    },
+    "scorerNext": "For scoring, approve first. Then give matches one by one in Control, under “Scorers”."
   },
   "channel": {
     "title": "Follow us on WhatsApp",
@@ -5277,6 +5309,10 @@
         "where": "Group matches",
         "title": "All group matches are done: {what}",
         "go": "Let the best go on"
+      },
+      "ASKED": {
+        "where": "Scorers",
+        "title": "{count, plural, one {# person wants to score: {what}} other {# people want to score: {what}}}"
       }
     },
     "allFine": "All fine",
@@ -5441,7 +5477,8 @@
       "not_found": "It is not part of the event any more.",
       "not_yet": "This opens on the day of the event.",
       "sides_unknown": "It is not known yet who plays.",
-      "who_goes_on": "Somebody has to go on from this match."
+      "who_goes_on": "Somebody has to go on from this match.",
+      "not_your_match": "Somebody else scores this match now, so this was not counted."
     },
     "practice": "Practice",
     "openControlCount": "{count, plural, one {Open Control. # thing needs you} other {Open Control. # things need you}}",
@@ -5460,7 +5497,61 @@
     "limitsSaved": "Saved. It counts from now on.",
     "alsoPlaying": "{name} is playing now: {place}",
     "endStays": "The last match still ends at about {time}.",
-    "endMoves": "The last match then ends at about {then}, not {now}."
+    "endMoves": "The last match then ends at about {then}, not {now}.",
+    "countLive": "Count points live",
+    "scorer": {
+      "title": "Scorers",
+      "who": "Who scores this match?",
+      "choose": "Choose a scorer",
+      "is": "Scorer: {name}",
+      "asked": "{count, plural, one {# person wants to score} other {# people want to score}}",
+      "free": "No scorer yet · {count}",
+      "all": "All matches",
+      "noneFree": "Every match has a scorer.",
+      "noMatches": "No match is planned yet.",
+      "nobody": "Nobody scores this match yet.",
+      "has": "{name} scores this match.",
+      "youHave": "You score this match.",
+      "by": "Given by {name}, {time}",
+      "byMe": "Given by you, {time}",
+      "myself": "I score it myself",
+      "takeBack": "Take it back",
+      "giveTo": "Give it to",
+      "giveElse": "Give it to somebody else",
+      "give": "Give",
+      "wants": "Wants to score this match",
+      "playsThen": "Plays at that time",
+      "scoresThen": "Scores another match at that time",
+      "hasMatches": "{count, plural, one {has # match} other {has # matches}}",
+      "alsoNext": "The next matches here too",
+      "alsoNextHint": "Up to 5 matches at this place that have no scorer.",
+      "noPeople": "Nobody is approved for scoring yet.",
+      "noOther": "Nobody else is approved for scoring yet.",
+      "given": "{count, plural, one {{name} scores this match.} other {{name} scores # matches.}}",
+      "givenMe": "{count, plural, one {You score this match.} other {You score # matches.}}",
+      "tookBack": "Taken back from {name}. The match needs a scorer.",
+      "keep": "Leave it with {name}",
+      "keepMe": "I keep it",
+      "insteadName": "Give it to {name} instead",
+      "insteadMe": "I score it myself instead",
+      "otherMatch": "Show another match without a scorer",
+      "busy_then": "{name} scores another match at that time.",
+      "plays_then": "{name} plays at that time.",
+      "busy_then_me": "You score another match at that time.",
+      "plays_then_me": "You play at that time.",
+      "somebodyElse": "Choose somebody else",
+      "allTheSame": "Give it all the same",
+      "ends": "The job ends by itself when the result is in.",
+      "done": "Your match is done. Thank you!",
+      "noMatch": "You have no match to score right now.",
+      "moreMatches": "Matches that need a scorer",
+      "problem": {
+        "offline": "No internet right now. Nothing was changed.",
+        "denied": "Only organizers and event admins can do this.",
+        "failed": "That did not work. Please try again.",
+        "not_a_scorer": "This person is not approved for scoring any more."
+      }
+    }
   },
   "eventAdmins": {
     "title": "Event admins",

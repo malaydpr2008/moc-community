@@ -79,6 +79,7 @@ class ControlItemSerializer(serializers.Serializer):
     entries = ControlEntrySerializer(many=True, help_text="Only for a race: who takes part.")
     scorer = ControlScorerSerializer(allow_null=True, help_text="Only shown to the admins.")
     asked = serializers.IntegerField(help_text="Volunteers who want to score it; for the admins.")
+    may_count = serializers.BooleanField(help_text="This person may count its points live.")
 
 
 class ControlPlaceSerializer(serializers.Serializer):

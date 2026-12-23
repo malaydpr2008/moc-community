@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import IsAuthenticatedMember, IsGlobalAdmin
-from events.models import ControlAction, Festival, ScheduleBreak
+from events.models import ActivityModule, ControlAction, Festival, ScheduleBreak
 from events.permissions import (
     LIVE,
     can_decide_volunteers,
@@ -26,6 +26,7 @@ from events.permissions import (
     can_move_times,
     can_post_notice,
     can_run_event,
+    can_score_module,
     event_admin_phase,
     startable_modules,
 )
@@ -117,9 +118,19 @@ def _only_mine(
 
 
 def _with_scorers(
-    festival: Festival, places: list[dict[str, Any]], leads: bool
+    festival: Festival,
+    member: MemberProfile,
+    places: list[dict[str, Any]],
+    leads: bool,
+    jobs: set[str],
 ) -> list[dict[str, Any]]:
     """Who scores each match, and how many asked for it: only for the admins."""
+    shown = {p["module_id"] for p in places}
+    counts = {
+        str(game.pk)
+        for game in ActivityModule.objects.filter(pk__in=shown)
+        if can_score_module(member, game)
+    }
     ids = [i["id"] for p in places for i in p["items"] if i["kind"] in ("MATCH", "RACE")]
     taken = scoring_jobs.holders(ids) if leads else {}
     waiting = scoring_jobs.asked(festival) if leads else {}
@@ -133,6 +144,8 @@ def _with_scorers(
                     if i["id"] in taken
                     else None,
                     "asked": len(waiting.get(i["id"], [])),
+                    "may_count": i["kind"] == "MATCH"
+                    and (p["module_id"] in counts or i["id"] in jobs),
                 }
                 for i in p["items"]
             ],
@@ -155,8 +168,8 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     leads = manages or bool(phase)
     mine = {str(pk) for pk in startable_modules(member, festival)}
     jobs = scoring_jobs.items_of(member, festival)
-    if not leads and not mine and not jobs:
-        return None
+    if not (leads or mine or jobs or scoring_jobs.had_any(member, festival)):
+        return None  # Whoever scored a match keeps an empty page, with Undo and a thank you.
     now = timezone.now()
     days = event_days(festival)
     event_runs = days is not None and days.live_from <= now < days.live_until
@@ -166,7 +179,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     if not leads:
         places = _only_mine(places, mine, jobs)
         actions = actions.filter(made_by=member)
-    places = _with_scorers(festival, places, leads)
+    places = _with_scorers(festival, member, places, leads, jobs)
     pause = ScheduleBreak.objects.filter(
         festival=festival, state=ScheduleBreak.State.ACTIVE
     ).first()

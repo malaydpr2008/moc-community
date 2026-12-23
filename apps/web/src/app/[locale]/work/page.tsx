@@ -180,7 +180,7 @@ export default function WorkspacePage() {
   const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
   // An Editor of one event only sends news (spec 013): the papers are not for them.
   const runsEvent = (session.profile?.roles ?? []).some((r) => r.role === "EVENT_ADMIN");
-  const onlyEditor = (session.profile?.roles ?? []).every((r) => r.role === "EDITOR" || r.role === "EVENT_ADMIN" || r.role === "MATCH_STARTER");
+  const onlyEditor = (session.profile?.roles ?? []).every((r) => ["EDITOR", "EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER"].includes(r.role));
   const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
 
   return (

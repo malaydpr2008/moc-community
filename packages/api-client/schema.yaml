@@ -10022,6 +10022,9 @@ components:
         asked:
           type: integer
           description: Volunteers who want to score it; for the admins.
+        may_count:
+          type: boolean
+          description: This person may count its points live.
       required:
       - also_playing
       - asked
@@ -10035,6 +10038,7 @@ components:
       - late_after
       - live_points
       - long_after
+      - may_count
       - needs_winner
       - planned_at
       - round_label
